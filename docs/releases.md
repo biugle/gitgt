@@ -87,6 +87,9 @@ Text files check out with LF on every OS; icons, fonts and screenshots retain bi
 When preparation is rerun for an unpublished draft, it rechecks draft state, removes only that draft's
 old assets and sets its target/notes from the current tag commit before building. Publication still
 requires every current target and signature; published releases are never cleared or reused.
+Draft database IDs are resolved through `gh release view` and validated before they enter job outputs.
+The REST release-by-tag endpoint returns published releases and must not be used to find an unpublished
+draft. A failed lookup stops preparation rather than passing its error JSON to the builder.
 
 Vercel Git integration deploys only main pushes, as constrained by `vercel.json`. The public website queries the latest stable
 release when visited; it does not need redeployment after a tag. Its last deployed trusted download

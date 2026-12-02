@@ -37,3 +37,4 @@
   releases immutable and binding the draft to its reviewed tag commit.
 - Keep matrix uploads in the draft and generate updater metadata only after all target artifacts
   and signatures have passed the publication gate.
+- Resolve and validate draft release database IDs before handing them to builders or publication.
