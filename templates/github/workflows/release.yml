@@ -153,7 +153,8 @@ jobs:
         with:
           releaseId: ${{ needs.prepare.outputs.release_id }}
           tagName: v${{ needs.prepare.outputs.version }}
-          uploadUpdaterJson: false
+          releaseDraft: true
+          includeUpdaterJson: false
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ steps.winsign.outputs.args }}
   publish:
     permissions:

@@ -17,6 +17,14 @@ export function checkWorkflowTriggers(release, website) {
     !release.includes('node scripts/verify-updater-assets.mjs release-assets')
   )
     throw new Error('Publication must await every build and verify updater signatures')
+  if (
+    release.includes('uploadUpdaterJson:') ||
+    !release.includes('includeUpdaterJson: false') ||
+    !release.includes('releaseDraft: true')
+  )
+    throw new Error(
+      'Matrix uploads must preserve the draft and leave updater metadata to publication',
+    )
   if (release.includes('git push'))
     throw new Error('Release must not push automatic source commits')
 }

@@ -35,3 +35,5 @@
 - Normalize text checkout line endings across operating systems while preserving binary assets.
 - Clear stale unpublished draft artifacts before a complete release retry, keeping published
   releases immutable and binding the draft to its reviewed tag commit.
+- Keep matrix uploads in the draft and generate updater metadata only after all target artifacts
+  and signatures have passed the publication gate.
