@@ -90,6 +90,10 @@ requires every current target and signature; published releases are never cleare
 Draft database IDs are resolved through `gh release view` and validated before they enter job outputs.
 The REST release-by-tag endpoint returns published releases and must not be used to find an unpublished
 draft. A failed lookup stops preparation rather than passing its error JSON to the builder.
+The matrix invokes `scripts/native.mjs`, matching local builds. Empty optional Apple secret variables
+are removed before invoking the bundler; nonempty caller signing settings and an empty updater-key
+password remain unchanged. Without an OS identity macOS uses an ad-hoc signature, while updater
+signatures are still required. Developer ID/notarization remain separate optional credentials.
 
 Vercel Git integration deploys only main pushes, as constrained by `vercel.json`. The public website queries the latest stable
 release when visited; it does not need redeployment after a tag. Its last deployed trusted download

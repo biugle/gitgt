@@ -47,7 +47,7 @@ test('native packaging preserves caller identity and forwards bundle arguments w
     mkdirSync(join(root, 'node_modules/@tauri-apps/cli'), { recursive: true })
     writeFileSync(
       join(root, 'node_modules/@tauri-apps/cli/tauri.js'),
-      'console.log(JSON.stringify({args:process.argv.slice(2),identity:process.env.APPLE_SIGNING_IDENTITY}))',
+      'console.log(JSON.stringify({args:process.argv.slice(2),identity:process.env.APPLE_SIGNING_IDENTITY,certificatePresent:"APPLE_CERTIFICATE" in process.env,updaterPasswordPresent:"TAURI_SIGNING_PRIVATE_KEY_PASSWORD" in process.env}))',
     )
     const result = spawnSync(
       process.execPath,
@@ -55,13 +55,20 @@ test('native packaging preserves caller identity and forwards bundle arguments w
       {
         cwd: root,
         encoding: 'utf8',
-        env: { ...process.env, APPLE_SIGNING_IDENTITY: 'Caller signing identity' },
+        env: {
+          ...process.env,
+          APPLE_SIGNING_IDENTITY: 'Caller signing identity',
+          APPLE_CERTIFICATE: '',
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '',
+        },
       },
     )
     assert.equal(result.status, 0, result.stderr)
     assert.deepEqual(JSON.parse(result.stdout.trim()), {
       args: ['build', '--bundles', 'app,dmg'],
       identity: 'Caller signing identity',
+      certificatePresent: false,
+      updaterPasswordPresent: true,
     })
   } finally {
     rmSync(root, { recursive: true, force: true })

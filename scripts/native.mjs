@@ -12,6 +12,20 @@ const tauri =
     ? JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'))
     : null
 const { args, environment } = buildProfile(config, tauri, input)
+// Missing Actions secrets arrive as empty strings; the bundler treats their presence as configured.
+for (const key of [
+  'APPLE_CERTIFICATE',
+  'APPLE_CERTIFICATE_PASSWORD',
+  'APPLE_SIGNING_IDENTITY',
+  'APPLE_ID',
+  'APPLE_PASSWORD',
+  'APPLE_TEAM_ID',
+  'APPLE_API_KEY',
+  'APPLE_API_ISSUER',
+  'APPLE_API_KEY_PATH',
+]) {
+  if (environment[key] === '') delete environment[key]
+}
 if (process.platform === 'darwin' && args[0] === 'build' && !environment.APPLE_SIGNING_IDENTITY) {
   // A complete local signature is needed even for an offline ARM64 acceptance build.
   // Real distribution keeps the caller's signing identity and configured update workflow.

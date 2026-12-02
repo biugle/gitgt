@@ -38,3 +38,5 @@
 - Keep matrix uploads in the draft and generate updater metadata only after all target artifacts
   and signatures have passed the publication gate.
 - Resolve and validate draft release database IDs before handing them to builders or publication.
+- Share the native build entry point with CI and discard empty optional Apple signing variables,
+  retaining configured OS identities and required updater signatures.
