@@ -25,6 +25,9 @@ export function checkWorkflowTriggers(release, website) {
     throw new Error(
       'Matrix uploads must preserve the draft and leave updater metadata to publication',
     )
+  const mac = release.match(/- name: macOS Universal\n([\s\S]*?)(?=\n          - name:)/)?.[1]
+  if (!mac || !/^\s+bundles: app,dmg\s*$/m.test(mac))
+    throw new Error('macOS must build app and DMG to emit the signed updater archive')
   if (release.includes('git push'))
     throw new Error('Release must not push automatic source commits')
 }

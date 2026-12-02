@@ -94,6 +94,9 @@ The matrix invokes `scripts/native.mjs`, matching local builds. Empty optional A
 are removed before invoking the bundler; nonempty caller signing settings and an empty updater-key
 password remain unchanged. Without an OS identity macOS uses an ad-hoc signature, while updater
 signatures are still required. Developer ID/notarization remain separate optional credentials.
+The macOS matrix explicitly selects `app,dmg`: a DMG-only Tauri build cleans the temporary app and
+does not emit its signed updater archive. The source gate protects this target selection; publication
+also requires exactly one actual macOS updater archive and its signature before it can proceed.
 
 Vercel Git integration deploys only main pushes, as constrained by `vercel.json`. The public website queries the latest stable
 release when visited; it does not need redeployment after a tag. Its last deployed trusted download

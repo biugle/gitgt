@@ -1,5 +1,8 @@
 # Unreleased
 
+- Build both the macOS application and disk image in the release matrix so the signed updater
+  archive is emitted and checked before publication.
+
 - Fix Windows Git preference import to sync through a writable handle and retry transient file
   replacement failures. Verify worktree paths by canonical location across platform separators.
 

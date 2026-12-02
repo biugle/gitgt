@@ -62,6 +62,9 @@ test('workflow policy rejects branch releases and non-main Vercel deployments', 
   const website = JSON.parse(readFileSync('vercel.json', 'utf8'))
   checkWorkflowTriggers(release, website)
   assert.throws(() =>
+    checkWorkflowTriggers(release.replace('bundles: app,dmg', 'bundles: dmg'), website),
+  )
+  assert.throws(() =>
     checkWorkflowTriggers(
       release.replace('includeUpdaterJson: false', 'uploadUpdaterJson: false'),
       website,
