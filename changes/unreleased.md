@@ -1,5 +1,8 @@
 # Unreleased
 
+- Fix Windows Git preference import to sync through a writable handle and retry transient file
+  replacement failures. Verify worktree paths by canonical location across platform separators.
+
 - Introduce GitGT, a lightweight Git desktop client for macOS, Windows and Linux using the system
   WebView and installed Git CLI.
 - Manage repositories and worktrees through two rows of grouped, pinnable, reorderable tabs and

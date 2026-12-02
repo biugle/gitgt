@@ -1248,7 +1248,10 @@ mod tests {
         let list = worktree_list(repo.path()).unwrap();
         assert_eq!(list.len(), 2);
         assert!(list[0].is_main);
-        assert_eq!(list[1].path, linked.to_string_lossy());
+        assert_eq!(
+            crate::paths::canon(std::path::Path::new(&list[1].path)).unwrap(),
+            crate::paths::canon(&linked).unwrap()
+        );
         assert_eq!(list[1].branch, "linked");
         validate_worktree_directory(&repo.root, &linked, &list[1].head).unwrap();
         let unrelated = super::super::git_test_repo::TestRepo::new();

@@ -85,6 +85,9 @@ and native allowlist; invalid keys/values fail before writes. It covers merge/pu
 submodule and large-file defaults, excluding identity, signing keys, SSH, credentials, executable
 aliases, URL rewrites and security-weakening overrides. Import merges selected values into the global
 Git file under Git's standard lock, preserving other contents/permissions and replacing atomically.
+The final sync uses a writable handle on Windows and closes it before replacement; temporary sharing
+violations use the same bounded rename retry as application preferences. Worktree path checks compare
+canonical locations so Git's slash-separated Windows output remains equivalent to native paths.
 App settings and Git settings are separate files; a later application-settings write failure is
 reported and is not an atomic cross-file transaction.
 

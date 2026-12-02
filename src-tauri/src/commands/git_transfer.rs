@@ -129,8 +129,9 @@ fn apply(path: &Path, preferences: &BTreeMap<String, String>) -> AppResult<()> {
             command.args(&args);
             run_command(&mut command, "", &args, 16 * 1024, None, None)?;
         }
-        fs::File::open(&lock)?.sync_all()?;
-        fs::rename(&lock, path).map_err(|e| AppError::io(path, e))?;
+        // Windows FlushFileBuffers requires a writable handle. Close it before replacement.
+        fs::OpenOptions::new().write(true).open(&lock)?.sync_all()?;
+        crate::paths::rename_retry(&lock, path).map_err(|e| AppError::io(path, e))?;
         Ok(())
     })();
     if result.is_err() {
