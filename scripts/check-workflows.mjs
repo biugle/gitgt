@@ -28,6 +28,12 @@ export function checkWorkflowTriggers(release, website) {
   const mac = release.match(/- name: macOS Universal\n([\s\S]*?)(?=\n          - name:)/)?.[1]
   if (!mac || !/^\s+bundles: app,dmg\s*$/m.test(mac))
     throw new Error('macOS must build app and DMG to emit the signed updater archive')
+  if (
+    !release.includes('group: release-publication') ||
+    !release.includes('node scripts/select-release-latest.mjs') ||
+    release.includes('make_latest=legacy')
+  )
+    throw new Error('Stable publication must serialize semantic latest selection explicitly')
   if (release.includes('git push'))
     throw new Error('Release must not push automatic source commits')
 }

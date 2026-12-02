@@ -159,6 +159,9 @@ jobs:
           includeUpdaterJson: false
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ steps.winsign.outputs.args }}
   publish:
+    concurrency:
+      group: release-publication
+      cancel-in-progress: false
     permissions:
       contents: write
     needs: [prepare, build]
@@ -190,5 +193,7 @@ jobs:
           else
             release_id=$(gh release view "v${VERSION}" --json databaseId --jq .databaseId)
             [[ "${release_id}" =~ ^[1-9][0-9]*$ ]]
-            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${release_id}" -F draft=false -F prerelease=false -f make_latest=legacy -F body=@release-notes.md
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > stable-release-tags.txt
+            latest=$(node scripts/select-release-latest.mjs "${VERSION}" stable-release-tags.txt)
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${release_id}" -F draft=false -F prerelease=false -f make_latest="${latest}" -F body=@release-notes.md
           fi

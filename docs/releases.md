@@ -110,8 +110,11 @@ appears next to the footer version and installs/restarts on selection. Settings 
 About displays the offered update notes and bounded local published release records. Full history stays in the repository
 and release assets. No generated `latest.json`, private keys, installers or historical archives enter the
 frontend bundle. The manifest is created once after all matrix builds to avoid concurrent upload races.
-Stable publication uses GitHub's semantic `make_latest=legacy` policy instead of force-promoting a slower,
-older release. Website download classification and build-time generation share the same pure module.
+Stable publication serializes its final job and explicitly selects Latest only when no higher published
+stable version exists. This covers the first release and prevents a slower older build from replacing
+a newer version. GitHub's legacy label left the first release without a Latest designation in actual
+acceptance; explicit selection keeps the updater feed and website API available. Website download
+classification and build-time generation share the same pure module.
 
 ## Verification before publishing
 

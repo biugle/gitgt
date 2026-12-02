@@ -4,6 +4,16 @@ import { composeNotes } from './release-notes.mjs'
 import { makeManifest } from './updater-manifest.mjs'
 import { consumeSummary, mergeRecords } from './archive-release.mjs'
 import { compareVersions, validVersion } from './versions.mjs'
+import { shouldMakeLatest } from './select-release-latest.mjs'
+
+test('latest selection handles the first release and cannot promote a slower older version', () => {
+  assert(shouldMakeLatest('0.1.0', []))
+  assert(shouldMakeLatest('0.1.1', ['v0.1.0', 'v0.2.0-beta.1']))
+  assert(shouldMakeLatest('0.1.1', ['v0.1.1']))
+  assert(!shouldMakeLatest('0.1.0', ['v0.1.1']))
+  assert(!shouldMakeLatest('0.2.0', ['v0.10.0']))
+  assert.throws(() => shouldMakeLatest('0.2.0-beta.1', []))
+})
 test('release notes retain human notes and actual commits', () => {
   assert.equal(
     composeNotes('# Unreleased\n\n- A change\n', ['fix: real change (abc)']),

@@ -10,7 +10,7 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
-The latest completed local gate on 2026-12-02 passed 61 frontend suites / 207 cases, 24 script cases
+The latest completed local gate on 2026-12-03 passed 61 frontend suites / 207 cases, 25 script cases
 and 156 native cases. Five explicitly enabled large-history cases remain ignored in the ordinary
 gate. Earlier runs exercised them in an isolated authorized large-history copy; they are not counted
 as part of the latest 156 passing cases. The first-release regression also reran all five successfully
@@ -99,8 +99,21 @@ acceptance artifacts, which never enter installers or published source.
 
 A pushed version tag builds macOS Universal, Windows x64 NSIS and Linux x64 AppImage/deb. Publication
 waits for every target and verifies all updater signatures before creating a single manifest.
-The current local source/macOS results do not prove Windows/Linux builds or OS installation. Actual
-first-release workflow results must be checked after pushing the tag and reported separately.
+The [v0.1.0 release workflow](https://github.com/biugle/gitgt/actions/runs/46933590122) passed preparation,
+the complete source gate and packaging on all three targets, then verified updater signatures and
+published the [release](https://github.com/biugle/gitgt/releases/tag/v0.1.0) from commit `5263790`.
+The downloaded public installers matched SHA256SUMS and download metadata; the macOS, Windows,
+AppImage and deb updater signatures also verified locally with a fixed 64 KiB streaming buffer.
+The Universal application contains x86_64/arm64 and its complete ad-hoc signature verifies. The
+stable updater feed returns HTTP 200 and version 0.1.0 after explicitly setting the Latest label.
+The public DMG checksum and read-only mounted signature passed; its binary matches the updater
+archive and its Applications link is present. The prior process exited normally, and the verified
+public application launched visibly with the user's saved preferences. Its actual native update
+check returned “You are up to date.” The local website displayed version 0.1.0, all four installer
+links and their SHA-256 values. The application is left on Welcome for human review.
+The first legacy-label publication exposed a missing Latest designation; the next-release workflow
+now serializes explicit semantic selection, with a regression for initial/newer/slower-older versions.
+Those selection tests do not claim a second release or a real two-version upgrade was performed.
 
 Windows/Linux interactive installers, Intel macOS GUI, Developer ID/notarization and an actual signed
 two-version upgrade have not been exercised locally. A first release cannot by itself demonstrate a
