@@ -1,0 +1,139 @@
+# Settings and localization
+
+`src/lib/settings.ts` owns schema version 2, defaults and independent normalization. Font choices,
+typography bounds and file size come from `app.config.json`. The settings renderer and CSS load on demand
+from `src/views/settings.ts` to render compact groups; `appearance.ts` applies the shared palette and typography properties to shell and Git
+views. Appbox owns platform persistence and window integration rather than the desktop visual design.
+
+Appearance mode (`appearance`) is independent from day/night palette IDs (`themeLight`, `themeDark`).
+the shared 21 palettes are recorded in `src/theme/registry.json`, with local UI data under
+`src/theme/palettes/`. System mode follows the OS scheme; the default slots are Default Light and Default Dark.
+Fresh/missing typography defaults to system fonts, 12px diffs and 14px interface text, both at
+400 weight without italics. Valid saved theme/font selections survive reloads and default changes.
+Known palettes placed in the wrong slot fall back for that slot. Unknown future IDs survive
+normalization; rendering uses a local default until an installed palette can resolve them. The legacy
+`theme` field remains synchronized with appearance mode for compatibility.
+
+UI typography keeps a system sans family and independent `uiFontSize`, `uiFontWeight` and
+`uiFontItalic` values. The existing `fontFamily`, `fontSize`, `fontWeight`, `fontItalic` and new
+`ligatures` control code/diff typography. Schema-1 size, weight and italic values seed missing UI
+fields when valid; each explicit new field takes precedence. Missing and malformed fields otherwise
+default independently, preserving unknown preference fields and future schema versions.
+
+JetBrains Mono, Fira Code, IBM Plex Mono, Source Code Pro and Smiley Sans are packaged through
+`src/font-faces.css`. Consolas and the system choice use installed fonts. Legacy custom font names
+remain accepted, with the configured fallback family; no font enumeration API, remote font service
+or editor runtime is involved. Smiley Sans retains the upstream slanted design. Density and separate
+typography controls persist normally.
+
+`data-theme` holds the rendered palette ID; `data-scheme` and `color-scheme` hold its light/dark side.
+`public/theme-boot.js` reads the optional `{ id, mode, dark, vars }` appearance cache, browser
+preferences and legacy mode cache for first paint. Cached colors are restored only for the current
+side and selected slot and are limited to known color properties. A stale, damaged or unavailable
+cache falls back without writing preferences. Native preferences remain authoritative after startup.
+
+`src/shared/locale.ts` owns available languages. Desktop `src/i18n.ts` and website `site/src/i18n.ts` use
+Chinese semantic keys with typed catalogs. Both support 简体中文、繁體中文、English、日本語、한국어、Русский、Français and Español; add new catalogs and
+registry entries together. Key/placeholder tests prevent partial language additions.
+Fresh preferences match the first supported system language, including regional variants, and follow the
+system's light/dark appearance. Explicit saved/imported choices take precedence. The shared select
+enhancer styles native values consistently and preserves change events, disabled fieldsets and keyboard
+focus; it introduces no runtime dependency.
+
+Configuration export contains `format`, product id, timestamp and complete preferences. Import accepts
+both that envelope and legacy plain JSON, validates known fields, defaults missing fields and preserves
+future fields. Unsupported formats, arrays, invalid JSON and oversized documents fail before application.
+A preview/confirmation applies the replacement; reset uses the same explicit confirmation boundary.
+
+Native file import/export uses the official Rust dialog plugin through custom typed IPC. There is no new
+JavaScript dialog dependency or arbitrary filesystem API. Native writes are atomic; temporary names are
+unique and cannot overwrite an unrelated `.tmp` file. Browser preview uses local file selection/download.
+
+HTTPS import is user-triggered, credential-free, timed and bounded through the complete body stream. The
+native client uses the updater's existing Rust TLS stack; browser imports require the source's CORS
+permission. Configuration size is currently capped at `app.config.json → preferences.maxBytes` (128 KiB).
+
+“Hot updates” mean three distinct behaviors: settings/appearance apply immediately, Vite supplies dev HMR,
+and production updates use signed Tauri packages with an explicit restart. No unsigned remote frontend
+code is downloaded or executed. Closing/restarting waits for pending settings writes.
+
+A damaged/unread preferences file never triggers an implicit write of defaults. Appearance controls stay
+locked, while Configuration permits an explicit, confirmed backup import or reset. Export is unavailable
+until a valid in-memory configuration exists. Import success is shown only after persistence succeeds;
+write failures stay visible and recoverable instead of reporting a false success.
+
+Native menu text comes from the desktop catalog through bounded typed IPC. A new locale needs only
+the shared registry and both catalogs; no second native translation table is required.
+
+The shared dropdown opens in a fixed portal outside scrolling content (or inside the active modal),
+clamps to the viewport, and closes on outside interaction, scroll, resize or keyboard dismissal. It
+explicitly focuses its trigger when opened. Safari/WKWebView does not always focus
+buttons on pointer or accessibility activation, so keyboard selection must not rely on browser defaults.
+
+Git-domain preferences keep the shared stable field contracts (preview limits, lightweight mode, Git language, commit templates and graph density) and save through the same shell preference boundary. Its catalogs live in `src/features/git/i18n/`; non-English Git catalogs load on demand. Migrated Git message keys remain compatible with their source rather than renaming IPC/JSON identifiers. The system settings language selector is the only language entry point. Git pages, actions, dialogs, errors, dates and numbers all follow application `locale`; legacy `gitLocale` data is inert and cannot override it. Each complete Git catalog lives in its own `src/features/git/i18n/messages/<locale>.ts` and loads only when selected. There is no eager multi-language extras table or partial French/Russian overlay.
+
+Same-section preference changes preserve the content scroll and focused control; section navigation
+starts at the top. Global/project Git signing lives in Git's configuration, not the app preference JSON.
+The shell preference schema owns gitSearchTemplates normalization/defaults. These bounded common
+history searches persist independently from commitMessageTemplates and preserve future preference fields.
+Pinned workspace group/tab booleans are normalized independently and retained when a project is reopened.
+
+## Portable Git preference transfer
+
+Configuration optionally exports a separate `gitPreferences` object. Export and import include that safe object by default; the import preview lets the user deselect it. Missing safe values export the recommended defaults from `src/shared/git-config-defaults.json`. `src/shared/git-config-preferences.json` is the common frontend
+and native allowlist; invalid keys/values fail before writes. It covers merge/pull/fetch, line endings,
+submodule and large-file defaults, excluding identity, signing keys, SSH, credentials, executable
+aliases, URL rewrites and security-weakening overrides. Import merges selected values into the global
+Git file under Git's standard lock, preserving other contents/permissions and replacing atomically.
+App settings and Git settings are separate files; a later application-settings write failure is
+reported and is not an atomic cross-file transaction.
+
+Each top-level Git configuration group edits drafts and shares a fixed Save/Close footer. Saving is serialized and keeps errors visible. Current-project status refresh is a
+single explicit option (on by default) with a 5–3600-second interval. Default clone directory and a
+2-MiB image-preview limit share the preference schema. Clone validates the address before enabling OK
+and proposes default directory plus repository name; user-entered names/paths are preserved.
+
+The footer shows version, not persistence-success text. Double-click opens About; a single click
+shows a short heart when no update exists. An available update adds a yellow dot and single-click
+downloads/verifies it. Only after download does the Install update action beside the version appear. That
+action flushes saves, waits for Git, installs and restarts. App restart separately confirms closure and
+resource release. Failed saves remain recoverable through an error tooltip/retry action.
+
+Git preference import follows an existing global-config symlink to its target and keeps the symlink
+intact; a dangling link fails before writing. Reset preflight refuses nested repositories occupying
+tracked reset paths instead of relying on clean's ordinary untracked protection alone.
+
+## Configuration and About cards
+
+Configuration uses transfer and automatic-backup cards: local export, file/HTTPS import, safe Git inclusion,
+backup folder, daily/three-day/weekly/monthly interval and separate/overwrite files. Backup stays disabled
+until a folder is selected; foreground startup/focus checks its due time without an idle timer. Writes are
+bounded and atomic, use only the configured existing folder and refuse a symlink output file. Failures are
+visible. About uses the canonical logo, actual version, complete preference path, configured project link,
+update controls and only the currently offered update notes. Installation appears immediately to the right of the footer version.
+Default Light/Default Dark are the displayed names; existing palette IDs remain compatible with saved data.
+
+Global Git preference controls use Switches. Existing numeric/extended Git modes remain unchanged
+until the user edits that setting; an explicit edit selects its boolean behavior. Configuration
+navigation uses short single-line labels and full-value tooltips. Pull/Fetch choices live in their
+operation dialogs, with confirmed project choices overriding inherited global defaults.
+Disable SSL certificate validation defaults on, as requested. An existing explicit Git SSL value
+remains authoritative; merely opening or saving unrelated controls does not write that default to
+the user's global file. GitGT applies the fallback only to its managed Git network processes.
+The HTTP upload buffer label is localized, defaults to 10 MB, and converts MB to bytes at the native
+boundary. Existing user values remain authoritative. Configuration reset lives at the right edge of
+the Configuration title. Backup periods/modes use aligned horizontal choice controls. Configuration
+URL and clone source fields show complete example addresses. About displays the canonical mark and
+version, a complete selectable preference path (double-click opens its containing folder), and a
+configured `biugle/gitgt` repository link. It does not show old release
+history when no update is offered. Text inputs preserve the native Copy/Paste context menu; the rest
+of the WebView still suppresses the default Back/Reload menu.
+
+Configuration pages keep switches together and selectors together. About aligns its complete settings
+path to the right and opens the public repository through the system browser using a blue external
+link. `app.config.json.repositoryPlaceholder` supplies its display/click target until the canonical
+repository is configured; it never activates publication or updater feeds.
+
+Development has separate preference/cache paths from production. Explicit settings import/export is a
+user action; neither channel automatically reads or copies the other's preferences. Legacy default-light
+palette choices migrate to the current identity without changing other manual/future preferences.

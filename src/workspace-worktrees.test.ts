@@ -1,0 +1,99 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { Worktrees } from './workspace-worktrees'
+import { nativeCall } from './lib/api'
+import { emptyWorkspace } from './lib/workspace'
+import { repositoryText } from './repository-copy'
+vi.mock('./lib/api', () => ({ nativeCall: vi.fn() }))
+afterEach(() => {
+  document.body.replaceChildren()
+  vi.resetAllMocks()
+})
+async function setup() {
+  const repo = { id: '/repo', root: '/repo', name: 'repo', groupId: 'default', isWorktree: false }
+  let form!: HTMLFormElement
+  let submit!: (form: HTMLFormElement) => Promise<unknown>
+  const actions: { action: () => void }[] = []
+  vi.mocked(nativeCall).mockImplementation(async (command) => {
+    if (command === 'git_worktree_list') return [] as never
+    if (command === 'git_branches')
+      return {
+        branches: [
+          { name: 'main', kind: 'local' },
+          { name: 'feature', kind: 'local' },
+          { name: 'origin/main', kind: 'remote' },
+        ],
+      } as never
+    return { path: '/worktree', head: 'a'.repeat(40), branch: 'feature' } as never
+  })
+  const open = vi.fn(async () => {})
+  const host = {
+    state: emptyWorkspace,
+    activeRoot: () => repo.root,
+    disposed: () => false,
+    epoch: () => 0,
+    groupName: () => 'Default',
+    t: (key: Parameters<typeof repositoryText>[1]) => repositoryText('en', key),
+    show: (_title: string, body: string, callback: typeof submit) => {
+      form = document.createElement('form')
+      form.innerHTML = body
+      document.body.append(form)
+      submit = callback
+      return form
+    },
+    menu: (_title: string, items: { action: () => void }[]) => actions.push(...items),
+    error: vi.fn(),
+    save: vi.fn(async () => {}),
+    open,
+  }
+  await new Worktrees(host).worktrees(repo)
+  actions[0].action()
+  await Promise.resolve()
+  return { form, submit, open }
+}
+it('creates a new branch from an explicit start point and keeps the proposed destination synchronized', async () => {
+  const { form, submit } = await setup()
+  const name = form.elements.namedItem('name') as HTMLInputElement
+  const branch = form.elements.namedItem('branch') as HTMLInputElement
+  const base = form.elements.namedItem('base') as HTMLSelectElement
+  const destination = form.elements.namedItem('destination') as HTMLInputElement
+  name.value = 'isolated-work'
+  name.dispatchEvent(new Event('input'))
+  expect(branch.value).toBe('isolated-work')
+  expect(destination.value).toBe('/.gitgt-worktrees/repo/isolated-work')
+  base.value = 'refs/remotes/origin/main'
+  await submit(form)
+  expect(nativeCall).toHaveBeenLastCalledWith(
+    'git_worktree_create',
+    expect.objectContaining({
+      branch: 'isolated-work',
+      createNewBranch: true,
+      base: 'refs/remotes/origin/main',
+    }),
+  )
+})
+it('shows only local branches for existing mode and does not send a misleading start point', async () => {
+  const { form, submit, open } = await setup()
+  const mode = form.elements.namedItem('mode') as HTMLSelectElement
+  const existing = form.elements.namedItem('existing') as HTMLSelectElement
+  mode.value = 'existing'
+  mode.dispatchEvent(new Event('change'))
+  expect(form.querySelector<HTMLElement>('[data-base]')?.hidden).toBe(true)
+  expect(form.querySelector<HTMLElement>('[data-new]')?.hidden).toBe(true)
+  expect([...existing.options].map((option) => option.value)).toEqual(['main', 'feature'])
+  existing.value = 'feature'
+  await submit(form)
+  expect(nativeCall).toHaveBeenLastCalledWith(
+    'git_worktree_create',
+    expect.objectContaining({
+      branch: 'feature',
+      createNewBranch: false,
+      base: null,
+    }),
+  )
+  expect(open).toHaveBeenCalledWith(
+    expect.objectContaining({ isWorktree: true, parentRoot: '/repo' }),
+  )
+  mode.value = 'new'
+  mode.dispatchEvent(new Event('change'))
+  expect(form.querySelector<HTMLElement>('[data-base]')?.hidden).toBe(false)
+})

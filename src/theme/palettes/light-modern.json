@@ -1,0 +1,29 @@
+{
+  "id": "light-modern",
+  "label": "Light Modern",
+  "group": "light",
+  "dark": false,
+  "swatches": ["#ffffff", "#005fb8", "#a31515", "#0000ff"],
+  "ui": {
+    "bg": "#ffffff",
+    "panel": "#f8f8f8",
+    "panelAlt": "#ffffff",
+    "border": "#e5e5e5",
+    "fg": "#3b3b3b",
+    "muted": "#616161",
+    "accent": "#005fb8",
+    "accentFg": "#ffffff",
+    "success": "#388a34",
+    "warning": "#bf8803",
+    "danger": "#e51400",
+    "hover": "#f2f2f2",
+    "active": "#e8e8e8",
+    "selection": "#add6ff",
+    "activityBar": "#f8f8f8",
+    "titleBar": "#f8f8f8",
+    "tabBar": "#f8f8f8",
+    "statusBar": "#f8f8f8",
+    "tab": "#ffffff",
+    "shadow": "rgba(15,15,30,0.12)"
+  }
+}

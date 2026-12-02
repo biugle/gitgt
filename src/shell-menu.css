@@ -1,0 +1,66 @@
+@layer components {
+  .repository-menu {
+    position: fixed;
+    z-index: 150;
+    margin: 0;
+    width: max-content;
+    min-width: 190px;
+    max-width: min(360px, calc(100vw - 16px));
+    padding: 4px;
+    border-radius: var(--r-popup);
+    background: var(--c-panel);
+    box-shadow: var(--elev-popup);
+  }
+  .repository-menu h2 {
+    padding: 4px 8px;
+    color: var(--c-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-medium);
+  }
+  .repository-menu-items {
+    display: grid;
+    max-height: 60vh;
+    overflow: auto;
+  }
+  .repository-menu-items button {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 28px;
+    padding: 3px 8px;
+    border-radius: var(--r-row);
+    font-size: var(--text-sm);
+    text-align: left;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .repository-menu-items small {
+    color: var(--c-muted);
+    font-size: var(--text-xs);
+  }
+  .repository-menu-items button:hover:not(:disabled) {
+    background: var(--c-hover-soft);
+  }
+  .repository-menu-items button:focus-visible {
+    outline: 1px solid var(--c-accent);
+    outline-offset: -1px;
+  }
+  .repository-menu-items button:disabled {
+    opacity: 0.4;
+  }
+}
+
+.repository-menu-label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.repository-menu-items small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}

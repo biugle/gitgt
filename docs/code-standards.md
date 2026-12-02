@@ -1,0 +1,64 @@
+# Code standards
+
+GitGT is a foundation to replace and extend, not a catalogue of unrelated product features. Keep the
+smallest coherent implementation that fulfills the requested behavior.
+
+## Ownership and readability
+
+- One module owns one responsibility. Separate views, preference normalization, native boundaries,
+  downloads, release metadata and lifecycle management. Keep public interfaces small.
+- Prefer direct code, descriptive names and early returns. Extract a shared abstraction only when real
+  callers share a contract; avoid speculative frameworks, duplicate defaults and generic managers.
+- Keep functions readable and failures actionable. Never swallow persistence, import, update or release
+  errors; optional first-paint caches may fail without blocking authoritative settings.
+- Remove unused code, imports, obsolete assets and abandoned generated files with a change. Avoid
+  commented-out implementations, accidental empty directories, broad `any`, unsafe casts and ignored
+  type errors. Explain a necessary exception beside its owner.
+- Prettier owns TypeScript/JavaScript/CSS/HTML/JSON/Markdown/YAML formatting. Rust uses rustfmt.
+  `pnpm format:check` and `cargo fmt --check` run before committing or publishing. Do not weaken checks.
+
+## Configuration and localization
+
+- Product identity/version/window/update/budgets/appearance choices belong to `app.config.json`; website
+  assets/domain belong to `site/site.config.json`. Runtime versions and links use those sources or actual
+  release assets, never copied literals. Stable protocol identifiers and documented design tokens may be
+  constants; do not turn every internal detail into an option.
+- Use Chinese semantic i18n keys: `t('欢迎使用', { name })`. Keys describe intent and remain stable when copy
+  changes. Update every registered language together; keep placeholder names identical. Put new
+  catalogs behind the shared locale registry, and test key/placeholder parity.
+- First-use defaults read the user's system language, OS and color scheme. Match supported regional
+  languages, preserve manual choices, and never save an implicit website language as a manual override.
+- JSON preference names and IPC commands are stable machine contracts. Do not translate them when
+  changing a UI label. Normalize known fields independently; preserve future fields and versions.
+- Escape external strings before HTML rendering. A settings file, URL response or release body is data.
+  It must never contain executable rendering logic or run as remote JavaScript.
+
+## Resource and platform discipline
+
+- Use the OS WebView, system/local fonts and authored SVG icons. Check configured budgets before adding
+  runtime packages; explain and confirm an exception with the developer.
+- Allocate bounded input buffers, serialize persistence and write atomically. Dispose native/web
+  listeners and pending work. Use timeouts and cancellation for explicit requests, never idle polling.
+- Keep the website's screenshots, display effects, tooling, docs and download archives out of the desktop
+  package. Measure release artifacts and state exactly which processes a memory measurement includes.
+- Respect platform window conventions. Prefer official Tauri primitives and minimal capabilities; a
+  native file picker can expose only the file the user selects, not arbitrary application filesystem APIs.
+- Every icon-only button needs an accessible action name and a hover/focus tooltip; ellipsized text
+  must expose its complete value through the shared tooltip layer, including modal and disabled targets.
+- UI actions use pointer, text editing uses text, disabled actions use not-allowed, image inspection uses
+  zoom-in, and split controls use resize cursors. Preserve focus, alignment, contrast and reduced motion.
+- Reuse the shared select control for shell and website dropdowns; keep native value/form/change behavior,
+  keyboard choice/cancel, disabled state and focus restoration. Dispose its listeners with its page.
+
+## Tests and delivery
+
+- Test user behavior, malformed inputs, schema compatibility, limits, races and release integrity. Avoid
+  tests that simply restate the implementation. Keep type, formatting, runtime budget and script gates.
+- Run checks in sequence. User-requested `pnpm verify` covers the complete source gate and both frontend
+  builds; OS GUI acceptance and real signed two-version upgrades are separate validation.
+- Update the owning docs and `changes/unreleased.md` with behavior changes. Before release, require real
+  notes; `pnpm release:prepare` backfills an empty fragment from the actual reachable commit range.
+- Published version tags are immutable. Build every target before publishing one signed update manifest;
+  preserve concurrent history changes and use non-forced archival. Never claim unrun CI/OS checks passed.
+- Do not commit, tag, push, publish, install global hooks or add external integrations without the user's
+  authorization. Credentials stay in CI secrets; only public metadata belongs in the product configuration.

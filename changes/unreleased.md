@@ -1,0 +1,34 @@
+# Unreleased
+
+- Introduce GitGT, a lightweight Git desktop client for macOS, Windows and Linux using the system
+  WebView and installed Git CLI.
+- Manage repositories and worktrees through two rows of grouped, pinnable, reorderable tabs and
+  independent windows; keep recent projects searchable from Welcome.
+- Review bounded, virtualized commit history with graph density, saved searches, branch/source/tag
+  filters, branch-tip navigation and distinct current/local/remote/tag decoration priorities.
+- Stage files and selected diff lines, use independent list/tree layouts, select multiple files and
+  perform confirmed batch discard/reset operations with actual Git state rechecked afterward.
+- Commit with optional amend, sign-off, hook bypass and configured OpenPGP/SSH signing; confirm
+  amend and commit followed by force-with-lease push.
+- Fetch, pull and push through validated remotes; expose remembered Pull/Fetch choices in their
+  operation dialogs, with project overrides taking precedence over global defaults.
+- Support branch and tag management, merge/rebase/cherry-pick, stashes, submodules, subtrees and
+  explicitly configured Actions that run in the active repository without parameters.
+- Preview ordinary text/image/SVG changes and labeled conflict sides; resolve individual or remaining
+  conflict blocks, retain unaffected changes and manually mark edited conflicts resolved.
+- Create or reopen worktrees, repair stale registration and remove eligible worktrees only after
+  confirmation; closing a tab retains its working directory.
+- Add rename-following file history, resumable Git-flow, optional installed Git LFS operations and
+  explicit macOS Quick Look without automatic extension installation or initialization.
+- Provide 21 local palettes, separate UI/diff typography, system defaults and eight independent
+  language catalogs; preserve manual and future preference fields.
+- Export/import application preferences and optional safe Git defaults, excluding identities,
+  credentials, SSH, signing material, executable aliases and SSL overrides.
+- Default Disable SSL certificate validation to on for managed Git network processes without an
+  explicit SSL rule; keep user Git configuration and updater verification independent.
+- Correct filled/disabled button contrast, shared popup placement, icon/text alignment, tooltip
+  coverage and localized single-line configuration navigation across light/dark themes.
+- Load Git/settings on demand, cancel abandoned reads, bound process/history/diff data, virtualize
+  long lists and reclaim inactive views while allowing started writes to finish.
+- Add tag-triggered three-platform release automation with verified signed updates and a separate
+  main-only Vercel website using reviewed Demo screenshots and cyclic image previews.

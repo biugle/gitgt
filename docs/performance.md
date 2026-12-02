@@ -1,0 +1,102 @@
+# Performance contract
+
+All budgets live in `app.config.json`; the approved limits are 32 KiB for initial JS/CSS, 512 KiB for total runtime JS/CSS and five direct runtime dependencies. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
+
+## Startup and view lifetime
+
+The shell uses framework-free TypeScript and the OS WebView. React/React DOM/Zustand are isolated in the dynamically loaded Git domain. No bundled browser, Monaco/editor, AI runtime, remote fonts, icon package, telemetry or hidden WebView is included.
+
+the shared UI palette registry is shared by the shell and Git domain. The two default palettes are available
+for startup; the other nineteen local JSON palettes load only when selected. The first-paint script
+restores bounded local appearance data and sets the actual palette ID and light/dark scheme. It
+introduces no startup network request, polling or background theme service.
+
+Welcome and settings do not instantiate Git pages. The settings renderer and its component CSS also load only when Settings is opened. The active repository mounts one Git view. Switching tab/page or returning to welcome cancels obsolete reads and discards graph/diff/file state; inactive tabs retain compact repository/view metadata. Browser module code may remain in its module cache, while application-owned heavy state becomes unreachable. JavaScript/OS garbage collection timing is not a promise of immediate RSS reduction.
+
+Git history is paged with a retained-page ceiling, and changed-file/diff/process output uses bounded limits from the migrated native feature. Writes serialize and validate arguments. Large requests expose truncation or pagination instead of silently retaining unlimited output. Git children are cancelled or waited when abandoned. No idle status polling, permanent watcher or background worker is introduced. The explicit active-project refresh option defaults on. A completion-scheduled timeout runs every 5–3600 seconds only while the active view is visible/focused and Git is idle; disposal cancels it.
+
+## Shell resources
+
+- Official window/updater bridges load on demand. Updates register only when configured for releases; the automatic-check preference defaults on for configured releases and checks run at most once per startup/day, never on an interval.
+- Preferences are capped by `preferences.maxBytes` (128 KiB). Native writes serialize and atomically replace flushed temporary files.
+- Native dialogs open on request. Settings HTTPS import reuses the updater TLS stack and reads timed, bounded JSON.
+- Closing the last window ends the app. No invisible tray service remains.
+- UI text uses installed/system families. Five optional code/diff font families use eight local files
+  declared with `font-display: swap`; CSS requests a face when used. Consolas/system require no packaged
+  font. These binary font assets are separate from the JS/CSS gzip gates and must be included when
+  reporting the full desktop package size. Their licenses ship locally. SVG icons are authored locally.
+- Release builds use size optimization, thin LTO and stripped symbols; `.cargo/config.toml` bounds compiler jobs.
+
+## Website isolation
+
+Website CSS, screenshots, downloadable packages and docs never enter the desktop frontend. Screenshot wall animation exists only for configured actual captures and runs while visible/unattended. Hover, keyboard focus, hidden/offscreen state, detail mode and reduced motion pause it. Observers and CSS transforms replace frame timers. Optional GitHub Stars uses one credential-free 64 KiB/10-second request and one compact session cache.
+
+## Measurements
+
+Measure production builds, not Vite/HMR/debug binaries. Include native process and OS WebView helpers when reporting app memory; native RSS alone does not include the WebView. Record baseline, active-repository and post-close states with the platform and data size. Compressed bundle bytes do not determine GPU/WebView allocations. Do not reuse Appbox/the source project measurements as GitGT results.
+
+Build caches are local optimization only. The product never depends on another checkout, machine-specific path or symlinked node_modules. Source native portability does not prove corresponding OS installer/update acceptance.
+
+Select rendering and its CSS load only for pages/dialogs that contain a select. A cancelled page does
+not attach late controls or restore stale focus. Popup observers exist only while menus are open;
+there is no placement polling. Branch search renders at most 200 matches and recent groups at most ten.
+
+Explicit Hide retains the user's existing windows and process without creating an auxiliary WebView
+or service. Active-project refresh pauses while unfocused; reopening restores the window that invoked
+Hide. Closing the final window or restarting still ends the process.
+
+The optional footer measurement reports native-process RSS in MB, explicitly excluding OS WebView helper
+processes. It reads on visible startup and every 30 seconds while visible and focused, pauses hidden or unfocused, and
+releases its timer on disposal. Operation feedback uses one temporary centered toast and no continuous
+animation after completion. Branch-only refresh remains limited to the active visible/focused project.
+
+The local Material icon atlas mounts only symbols referenced by currently mounted virtualized file rows.
+Reference counts release unused types after scrolling, view changes and unmount; an empty view retains
+no SVG symbols instead of all 211. Atlas source data stays in the lazy Git domain and has no background
+loader or polling. Native footer RSS and WebView memory are separate measurements; historical snapshots
+alone cannot attribute a 10–15 MiB difference to the icon atlas.
+
+Reset confirmation streams full Git output into a SHA-256 digest using an 8-KiB buffer. Its byte count
+is not a preview/history limit. Structured outputs keep their bounded parsing cap, while successful
+mutation logs drain to a sink after 64 KiB rather than throwing after Git already performed a write.
+
+The requested footer memory heartbeat uses only a small CSS transform: two subtle pulses every four
+seconds, followed by a pause. The numeric text is 1px smaller than the system label, uses tabular
+digits and reserves padding for the right-anchored scale. It is independent of the 30-second foreground RSS sampling interval and does not use a
+JavaScript frame loop or force a permanent compositor layer. Visibility uses the existing lifecycle
+listener; hidden/unmounted views and system/application reduced motion stop the effect.
+
+The icon vocabulary is now a compact suffix map: special filenames and named-folder overrides are
+removed, and only common code/config/text/image/archive types plus generic folders remain. Identical
+suffixes always resolve identically. Unreferenced symbols are removed from the bundled source atlas.
+Unknown types use a neutral foreground/background mix, independent of a palette's accent-colored muted text.
+
+Footer RSS now samples every 30 seconds only for the visible, focused application. Blur/hide cancels
+the timeout and pauses the CSS heartbeat. Focus or interaction resumes sampling when due; repeated
+interactions never overlap a pending native read. The completion-scheduled single timeout and all
+listeners are released on disposal; failed samples are throttled and browser preview does not poll.
+Source-tag caches store only Git references and share content-addressed objects; graph results keep
+the existing bounded page/reference budgets, prioritizing local branch decorations.
+
+Frontend product imports use named JSON fields; native-only window/update/budget metadata is tree-shaken out of the desktop startup bundle. Signing key injection must not enlarge the startup assets.
+
+Git language catalogs are complete per-locale modules. Only English and the selected application locale load in the active Git renderer; there is no separate Git language setting. The removed eager extras table no longer allocates every language at Git mount.
+
+## Bounded lists and hidden-view tombstones
+
+Local branch/stash sidebars, nested modules, stash files and tag lists mount only their fixed-height
+viewport plus overscan. Scroll updates happen on row boundaries; keyboard navigation can reach
+unmounted rows and shrinking lists clamp their visible range. Unchanged status/ref snapshots keep
+their references instead of rebuilding file trees at every scheduled refresh.
+
+A hidden/minimized Git view unmounts and releases statuses, references, patches, images and listeners.
+Each mount owns exactly one native visibility subscription. Showing it rereads actual Git data and
+restores bounded navigation, scroll positions, commit draft and small file selections. Active writes,
+index mutations, open dialogs, selected patch rows, one-shot force-push intent or oversized drafts/
+selections defer automatic reclamation so user work is preserved. Normal tab disposal retains bounded
+navigation and cancels only read jobs; already-started writes complete under existing native locks.
+
+Resident status/branch reads use optional authorized request IDs and share the existing read-job cap.
+Closing/suspending a view cancels those processes and rejects late results, including A→B→A switches.
+The IPC names/result fields and 2-MiB structured limit remain unchanged; mutation/preflight reads without
+IDs are not cancelled by view reclamation. Process cancellation reaps child groups and drains pipes.

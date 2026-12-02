@@ -1,0 +1,29 @@
+{
+  "id": "gruvbox-dark",
+  "label": "Gruvbox Dark",
+  "group": "dark",
+  "dark": true,
+  "swatches": ["#282828", "#fabd2f", "#b8bb26", "#fb4934"],
+  "ui": {
+    "bg": "#282828",
+    "panel": "#282828",
+    "panelAlt": "#32302f",
+    "border": "#3c3836",
+    "fg": "#ebdbb2",
+    "muted": "#a89984",
+    "accent": "#fabd2f",
+    "accentFg": "#282828",
+    "success": "#98971a",
+    "warning": "#d79921",
+    "danger": "#fb4934",
+    "hover": "#32302f",
+    "active": "#32302f",
+    "selection": "#689d6a40",
+    "activityBar": "#282828",
+    "titleBar": "#282828",
+    "tabBar": "#282828",
+    "statusBar": "#282828",
+    "tab": "#282828",
+    "shadow": "rgba(0,0,0,0.5)"
+  }
+}

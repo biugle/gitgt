@@ -1,0 +1,29 @@
+{
+  "id": "solarized-dark",
+  "label": "Solarized Dark",
+  "group": "dark",
+  "dark": true,
+  "swatches": ["#002b36", "#268bd2", "#2aa198", "#859900"],
+  "ui": {
+    "bg": "#002b36",
+    "panel": "#00212b",
+    "panelAlt": "#003847",
+    "border": "#2b2b4a",
+    "fg": "#839496",
+    "muted": "#586e75",
+    "accent": "#268bd2",
+    "accentFg": "#000000",
+    "success": "#859900",
+    "warning": "#b58900",
+    "danger": "#dc322f",
+    "hover": "#003846",
+    "active": "#005a6f",
+    "selection": "#274642",
+    "activityBar": "#003847",
+    "titleBar": "#002c39",
+    "tabBar": "#004052",
+    "statusBar": "#00212b",
+    "tab": "#002b36",
+    "shadow": "rgba(0,0,0,0.5)"
+  }
+}

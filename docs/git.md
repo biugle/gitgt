@@ -1,0 +1,365 @@
+# Git behavior
+
+## Optional review and workflow tools
+
+File context menus open a dedicated file history that follows renames and previews each commit using
+its historical path. Reads are anchored to a commit, cancellable, capped at 100 entries per page and
+three retained pages; rows and text previews are virtualized. macOS Quick Look is explicit and uses
+the system viewer, with an 8-MiB file/blob cap and one owned process. Historical files live in an
+owned temporary directory removed when the viewer closes; application/window exit closes its viewer.
+
+Mark Resolved stages manually edited conflict files without replacing their contents. Every selected
+file is preflighted for actual unmerged status, safe paths and remaining conflict markers before any
+staging. The Git conflict menu also supports marking all conflicts resolved. Unsupported or stale
+state fails visibly; actual index state is rechecked after staging.
+
+Git → Git-flow opens a lazy wizard implemented with ordinary Git commands, without downloading an
+extension. Initialization writes repository-local branch/prefix configuration. Feature, release and
+hotfix start from the configured development/production branches. Finish confirms no-fast-forward
+merges, optional release tag creation and ordinary branch deletion. Dirty working trees and active
+Git operations block unsafe transitions. A bounded repository-local pending plan survives conflicts;
+resolve/continue the Git operation, then resume the wizard. Clearing the plan keeps commits/branches.
+No Git-flow operation pushes to a remote or silently adds force flags.
+
+Git → Git LFS is optional and loads only when opened. Tool absence leaves a clear unavailable state;
+the product neither installs Git LFS nor initializes it automatically. Explicit initialization uses
+`git lfs install --local`, refuses external hooks directories and never overwrites existing hooks.
+Track/untrack changes root `.gitattributes`; fetch/pull/push/checkout and verified prune use fixed
+validated arguments. Push confirms uploading objects only, without pushing branch references.
+Prune verifies the selected remote through ephemeral command configuration, without persisting it.
+Output is drained and display-capped, with a 900-second operation deadline. All writes use the same
+serialization and actual-status refresh boundary as ordinary Git operations.
+
+The Git toolbar covers commit, pull, push, fetch, branch, merge, stash, reset, refresh, tag, worktree, remote navigation, file manager, terminal and repository settings. Left navigation contains file status/history and grouped local branches, tags, remotes and stashes.
+
+## Repository creation
+
+Welcome supports adding an existing repository, clone from URL, creating a local repository, scanning a selected directory and repository groups. Clone accepts destination/name, branch and recursive-submodule choice. Git credentials remain with the system Git/SSH environment; the app does not persist credential-bearing remote URLs in diagnostic logs.
+
+## Staging and commits
+
+File status has staged and unstaged collections, list/tree layouts, selected-file diff and commit editor. Each action runs against the active repository directory. Git state is reloaded after staging, unstaging, discarding, resolving and committing; UI state does not substitute for actual index status. Amend, author override, sign-off and bypass-hook options retain the migrated native contracts.
+
+Conflict files carry a leading warning indicator. Moving one to the staged presentation creates a pending-resolution visual entry; it remains unmerged in Git until resolution succeeds. Committing is disabled while any actual unmerged entry remains. Resolution names the active operation's current/incoming sides; Git rebase can reverse the everyday meaning of ours/theirs. Choosing both keeps both sides' contents; binary and unsupported conflict forms must expose a useful error instead of corrupting content. A file is marked resolved only after content and index updates succeed and Git no longer reports it unmerged.
+
+Destructive discard/reset/delete operations show their consequence and require confirmation. Confirmation does not silently add Git force flags.
+
+## Worktrees
+
+Worktree creation uses a validated name with a UUID suffix by default; the name and destination can be edited. A created worktree opens as a tab in the original repository's group unless another group is chosen. Closing its tab unloads the view and leaves the worktree intact.
+
+The worktree selector reads Git's current registered worktrees, including ones created externally.
+Existing entries can be reopened; deletion from the list requires a second confirmation. Main, locked,
+stale and still-open worktrees refuse removal with recovery information. The deletion action does not
+silently close a tab; the user closes open worktree views first. Dirty worktrees remain protected by
+Git's normal removal checks, without an implicit force flag. Never manually recursively delete a user
+directory as a replacement for `git worktree remove`.
+
+## History and data lifetime
+
+Explicit toolbar/menu Refresh invalidates the active preview even when Git's porcelain status and
+branch tips are identical: external edits can remain M or U. This preserves the unchanged status
+snapshot optimization while rereading selected text/image/conflict content. Automatic status-only
+schedules do not unconditionally reload previews or clear diff-line selections.
+Successful Fetch also invalidates history for tag/source-only updates. Background Fetch avoids a
+second invalidation when the branch refresh already changed the graph epoch.
+Creating or deleting tags explicitly invalidates history even when no branch tip moved.
+Reloading the same preview keeps its container and previous content until the replacement arrives;
+resolution controls remain disabled during the read. Changing files clears the old content immediately.
+
+History rows offer compact/default/comfortable presentation with identical commit data. Normal history pages contain up to 200 commits and retain three pages (600 rows); light mode uses 100 per page (300 retained). Graph references are capped at 5000 normally and 2000 in light mode. Tag/stash file views also retain at most three pages. Diff preview is capped at 200 KiB/2000 lines, halved in light mode. Graph references, search/filtering, changed files, metadata and diff load on request. Paged history and diff output use bounded limits. Changing view, tab or repository cancels obsolete requests and releases heavy state. Writes serialize per repository; shared-worktree Git operations must also respect shared repository locks.
+
+## Platform integrations
+
+Open remote, reveal in file manager and launch terminal use explicit platform adapters. Git paths are data, passed as argument values. Native APIs are available only in the desktop application; browser preview remains read-only UI.
+
+## Native resource limits
+
+`src/features/git/lib/gitUiLimits.json` owns migrated graph/read limits: up to eight concurrent read jobs, 1 MiB normal graph output or 512 KiB light output. A view close cancels reads and clears its retained pages/patch; restoring navigation retains scalars rather than commit objects.
+
+Directory scan stops at depth four, 10,000 visited directories or 1000 repositories; it does not follow directory symlinks and skips `.git`, `node_modules`, `target`, `dist` and `.cache`. Clone has bounded output, a 180-second deadline and cancellation; failed partial destinations remain for the user to inspect or remove rather than being silently deleted.
+
+Configured Git Actions retain an explicit script runner with output/exit/cancel events. The backend only runs a matching stored action. The editor task system and arbitrary user-supplied shell IPC are excluded; cancellation reaps its process group.
+
+## Branch navigation and anchored menus
+
+The sidebar branch list contains only local branches. A single click locates the branch's latest
+commit in history; a double click requests checkout. The sidebar has no search input. The status-bar
+branch name and “All branches” sidebar row open the same shared searchable local/remote dialog,
+with the current branch pinned, ten recent entries per group and up to 200 search results. A row click
+requests checkout; right-click exposes checkout-as, copy, rename, merge, rebase, fetch and confirmed
+deletion. Mutations keep native validation, confirmation and actual-status refresh.
+
+History filters belong exclusively to their controls. Sidebar/parent/commit jump actions preserve scope,
+branch, order, remote/tag choice and search. Legacy branch-list IDs remain abbreviated for compatibility; branch-tip navigation resolves the full
+commit ID through a cancellable validated local-ref read. A cancellable native streaming locator uses that exact
+query and order to load the target page without retaining older pages. If the target is excluded by
+filters, the page explains this and shows its details without changing filters or checking out a branch.
+History search includes a one-click clear action and a common-search menu with search/add/edit/delete.
+Saved searches are separate from commit messages and bounded to 20 unique, single-line entries of
+512 UTF-8 bytes each; typing does not continually write search history.
+
+“View remote” uses a repository glyph and the existing validated native remote-opening action.
+Git hosting services are not guessed from a generic external-link icon or fetched artwork.
+
+Popup placement uses measured viewport geometry and the actual trigger. Menus open below or flip above
+when needed, keep a 4px trigger gap and 8px viewport margin, and scroll within the available height.
+Pointer context menus stay at the pointer with edge clamping. Coordinate conversion accounts for
+translated/scaled dialog containing blocks. Git picker, history/options/actions/ref menus and shell
+worktree/group/select menus share this contract. Resize or scrolling outside a popup dismisses it;
+dismissed or obsolete worktree reads cannot reopen a menu. Closing menus releases observers/listeners.
+
+Branch-name search/creation disables system capitalization, spelling corrections and autocorrect
+so technical ref names retain the exact typed case.
+
+## Explicit commit signing
+
+Git Settings → Commit signing configures OpenPGP or SSH in global or current-project Git configuration.
+It writes only gpg.format, user.signingkey and the selected signing executable; “Use global” removes
+only the local signing overrides. Private-key contents and passphrases never enter app preferences.
+SSH accepts a key path or an agent-backed public key; OpenPGP accepts an existing key ID/fingerprint.
+The system Git/signing agent owns key availability and unlock prompts.
+
+Sign commit is separate from Signed-off-by. It is disabled without a configured key/supported format.
+The backend rechecks effective configuration immediately before the commit. An explicit selected
+signature uses --gpg-sign; an ordinary commit uses --no-gpg-sign even when commit.gpgsign is enabled
+externally. A signing failure never retries unsigned, and keeps the draft/index available. The app does
+not override signing of merge/rebase continuation commands; per-commit options are disabled during
+those operations and Git's operation settings apply.
+
+## Current interaction refinements
+
+Sidebar local branches locate their tip on one click and checkout directly on double-click. Git
+errors block unsafe switches without an extra confirmation. Cherry-pick's options dialog is its
+execution boundary; no second prompt follows OK. History filters change only through their own
+controls. Ref labels occupy their visible width after truncation, remote refs use brighter neutral
+borders/text, HEAD has a stronger badge and the effective identity's author email highlights names.
+SHA, commit subject/body and repository paths support double-click copying; paths remain selectable.
+
+Delete, discard, stage/unstage and ignore use the complete selected file set, preserving staged vs
+worktree selection. Reset-all and reset-and-return explicitly remove untracked new files with Git's
+`clean -fd`; confirmations explain that ignored files and nested repositories remain protected. The
+legacy IPC default retains untracked files. Reset-and-return checks its status fingerprint and target
+again before destructive operations, and appears last in the reset menu.
+
+Pull presents remote, credential-redacted URL, remote branch, local target, refresh, operation options
+and OK/Cancel. Its sole dialog confirms the selected merge/rebase behavior.
+The native request rechecks URL, current/local heads and clean state, fetches that ref and integrates
+using Git's pull configuration. Actions confirm once, execute quietly and expose failure output.
+Submodule and subtree lists load only when expanded; registration paths, refs, clean state and heads
+are validated. Submodule init/update/sync/removal and subtree add/configure/pull/push/split/removal use
+the installed Git. Git subtree availability is checked; no tool or hook is installed automatically.
+Existing subtree trailers are discovered within a bounded 200-commit scan; older prefixes can be
+registered explicitly through configuration. Subtree removal stages tracked deletion and clears only
+its corresponding GitGT registration. Remote writes happen only from an explicit user operation.
+
+Image previews compare HEAD/index/worktree or commit/parent versions for PNG/JPEG/GIF/WebP/BMP/SVG.
+Each side defaults to 2 MiB and caps at 8 MiB; raster dimensions are checked before encoding, and SVG
+is rendered only as an image after active/external elements and entities are removed/refused. Blob
+URLs and cancelled reads are released on change/unmount. Gravatar receives a normalized email hash,
+uses no referrer and falls back on load failure. Large-file configuration covers HTTP upload buffering
+and installed Git LFS preferences; LFS is an external extension, not bundled Git functionality.
+
+Ctrl/Cmd+A in a file list selects every file in that list's current filter, including collapsed tree
+children. Selection stays scoped to staging or changes; editable fields keep native text selection.
+
+Sidebar Tags sits below All branches and opens the tag browser. The top Tag action opens the shared
+Add/Remove tabs, preserving paged tag selection, creation, checkout/push and guarded deletion.
+
+## Current staging, history and workspace behavior
+
+Local branches carry ahead/behind counts from actual upstream tracking. The active visible/focused
+project refreshes branch tracking at its configured interval, at least every three minutes when status
+refresh is disabled; switching projects or branches refreshes immediately. With background fetch enabled, foreground activity and the active schedule fetch no more often than every 15 minutes so tracking counts can reflect server changes. History defaults to all refs,
+remotes and tags. Filter and independent staging/change list-tree choices persist as bounded per-repository
+scalars; external navigation never edits filters. Current local HEAD uses a solid accent badge without
+changing normal commit or badge ordering. Branch labels truncate in the middle beyond 25 characters;
+tags beyond 10. Short local branches stay whole, while commit subjects reserve roughly 30 characters.
+Overflow refs are used only when space is exhausted and expose newline-separated complete names.
+
+Skip hooks is second in commit options and appears after Amend below the editor. Normal commit is direct;
+Amend confirms. The one-shot red option is commit followed by force-with-lease push, never a Git force-commit.
+It enables and highlights the first push checkbox, confirms before the commit/push and resets after success.
+Partial staging rebuilds the exact native preview context before applying selected rows; stale client patches
+are rejected. Native copying preserves selected content while excluding diff markers and line numbers.
+File menus share relative/absolute path copying and platform folder reveal. Status colors and file-type
+glyphs are consistent across staging, history and stashes, with 4px spacing and centered columns.
+
+Images use only side-by-side or latest-result preview, including stashes. Apply stash has a keep-after-apply
+checkbox: enabled applies; disabled pops. Interactive rebase supports contiguous multi-selection squash
+with the prior base and expandable grouped commit rows, refusing merge/segment boundaries.
+
+Worktree creation proposes a UUID name, a branch/ref picker and
+`<main-parent>/.gitgt-worktrees/<main-name>/<name>`. Its menu offers repair/prune of registrations and
+retains its parent while a nested context menu is open. Closing waits for writes before revoking a grant;
+switching projects releases obsolete reads and remains available during operations. Project deletion
+confirms separately, defaults to removing records only and optionally deletes the local folder, with
+root/home/symlink/linked-worktree and traversal protections. Submodules use nested module frames; subtrees use
+an embedded-tree glyph; Worktree retains its distinct dashed-folder identity.
+
+Actions run stored scripts in the active project with no parameters or separate cwd. Their editor has
+no execution history. The three presets select OS-native syntax; tag synchronization fetches/prunes
+against origin without deleting all tags before a failed fetch. Actions confirm once and show only failure
+output. Clone waits for cancellable ls-remote verification of the current URL before enabling destination
+selection/Clone; valid sources propose the configured base plus repository name and stale results cannot
+authorize a different source. Pull keeps its source on one row and the branch footer provides Fetch sync.
+
+History double-click queries actual local/remote branch tips at the commit, independently of decoration
+filters. Its confirmation dialog chooses a branch; a remote target offers an editable local name and
+creates a tracking branch, validating both ref tip and name again. An existing matching local branch
+switches directly; an existing different tip refuses. Only a commit with no branch tips proposes detached
+HEAD. Symbolic remote HEAD refs are excluded. OK is the sole dialog confirmation.
+
+When branch tips or upstream counts change, the active graph invalidates its reference snapshot while
+keeping filters and its visible commit anchor. Identical branch reads do not reload history. A checkout
+dialog that advertised a branch refuses a disappeared tip instead of silently proposing detached HEAD.
+
+Unedited legacy Action presets are recognized by their stable ID or original preset name and exact
+script content (normalizing CRLF and outer whitespace only). Their returned scripts follow the current
+OS. Custom names/commands remain untouched, original IDs/revisions stay stable, and reading never rewrites
+the saved file. The runner resolves the same migrated script before execution.
+
+Git preset/default/preview/credential/commit-limit JSON under `src/features/git/lib/` is the single source
+consumed by both TypeScript and Rust `include_str!`. There are no generated native JSON copies to drift.
+`pnpm configure` owns product/platform metadata, not an independent set of Git defaults. The separate
+native command registry remains an IPC security contract.
+
+## Diff selection and destructive worktree controls
+
+Side-by-side text diffs have independent bounded horizontal scroll panes and synchronized vertical
+scrolling. Long lines stay inside their own pane. Row selection adds a faint accent overlay without
+replacing the addition/deletion colors. A click selects a row without selecting its text; dragging
+text leaves the row selection unchanged. Keyboard/context-menu copying prefers the actual selected
+text, excludes line numbers and diff markers, and otherwise copies the selected rows. Detached HEAD
+gets an explicit solid-accent HEAD badge; an attached HEAD keeps its normal local-branch badge and
+ref order. Tracking badges use contrast appropriate to the current-branch background.
+
+The worktree context menu separately offers normal Delete and red Force delete. Force requires an
+explicit confirmation naming uncommitted/new files and passes only one `--force` to Git. Main,
+locked, stale/moved and still-open worktrees retain the same native protection. The toolbar folder
+action opens the current project's working directory, including a worktree's own directory.
+
+History refreshes after checkout preserve the visible commit anchor and selected row whenever the
+user's filter query is unchanged. A detached HEAD only updates its badge; the filter bar has no
+return-to-branch button and no automatic branch checkout. Global Git preferences use Switches;
+externally configured extended modes remain intact until explicitly edited. Conflict list rows and the resolution
+strip display an orange warning glyph until actual Git status no longer reports a conflict.
+
+File rows use the compact bundled Material suffix atlas and generic folder glyphs across changes, staged files,
+stashes and commit details; status colors are separate from glyph artwork. Clone source placeholders
+include HTTPS, SSH/scp and Git examples. Debounced native validation shows loading in the input, then
+success/error icons; obsolete results cannot replace the state for the current source.
+
+## File rows, remote origins and operation output
+
+File rows share centered status/icon/name columns with 4px gaps. Files use only a compact common-extension map; identical suffixes always share a glyph and all
+folders use the generic open/closed pair. README.md and .markdown use the Markdown glyph; unknown files use a neutral theme-aware document. Rename rows include source/destination
+tooltips, and unstaging a staged rename resolves both paths from fresh native status.
+Discarding worktree edits preserves the staged rename and restores its indexed content.
+History detects renames with 50% similarity and at most 200 rename candidates.
+
+Branch selectors in Pull and the history scope menu support search. After date order, remote origin
+selection defaults to all configured origins; one origin renders only its name. Selecting an origin
+filters remote commits/decorations while preserving local branches; it persists independently from
+scope, order, tags and remote visibility. Detached HEAD adds a selected sidebar entry and retains named
+local branch tips alongside HEAD in current-scope history, including after reopening without altering the visible filters or moving refs.
+The tag synchronization preset appears third. Branch deletion names its target in right-aligned warm
+warning text rather than muted context.
+
+Reset-and-return hashes complete status/diff streams with an 8-KiB buffer; large diffs do not consume
+a history-page buffer or cause a false memory-limit failure. Confirmed fingerprints still reject
+intervening changes. Structured reads retain 2 MiB, graph reads 1 MiB (512 KiB light), preview
+200 KiB/2000 lines by default, and operation display logs 64 KiB per pipe. Successful mutation logs
+are drained/truncated, preserving the process result; errors remain visible and timeouts still reap helpers.
+
+## Unified recovery and reference sources
+
+The Git menu recovery entry diagnoses index/HEAD/config/packed-ref locks, operation lock aliases
+(rebase, merge, cherry-pick), operation directories and ref locks. Scans are bounded and refuse
+symlink files/directories. Only unchanged locks at least five minutes old with no detected holder
+can be removed, after confirmation; active/recent locks block execution.
+
+One confirmed action clears eligible selected locks, fetches remote branch refs and source-tag caches,
+imports missing local tags and safely returns to master, main or a recent local branch. Local-only and
+conflicting tags remain intact and are reported. Normal recovery preserves uncommitted changes and
+refuses incompatible checkout or an active operation. The separate unchecked reset option explicitly
+aborts operations and removes staged/working changes and untracked files, using a fingerprint from
+the confirmation preview. Changed HEAD, target or content blocks the destructive phase. Corruption,
+authentication and unsafe lock states are reported rather than force-cleared.
+
+Fetch updates `refs/remotes/<source>/*` and replaceable `refs/gitgt/remote-tags/<source>/*` caches,
+including remote HEAD. It never force-updates user local tags. History distinguishes local and remote
+tags; the single-source remote tag omits its prefix, while multiple-source prefixes use distinct colors.
+The visual hierarchy is current HEAD/branch, other local branches, remote HEAD, remote branches,
+local tags, then remote tags. Ahead and behind are both displayed with stronger current-branch contrast.
+Source selection now follows the date-order control.
+
+Pull exposes immediate merge commit, inclusion of merged messages, no-fast-forward and rebase choices.
+Defaults match the supplied reference: true/true/false/true. Fetch exposes all remotes, pruning stale
+tracking branches and storing all tags locally, defaulting to true/false/false. Confirming an operation
+remembers only choices differing from the effective settings in the repository's Git configuration;
+local choices take precedence over global values. Cancelling a dialog writes nothing. These controls
+are absent from the project configuration page; global defaults remain editable as Switches.
+Legacy IPC callers may omit operation options and retain their existing entry points.
+
+Explicit Fetch validates the selected remote URL before writes, respects its pruning choice and keeps
+source-tag caches separate from local tags. Storing tags uses ordinary non-forced Git fetch semantics:
+local-only tags remain and conflicting same-name tags report an error without replacement. Recovery
+retains its separately confirmed pruning behavior. Rebase ignores merge-only flags. Merge arguments
+explicitly follow the submitted choices; no-commit cannot stop Git's normal fast-forward without no-ff.
+
+The requested Disable SSL certificate validation default is on. GitGT applies the default only to its
+managed Git network child when no explicit global/local/URL-specific SSL rule or environment override
+exists. It never rewrites Git configuration to activate the default; user configuration takes
+precedence, and lookup failures do not silently weaken verification. Safe preference export/import
+still excludes SSL overrides. The application updater's HTTPS and package signatures are unaffected.
+
+The same Git objects can produce different histories under different scopes. For example, an already-fetched remote commit can remain outside the saved Current Branch scope
+while an All Branches view displays it. Fetch/Refresh do not rewrite manual filters. Matching All Branches,
+remote visibility, source and ordering exposes the same relevant branch/tag commits.
+
+Remote branches use warm emphasis above neutral local/source tags. Multiple source prefixes use subtly tinted blue/violet tones. Ahead and behind occupy separate contrasting bordered badges with direction arrows and spacing, including on the current branch.
+
+Branch/commit navigation first locates within the active filters. Only when the target is absent from the current scope but present under All Branches with the same remaining filters does navigation change scope to All Branches and locate the row. Missing commits or exclusions by other filters do not rewrite scope. No excluded-target banner is shown.
+
+History overflow counters contain tags only. Every branch/HEAD decoration is retained. Current branch/HEAD badges lead local branches, then remote HEAD and other remote branches, then local/source tags. Names use adaptive middle ellipsis inside the existing column; short local names are protected and every full name is available on hover. Tags alone may enter +N. Columns never expand because of decorations; extreme density can scroll inside the bounded badge strip.
+
+Cherry-pick closes its option dialog immediately after execution is requested; repository mutation and refresh continue, and errors/conflicts use the shared error surface. Conflict previews compare HEAD with the current working file using normal unified hunks, displaying both sides inside conflict markers instead of unsupported combined hunks. Partial staging remains unavailable until conflicts are resolved.
+
+Native Git menus apply enablement recursively through submenus. Continue/skip/abort and batch conflict resolution reflect the current repository operation/conflict state. The conflict submenu offers incoming/current/both for all conflicted files, using serialized native resolutions and a fresh status read; rebase side semantics retain their warning.
+
+Merged conflict previews load a bounded text-block view on demand. Each block supports current/incoming/both choices with a full-file fingerprint and block ID. Writes reject stale previews, preserve CRLF/diff3 context and prior choices, and remain unmerged until the final marker block is resolved. File-wide and menu-wide actions resolve only remaining text markers; binary/deletion conflicts retain their explicit whole-file handling. The final text resolution stages the file after rechecking native status.
+
+Conflict resolution is named separately from ordinary unified diff. It keeps the complete working
+file context and normal HEAD-relative additions/deletions around conflict blocks. Each remaining
+block shows labeled current/ours (red) and incoming/theirs (green) source panels, including an empty
+side for deletion conflicts, with theme-aware borders/tints. Color identifies the source, not an
+automatic deletion decision. Per-block and remaining-file resolution behavior is unchanged.
+
+## Language and copy contract
+
+English is the canonical Git UI catalog; each supported locale has a complete independent file with
+identical keys and compatible placeholders. Chinese common Git terminology is checked against
+standard Git GUI terminology (staged/unstaged files, checkout, stash and cherry-pick), while GitGT-specific workspace,
+worktree and recovery names retain product behavior. Buttons/headings omit decorative trailing
+ellipses. Runtime progress, errors and external Git output keep necessary punctuation/content.
+Operation IDs map to localized labels instead of leaking raw protocol names. English uses standard
+Git terms such as Amend last commit, Check out, Staged files, Unstaged files and View Remote.
+
+Worktree creation explicitly selects Create new branch or Use existing local branch. New mode names
+a new branch and resolves its start point from a local/remote branch, HEAD or commit SHA; it refuses
+an existing name rather than silently reusing it. Existing mode lists only local branches and has no
+start-point field, preserving that branch's actual tip. Git refuses branches already checked out in
+another worktree; creation never adds force/reset flags. Legacy IPC callers without a mode retain
+their original behavior. Worktree display name and destination remain independent from branch identity.
+
+The conflict-resolution view loads the ordinary HEAD-to-worktree diff as well as marker blocks.
+Normal additions/deletions outside markers remain colored. Reloading after a block choice retains the
+scroll container and anchors the next remaining block when possible, falling back to the prior position.
+Once all blocks are resolved, the ordinary staged preview uses the retained scroll position. Preview
+fingerprints, per-block writes and final authoritative index checks remain unchanged.
+
+Branch/HEAD badges use the same hue as their commit graph lane. Current/HEAD remains solid and bold;
+other local branches use stronger borders/tints than remote HEAD and remote branches. Tags retain their
+neutral lower-priority styling. Current badge text chooses black/white by contrast against the actual
+palette color, and palette changes recompute four foreground values once per mounted graph view.

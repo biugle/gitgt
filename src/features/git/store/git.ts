@@ -1,0 +1,643 @@
+import { sameGitStatus } from '../lib/gitStatusEqual'
+import { sameGitBranches } from '../lib/gitBranchesEqual'
+import { gitOperationLabel } from '../lib/gitOperationLabel'
+import { create, type UseBoundStore, type StoreApi } from 'zustand'
+import {
+  api,
+  errorText,
+  errorCode,
+  type GitStatus,
+  type GitBranches,
+  type GitIdentity,
+  type GitIdentityInfo,
+  type GitPreferences,
+  type GitBranchTarget,
+  type GitCommitOptions,
+} from '../lib/ipc'
+import { useWorkspace } from './workspace'
+import { useUi } from './ui'
+import { useTabs } from './tabs'
+import { t } from '../i18n'
+import defaults from '../lib/gitPreferenceDefaults.json'
+import { forgetGitGraph } from '../lib/gitGraphState'
+import { reportGitError } from '../lib/gitErrors'
+import type { GitLineSelection } from '../lib/gitLineSelection'
+export const DEFAULT_GIT_PREFERENCES: GitPreferences = defaults
+let readEpoch = 0
+const residentReads = new Map<string, Set<string>>()
+async function residentRead<T>(
+  root: string,
+  kind: string,
+  call: (id: string) => Promise<T>,
+): Promise<T> {
+  const id = `resident:${kind}:${crypto.randomUUID()}`
+  const reads = residentReads.get(root) ?? new Set<string>()
+  residentReads.set(root, reads)
+  reads.add(id)
+  try {
+    return await call(id)
+  } finally {
+    reads.delete(id)
+    if (!reads.size && residentReads.get(root) === reads) residentReads.delete(root)
+  }
+}
+const indexQueues = new Map<string, Promise<void>>(),
+  refreshes = new Map<string, Promise<void>>()
+const refreshAgain = new Set<string>()
+const open = (root: string) => useWorkspace.getState().roots.some((item) => item.id === root)
+export const commitIdentity = (root: string): GitIdentity | null =>
+  useGit.getState().temporaryIdentity ?? useGit.getState().identities[root]?.effective ?? null
+export const waitForIndexQueue = async (root: string) => {
+  await (indexQueues.get(root) ?? Promise.resolve())
+}
+export async function branchMutation(
+  root: string,
+  action: string,
+  run: () => Promise<unknown>,
+  worktree = false,
+): Promise<boolean> {
+  const git = useGit.getState()
+  if (git.busy) return false
+  git.setBusy(action)
+  try {
+    await waitForIndexQueue(root)
+    if (!open(root)) return false
+    await run()
+    return true
+  } catch (error) {
+    reportGitError(error, root, gitOperationLabel(action, t))
+    return false
+  } finally {
+    if (open(root)) {
+      git.invalidateBranches(root)
+      if (worktree) useTabs.getState().bump(root)
+      await Promise.allSettled([git.refresh(root, true), git.loadBranches(root, true)])
+    }
+    git.setBusy(null)
+  }
+}
+async function indexMutation(
+  root: string,
+  action: string,
+  run: () => Promise<void>,
+  optimistic?: (status: GitStatus) => GitStatus,
+) {
+  const state = useGit.getState()
+  if (state.busy || !open(root)) return
+  if (optimistic && state.statuses[root])
+    useGit.setState({ statuses: { ...state.statuses, [root]: optimistic(state.statuses[root]) } })
+  useGit.setState((current) => ({
+    indexPending: { ...current.indexPending, [root]: (current.indexPending[root] ?? 0) + 1 },
+  }))
+  window.dispatchEvent(
+    new CustomEvent('git:busy', { detail: { busy: useGit.getState().busy ?? 'index' } }),
+  )
+  const previous = indexQueues.get(root) ?? Promise.resolve()
+  const next = previous.catch(() => {}).then(run)
+  const tracked = next.catch((error) => reportGitError(error, root, gitOperationLabel(action, t)))
+  indexQueues.set(root, tracked)
+  try {
+    await tracked
+  } finally {
+    if (indexQueues.get(root) === tracked) indexQueues.delete(root)
+    useGit.setState((current) => {
+      const indexPending = { ...current.indexPending }
+      if ((indexPending[root] ?? 1) > 1) indexPending[root]--
+      else delete indexPending[root]
+      return { indexPending }
+    })
+    if (!useGit.getState().indexPending[root] && open(root)) {
+      useTabs.getState().bump(root)
+      await useGit.getState().refresh(root, true)
+    }
+    window.dispatchEvent(
+      new CustomEvent('git:busy', {
+        detail: {
+          busy:
+            useGit.getState().busy ??
+            (Object.values(useGit.getState().indexPending).some(Boolean) ? 'index' : null),
+        },
+      }),
+    )
+  }
+}
+type State = {
+  statuses: Record<string, GitStatus>
+  loading: Record<string, boolean>
+  busy: string | null
+  indexPending: Record<string, number>
+  lastRefresh: number
+  branches: Record<string, GitBranches>
+  branchesLoading: Record<string, boolean>
+  branchesAt: Record<string, number>
+  temporaryIdentity: GitIdentity | null
+  identities: Record<string, GitIdentityInfo>
+  preferences: GitPreferences
+  projectPreferences: Record<string, GitPreferences>
+  refresh: (root?: string, force?: boolean) => Promise<void>
+  loadBranches: (root: string, force?: boolean) => Promise<void>
+  invalidateBranches: (root: string) => void
+  setBusy: (busy: string | null) => void
+  loadIdentity: (root: string, force?: boolean) => Promise<void>
+  setTemporaryIdentity: (identity: GitIdentity | null) => void
+  loadPreferences: (force?: boolean) => Promise<void>
+  setPreferences: (patch: Partial<GitPreferences>) => Promise<void>
+  loadProjectPreferences: (root: string, force?: boolean) => Promise<void>
+  setProjectPreferences: (root: string, patch: Partial<GitPreferences>) => Promise<void>
+  forget: (root: string) => void
+  isIndexPending: (root: string) => boolean
+  scheduleRefresh: (root?: string) => void
+  stage: (root: string, paths: string[]) => Promise<void>
+  unstage: (root: string, paths: string[]) => Promise<void>
+  discard: (root: string, paths: string[]) => Promise<void>
+  discardFiles: (root: string, paths: string[]) => Promise<void>
+  discardAllChanges: (root: string, selectedPaths?: string[]) => Promise<void>
+  removeFiles: (root: string, paths: string[]) => Promise<void>
+  ignoreFiles: (root: string, paths: string[]) => Promise<void>
+  applyLines: (
+    root: string,
+    rel: string,
+    staged: boolean,
+    action: 'stage' | 'unstage' | 'discard',
+    patch: string,
+    lines: GitLineSelection[],
+  ) => Promise<boolean>
+  commit: (root: string, message: string, options?: GitCommitOptions) => Promise<boolean>
+  undoLastCommit: (root: string) => Promise<string | null>
+  stashChanges: (root: string, message?: string, keepIndex?: boolean) => Promise<boolean>
+  popStash: (root: string, sha?: string) => Promise<boolean>
+  clearStash: (root: string) => Promise<boolean>
+  resetAll: (root: string) => Promise<void>
+  continueOperation: (root: string, message: string) => Promise<boolean>
+  abortOperation: (root: string) => Promise<boolean>
+  skipOperation: (root: string) => Promise<boolean>
+  resetConflict: (root: string, rel: string) => Promise<void>
+  pull: (root: string) => Promise<void>
+  push: (root: string) => Promise<void>
+  fetch: (root: string, quiet?: boolean) => Promise<void>
+  forcePush: (root: string) => Promise<boolean>
+  fetchBranch: (root: string, target: GitBranchTarget) => Promise<boolean>
+  renameBranch: (root: string, target: GitBranchTarget, name: string) => Promise<boolean>
+  deleteBranch: (
+    root: string,
+    target: GitBranchTarget,
+    remote: boolean,
+    force: boolean,
+  ) => Promise<boolean>
+  integrateBranch: (root: string, target: GitBranchTarget, rebase: boolean) => Promise<boolean>
+}
+export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) => ({
+  statuses: {},
+  loading: {},
+  busy: null,
+  indexPending: {},
+  lastRefresh: 0,
+  branches: {},
+  branchesLoading: {},
+  branchesAt: {},
+  temporaryIdentity: null,
+  identities: {},
+  preferences: defaults,
+  projectPreferences: {},
+  setBusy: (busy) => {
+    set({ busy })
+    window.dispatchEvent(
+      new CustomEvent('git:busy', {
+        detail: {
+          busy: busy ?? (Object.values(get().indexPending).some(Boolean) ? 'index' : null),
+        },
+      }),
+    )
+  },
+  refresh: async (root, force = false) => {
+    const roots = root ? [root] : useWorkspace.getState().roots.map((item) => item.id)
+    await Promise.all(
+      roots.map(async (target) => {
+        if (
+          !open(target) ||
+          (!force && !(get().projectPreferences[target] ?? get().preferences).autoRefresh)
+        )
+          return
+        const epoch = readEpoch
+        const pending = refreshes.get(target)
+        if (pending) {
+          if (force) refreshAgain.add(target)
+          await pending
+          return
+        }
+        const read = (async () => {
+          set((state) => ({ loading: { ...state.loading, [target]: true } }))
+          try {
+            const status = await residentRead(target, 'status', (id) => api.gitStatus(target, id))
+            if (open(target) && epoch === readEpoch) {
+              useWorkspace.getState().setGitRepo(target, status.isRepo)
+              set((state) => ({
+                ...(sameGitStatus(state.statuses[target], status)
+                  ? {}
+                  : { statuses: { ...state.statuses, [target]: status } }),
+                lastRefresh: Date.now(),
+              }))
+            }
+          } catch (error) {
+            if (open(target) && epoch === readEpoch && errorCode(error) !== 'git.readCancelled')
+              reportGitError(error, target)
+          } finally {
+            if (epoch !== readEpoch) return
+            set((state) => {
+              const loading = { ...state.loading }
+              delete loading[target]
+              return { loading }
+            })
+          }
+        })()
+        refreshes.set(target, read)
+        try {
+          await read
+        } finally {
+          if (refreshes.get(target) === read) {
+            refreshes.delete(target)
+            if (refreshAgain.delete(target) && open(target) && epoch === readEpoch)
+              await get().refresh(target, true)
+          }
+        }
+      }),
+    )
+  },
+  scheduleRefresh: (root) => {
+    void get().refresh(root)
+  },
+  isIndexPending: (root) => Boolean(get().indexPending[root]),
+  loadBranches: async (root, force = false) => {
+    if (
+      !open(root) ||
+      get().branchesLoading[root] ||
+      (!force && get().branches[root] && Date.now() - (get().branchesAt[root] ?? 0) < 30000)
+    )
+      return
+    const epoch = readEpoch
+    set((state) => ({ branchesLoading: { ...state.branchesLoading, [root]: true } }))
+    try {
+      const branches = await residentRead(root, 'branches', (id) => api.gitBranches(root, id))
+      if (open(root) && epoch === readEpoch) {
+        const changed = !sameGitBranches(get().branches[root], branches)
+        set((state) => ({
+          ...(changed ? { branches: { ...state.branches, [root]: branches } } : {}),
+          branchesAt: { ...state.branchesAt, [root]: Date.now() },
+        }))
+        if (changed) useTabs.getState().bump(root)
+      }
+    } catch (error) {
+      if (open(root) && epoch === readEpoch && errorCode(error) !== 'git.readCancelled')
+        reportGitError(error, root)
+    } finally {
+      if (epoch !== readEpoch) return
+      set((state) => {
+        const branchesLoading = { ...state.branchesLoading }
+        delete branchesLoading[root]
+        return { branchesLoading }
+      })
+    }
+  },
+  invalidateBranches: (root) =>
+    set((state) => ({ branchesAt: { ...state.branchesAt, [root]: 0 } })),
+  loadIdentity: async (root, force = false) => {
+    if (!force && get().identities[root]) return
+    if (!open(root)) return
+    const epoch = readEpoch
+    try {
+      const info = await api.gitIdentity(root)
+      if (open(root) && epoch === readEpoch)
+        set((state) => ({ identities: { ...state.identities, [root]: info } }))
+    } catch (error) {
+      if (open(root) && epoch === readEpoch && errorCode(error) !== 'git.readCancelled')
+        reportGitError(error, root)
+    }
+  },
+  setTemporaryIdentity: (temporaryIdentity) => set({ temporaryIdentity }),
+  loadPreferences: async () => {
+    try {
+      set({ preferences: await api.gitPreferences() })
+    } catch (error) {
+      reportGitError(error)
+    }
+  },
+  setPreferences: async (patch) => {
+    try {
+      set({ preferences: await api.gitSetPreferences(patch) })
+    } catch (error) {
+      reportGitError(error)
+    }
+  },
+  loadProjectPreferences: async (root, force = false) => {
+    if (!force && get().projectPreferences[root]) return
+    if (!open(root)) return
+    const epoch = readEpoch
+    try {
+      const value = await api.gitProjectPreferences(root)
+      if (open(root) && epoch === readEpoch)
+        set((state) => ({ projectPreferences: { ...state.projectPreferences, [root]: value } }))
+    } catch (error) {
+      if (open(root) && epoch === readEpoch && errorCode(error) !== 'git.readCancelled')
+        reportGitError(error, root)
+    }
+  },
+  setProjectPreferences: async (root, patch) => {
+    try {
+      const value = await api.gitSetProjectPreferences(root, patch)
+      if (open(root))
+        set((state) => ({ projectPreferences: { ...state.projectPreferences, [root]: value } }))
+    } catch (error) {
+      reportGitError(error, root)
+    }
+  },
+  forget: (root) => {
+    if (open(root)) readEpoch++
+    for (const id of residentReads.get(root) ?? []) void api.gitCancelRead(id).catch(() => {})
+    residentReads.delete(root)
+    refreshes.delete(root)
+    refreshAgain.delete(root)
+    forgetGitGraph(root)
+    set((state) => {
+      const statuses = { ...state.statuses },
+        loading = { ...state.loading },
+        branches = { ...state.branches },
+        branchesAt = { ...state.branchesAt },
+        branchesLoading = { ...state.branchesLoading },
+        identities = { ...state.identities },
+        projectPreferences = { ...state.projectPreferences }
+      for (const map of [
+        statuses,
+        loading,
+        branches,
+        branchesAt,
+        branchesLoading,
+        identities,
+        projectPreferences,
+      ])
+        delete map[root]
+      return {
+        statuses,
+        loading,
+        branches,
+        branchesAt,
+        branchesLoading,
+        identities,
+        projectPreferences,
+      }
+    })
+  },
+  stage: async (root, paths) => {
+    await indexMutation(
+      root,
+      'stage',
+      () => api.gitStage(root, paths),
+      (status) => {
+        const chosen = new Set(paths)
+        const moved = [...status.changes, ...status.untracked]
+          .filter((file) => chosen.has(file.path))
+          .map((file) => ({ ...file, status: file.status === '?' ? 'A' : file.status }))
+        return {
+          ...status,
+          staged: [
+            ...new Map([...status.staged, ...moved].map((file) => [file.path, file])).values(),
+          ],
+          changes: status.changes.filter((file) => !chosen.has(file.path)),
+          untracked: status.untracked.filter((file) => !chosen.has(file.path)),
+        }
+      },
+    )
+  },
+  unstage: async (root, paths) => {
+    await indexMutation(
+      root,
+      'unstage',
+      () => api.gitUnstage(root, paths),
+      (status) => {
+        const chosen = new Set(paths),
+          moved = status.staged.filter((file) => chosen.has(file.path))
+        return {
+          ...status,
+          staged: status.staged.filter((file) => !chosen.has(file.path)),
+          changes: [
+            ...new Map(
+              [...status.changes, ...moved.filter((file) => file.status !== 'A')].map((file) => [
+                file.path,
+                file,
+              ]),
+            ).values(),
+          ],
+          untracked: [
+            ...new Map(
+              [
+                ...status.untracked,
+                ...moved
+                  .filter((file) => file.status === 'A')
+                  .map((file) => ({ ...file, status: '?' })),
+              ].map((file) => [file.path, file]),
+            ).values(),
+          ],
+        }
+      },
+    )
+  },
+  discard: async (root, paths) => get().discardFiles(root, paths),
+  discardFiles: async (root, paths) => {
+    if (
+      !paths.length ||
+      !(await useUi
+        .getState()
+        .confirm({ title: t('git.discardChanges'), message: paths.join('\n'), danger: true }))
+    )
+      return
+    await indexMutation(root, 'discard', () => api.gitDiscard(root, paths))
+  },
+  discardAllChanges: async (root, selectedPaths) => {
+    const status = get().statuses[root]
+    if (!status) return
+    const selected = selectedPaths ? new Set(selectedPaths) : null
+    const tracked = status.changes
+        .filter((file) => !selected || selected.has(file.path))
+        .map((file) => file.path),
+      untracked = status.untracked
+        .filter((file) => !selected || selected.has(file.path))
+        .map((file) => file.path)
+    if (!tracked.length && !untracked.length) return
+    if (
+      !(await useUi.getState().confirm({
+        title: t('git.discardChanges'),
+        message: [...tracked, ...untracked].join('\n'),
+        danger: true,
+      }))
+    )
+      return
+    await branchMutation(
+      root,
+      'discard',
+      async () => {
+        const result = await api.gitDiscardChanges(root, tracked, untracked)
+        if (result.error) throw result.error
+      },
+      true,
+    )
+  },
+  removeFiles: async (root, paths) => {
+    if (
+      !(await useUi
+        .getState()
+        .confirm({ title: t('git.removeFiles'), message: paths.join('\n'), danger: true }))
+    )
+      return
+    await branchMutation(
+      root,
+      'remove',
+      async () => {
+        const result = await api.gitRemoveFiles(root, paths)
+        if (result.error) throw result.error
+      },
+      true,
+    )
+  },
+  ignoreFiles: async (root, paths) => {
+    await branchMutation(root, 'ignore', () => api.gitIgnoreFiles(root, paths), true)
+  },
+  applyLines: async (root, rel, staged, action, patch, lines) => {
+    let success = false
+    if (
+      action === 'discard' &&
+      !(await useUi
+        .getState()
+        .confirm({ title: t('git.discardChanges'), message: rel, danger: true }))
+    )
+      return false
+    await indexMutation(root, action, async () => {
+      await api.gitApplyLines(root, rel, staged, action, patch, lines)
+      success = true
+    })
+    return success
+  },
+  commit: async (root, message, options) =>
+    branchMutation(
+      root,
+      'commit',
+      async () => {
+        const result = await api.gitCommit(root, message, {
+          ...options,
+          identity: commitIdentity(root),
+          resetAuthor: options?.resetAuthor ?? Boolean(get().temporaryIdentity),
+        })
+        if (result.historyError)
+          useUi
+            .getState()
+            .toast(t('git.historySaveFailed', { error: errorText(result.historyError) }), 'info')
+      },
+      true,
+    ),
+  undoLastCommit: async (root) => {
+    if (
+      !(await useUi.getState().confirm({
+        title: t('git.undoLastCommit'),
+        message: t('git.undoLastCommit'),
+        danger: true,
+      }))
+    )
+      return null
+    let message: string | null = null
+    const ok = await branchMutation(
+      root,
+      'undo-commit',
+      async () => {
+        const result = await api.gitUndoCommit(root)
+        message = result.message
+      },
+      true,
+    )
+    return ok ? message : null
+  },
+  stashChanges: (root, message, keepIndex = false) =>
+    branchMutation(
+      root,
+      'stash',
+      () => api.gitStash(root, message, commitIdentity(root), keepIndex),
+      true,
+    ),
+  popStash: (root, sha) =>
+    branchMutation(root, 'pop-stash', () => api.gitStashPop(root, sha), true),
+  clearStash: (root) => branchMutation(root, 'clear-stash', () => api.gitClearStash(root)),
+  resetAll: async (root) => {
+    if (
+      await useUi
+        .getState()
+        .confirm({ title: t('git.resetAll'), message: t('git.resetAllConfirm'), danger: true })
+    )
+      await branchMutation(root, 'reset-all', () => api.gitResetAll(root, true), true)
+  },
+  continueOperation: (root, message) =>
+    branchMutation(
+      root,
+      'continue',
+      () => api.gitContinue(root, message.trim() ? message : null, commitIdentity(root)),
+      true,
+    ),
+  abortOperation: async (root) =>
+    (await useUi
+      .getState()
+      .confirm({ title: t('git.menu.abort'), message: t('git.menu.abort'), danger: true })) &&
+    (await branchMutation(root, 'abort', () => api.gitAbort(root), true)),
+  skipOperation: async (root) =>
+    (await useUi
+      .getState()
+      .confirm({ title: t('git.menu.skip'), message: t('git.menu.skip'), danger: true })) &&
+    (await branchMutation(root, 'skip', () => api.gitSkip(root), true)),
+  resetConflict: async (root, rel) => {
+    if (
+      !(await useUi.getState().confirm({
+        title: t('git.regenerateMarkers'),
+        message: t('git.regenerateMarkersConfirm', { path: rel }),
+        danger: true,
+      }))
+    )
+      return
+    await branchMutation(root, 'conflict-reset', () => api.gitConflictReset(root, rel), true)
+  },
+  pull: async (root) => {
+    await branchMutation(root, 'pull', () => api.gitPull(root, commitIdentity(root)), true)
+  },
+  push: async (root) => {
+    await branchMutation(root, 'push', () => api.gitPush(root))
+  },
+  fetch: async (root, quiet = false) => {
+    if (quiet) {
+      if (get().busy || get().isIndexPending(root)) return
+      get().setBusy('fetch')
+      try {
+        await api.gitFetch(root)
+        const before = useTabs.getState().diffEpoch[root] ?? 0
+        get().invalidateBranches(root)
+        await Promise.allSettled([get().refresh(root, true), get().loadBranches(root, true)])
+        if (open(root) && (useTabs.getState().diffEpoch[root] ?? 0) === before)
+          useTabs.getState().bump(root)
+      } catch {
+        /* Optional background fetch retains no error state. */
+      } finally {
+        get().setBusy(null)
+      }
+    } else await branchMutation(root, 'fetch', () => api.gitFetch(root), true)
+  },
+  forcePush: (root) => branchMutation(root, 'force-push', () => api.gitForcePush(root)),
+  fetchBranch: (root, target) =>
+    branchMutation(root, 'fetch-branch', () => api.gitFetchBranch(root, target)),
+  renameBranch: (root, target, name) =>
+    branchMutation(root, 'rename', () => api.gitRenameBranch(root, target, name)),
+  deleteBranch: (root, target, remote, force) =>
+    branchMutation(root, 'delete-branch', async () => {
+      const result = await api.gitDeleteBranch(root, target, remote, force)
+      if (result.error) throw result.error
+    }),
+  integrateBranch: (root, target, rebase) =>
+    branchMutation(
+      root,
+      rebase ? 'rebase' : 'merge',
+      () => api.gitIntegrateBranch(root, target, rebase, commitIdentity(root)),
+      true,
+    ),
+}))

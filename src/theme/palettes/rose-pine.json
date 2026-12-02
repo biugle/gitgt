@@ -1,0 +1,29 @@
+{
+  "id": "rose-pine",
+  "label": "Rosé Pine",
+  "group": "dark",
+  "dark": true,
+  "swatches": ["#191724", "#c4a7e7", "#f6c177", "#31748f"],
+  "ui": {
+    "bg": "#191724",
+    "panel": "#191724",
+    "panelAlt": "#232034",
+    "border": "#403d52",
+    "fg": "#e0def4",
+    "muted": "#908caa",
+    "accent": "#c4a7e7",
+    "accentFg": "#191724",
+    "success": "#9ccfd8",
+    "warning": "#f6c177",
+    "danger": "#eb6f92",
+    "hover": "#221f2e",
+    "active": "#2a2838",
+    "selection": "#6e6a8633",
+    "activityBar": "#191724",
+    "titleBar": "#191724",
+    "tabBar": "#191724",
+    "statusBar": "#191724",
+    "tab": "#191724",
+    "shadow": "rgba(0,0,0,0.5)"
+  }
+}

@@ -1,0 +1,128 @@
+import { expect, it } from 'vitest'
+import { DEFAULT_PREFERENCES, escapeHtml, normalizePreferences } from './settings'
+it('preserves future settings while independently defaulting malformed preferences', () => {
+  expect(
+    normalizePreferences({
+      schemaVersion: 7,
+      theme: 'unknown',
+      locale: 'en',
+      reduceMotion: 'yes',
+      future: { retained: true },
+      lastUpdateCheckAt: 1e20,
+    }),
+  ).toEqual({ ...DEFAULT_PREFERENCES, schemaVersion: 7, locale: 'en', future: { retained: true } })
+  expect(normalizePreferences([])).toEqual(DEFAULT_PREFERENCES)
+})
+it('recommends update checking while retaining an explicit opt-out', () => {
+  expect(DEFAULT_PREFERENCES.checkUpdatesOnLaunch).toBe(true)
+  expect(normalizePreferences({ checkUpdatesOnLaunch: false }).checkUpdatesOnLaunch).toBe(false)
+})
+it('escapes external names and release notes instead of executing markup', () => {
+  expect(escapeHtml('<img src="x" onerror="run()">')).toBe(
+    '&lt;img src=&quot;x&quot; onerror=&quot;run()&quot;&gt;',
+  )
+})
+
+it('migrates schema-one typography and keeps new code and interface controls independent', () => {
+  expect(
+    normalizePreferences({
+      schemaVersion: 1,
+      theme: 'dark',
+      fontSize: 15,
+      fontWeight: 600,
+      fontItalic: true,
+    }),
+  ).toMatchObject({
+    schemaVersion: 2,
+    appearance: 'dark',
+    theme: 'dark',
+    fontSize: 15,
+    uiFontSize: 15,
+    fontWeight: 600,
+    uiFontWeight: 600,
+    fontItalic: true,
+    uiFontItalic: true,
+  })
+  expect(
+    normalizePreferences({ schemaVersion: 2, fontSize: 24, fontWeight: 900, fontItalic: true }),
+  ).toMatchObject({
+    fontSize: 24,
+    fontWeight: 900,
+    fontItalic: true,
+    uiFontSize: 14,
+    uiFontWeight: 400,
+    uiFontItalic: false,
+  })
+})
+
+it('preserves future palettes while independently correcting wrong-side and malformed known slots', () => {
+  expect(
+    normalizePreferences({
+      appearance: 'light',
+      theme: 'dark',
+      themeLight: 'dracula',
+      themeDark: 'tide',
+      uiFontSize: 24,
+      uiFontWeight: 350,
+    }),
+  ).toMatchObject({
+    appearance: 'light',
+    theme: 'light',
+    themeLight: 'default-light',
+    themeDark: 'dark-modern',
+    uiFontSize: 14,
+    uiFontWeight: 400,
+  })
+  expect(
+    normalizePreferences({ themeLight: 'future-day', themeDark: 'future-night', ligatures: true }),
+  ).toMatchObject({
+    themeLight: 'future-day',
+    themeDark: 'future-night',
+    ligatures: true,
+  })
+})
+
+it('defaults fresh appearance to system palettes and regular system typography', () => {
+  expect(normalizePreferences({})).toMatchObject({
+    appearance: 'system',
+    theme: 'system',
+    themeLight: 'default-light',
+    themeDark: 'dark-modern',
+    fontFamily: 'system',
+    fontSize: 12,
+    uiFontSize: 14,
+    fontWeight: 400,
+    uiFontWeight: 400,
+    fontItalic: false,
+    uiFontItalic: false,
+  })
+})
+
+it('retains explicit appearance and typography through serialized preference reloads', () => {
+  const chosen = {
+    schemaVersion: 2,
+    appearance: 'dark',
+    themeLight: 'github-light',
+    themeDark: 'dracula',
+    fontFamily: 'fira',
+    fontSize: 16,
+    uiFontSize: 13,
+    fontWeight: 600,
+    uiFontWeight: 500,
+    fontItalic: true,
+    uiFontItalic: true,
+  }
+  const saved = normalizePreferences(chosen)
+  expect(normalizePreferences(JSON.parse(JSON.stringify(saved)))).toMatchObject(chosen)
+})
+
+it('migrates the old default light palette ID without changing manual dark choices or future fields', () => {
+  const next = normalizePreferences({
+    themeLight: 'tide',
+    themeDark: 'dracula',
+    future: { enabled: true },
+  })
+  expect(next.themeLight).toBe('default-light')
+  expect(next.themeDark).toBe('dracula')
+  expect(next.future).toEqual({ enabled: true })
+})

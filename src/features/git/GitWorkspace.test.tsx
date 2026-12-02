@@ -1,0 +1,236 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { GitWorkspace } from './GitWorkspace'
+import { GitHistoryDialogs } from './components/GitHistoryDialogs'
+import { api } from './lib/ipc'
+import { useGit } from './store/git'
+import { useWorkspace } from './store/workspace'
+import { useUi } from './store/ui'
+import { useSettings } from './store/settings'
+import { useTabs } from './store/tabs'
+vi.mock('./components/GitTagsDialog', () => ({
+  GitTagsDialog: ({ browse }: { browse: boolean }) => (
+    <div data-tags-mode={browse ? 'browse' : 'manage'} />
+  ),
+}))
+vi.mock('./components/GitGraphView', () => ({ GitGraphView: () => null }))
+vi.mock('./components/GitFilesPage', () => ({ GitFilesPage: () => null }))
+vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
+let host: HTMLDivElement, renderer: Root
+const root = '/test/interaction',
+  head = 'a'.repeat(40)
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  host = document.createElement('div')
+  document.body.append(host)
+  renderer = createRoot(host)
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Repo', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({
+    busy: null,
+    statuses: {
+      [root]: {
+        isRepo: true,
+        branch: 'main',
+        head,
+        ahead: 0,
+        behind: 0,
+        staged: [],
+        changes: [],
+        untracked: [],
+        conflicts: [],
+        operation: null,
+        pendingMessage: '',
+        error: null,
+      },
+    },
+    branches: {
+      [root]: {
+        current: 'main',
+        detached: false,
+        branches: [
+          {
+            name: 'main',
+            kind: 'local',
+            current: true,
+            upstream: '',
+            sha: head,
+            time: 1,
+            subject: 'tip',
+          },
+          {
+            name: 'feature',
+            kind: 'local',
+            current: false,
+            upstream: '',
+            sha: head,
+            time: 1,
+            subject: 'tip',
+          },
+        ],
+      },
+    },
+    identities: {
+      [root]: {
+        effective: { name: 'User', email: 'user@example.test' },
+        global: { name: 'User', email: 'user@example.test' },
+        useGlobal: true,
+      },
+    },
+  })
+  useSettings.setState({ gitAutoRefresh: false, gitRefreshIntervalSeconds: 5 })
+  for (const method of [
+    'refresh',
+    'loadBranches',
+    'loadIdentity',
+    'loadPreferences',
+    'loadProjectPreferences',
+  ] as const)
+    vi.spyOn(useGit.getState(), method).mockResolvedValue(undefined)
+  vi.spyOn(api, 'gitBranchTip').mockResolvedValue(head)
+  vi.spyOn(api, 'gitCheckout').mockResolvedValue('')
+  vi.spyOn(api, 'gitHistoryAction').mockResolvedValue('')
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+})
+afterEach(async () => {
+  await act(async () => renderer.unmount())
+  host.remove()
+  useUi.getState().clearTransient()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+it('double-clicks a local branch directly without changing history filters or confirming', async () => {
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const branch = host.querySelector<HTMLButtonElement>('button[title="feature"]')!
+  await act(async () => {
+    branch.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    branch.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  })
+  expect(api.gitCheckout).toHaveBeenCalledWith(root, 'feature', 'local')
+  expect(useUi.getState().confirmReq).toBeNull()
+})
+it('executes cherry-pick from its options without a second prompt', async () => {
+  await act(async () =>
+    renderer.render(
+      <GitHistoryDialogs
+        dialog={{
+          root,
+          action: 'cherry-pick',
+          head,
+          branch: 'main',
+          commit: {
+            sha: head,
+            parents: ['b'.repeat(40)],
+            author: 'User',
+            email: 'user@example.test',
+            time: 1,
+            subject: 'Pick this change',
+          },
+        }}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    ),
+  )
+  const button = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
+    (button) => button.textContent === 'Cherry-pick this commit',
+  )!
+  await act(async () => button.click())
+  expect(api.gitHistoryAction).toHaveBeenCalledWith(
+    root,
+    expect.objectContaining({ action: 'cherry-pick', sha: head }),
+  )
+  expect(useUi.getState().confirmReq).toBeNull()
+})
+it('refreshes only the active visible focused project and cancels scheduling on unmount', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  useSettings.setState({ gitAutoRefresh: true })
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const refresh = vi.mocked(useGit.getState().refresh)
+  expect(refresh).toHaveBeenCalledTimes(1)
+  await act(async () => vi.advanceTimersByTimeAsync(5000))
+  expect(refresh).toHaveBeenCalledTimes(2)
+  vi.mocked(document.hasFocus).mockReturnValue(false)
+  await act(async () => window.dispatchEvent(new Event('blur')))
+  await act(async () => vi.advanceTimersByTimeAsync(10000))
+  expect(refresh).toHaveBeenCalledTimes(2)
+})
+
+it('invalidates the selected preview on explicit refresh even when status and branch tips are unchanged', async () => {
+  vi.useFakeTimers()
+  const status = useGit.getState().statuses[root]
+  const bump = vi.spyOn(useTabs.getState(), 'bump')
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>('[data-git-action="refresh"]')!.click()
+    await vi.advanceTimersByTimeAsync(500)
+  })
+  expect(bump).toHaveBeenCalledWith(root)
+  expect(useGit.getState().statuses[root]).toBe(status)
+  expect(useGit.getState().refresh).toHaveBeenCalledTimes(2)
+})
+
+it('places sidebar Tags below All branches and keeps toolbar Add/Remove distinct', async () => {
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const sidebar = host.querySelector('aside')!,
+    buttons = Array.from(sidebar.querySelectorAll<HTMLButtonElement>('button'))
+  const all = buttons.findIndex((button) => button.textContent === 'All branches'),
+    tags = buttons.findIndex((button) => button.textContent === 'Tags')
+  expect(tags).toBe(all + 1)
+  await act(async () => buttons[tags].click())
+  expect(host.querySelector('[data-tags-mode]')?.getAttribute('data-tags-mode')).toBe('browse')
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-git-action="tag"]')!.click())
+  expect(host.querySelector('[data-tags-mode]')?.getAttribute('data-tags-mode')).toBe('manage')
+})
+
+it('opens the active project folder rather than its Git metadata directory', async () => {
+  vi.spyOn(api, 'projectOpenDirectory').mockResolvedValue(undefined)
+  vi.spyOn(api, 'gitOpenDirectory').mockResolvedValue(undefined)
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-git-action="folder"]')!.click(),
+  )
+  expect(api.projectOpenDirectory).toHaveBeenCalledWith(root)
+  expect(api.gitOpenDirectory).not.toHaveBeenCalled()
+})
+
+it('shows an independently selected detached HEAD while keeping local branches available', async () => {
+  const current = useGit.getState().statuses[root]
+  useGit.setState({
+    statuses: { [root]: { ...current, branch: '(detached)' } },
+    branches: { [root]: { ...useGit.getState().branches[root], detached: true } },
+  })
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  expect(host.querySelector('[aria-current="true"]')?.textContent).toContain('HEAD')
+  expect(host.querySelector('[title="main"]')).not.toBeNull()
+  expect(host.querySelector('[title="feature"]')).not.toBeNull()
+})

@@ -1,0 +1,1053 @@
+import { useRepositoryView } from '../lib/repositoryView'
+import { gitFileMenu } from '../lib/gitFileMenu'
+import {
+  gitFilesNavigation,
+  saveGitFilesNavigation,
+  navigationPathsFit,
+} from '../lib/gitFilesState'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  api,
+  errorCode,
+  errorText,
+  type GitFile,
+  type GitOperationKind,
+  type GitSigningConfig,
+} from '../lib/ipc'
+import { useGit, branchMutation } from '../store/git'
+import { useTabs } from '../store/tabs'
+import { useUi } from '../store/ui'
+import { useT } from '../i18n'
+import { reportGitError } from '../lib/gitErrors'
+import type { GitLineSelection } from '../lib/gitLineSelection'
+import { GitStatusFiles } from './GitStatusFiles'
+import { GitPatchPreview } from './GitPatchPreview'
+import { GitBlameView } from './GitBlameView'
+import { GitCommitHistory } from './GitCommitHistory'
+import { GitDialogs, type GitDialog } from './GitDialogs'
+import { ContextMenu, type MenuItem } from './ContextMenu'
+import { Picker } from './Picker'
+import { Checkbox } from './Checkbox'
+import { Icon } from './Icon'
+import { Splitter } from './Splitter'
+import { settingsInput, settingsButton, compactInput } from './SettingsControls'
+import { isImagePath } from '../lib/gitImages'
+const GitConflictPreview = lazy(() => import('./GitConflictPreview'))
+const GitImagePreview = lazy(() => import('./GitImagePreview'))
+const operationLabel: Record<GitOperationKind, string> = {
+  merge: 'git.op.merge',
+  'cherry-pick': 'git.op.cherryPick',
+  revert: 'git.op.revert',
+  rebase: 'git.op.rebase',
+  am: 'git.op.am',
+}
+type Selection = { staged: boolean; paths: string[]; anchor: string }
+export function GitFilesPage({ root }: { root: string }) {
+  const { view: remembered, patch: rememberView } = useRepositoryView(root)
+  const saved = gitFilesNavigation.get(root)
+  const t = useT(),
+    status = useGit((s) => s.statuses[root]),
+    busy = useGit((s) => s.busy),
+    epoch = useTabs((s) => s.diffEpoch[root] ?? 0)
+  const identities = useGit((s) => s.identities[root]),
+    temporary = useGit((s) => s.temporaryIdentity),
+    identity = temporary ?? identities?.effective
+  const upstream = useGit(
+    (state) =>
+      state.branches[root]?.branches.find((branch) => branch.current && branch.kind === 'local')
+        ?.upstream,
+  )
+  const pushLabel = upstream
+    ? t('git.pushAfterCommitTo', { branch: upstream })
+    : t('git.pushAfterCommit')
+  const [stagedTree, setStagedTree] = useState(
+      saved?.stagedTree ?? remembered.stagedTree ?? saved?.tree ?? false,
+    ),
+    [changesTree, setChangesTree] = useState(
+      saved?.changesTree ?? remembered.changesTree ?? saved?.tree ?? false,
+    ),
+    [search, setSearch] = useState(saved?.search ?? ''),
+    [width, setWidth] = useState(saved?.width ?? 0.42),
+    [upper, setUpper] = useState(saved?.upper ?? 0.48)
+  const [chosen, setChosen] = useState<{ file: GitFile; staged: boolean } | null>(null),
+    [selection, setSelection] = useState<Selection>(
+      saved?.selection ?? { staged: false, paths: [], anchor: '' },
+    )
+  const [conflictIntent, setConflictIntent] = useState<Set<string>>(
+      new Set(saved?.conflictIntent ?? []),
+    ),
+    [patch, setPatch] = useState(''),
+    [loadedPreview, setLoadedPreview] = useState(''),
+    [skipped, setSkipped] = useState(false),
+    [loading, setLoading] = useState(false)
+  const [lines, setLines] = useState<GitLineSelection[]>([]),
+    [view, setView] = useState<'unified' | 'split' | 'blame'>(saved?.diffView ?? 'unified')
+  const previewKey = `${root}\0${chosen?.file.path ?? ''}\0${chosen?.staged}:${view}`
+  const [message, setMessage] = useState(saved?.message ?? ''),
+    [amend, setAmend] = useState(saved?.amend ?? false),
+    [skipHooks, setSkipHooks] = useState(saved?.skipHooks ?? false),
+    [signOff, setSignOff] = useState(saved?.signOff ?? false),
+    [sign, setSign] = useState(saved?.sign ?? false),
+    [push, setPush] = useState(saved?.push ?? false),
+    [forcePush, setForcePush] = useState(false)
+  const [signing, setSigning] = useState<GitSigningConfig | null>(null)
+  const [signingError, setSigningError] = useState('')
+  useEffect(() => {
+    let alive = true
+    let id = ''
+    const read = () => {
+      if (id) void api.gitCancelRead(id).catch(() => {})
+      id = `signing:${crypto.randomUUID()}`
+      const current = id
+      void api
+        .gitSigningConfig(root, id)
+        .then((value) => {
+          if (alive && current === id) {
+            setSigning(value)
+            setSigningError('')
+          }
+        })
+        .catch((error) => {
+          if (alive && current === id) {
+            setSigning(null)
+            setSigningError(errorText(error))
+          }
+        })
+    }
+    read()
+    window.addEventListener('gitgt:signing-changed', read)
+    window.addEventListener('focus', read)
+    return () => {
+      alive = false
+      window.removeEventListener('gitgt:signing-changed', read)
+      window.removeEventListener('focus', read)
+      if (id) void api.gitCancelRead(id).catch(() => {})
+    }
+  }, [root])
+  const [history, setHistory] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(
+      null,
+    ),
+    [options, setOptions] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(null),
+    [dialog, setDialog] = useState<GitDialog | null>(null)
+  const [menu, setMenu] = useState<{
+      file: GitFile
+      staged: boolean
+      x: number
+      y: number
+      anchor?: HTMLElement
+    } | null>(null),
+    container = useRef<HTMLDivElement>(null),
+    textarea = useRef<HTMLTextAreaElement>(null),
+    filesPanel = useRef<HTMLDivElement>(null)
+  const scrollPosition = useRef({
+    staged: saved?.stagedScroll ?? 0,
+    changes: saved?.changesScroll ?? 0,
+    diff: saved?.diffScroll ?? 0,
+  })
+  const restorePath = useRef(saved?.chosenPath ?? '')
+  const savedConflictPaths = useMemo(() => [...conflictIntent], [conflictIntent])
+  const preventSuspend = useMemo(
+    () =>
+      !navigationPathsFit(selection.paths) ||
+      !navigationPathsFit(savedConflictPaths) ||
+      lines.length > 0 ||
+      forcePush ||
+      new TextEncoder().encode(message).length > 65536,
+    [selection.paths, savedConflictPaths, message, lines.length, forcePush],
+  )
+  const navigation = useRef({
+    message,
+    amend,
+    skipHooks,
+    signOff,
+    sign,
+    push,
+    tree: changesTree,
+    stagedTree,
+    changesTree,
+    search,
+    width,
+    upper,
+    chosenPath: chosen?.file.path ?? restorePath.current,
+    chosenStaged: chosen?.staged ?? saved?.chosenStaged,
+    diffView: view,
+    selection,
+    conflictIntent: savedConflictPaths,
+    stagedScroll: scrollPosition.current.staged,
+    changesScroll: scrollPosition.current.changes,
+    diffScroll: scrollPosition.current.diff,
+  })
+  navigation.current = {
+    message,
+    amend,
+    skipHooks,
+    signOff,
+    sign,
+    push,
+    tree: changesTree,
+    stagedTree,
+    changesTree,
+    search,
+    width,
+    upper,
+    chosenPath: chosen?.file.path ?? restorePath.current,
+    chosenStaged: chosen?.staged ?? saved?.chosenStaged,
+    diffView: view,
+    selection,
+    conflictIntent: savedConflictPaths,
+    stagedScroll: scrollPosition.current.staged,
+    changesScroll: scrollPosition.current.changes,
+    diffScroll: scrollPosition.current.diff,
+  }
+  useEffect(
+    () => () =>
+      saveGitFilesNavigation(root, {
+        ...navigation.current,
+        stagedScroll: scrollPosition.current.staged,
+        changesScroll: scrollPosition.current.changes,
+        diffScroll: scrollPosition.current.diff,
+      }),
+    [root],
+  )
+  const conflictPaths = useMemo(
+    () => new Set(status?.conflicts.map((file) => file.path) ?? []),
+    [status?.conflicts],
+  )
+  const staged = useMemo(
+    () =>
+      [
+        ...(status?.staged ?? []),
+        ...(status?.conflicts ?? []).filter((file) => conflictIntent.has(file.path)),
+      ].filter((file) => file.path.toLowerCase().includes(search.toLowerCase())),
+    [status, conflictIntent, search],
+  )
+  const changes = useMemo(
+    () =>
+      [
+        ...(status?.conflicts ?? []).filter((file) => !conflictIntent.has(file.path)),
+        ...(status?.changes ?? []),
+        ...(status?.untracked ?? []),
+      ].filter((file) => file.path.toLowerCase().includes(search.toLowerCase())),
+    [status, conflictIntent, search],
+  )
+  const locked = Boolean(busy),
+    pendingIndex = useGit((s) => Boolean(s.indexPending[root]))
+  useEffect(() => {
+    void useGit.getState().loadIdentity(root)
+    if (status?.pendingMessage && !message) setMessage(status.pendingMessage)
+  }, [root, status?.pendingMessage])
+  useEffect(() => {
+    if (!amend || message.trim()) return
+    let alive = true
+    void api
+      .gitLastMessage(root)
+      .then((value) => {
+        if (alive) setMessage((current) => (current.trim() ? current : value))
+      })
+      .catch((error) => reportGitError(error, root))
+    return () => {
+      alive = false
+    }
+  }, [amend, root])
+  useEffect(() => {
+    if (!status) return
+    setConflictIntent((current) => {
+      const paths = [...current].filter((path) => conflictPaths.has(path))
+      return paths.length === current.size ? current : new Set(paths)
+    })
+  }, [status, conflictPaths])
+  useEffect(() => {
+    if (!status) return
+    const allStaged = [
+        ...(status?.staged ?? []),
+        ...(status?.conflicts ?? []).filter((file) => conflictIntent.has(file.path)),
+      ],
+      allChanges = [
+        ...(status?.changes ?? []),
+        ...(status?.untracked ?? []),
+        ...(status?.conflicts ?? []).filter((file) => !conflictIntent.has(file.path)),
+      ]
+    if (!chosen && restorePath.current) {
+      const path = restorePath.current
+      restorePath.current = ''
+      const preferred = saved?.chosenStaged ? allStaged : allChanges
+      const fallback = saved?.chosenStaged ? allChanges : allStaged
+      const restored =
+        preferred.find((file) => file.path === path) ?? fallback.find((file) => file.path === path)
+      if (restored) {
+        setChosen({ file: restored, staged: allStaged.includes(restored) })
+        return
+      }
+    }
+    if (chosen) {
+      const own = chosen.staged ? allStaged : allChanges,
+        other = chosen.staged ? allChanges : allStaged
+      const matching = own.find((file) => file.path === chosen.file.path)
+      if (matching) return
+      const moved = other.find((file) => file.path === chosen.file.path)
+      if (moved) {
+        setChosen({ file: moved, staged: !chosen.staged })
+        return
+      }
+    }
+    const file = changes[0] ?? staged[0]
+    setChosen(file ? { file, staged: !changes.includes(file) } : null)
+  }, [status, conflictIntent])
+  useEffect(() => {
+    let alive = true
+    const identity = previewKey
+    if (loadedPreview !== identity) {
+      setPatch('')
+      setSkipped(false)
+    }
+    setLines([])
+    if (!chosen) return
+    const id = `status-diff:${crypto.randomUUID()}`
+    setLoading(true)
+    void api
+      .gitDiffFull(
+        root,
+        chosen.file.path,
+        chosen.staged && !conflictPaths.has(chosen.file.path),
+        conflictPaths.has(chosen.file.path),
+        true,
+        id,
+      )
+      .then((result) => {
+        if (alive) {
+          setPatch(result.patch)
+          setSkipped(result.truncated || result.binary)
+        }
+      })
+      .catch((error) => {
+        if (alive && errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
+      })
+      .finally(() => {
+        if (alive) {
+          setLoadedPreview(identity)
+          setLoading(false)
+        }
+      })
+    return () => {
+      alive = false
+      void api.gitCancelRead(id).catch(() => {})
+    }
+  }, [root, chosen?.file.path, chosen?.staged, epoch, status?.head, view, conflictPaths])
+  const select = (
+    file: GitFile,
+    isStaged: boolean,
+    event: Pick<React.MouseEvent, 'shiftKey' | 'ctrlKey' | 'metaKey'>,
+    visiblePaths?: string[],
+  ) => {
+    setChosen({ file, staged: isStaged })
+    const group = visiblePaths ?? (isStaged ? staged : changes).map((item) => item.path)
+    let paths = [file.path],
+      anchor = file.path
+    if (event.shiftKey && selection.staged === isStaged && selection.anchor) {
+      const left = group.indexOf(selection.anchor),
+        right = group.indexOf(file.path)
+      if (left >= 0 && right >= 0)
+        paths = group.slice(Math.min(left, right), Math.max(left, right) + 1)
+
+      anchor = selection.anchor
+    } else if ((event.ctrlKey || event.metaKey) && selection.staged === isStaged) {
+      const next = new Set(selection.paths)
+      if (next.has(file.path)) next.delete(file.path)
+      else next.add(file.path)
+      paths = [...next]
+      anchor = selection.anchor || file.path
+    }
+    setSelection({ staged: isStaged, paths, anchor })
+  }
+  const selectAll = (isStaged: boolean) => {
+    const files = isStaged ? staged : changes
+    const paths = files.map((file) => file.path)
+    setSelection({ staged: isStaged, paths, anchor: paths[0] ?? '' })
+    if (files.length && (!chosen || chosen.staged !== isStaged))
+      setChosen({ file: files[0], staged: isStaged })
+  }
+  const toggle = (files: GitFile[], isStaged: boolean) => {
+    if (locked) return
+    const conflicted = files.filter((file) => conflictPaths.has(file.path))
+    if (conflicted.length)
+      setConflictIntent((current) => {
+        const next = new Set(current)
+        for (const file of conflicted) {
+          if (isStaged) next.delete(file.path)
+          else next.add(file.path)
+        }
+        return next
+      })
+    const normal = files.filter((file) => !conflictPaths.has(file.path)).map((file) => file.path)
+    if (normal.length)
+      void (isStaged
+        ? useGit.getState().unstage(root, normal)
+        : useGit.getState().stage(root, normal))
+  }
+  const toggleFile = (file: GitFile, isStaged: boolean) =>
+    toggle(
+      selection.staged === isStaged && selection.paths.includes(file.path)
+        ? (isStaged ? staged : changes).filter((item) => selection.paths.includes(item.path))
+        : [file],
+      isStaged,
+    )
+  const openMenu = (
+    file: GitFile,
+    isStaged: boolean,
+    x: number,
+    y: number,
+    anchor?: HTMLElement,
+  ) => {
+    if (selection.staged !== isStaged || !selection.paths.includes(file.path))
+      setSelection({ staged: isStaged, paths: [file.path], anchor: file.path })
+    setChosen({ file, staged: isStaged })
+    setMenu({ file, staged: isStaged, x, y, anchor })
+  }
+  const rebasing = status?.operation?.kind === 'rebase'
+  const currentSideLabel = t(rebasing ? 'git.resolveRebaseTarget' : 'git.resolveCurrent'),
+    incomingSideLabel = t(rebasing ? 'git.resolveRebaseCommit' : 'git.resolveIncoming')
+  const resolve = async (
+    file: GitFile,
+    strategy: 'ours' | 'theirs' | 'both',
+    region?: import('../lib/ipc').GitConflictSelection,
+  ) => {
+    if (
+      status?.operation?.kind === 'rebase' &&
+      !(await useUi
+        .getState()
+        .confirm({ title: t('git.resolveConflictTitle'), message: t('git.conflictRebaseSides') }))
+    )
+      return
+    await branchMutation(
+      root,
+      'resolve-conflict',
+      () => api.gitResolveConflict(root, file.path, strategy, region),
+      true,
+    )
+  }
+  const menuItems: MenuItem[] = menu
+    ? [
+        {
+          label: t(menu.staged ? 'git.unstageSelected' : 'git.stageSelected'),
+          disabled: locked,
+          onClick: () => toggleFile(menu.file, menu.staged),
+        },
+        ...(conflictPaths.has(menu.file.path)
+          ? [
+              { type: 'separator' as const },
+              {
+                label: currentSideLabel,
+                disabled: locked,
+                onClick: () => void resolve(menu.file, 'ours'),
+              },
+              {
+                label: incomingSideLabel,
+                disabled: locked,
+                onClick: () => void resolve(menu.file, 'theirs'),
+              },
+              {
+                label: t('git.resolveBoth'),
+                disabled: locked,
+                onClick: () => void resolve(menu.file, 'both'),
+              },
+              {
+                label: t('标记为已解决'),
+                disabled: locked,
+                onClick: () =>
+                  void branchMutation(
+                    root,
+                    'resolve-conflict',
+                    () =>
+                      api.gitMarkResolved(
+                        root,
+                        selection.staged === menu.staged && selection.paths.includes(menu.file.path)
+                          ? selection.paths.filter((path) => conflictPaths.has(path))
+                          : [menu.file.path],
+                      ),
+                    true,
+                  ),
+              },
+              {
+                label: t('git.regenerateMarkers'),
+                danger: true,
+                disabled: locked,
+                onClick: () => void useGit.getState().resetConflict(root, menu.file.path),
+              },
+            ]
+          : [
+              {
+                label: t('git.discardChanges'),
+                danger: true,
+                disabled: locked || menu.staged,
+                onClick: () =>
+                  void useGit
+                    .getState()
+                    .discardFiles(
+                      root,
+                      selection.staged === menu.staged && selection.paths.includes(menu.file.path)
+                        ? selection.paths
+                        : [menu.file.path],
+                    ),
+              },
+              {
+                label: t('git.removeFiles'),
+                danger: true,
+                disabled: locked,
+                onClick: () =>
+                  void useGit
+                    .getState()
+                    .removeFiles(
+                      root,
+                      selection.staged === menu.staged && selection.paths.includes(menu.file.path)
+                        ? selection.paths
+                        : [menu.file.path],
+                    ),
+              },
+              {
+                label: t('git.ignoreFiles'),
+                disabled: locked,
+                onClick: () =>
+                  void useGit
+                    .getState()
+                    .ignoreFiles(
+                      root,
+                      selection.staged === menu.staged && selection.paths.includes(menu.file.path)
+                        ? selection.paths
+                        : [menu.file.path],
+                    ),
+              },
+            ]),
+        { type: 'separator' },
+        ...gitFileMenu(root, menu.file.path, null, menu.staged),
+      ]
+    : []
+  const operation = status?.operation,
+    baseLabel = operation
+      ? t(operationLabel[operation.kind])
+      : t(amend ? 'git.amendCommit' : 'git.commit'),
+    submitLabel = forcePush && push && !operation ? t('git.forceCommit') : baseLabel
+  const canCommit = Boolean(
+    status &&
+    !locked &&
+    !pendingIndex &&
+    !status.conflicts.length &&
+    (operation || !sign || signing?.ready) &&
+    message.trim() &&
+    (operation || amend || status.staged.length),
+  )
+  const submit = async () => {
+    if (!canCommit) return
+    if (
+      !operation &&
+      (amend || (forcePush && push)) &&
+      !(await useUi.getState().confirm({
+        title: forcePush && push ? t('git.forceCommit') : t('git.amendOption'),
+        message: forcePush && push ? t('git.forceCommitConfirm') : t('git.amendConfirm'),
+        danger: true,
+      }))
+    )
+      return
+    const git = useGit.getState()
+    const success = operation
+      ? await git.continueOperation(root, message)
+      : await git.commit(root, message, { amend, skipHooks, signOff, sign })
+    if (success) {
+      saveGitFilesNavigation(root, {
+        ...navigation.current,
+        message: '',
+        amend: false,
+        skipHooks: false,
+        signOff: false,
+        sign: false,
+      })
+      setMessage('')
+      setAmend(false)
+      setSkipHooks(false)
+      setSignOff(false)
+      setSign(false)
+      if (push) {
+        if (forcePush) await git.forcePush(root)
+        else await git.push(root)
+      }
+      setForcePush(false)
+    }
+  }
+  const linesChange = useCallback((next: GitLineSelection[]) => setLines(next), []),
+    closeHistory = useCallback((restore = false) => {
+      setHistory(null)
+      if (restore) textarea.current?.focus()
+    }, [])
+  return (
+    <div
+      className="absolute inset-0 flex min-h-0 flex-col bg-bg"
+      ref={container}
+      data-git-no-suspend={preventSuspend ? 'true' : undefined}
+    >
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3">
+        <span className="shrink-0 whitespace-nowrap text-xs text-muted">{t('git.fileStatus')}</span>
+        <div className="shrink-0"></div>
+        <input
+          className={`${compactInput} ml-auto min-w-0 flex-1`}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder={t('git.filterFiles')}
+          aria-label={t('git.filterFiles')}
+        />
+      </div>
+      <div className="flex min-h-0 flex-1">
+        <div
+          className="flex min-h-0 min-w-[240px] flex-col border-r border-line-soft"
+          ref={filesPanel}
+          style={{ width: `${width * 100}%` }}
+        >
+          <section className="flex min-h-[60px] flex-col" style={{ height: `${upper * 100}%` }}>
+            <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-3">
+              <Checkbox
+                checked
+                label={t('git.unstageAll')}
+                disabled={locked || !staged.length}
+                onChange={() => toggle(staged, true)}
+              />
+              <span className="text-xs font-semibold">{t('git.section.staged')}</span>
+              <Picker
+                label={t('git.graph.fileView') + ' · ' + t('git.section.staged')}
+                hideLabel
+                value={stagedTree ? 'tree' : 'list'}
+                onPick={(value) => {
+                  setStagedTree(value === 'tree')
+                  rememberView({ stagedTree: value === 'tree' })
+                }}
+                options={[
+                  { id: 'list', label: t('git.graph.fileList') },
+                  { id: 'tree', label: t('git.graph.fileTree') },
+                ]}
+              />
+              <span className="text-xs text-muted">{staged.length}</span>
+              <button
+                className="ml-auto text-xs text-muted hover:text-fg"
+                disabled={locked || !staged.length}
+                onClick={() => toggle(staged, true)}
+              >
+                {t('git.unstageAll')}
+              </button>
+            </div>
+            <GitStatusFiles
+              files={staged}
+              initialScrollTop={saved?.stagedScroll}
+              onScrollPosition={(top) => {
+                scrollPosition.current.staged = top
+              }}
+              tree={stagedTree}
+              selected={selection.staged ? new Set(selection.paths) : new Set()}
+              conflicts={conflictPaths}
+              staged
+              disabled={locked}
+              onSelect={(file, event, visible) => select(file, true, event, visible)}
+              onSelectAll={() => selectAll(true)}
+              onToggle={(file) => toggleFile(file, true)}
+              onMenu={(file, x, y, anchor) => openMenu(file, true, x, y, anchor)}
+            />
+          </section>
+          <Splitter
+            direction="h"
+            tone="editor"
+            onDrag={(delta) =>
+              setUpper((value) =>
+                Math.min(
+                  0.8,
+                  Math.max(0.2, value + delta / (filesPanel.current?.clientHeight || 1)),
+                ),
+              )
+            }
+          />
+          <section className="flex min-h-0 flex-1 flex-col">
+            <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-3">
+              <Checkbox
+                checked={false}
+                label={t('git.stageAll')}
+                disabled={locked || !changes.length}
+                onChange={() => toggle(changes, false)}
+              />
+              <span className="text-xs font-semibold">{t('git.section.changes')}</span>
+              <Picker
+                label={t('git.graph.fileView') + ' · ' + t('git.section.changes')}
+                hideLabel
+                value={changesTree ? 'tree' : 'list'}
+                onPick={(value) => {
+                  setChangesTree(value === 'tree')
+                  rememberView({ changesTree: value === 'tree' })
+                }}
+                options={[
+                  { id: 'list', label: t('git.graph.fileList') },
+                  { id: 'tree', label: t('git.graph.fileTree') },
+                ]}
+              />
+              <span className="text-xs text-muted">{changes.length}</span>
+              <button
+                className="ml-auto text-xs text-muted hover:text-fg"
+                disabled={locked || !changes.length}
+                onClick={() => toggle(changes, false)}
+              >
+                {t('git.stageAll')}
+              </button>
+            </div>
+            <GitStatusFiles
+              files={changes}
+              initialScrollTop={saved?.changesScroll}
+              onScrollPosition={(top) => {
+                scrollPosition.current.changes = top
+              }}
+              tree={changesTree}
+              selected={!selection.staged ? new Set(selection.paths) : new Set()}
+              conflicts={conflictPaths}
+              staged={false}
+              disabled={locked}
+              onSelect={(file, event, visible) => select(file, false, event, visible)}
+              onSelectAll={() => selectAll(false)}
+              onToggle={(file) => toggleFile(file, false)}
+              onMenu={(file, x, y, anchor) => openMenu(file, false, x, y, anchor)}
+            />
+          </section>
+        </div>
+        <Splitter
+          direction="v"
+          tone="editor"
+          onDrag={(delta) =>
+            setWidth((value) =>
+              Math.min(0.7, Math.max(0.25, value + delta / (container.current?.clientWidth || 1))),
+            )
+          }
+        />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3">
+            <span
+              title={chosen?.file.path}
+              className={`min-w-0 flex-1 select-text cursor-text truncate text-xs ${chosen && conflictPaths.has(chosen.file.path) ? 'text-conflict' : 'text-muted'}`}
+            >
+              {chosen?.file.path ?? t('git.selectFile')}
+            </span>
+            {!chosen || !isImagePath(chosen.file.path) ? (
+              <Picker
+                label={t('diff.view')}
+                hideLabel
+                value={view}
+                onPick={(value) => setView(value as typeof view)}
+                options={[
+                  {
+                    id: 'unified',
+                    label: t(
+                      chosen && conflictPaths.has(chosen.file.path)
+                        ? 'git.conflictView'
+                        : 'diff.unified',
+                    ),
+                  },
+                  { id: 'split', label: t('diff.split') },
+                  { id: 'blame', label: t('diff.blame') },
+                ]}
+              />
+            ) : null}
+          </div>
+          {chosen && conflictPaths.has(chosen.file.path) ? (
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line-soft px-3 py-2 text-xs">
+              <Icon name="warning" size={15} className="text-conflict" />
+              <span className="text-conflict">{t('git.pendingConflict')}</span>
+              <button
+                className={settingsButton}
+                disabled={locked}
+                onClick={() => void resolve(chosen.file, 'ours')}
+              >
+                {currentSideLabel}
+              </button>
+              <button
+                className={settingsButton}
+                disabled={locked}
+                onClick={() => void resolve(chosen.file, 'theirs')}
+              >
+                {incomingSideLabel}
+              </button>
+              <button
+                className={settingsButton}
+                disabled={locked}
+                onClick={() => void resolve(chosen.file, 'both')}
+              >
+                {t('git.resolveBoth')}
+              </button>
+            </div>
+          ) : null}
+          {lines.length && chosen && !conflictPaths.has(chosen.file.path) ? (
+            <div className="flex shrink-0 items-center justify-end gap-2 border-b border-line-soft px-3 py-1">
+              <button
+                className={settingsButton}
+                disabled={locked}
+                onClick={() =>
+                  void useGit
+                    .getState()
+                    .applyLines(
+                      root,
+                      chosen.file.path,
+                      chosen.staged,
+                      chosen.staged ? 'unstage' : 'stage',
+                      patch,
+                      lines,
+                    )
+                }
+              >
+                {t(chosen.staged ? 'git.unstageLines' : 'git.stageLines')}
+              </button>
+              {!chosen.staged ? (
+                <button
+                  className={`${settingsButton} text-danger`}
+                  disabled={locked}
+                  onClick={() =>
+                    void useGit
+                      .getState()
+                      .applyLines(root, chosen.file.path, false, 'discard', patch, lines)
+                  }
+                >
+                  {t('git.discardLines')}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {chosen && loadedPreview !== previewKey ? (
+            <div className="p-4 text-xs text-muted">{t('diff.loading')}</div>
+          ) : !chosen ? (
+            <div className="p-4 text-xs text-muted">{t('git.selectFile')}</div>
+          ) : isImagePath(chosen.file.path) ? (
+            <Suspense fallback={<span>{t('diff.loading')}</span>}>
+              <GitImagePreview
+                root={root}
+                rel={chosen.file.path}
+                staged={chosen.staged}
+                epoch={epoch}
+              />
+            </Suspense>
+          ) : conflictPaths.has(chosen.file.path) && view === 'unified' ? (
+            <Suspense fallback={<span>{t('diff.loading')}</span>}>
+              <GitConflictPreview
+                key={`${root}:${chosen.file.path}`}
+                root={root}
+                rel={chosen.file.path}
+                epoch={epoch}
+                patch={patch}
+                initialScrollTop={scrollPosition.current.diff}
+                onScrollPosition={(top) => {
+                  scrollPosition.current.diff = top
+                }}
+                locked={locked || loading}
+                currentTitle={t(rebasing ? 'git.resolveRebaseTarget' : 'git.conflictCurrent')}
+                incomingTitle={t(rebasing ? 'git.resolveRebaseCommit' : 'git.conflictIncoming')}
+                currentLabel={currentSideLabel}
+                incomingLabel={incomingSideLabel}
+                onResolve={(strategy, region) => resolve(chosen.file, strategy, region)}
+              />
+            </Suspense>
+          ) : view === 'blame' ? (
+            <GitBlameView root={root} rel={chosen.file.path} sha={null} staged={chosen.staged} />
+          ) : (
+            <GitPatchPreview
+              patch={patch}
+              initialScrollTop={scrollPosition.current.diff}
+              onScrollPosition={(top) => {
+                scrollPosition.current.diff = top
+              }}
+              skipped={skipped}
+              split={view === 'split'}
+              onSelection={conflictPaths.has(chosen.file.path) ? undefined : linesChange}
+            />
+          )}
+        </div>
+      </div>
+      <form
+        className="shrink-0 border-t border-line-soft bg-panel px-4 py-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit()
+        }}
+      >
+        <div className="mb-2 flex items-center gap-2">
+          <button
+            type="button"
+            className="flex h-7 min-w-0 items-center gap-2 text-xs font-semibold hover:text-accent"
+            onClick={() => setDialog({ kind: 'identity', root })}
+          >
+            <Icon name="user" size={14} />
+            {identity?.name && identity.email
+              ? `${identity.name} <${identity.email}>`
+              : t('git.identityUnset')}
+            <Icon name="chevron-down" size={10} />
+          </button>
+          <button
+            type="button"
+            className="ml-auto flex h-7 items-center gap-1 rounded px-2 text-xs text-muted hover:bg-hover"
+            aria-label={t('git.commitHistory')}
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              setHistory({ x: rect.right, y: rect.bottom + 4, anchor: event.currentTarget })
+            }}
+          >
+            <Icon name="clock" size={14} />
+            {t('git.commitHistory')}
+          </button>
+          <button
+            type="button"
+            className="flex h-7 items-center gap-1 rounded px-2 text-xs text-muted hover:bg-hover"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              setOptions({ x: rect.right, y: rect.bottom + 4, anchor: event.currentTarget })
+            }}
+          >
+            {t('git.commitOptions')}
+            <Icon name="chevron-down" size={10} />
+          </button>
+        </div>
+        <textarea
+          ref={textarea}
+          className={`${settingsInput} h-[74px] resize-y py-2 font-mono text-xs`}
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          aria-label={t('git.commitPlaceholder')}
+          placeholder={t('git.commitPlaceholder')}
+          disabled={locked}
+        />
+        <div className="mt-2 flex items-center gap-4">
+          <label
+            className={`flex h-8 min-w-0 max-w-[50%] cursor-pointer items-center gap-2 text-xs ${forcePush ? 'text-danger' : ''}`}
+          >
+            <Checkbox
+              checked={push}
+              label={pushLabel}
+              disabled={locked || Boolean(operation)}
+              onChange={(checked) => {
+                setPush(checked)
+                if (!checked) setForcePush(false)
+              }}
+            />
+            <span className="min-w-0 truncate" title={pushLabel}>
+              {pushLabel}
+            </span>
+            {forcePush ? `（${t('git.forceCommit')}）` : ''}
+          </label>
+          <label className="flex h-8 min-w-0 cursor-pointer items-center gap-2 text-xs">
+            <Checkbox
+              checked={amend}
+              label={t('git.amendOption')}
+              disabled={locked || Boolean(operation)}
+              onChange={setAmend}
+            />
+            <span className="truncate" title={t('git.amendOption')}>
+              {t('git.amendOption')}
+            </span>
+          </label>
+          <label className="flex h-8 min-w-0 cursor-pointer items-center gap-2 text-xs">
+            <Checkbox
+              checked={skipHooks}
+              label={t('git.skipHooksOption')}
+              disabled={locked || Boolean(operation)}
+              onChange={setSkipHooks}
+            />
+            <span className="truncate" title={t('git.skipHooksOption')}>
+              {t('git.skipHooksOption')}
+            </span>
+          </label>
+          {operation ? (
+            <>
+              <button
+                type="button"
+                className={`${settingsButton} text-danger`}
+                disabled={locked}
+                onClick={() => void useGit.getState().abortOperation(root)}
+              >
+                {t('common.abort')}
+              </button>
+              {operation.canSkip ? (
+                <button
+                  type="button"
+                  className={settingsButton}
+                  disabled={locked}
+                  onClick={() => void useGit.getState().skipOperation(root)}
+                >
+                  {t('common.skip')}
+                </button>
+              ) : null}
+            </>
+          ) : null}
+          <button
+            type="submit"
+            className={`ml-auto flex min-h-8 items-center justify-center rounded px-5 text-xs font-semibold text-accent-fg disabled:cursor-not-allowed disabled:opacity-40 ${forcePush && push ? 'git-button-danger' : 'git-button-primary'}`}
+            disabled={!canCommit}
+            title={status?.conflicts.length ? t('git.commitBlockedConflicts') : undefined}
+          >
+            {submitLabel}
+          </button>
+        </div>
+      </form>
+      {menu ? (
+        <ContextMenu
+          {...menu}
+          align={menu.anchor ? 'end' : 'start'}
+          items={menuItems}
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
+      {options ? (
+        <ContextMenu
+          {...options}
+          align="end"
+          items={[
+            {
+              label: t('git.amendOption'),
+              checked: amend,
+              disabled: locked || Boolean(operation),
+              onClick: () => setAmend((value) => !value),
+            },
+            {
+              label: t('git.skipHooksOption'),
+              checked: skipHooks,
+              disabled: locked || Boolean(operation),
+              onClick: () => setSkipHooks((value) => !value),
+            },
+            {
+              label: t('git.signCommit'),
+              description: signing?.ready
+                ? t('git.signing.configured')
+                : signingError || t('git.signing.notConfigured'),
+              checked: sign,
+              disabled: locked || Boolean(operation) || !signing?.ready,
+              onClick: () => setSign((value) => !value),
+            },
+            {
+              label: t('git.signOffOption'),
+              checked: signOff,
+              disabled: locked || Boolean(operation),
+              onClick: () => setSignOff((value) => !value),
+            },
+            {
+              label: t('git.forceCommitOption'),
+              danger: true,
+              checked: forcePush,
+              disabled: locked || Boolean(operation),
+              onClick: () => {
+                setForcePush((value) => !value)
+                setPush(true)
+              },
+            },
+          ]}
+          onClose={() => setOptions(null)}
+        />
+      ) : null}
+      {history ? (
+        <GitCommitHistory
+          root={root}
+          {...history}
+          onPick={(value) => {
+            setMessage(value)
+            closeHistory(true)
+          }}
+          onClose={closeHistory}
+        />
+      ) : null}
+      {dialog ? <GitDialogs dialog={dialog} onClose={() => setDialog(null)} /> : null}
+    </div>
+  )
+}

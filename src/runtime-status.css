@@ -1,0 +1,90 @@
+@layer components {
+  .operation-toast {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100vw - 32px);
+    padding: 12px 18px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--r-popup);
+    background: var(--c-panel);
+    color: var(--c-fg);
+    box-shadow: var(--elev-popup);
+    pointer-events: none;
+  }
+  .operation-toast svg {
+    animation: operation-spin 1s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes operation-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .operation-toast svg {
+      animation: none;
+    }
+  }
+  html[data-reduce-motion='true'] .operation-toast svg {
+    animation: none;
+  }
+}
+
+.statusbar-left .button {
+  height: 22px;
+  min-height: 22px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
+}
+[data-memory] {
+  font-size: var(--text-2xs);
+  line-height: 1.4;
+  padding: 2px 0 2px 2px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--c-fg) 78%, var(--c-muted));
+}
+
+.statusbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+[data-runtime-visible] [data-memory]:not(:empty) {
+  display: inline-block;
+  transform-origin: right center;
+  animation: memory-heartbeat 4s ease-in-out infinite;
+}
+@keyframes memory-heartbeat {
+  0%,
+  12%,
+  24%,
+  100% {
+    transform: scale(1);
+  }
+  6% {
+    transform: scale(1.03);
+  }
+  18% {
+    transform: scale(1.018);
+  }
+}
+[data-runtime-visible='false'] [data-memory] {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-memory] {
+    animation: none !important;
+  }
+}
+html[data-reduce-motion='true'] [data-memory] {
+  animation: none !important;
+}

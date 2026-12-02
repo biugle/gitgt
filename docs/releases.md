@@ -1,0 +1,145 @@
+# Updates and releases
+
+## First configuration
+
+GitGT's public repository is [biugle/gitgt](https://github.com/biugle/gitgt). The stable feed is
+`https://github.com/biugle/gitgt/releases/latest/download/latest.json`. The production configuration embeds the project public verification key. Release builds sign artifacts using Actions secrets.
+Development builds use their own identity and keep updates disabled.
+The user's automatic check preference defaults on, but unconfigured/debug builds never check.
+
+Before the first release:
+
+1. Generate a unique updater key outside the repository with
+   `rtk proxy pnpm exec tauri signer generate -w /safe/location/gitgt.key`.
+2. Put the public key in `GITGT_UPDATER_PUBLIC_KEY`, private key contents in
+   `TAURI_SIGNING_PRIVATE_KEY`, and its password, if used, in `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+   Add these in GitHub Settings → Secrets and variables → Actions. Keep a secure backup. Never send
+   private material in chat or commit it. The public key can be baked into local production configuration
+   with `pnpm configure --updater-key "PUBLIC_KEY" --updates`.
+3. Import biugle/gitgt in Vercel using its Git integration, repository root directory, Other framework
+   and main production branch. `vercel.json` supplies install/build/output configuration. Bind the domain
+   in Vercel; no Vercel token or GitHub Pages setup is needed.
+
+Updater signing is required; OS signing is separate and optional. macOS distribution uses base64 `.p12`
+`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`; notarization additionally
+requires `APPLE_ID`, `APPLE_PASSWORD` (app-specific password), `APPLE_TEAM_ID`. Windows Authenticode
+uses base64 `.pfx` `WINDOWS_CERTIFICATE` and `WINDOWS_CERTIFICATE_PASSWORD`, imported into the ephemeral
+runner certificate store. Partially configured signing groups fail instead of silently producing an
+unsigned package. Unsigned OS packages can show platform warnings. No personal access token is required;
+the workflow uses GitHub's scoped `GITHUB_TOKEN`.
+
+## Local packages and window acceptance
+
+`pnpm app:dev` and `pnpm app:build` await host configuration before launching Tauri. A source check or
+debug executable is separate from a distributable application bundle. On macOS, build the actual app
+and installer with:
+
+```sh
+rtk proxy pnpm app:build -- --bundles app,dmg
+```
+
+The current-host app is emitted under `src-tauri/target/release/bundle/macos/`, with its disk image under
+`src-tauri/target/release/bundle/dmg/`. Universal builds also require both Apple Rust targets and
+`--target universal-apple-darwin`; a host ARM64 build does not establish Intel acceptance. Windows NSIS
+and Linux AppImage/deb builds run on their own supported target environments. OS signing, notarization
+and two-version signed-update acceptance remain separate checks.
+
+Launch the built `.app` through Finder or `open`, then verify the visible window, repository-tab close, window close, and the native close button. With an independent repository window
+open, close the main window and reopen the app from the Dock or a second launch: the surviving window
+must come forward. Close the last window and confirm the app process ends. A window close waits for
+preferences and in-flight writes; closing a repository tab retains its worktree.
+
+Build and acceptance outputs stay outside the desktop frontend. `dist/`, `site-dist/`,
+`src-tauri/target/`, `artifacts/`, and `site/.generated/` are ignored local outputs. Website preparation
+clears only its own generated dev/build public directory; local acceptance prefers the current native
+build over an exported `artifacts/` copy and checks its bundle version and actual architecture before
+creating a ZIP. A normal website build regenerates published/unconfigured downloads separately.
+Preserve the app or installer needed for review, remove obsolete exported copies and superseded
+acceptance archives, and retain compiler caches only as local tooling. Do not remove a user repository
+or worktree as build cleanup.
+
+## Automated pipeline
+
+The selected `.github/workflows/release.yml` runs **only on pushed `v*` tags**. Branch pushes,
+PRs, schedules and manual dispatch do not build releases. Optional Check/Dependabot examples stay inactive.
+
+Use `pnpm release:prepare <version>` in GitGT's own Git checkout first. It validates semantic version/tag
+reuse, prepares actual notes and synchronizes product/Cargo/lock/Tauri metadata. It does not commit, tag
+or push. Review `changes/unreleased.md`, run `pnpm verify`, then commit/push main and push the reviewed
+`vX.Y.Z` tag when authorized.
+
+1. Validate the version/key configuration, collect real notes and create a draft release.
+2. Build macOS Universal (Intel + Apple Silicon), Windows x64 NSIS, Linux x64 AppImage/deb.
+   Each target runs the full source gate sequentially and embeds this release's generated notes/history.
+3. Wait for every target. Verify every updater archive's minisign signature against the configured
+   public key. Generate one `latest.json`, `downloads.json` and `SHA256SUMS.txt` from actual artifacts.
+4. Upload metadata, `releases.json`, `CHANGELOG.md` and `release-fragment.md`, then publish the draft.
+   Stable releases use semantic latest selection. Prereleases remain outside the stable updater feed.
+
+A failed run leaves a draft; fix the cause and rerun the failed workflow. Already published tags cannot
+be reused or moved. There is no automatic commit back to main. To preserve cumulative source history
+before the next release, download the previous release's `releases.json` and `release-fragment.md`, then
+run `rtk proxy node scripts/archive-release.mjs /path/to/release-fragment.md /path/to/releases.json`.
+Review and include those changes in the next normal commit; the script preserves new unreleased notes.
+
+Vercel Git integration deploys only main pushes, as constrained by `vercel.json`. The public website queries the latest stable
+release when visited; it does not need redeployment after a tag. Its last deployed trusted download
+snapshot is a fallback for network failures or GitHub API rate limits.
+
+The feed belongs to the configured repository, never this template's source. Runtime defaults to updates
+off when repository/key setup is absent. Debug builds never check. A manual check only checks. The
+footer version downloads an available update explicitly; after signature verification, “Install update”
+appears next to the footer version and installs/restarts on selection. Settings save before restart.
+
+About displays the offered update notes and bounded local published release records. Full history stays in the repository
+and release assets. No generated `latest.json`, private keys, installers or historical archives enter the
+frontend bundle. The manifest is created once after all matrix builds to avoid concurrent upload races.
+Stable publication uses GitHub's semantic `make_latest=legacy` policy instead of force-promoting a slower,
+older release. Website download classification and build-time generation share the same pure module.
+
+## Verification before publishing
+
+Run `pnpm verify`, review [changes/unreleased.md](../changes/unreleased.md), check branding/key setup,
+and test installation/update between two signed versions on each target OS. Local checks here do not prove
+Windows/Linux packaging or real signed upgrades; those need their CI/OS test environments.
+
+For a self-hosted feed, configure `--update-endpoint "https://example.com/latest.json"` and a signing public key. The manifest must contain a version, notes/date and per-platform actual URL/signature. Keep the stable endpoint HTTPS and credential-free. Never publish an unsigned update or a fabricated download manifest.
+
+## Local macOS acceptance packages
+
+When no `APPLE_SIGNING_IDENTITY` is provided, `pnpm app:build` applies an
+ad-hoc signature to the complete macOS application. A caller-provided distribution identity is
+preserved. Ad-hoc signing verifies local package integrity; it is not Developer ID signing or
+notarization.
+
+For unattended DMG creation use:
+
+```sh
+rtk proxy env CI=true TAURI_BUNDLER_DMG_IGNORE_CI=false pnpm app:build -- --ci --bundles app,dmg
+```
+
+Tauri uses `CI=true` to skip the Finder AppleScript layout step, which can time out on a desktop with
+unavailable automation. The resulting DMG still contains the application and Applications link.
+Verify its read-only mount, application signature and launch separately.
+
+Hide retains the active independent window and process. Finder/Dock reopen and single-instance events
+share the last active window, including repeated activation events; a closed window clears its remembered
+label. Application restart remains a separate confirmed action that replaces the process.
+
+## Development and production coexistence
+
+`app.config.json.development` owns GitGT Dev and its distinct reverse-DNS identifier. `pnpm app:dev`
+and `pnpm app:build:dev` apply an in-memory Tauri config overlay without changing checked-in production
+metadata. Development builds use `src-tauri/target/development`, distinct OS settings/WebView directories,
+first-paint/browser keys and single-instance socket/mutex/D-Bus names. Update artifacts are disabled and
+native updater initialization also requires the actual production identifier. Separate windows inherit
+the running build's name. Normal `pnpm app:build` and the tag workflow remain production.
+
+Application data is isolated; user-selected Git repositories and system Git configuration remain real
+shared Git data. Neither channel silently changes refs, copies credentials or bypasses Git locks to run
+alongside the other. Development tests use isolated fixture repositories.
+
+The local generated key pair is outside the project. Only the public key belongs in product metadata.
+For an unencrypted key pair, the password Secret is optional. Keep the same private key for future
+releases and back it up securely. GitHub Secrets cannot prove an artifact signature until a build runs;
+the release workflow verifies signatures before it publishes.

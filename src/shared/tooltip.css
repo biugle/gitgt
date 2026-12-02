@@ -1,0 +1,18 @@
+.hover-tooltip {
+  white-space: pre-line;
+  position: fixed;
+  z-index: 1000;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 5px 8px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-control);
+  color: var(--c-fg);
+  background: var(--c-panel);
+  box-shadow: var(--elev-popup);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}

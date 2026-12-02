@@ -1,0 +1,357 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod commands;
+mod error;
+mod native_menu;
+mod paths;
+mod preferences;
+mod proc;
+mod runtime_memory;
+mod settings_transfer;
+mod shell_windows;
+mod state;
+mod window_activation;
+mod window_cursor;
+use serde_json::{json, Value};
+use tauri::{Emitter, Manager};
+
+fn config() -> Value {
+    serde_json::from_str(include_str!("../../app.config.json")).expect("validated app.config.json")
+}
+
+fn updates_ready(app: &tauri::AppHandle) -> bool {
+    let product = config();
+    !cfg!(debug_assertions)
+        && product["identifier"].as_str() == Some(app.config().identifier.as_str())
+        && product["updates"]["enabled"] == true
+}
+
+#[tauri::command]
+fn app_info(app: tauri::AppHandle) -> Value {
+    let config = config();
+    let development = config["identifier"].as_str() != Some(app.config().identifier.as_str());
+    json!({"name": app.config().product_name, "version": app.package_info().version.to_string(),
+        "preferencesPath": app.path().app_config_dir().ok().map(|path| path.join("preferences.json").to_string_lossy().into_owned()),
+        "platform": std::env::consts::OS, "architecture": std::env::consts::ARCH,
+        "debug": cfg!(debug_assertions) || development, "updatesReady": updates_ready(&app) })
+}
+
+#[tauri::command]
+fn restart_app(app: tauri::AppHandle) {
+    app.restart()
+}
+
+#[tauri::command]
+fn open_repository() -> Result<(), String> {
+    let config = config();
+    let repository = config["repository"]
+        .as_str()
+        .filter(|value| !value.is_empty())
+        .or_else(|| config["repositoryPlaceholder"].as_str())
+        .ok_or("Repository is not configured")?;
+    if repository.is_empty()
+        || !repository
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"/._-".contains(&c))
+    {
+        return Err("Invalid repository".into());
+    }
+    let url = format!("https://github.com/{repository}");
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut c = std::process::Command::new("open");
+        c.arg(&url);
+        c
+    };
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        use std::os::windows::process::CommandExt;
+        let mut c = std::process::Command::new("cmd");
+        c.creation_flags(0x08000000).args(["/C", "start", "", &url]);
+        c
+    };
+    #[cfg(target_os = "linux")]
+    let mut command = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&url);
+        c
+    };
+    let status = command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("Could not open repository".into())
+    }
+}
+
+fn main() {
+    if let Some(code) = commands::git_graph_actions::editor_helper()
+        .or_else(commands::git_environment::credential_askpass)
+    {
+        std::process::exit(code);
+    }
+    tauri::Builder::default()
+        .manage(state::AppState::default())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            let _ = window_activation::activate(app, "main");
+        }))
+        .setup(|app| {
+            app.set_menu(native_menu::build(
+                app.handle(),
+                &native_menu::MenuLabels::default(),
+                false,
+            )?)?;
+            if updates_ready(app.handle()) {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                window_cursor::install(app.handle(), window.label());
+                window.show()?;
+                let _ = window.set_focus();
+            }
+            Ok(())
+        })
+        .on_menu_event(|app, event| {
+            if event.id().as_ref() == "shell:quit" {
+                for window in app.webview_windows().values() {
+                    let _ = window.close();
+                }
+            } else if let Some(window) = app
+                .webview_windows()
+                .values()
+                .find(|window| window.is_focused().unwrap_or(false))
+            {
+                let _ = window.emit("shell-menu", event.id().as_ref());
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            commands::git_file_history::git_file_history,
+            commands::git_mark_resolved::git_mark_resolved,
+            commands::git_flow::git_flow_info,
+            commands::git_flow::git_flow_initialize,
+            commands::git_flow::git_flow_start,
+            commands::git_flow::git_flow_finish,
+            commands::git_flow::git_flow_clear_plan,
+            commands::git_lfs::git_lfs_info,
+            commands::git_lfs::git_lfs_action,
+            commands::git_quick_look::git_quick_look,
+            runtime_memory::app_memory_usage,
+            preferences::load_preferences,
+            preferences::reveal_preferences,
+            preferences::save_preferences,
+            preferences::patch_preferences,
+            preferences::shell_move_repository,
+            preferences::shell_merge_workspace,
+            preferences::shell_sync_tabs,
+            preferences::shell_remove_repository,
+            shell_windows::shell_new_window,
+            shell_windows::default_clone_directory,
+            shell_windows::shell_hide_application,
+            restart_app,
+            open_repository,
+            native_menu::sync_native_menu,
+            settings_transfer::import_settings_file,
+            settings_transfer::export_settings_file,
+            preferences::backup_preferences,
+            settings_transfer::import_settings_url,
+            commands::blame::git_blame,
+            commands::git::git_status,
+            commands::git::git_diff,
+            commands::git::git_diff_full,
+            commands::git::git_stage,
+            commands::git::git_unstage,
+            commands::git::git_discard,
+            commands::git::git_remove_files,
+            commands::git::git_ignore_files,
+            commands::git::git_discard_changes,
+            commands::git::git_commit,
+            commands::git_signing::git_signing_config,
+            commands::git_signing::git_set_signing_config,
+            commands::git::git_undo_commit,
+            commands::git::git_stash,
+            commands::git::git_stash_pop,
+            commands::git::git_stash_action,
+            commands::git::git_stash_count,
+            commands::git::git_reset_all,
+            commands::git::git_pull,
+            commands::git::git_push,
+            commands::git::git_fetch,
+            commands::git::git_commit_detail,
+            commands::git::git_commit_file_diff,
+            commands::git::git_working_tree_diff,
+            commands::git::git_branches,
+            commands::git::git_checkout,
+            commands::git::git_branch_create,
+            commands::git::git_unmerged,
+            commands::git::git_continue,
+            commands::git::git_abort,
+            commands::git::git_skip,
+            commands::git::git_conflict_reset,
+            commands::git_actions::git_actions,
+            commands::git_actions::git_save_actions,
+            commands::git_config::git_project_preferences,
+            commands::git_config::git_set_project_preferences,
+            commands::git_config::git_preferences,
+            commands::git_config::git_set_preferences,
+            commands::git_config::git_remotes,
+            commands::git_config::git_set_remote,
+            commands::git_config::git_remove_remote,
+            commands::git_config::git_set_identity,
+            commands::git_environment::git_global_options,
+            commands::git_transfer::git_export_preferences,
+            commands::git_transfer::git_import_preferences,
+            commands::git_images::git_image_comparison,
+            commands::git_images::git_avatar_url,
+            commands::git_nested::git_nested_list,
+            commands::git_nested::git_nested_action,
+            commands::git_environment::git_global_identity,
+            commands::git_environment::git_set_global_option,
+            commands::git_environment::git_global_configuration,
+            commands::git_environment::git_edit_global_entry,
+            commands::git_environment::git_authentication,
+            commands::git_environment::git_save_credential,
+            commands::git_environment::git_test_credential,
+            commands::git_environment::git_set_ssh_paths,
+            commands::git_environment::git_ssh_info,
+            commands::git_graph::git_cancel_read,
+            commands::git_graph::git_graph_page,
+            commands::git_graph::git_graph_locate,
+            commands::git_graph::git_branch_tip,
+            commands::git_graph::git_graph_detail,
+            commands::git_graph::git_graph_files,
+            commands::git_graph::git_graph_diff,
+            commands::git_graph::git_graph_blame,
+            commands::git_graph_actions::git_checkout_branches,
+            commands::git_graph_actions::git_checkout_targets,
+            commands::git_graph_actions::git_return_preview,
+            commands::git_graph_actions::git_reset_return,
+            commands::git_graph_actions::git_history_action,
+            commands::git_graph_actions::git_rebase_plan,
+            commands::git_graph_actions::git_rebase_message,
+            commands::git_graph_actions::git_execute_rebase,
+            commands::git_history::git_commit_history,
+            commands::git_lines::git_apply_lines,
+            commands::git_recovery::git_repair_preview,
+            commands::git_recovery::git_repair_apply,
+            commands::git_repair::git_diagnose,
+            commands::git_repair::git_remove_stale_locks,
+            commands::git_repositories::git_open_repository,
+            commands::git_repositories::git_close_repository,
+            commands::git_repositories::git_choose_directory,
+            commands::git_repositories::git_choose_file,
+            commands::git_repositories::git_clone_repository,
+            commands::git_repositories::git_clone_branches,
+            commands::git_repositories::git_cancel_clone,
+            commands::git_repositories::git_init_repository,
+            commands::git_repositories::git_scan_repositories,
+            commands::git_repositories::git_worktree_list,
+            commands::git_repositories::git_worktree_maintain,
+            commands::git_repositories::git_worktree_create,
+            commands::git_repositories::git_worktree_remove,
+            commands::git_repositories::git_resolve_conflict,
+            commands::git_conflicts::git_conflict_preview,
+            commands::git_tags::git_tag_page,
+            commands::git_tags::git_create_tag,
+            commands::git_tags::git_delete_tags,
+            commands::git_tags::git_tag_action,
+            commands::git_ui::git_repository_refs,
+            commands::git_ui::git_pull_selection,
+            commands::git_ui::git_push_selection,
+            commands::git_ui::git_delete_selection,
+            commands::git_ui::git_stash_list,
+            commands::git_ui::git_stash_clear,
+            commands::git_ui::git_identity,
+            commands::git_ui::git_last_message,
+            commands::git_ui::git_force_push,
+            commands::git_ui::git_fetch_branch,
+            commands::git_ui::git_rename_branch,
+            commands::git_ui::git_delete_branch,
+            commands::git_ui::git_integrate_branch,
+            commands::project_tools::project_open_directory,
+            commands::project_tools::git_reveal_file,
+            commands::project_tools::git_open_directory,
+            commands::project_tools::git_open_terminal,
+            commands::project_tools::project_open_terminal,
+            commands::project_tools::git_open_remote,
+            commands::project_tools::git_prepare_config,
+            commands::project_tools::git_open_config,
+            commands::tasks::task_run,
+            commands::tasks::task_stop,
+        ])
+        .build(tauri::generate_context!())
+        .expect("application startup failed")
+        .run(|app, event| match event {
+            tauri::RunEvent::Ready => {
+                let _ = window_activation::activate(app, "main");
+                window_cursor::install(app, "main");
+                #[cfg(target_os = "macos")]
+                let _ = app.show();
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                    if std::env::var_os("GITGT_DIAGNOSTICS").is_some() {
+                        eprintln!(
+                            "GitGT ready: visible={:?}, minimized={:?}, size={:?}",
+                            window.is_visible(),
+                            window.is_minimized(),
+                            window.inner_size()
+                        );
+                    }
+                } else if std::env::var_os("GITGT_DIAGNOSTICS").is_some() {
+                    eprintln!(
+                        "GitGT ready: main window absent; configured windows={:?}",
+                        app.config()
+                            .app
+                            .windows
+                            .iter()
+                            .map(|window| (&window.label, window.create, window.visible))
+                            .collect::<Vec<_>>()
+                    );
+                }
+            }
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Focused(focused),
+                ..
+            } => {
+                if let Some(window) = app.get_webview_window(&label) {
+                    if focused {
+                        window_activation::remember_window(&label);
+                        let _ = window.emit("app:visibility", true);
+                    } else if window.is_minimized().unwrap_or(false) {
+                        let _ = window.emit("app:visibility", false);
+                    }
+                }
+            }
+            tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } => {
+                app.state::<state::AppState>()
+                    .quick_look
+                    .close(Some(&label));
+                window_activation::forget_window(&label);
+                app.state::<state::AppState>().release_window(&label);
+                if app.webview_windows().is_empty() {
+                    app.exit(0);
+                }
+            }
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => {
+                let _ = window_activation::activate(app, "main");
+            }
+            tauri::RunEvent::Exit => {
+                app.state::<state::AppState>().quick_look.close(None);
+                app.state::<state::AppState>().kill_all_tasks();
+            }
+            _ => {}
+        });
+}

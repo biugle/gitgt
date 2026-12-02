@@ -1,0 +1,29 @@
+# Git regression workflow
+
+Native tests create disposable repositories and verify actual Git objects, index entries, working files
+and process cleanup. They never use a user repository as a mutation target or push to a real remote.
+The complete source gate runs `pnpm verify`; actual OS windows, installers and signed upgrades are
+separate acceptance checks. Current results and their limits are in [verification](../docs/verification.md).
+
+## Optional large-history regression
+
+[git-acceptance-prepare.py](../scripts/git-acceptance-prepare.py) creates an independent local bare mirror
+and test worktree. It preserves selected source history, refs, index and changed files, restricts writes
+to an owned local file remote, disables inherited hooks and compares the source before/after preparation.
+Only explicitly requested source paths are read. Test fixtures are removed by their owning cases.
+
+```sh
+rtk proxy python3 scripts/git-acceptance-prepare.py /absolute/path/to/repository
+rtk proxy env GITGT_ACCEPTANCE_ROOT=/path/printed/by/the/prepare/tool cargo test --manifest-path src-tauri/Cargo.toml ds_web_ -- --ignored --test-threads=1
+```
+
+The five legacy `ds_web_*` test names are stable developer selectors, not product identifiers. They
+require a large fixture with at least 5000 refs and 1900 tags, and remain ignored in the normal gate.
+Use an authorized repository or a synthetic fixture that meets those conditions. Individual cases
+exercise bounded history/tag pages, staging/selected lines, commits and stash, branch/tag mutations,
+rebase/recovery, conflicts, worktrees, cancellation and resource limits.
+
+Record the exact test counts, Git state and environment. Private source paths, branch names, file lists,
+object fingerprints and original desktop captures belong in ignored local acceptance artifacts;
+publish only Demo images and non-sensitive aggregate results. Never reset the source to an old baseline
+or treat a concurrent user edit as a test failure to repair.

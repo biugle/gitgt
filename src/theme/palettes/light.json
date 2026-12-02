@@ -1,0 +1,29 @@
+{
+  "id": "light",
+  "label": "Light",
+  "group": "light",
+  "dark": false,
+  "swatches": ["#ffffff", "#007acc", "#a31515", "#0000ff"],
+  "ui": {
+    "bg": "#ffffff",
+    "panel": "#f3f3f3",
+    "panelAlt": "#ffffff",
+    "border": "#e5e5e5",
+    "fg": "#000000",
+    "muted": "#616161",
+    "accent": "#007acc",
+    "accentFg": "#ffffff",
+    "success": "#1a7f37",
+    "warning": "#9a6700",
+    "danger": "#cf222e",
+    "hover": "#e8e8e8",
+    "active": "#e4e6f1",
+    "selection": "#add6ff",
+    "activityBar": "#f3f3f3",
+    "titleBar": "#f3f3f3",
+    "tabBar": "#f3f3f3",
+    "statusBar": "#f3f3f3",
+    "tab": "#ffffff",
+    "shadow": "rgba(15,15,30,0.12)"
+  }
+}

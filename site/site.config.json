@@ -1,0 +1,60 @@
+{
+  "url": "",
+  "port": 1432,
+  "presentation": {
+    "detailWidth": 1440,
+    "wallRows": 2,
+    "wallSpeedPxPerSecond": 24
+  },
+  "budgets": {
+    "runtimeGzipBytes": 49152,
+    "imageBytes": 1048576
+  },
+  "screenshots": [
+    {
+      "id": "history",
+      "label": "提交历史",
+      "src": "screenshots/history-light.webp",
+      "darkSrc": "screenshots/history-dark.webp",
+      "width": 1918,
+      "height": 1200
+    },
+    {
+      "id": "commit",
+      "label": "暂存与提交",
+      "src": "screenshots/commit-light.webp",
+      "darkSrc": "screenshots/commit-dark.webp",
+      "width": 1918,
+      "height": 1200
+    },
+    {
+      "id": "conflict",
+      "label": "冲突处理",
+      "src": "screenshots/conflict-light.webp",
+      "darkSrc": "screenshots/conflict-dark.webp",
+      "width": 1918,
+      "height": 1200
+    }
+  ],
+  "github": {
+    "cacheTtlMs": 3600000
+  },
+  "faq": [
+    {
+      "question": "支持哪些系统",
+      "answer": "系统要求"
+    },
+    {
+      "question": "如何迁移设置",
+      "answer": "迁移设置说明"
+    },
+    {
+      "question": "如何更新软件",
+      "answer": "软件更新说明"
+    },
+    {
+      "question": "配置数据保存在哪里",
+      "answer": "本地配置说明"
+    }
+  ]
+}

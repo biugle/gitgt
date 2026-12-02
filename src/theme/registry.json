@@ -1,0 +1,187 @@
+{
+  "palettes": [
+    {
+      "id": "dark-modern",
+      "label": "Default Dark",
+      "group": "dark",
+      "dark": true,
+      "swatches": ["#1f1f1f", "#0078d4", "#ce9178", "#569cd6"]
+    },
+    {
+      "id": "light-modern",
+      "label": "Light Modern",
+      "group": "light",
+      "dark": false,
+      "swatches": ["#ffffff", "#005fb8", "#a31515", "#0000ff"]
+    },
+    {
+      "id": "dracula",
+      "label": "Dracula",
+      "group": "dark",
+      "dark": true,
+      "swatches": ["#282a36", "#bd93f9", "#f1fa8c", "#ff79c6"]
+    },
+    {
+      "id": "one-dark",
+      "label": "One Dark Pro",
+      "group": "dark",
+      "dark": true,
+      "swatches": ["#282c34", "#61afef", "#98c379", "#c678dd"]
+    },
+    {
+      "id": "monokai",
+      "label": "Monokai",
+      "group": "dark",
+      "dark": true,
+      "swatches": ["#272822", "#a6e22e", "#e6db74", "#f92672"]
+    },
+    {
+      "id": "github-dark",
+      "label": "GitHub Dark",
+      "group": "dark",
+      "dark": true,
+      "swatches": ["#0d1117", "#1f6feb", "#a5d6ff", "#ff7b72"]
+    },
+    {
+      "id": "nord",
+      "label": "Nord",
+      "group": "dark",
+      "dark": true,
+      "swatches": ["#2e3440", "#88c0d0", "#a3be8c", "#81a1c1"]
+    },
+    {
+      "id": "solarized-dark",
+      "label": "Solarized Dark",
+      "group": "dark",
+      "dark": true,
+      "swatches": ["#002b36", "#268bd2", "#2aa198", "#859900"]
+    },
+    {
+      "id": "tokyo-night",
+      "label": "Tokyo Night",
+      "group": "dark",
+      "dark": true,
+      "swatches": ["#1a1b26", "#7aa2f7", "#9ece6a", "#bb9af7"]
+    },
+    {
+      "id": "catppuccin-mocha",
+      "label": "Catppuccin Mocha",
+      "group": "dark",
+      "dark": true,
+      "swatches": ["#1e1e2e", "#cba6f7", "#a6e3a1", "#cba6f7"]
+    },
+    {
+      "id": "gruvbox-dark",
+      "label": "Gruvbox Dark",
+      "group": "dark",
+      "dark": true,
+      "swatches": ["#282828", "#fabd2f", "#b8bb26", "#fb4934"]
+    },
+    {
+      "id": "rose-pine",
+      "label": "Rosé Pine",
+      "group": "dark",
+      "dark": true,
+      "swatches": ["#191724", "#c4a7e7", "#f6c177", "#31748f"]
+    },
+    {
+      "id": "light",
+      "label": "Light",
+      "group": "light",
+      "dark": false,
+      "swatches": ["#ffffff", "#007acc", "#a31515", "#0000ff"]
+    },
+    {
+      "id": "github-light",
+      "label": "GitHub Light",
+      "group": "light",
+      "dark": false,
+      "swatches": ["#ffffff", "#0969da", "#0a3069", "#cf222e"]
+    },
+    {
+      "id": "solarized-light",
+      "label": "Solarized Light",
+      "group": "light",
+      "dark": false,
+      "swatches": ["#fdf6e3", "#268bd2", "#2aa198", "#859900"]
+    },
+    {
+      "id": "one-light",
+      "label": "One Light",
+      "group": "light",
+      "dark": false,
+      "swatches": ["#fafafa", "#526fff", "#50a14f", "#a626a4"]
+    },
+    {
+      "id": "catppuccin-latte",
+      "label": "Catppuccin Latte",
+      "group": "light",
+      "dark": false,
+      "swatches": ["#eff1f5", "#8839ef", "#40a02b", "#8839ef"]
+    },
+    {
+      "id": "rose-pine-dawn",
+      "label": "Rosé Pine Dawn",
+      "group": "light",
+      "dark": false,
+      "swatches": ["#faf4ed", "#907aa9", "#ea9d34", "#286983"]
+    },
+    {
+      "id": "xcode-light",
+      "label": "Xcode Light",
+      "group": "light",
+      "dark": false,
+      "swatches": ["#ffffff", "#007aff", "#c41a16", "#9b2393"]
+    },
+    {
+      "id": "eyecare",
+      "label": "护眼",
+      "group": "eyecare",
+      "dark": false,
+      "swatches": ["#f4f0e4", "#3f7d5e", "#4a7a4a", "#7a5a2e"]
+    },
+    {
+      "id": "default-light",
+      "label": "Default Light",
+      "group": "light",
+      "dark": false,
+      "swatches": ["#ffffff", "#0a726e", "#0d6d7d", "#bb2f47"]
+    }
+  ],
+  "groups": [
+    {
+      "group": "light",
+      "ids": [
+        "default-light",
+        "light-modern",
+        "light",
+        "github-light",
+        "solarized-light",
+        "one-light",
+        "catppuccin-latte",
+        "rose-pine-dawn",
+        "xcode-light"
+      ]
+    },
+    {
+      "group": "dark",
+      "ids": [
+        "dark-modern",
+        "dracula",
+        "one-dark",
+        "monokai",
+        "github-dark",
+        "nord",
+        "solarized-dark",
+        "tokyo-night",
+        "catppuccin-mocha",
+        "gruvbox-dark",
+        "rose-pine"
+      ]
+    },
+    {
+      "group": "eyecare",
+      "ids": ["eyecare"]
+    }
+  ]
+}

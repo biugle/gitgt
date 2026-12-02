@@ -1,0 +1,60 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { installConfigurationRuntime } from './configuration-runtime'
+import { renderSettings } from './views/settings'
+import product from '../app.config.json'
+import { DEFAULT_PREFERENCES } from './lib/settings'
+vi.mock('./lib/api', () => ({ native: false, api: {} }))
+afterEach(() => document.body.replaceChildren())
+it('enables URL import only for a valid credential-free HTTPS source', () => {
+  const controller = new AbortController(),
+    root = document.createElement('div')
+  root.innerHTML =
+    '<form><input id="settings-url" type="url" required maxlength="2048"><button data-url-submit disabled>Import</button></form>'
+  document.body.append(root)
+  installConfigurationRuntime(controller.signal, root, vi.fn())
+  const input = root.querySelector('input')!,
+    button = root.querySelector('button')!
+  for (const [value, disabled] of [
+    ['', true],
+    ['http://example.com/config.json', true],
+    ['https://user:password@example.com/config.json', true],
+    ['https://example.com/gitgt-config.json', false],
+  ] as const) {
+    input.value = value
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(button.disabled).toBe(disabled)
+  }
+  controller.abort()
+})
+it('shows the complete preferences path and no historical changelog without an offered update', () => {
+  const root = document.createElement('div')
+  document.body.append(root)
+  root.innerHTML = renderSettings({
+    preferences: DEFAULT_PREFERENCES,
+    info: {
+      name: 'GitGT',
+      version: '0.1.0',
+      platform: 'macos',
+      architecture: 'aarch64',
+      debug: false,
+      updatesReady: false,
+      preferencesPath: '/test/config/preferences.json',
+    },
+    section: 'about',
+    loadFailed: false,
+    updateState: 'idle',
+    updateVersion: '',
+    updateNotes: '',
+    updateProgress: '',
+    transferBusy: false,
+    transferMessage: null,
+    configurationUrl: '',
+  })
+  expect(root.querySelector('[data-preferences-path]')?.textContent).toBe(
+    '/test/config/preferences.json',
+  )
+  expect(root.querySelector('.release-notes')).toBeNull()
+  expect(
+    root.querySelector('[data-repository-link]')?.getAttribute('href') ?? root.textContent,
+  ).toContain(`https://github.com/${product.repository || product.repositoryPlaceholder}`)
+})

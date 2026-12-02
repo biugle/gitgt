@@ -1,0 +1,1216 @@
+import { VirtualList } from './components/VirtualList'
+import { gitOperationLabel } from './lib/gitOperationLabel'
+import { FileIconSprite } from './components/FileIcon'
+import { useSettings } from './store/settings'
+import { useTabs } from './store/tabs'
+import { orderedGitActions, runGitAction } from './lib/gitActions'
+import { jumpToGitCommit } from './lib/gitGraphState'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { api, errorCode, type GitBranch, type GitStashEntry, type GitActions } from './lib/ipc'
+import { useGit, branchMutation } from './store/git'
+import { useUi } from './store/ui'
+import { useT, useLocale } from './i18n'
+import { copyText } from './lib/clipboard'
+import { reportGitError } from './lib/gitErrors'
+import { Icon, type IconName } from './components/Icon'
+import { GitGraphView } from './components/GitGraphView'
+import { GitFilesPage } from './components/GitFilesPage'
+import { GitPullDialog } from './components/GitPullDialog'
+import { GitRepositoryDialog } from './components/GitRepositoryDialog'
+import { GitSettings } from './components/GitSettings'
+import { GitDialogs, type GitDialog } from './components/GitDialogs'
+import { GitTagsDialog } from './components/GitTagsDialog'
+import { GitStashBrowser } from './components/GitStashBrowser'
+import { GitActionsDialog } from './components/GitActionsDialog'
+import { GitRepairDialog } from './components/GitRepairDialog'
+import { GitShellDialogs } from './components/GitShellDialogs'
+import { GitErrorDialog } from './components/GitErrorDialog'
+import { ContextMenu, type MenuItem } from './components/ContextMenu'
+import { BranchMenu } from './components/BranchMenu'
+import { Splitter } from './components/Splitter'
+export type GitWorkspaceOptions = {
+  root: string
+  name: string
+  locale?: string
+  onWorktree: (anchor?: HTMLElement) => void
+  onSettings: () => void
+  onError?: (error: unknown) => void
+}
+const GitNestedPanel = lazy(() => import('./components/GitNestedPanel'))
+const GitFetchDialog = lazy(() => import('./components/GitFetchDialog'))
+const GitFlowDialog = lazy(() => import('./components/GitFlowDialog'))
+const GitLfsDialog = lazy(() => import('./components/GitLfsDialog'))
+const GitFileHistoryDialog = lazy(() => import('./components/GitFileHistoryDialog'))
+const recentFetch = new Map<string, number>()
+const pageNavigation = new Map<string, 'files' | 'history'>()
+async function fetchRepositoryIfDue(root: string) {
+  const git = useGit.getState(),
+    preferences = git.projectPreferences[root] ?? git.preferences
+  if (
+    !preferences.backgroundFetch ||
+    git.busy ||
+    document.visibilityState !== 'visible' ||
+    !document.hasFocus() ||
+    Date.now() - (recentFetch.get(root) ?? 0) <= 15 * 60 * 1000
+  )
+    return false
+  recentFetch.set(root, Date.now())
+  await git.fetch(root, true)
+  return true
+}
+const sidebarNavigation = new Map<
+  string,
+  {
+    width: number
+    sections: { branches: boolean; stashes: boolean; submodules: boolean; subtrees: boolean }
+    branchScroll: number
+    stashScroll: number
+  }
+>()
+export function forgetRepositoryNavigation(root: string) {
+  pageNavigation.delete(root)
+  sidebarNavigation.delete(root)
+  recentFetch.delete(root)
+}
+export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspaceOptions) {
+  const savedSidebar = sidebarNavigation.get(root)
+  const locale = useLocale()
+  const t = useT(),
+    [page, setPage] = useState<'files' | 'history'>(pageNavigation.get(root) ?? 'history'),
+    status = useGit((s) => s.statuses[root]),
+    busy = useGit((s) => s.busy)
+  const autoRefresh = useSettings((s) => s.gitAutoRefresh),
+    refreshInterval = useSettings((s) => s.gitRefreshIntervalSeconds)
+  const branches = useGit((s) => s.branches[root]),
+    [sidebarWidth, setSidebarWidth] = useState(savedSidebar?.width ?? 216),
+    [sections, setSections] = useState(
+      savedSidebar?.sections ?? {
+        branches: true,
+        stashes: false,
+        submodules: false,
+        subtrees: false,
+      },
+    )
+  const localBranches = useMemo(
+    () => (branches?.branches ?? []).filter((branch) => branch.kind === 'local'),
+    [branches],
+  )
+  const sidebarState = useRef({
+    width: sidebarWidth,
+    sections,
+    branchScroll: savedSidebar?.branchScroll ?? 0,
+    stashScroll: savedSidebar?.stashScroll ?? 0,
+  })
+  sidebarState.current.width = sidebarWidth
+  sidebarState.current.sections = sections
+  useEffect(
+    () => () => {
+      sidebarNavigation.delete(root)
+      sidebarNavigation.set(root, sidebarState.current)
+      if (sidebarNavigation.size > 128)
+        sidebarNavigation.delete(sidebarNavigation.keys().next().value!)
+    },
+    [root],
+  )
+  const branchTrigger = useRef<HTMLElement | null>(null)
+  const closeBranchPicker = () => {
+    setBranchPicker(null)
+    branchTrigger.current?.focus({ preventScroll: true })
+  }
+  const [branchPicker, setBranchPicker] = useState<'all' | 'remote' | null>(null)
+  const [stashes, setStashes] = useState<GitStashEntry[]>([]),
+    [repositoryDialog, setRepositoryDialog] = useState<'branches' | 'push' | null>(null)
+  const [pullDialog, setPullDialog] = useState(false)
+  const [fetchDialog, setFetchDialog] = useState(false)
+  const [tool, setTool] = useState<'flow' | 'lfs' | null>(null)
+  const [fileHistory, setFileHistory] = useState<{ rel: string; revision: string | null } | null>(
+    null,
+  )
+  const quickLookRequest = useRef('')
+  useEffect(() => {
+    const event = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          root: string
+          rel: string
+          revision: string | null
+          staged: boolean
+          action: string
+        }>
+      ).detail
+      if (detail.root !== root) return
+      if (detail.action === 'history') {
+        setFileHistory({ rel: detail.rel, revision: detail.revision })
+        return
+      }
+      if (quickLookRequest.current) void api.gitCancelRead(quickLookRequest.current).catch(() => {})
+      const id = `quick-look:${crypto.randomUUID()}`
+      quickLookRequest.current = id
+      void api
+        .gitQuickLook(root, detail.rel, detail.revision, detail.staged, id)
+        .catch((error) => {
+          if (quickLookRequest.current === id && errorCode(error) !== 'git.readCancelled')
+            reportGitError(error, root)
+        })
+        .finally(() => {
+          if (quickLookRequest.current === id) quickLookRequest.current = ''
+        })
+    }
+    window.addEventListener('gitgt:file-tool', event)
+    return () => {
+      window.removeEventListener('gitgt:file-tool', event)
+      if (quickLookRequest.current) void api.gitCancelRead(quickLookRequest.current).catch(() => {})
+      quickLookRequest.current = ''
+    }
+  }, [root])
+  const [workflow, setWorkflow] = useState<GitDialog | null>(null),
+    [settings, setSettings] = useState(false),
+    [tags, setTags] = useState<'manage' | 'browse' | null>(null),
+    [stashBrowser, setStashBrowser] = useState(false),
+    [repair, setRepair] = useState(false)
+  const [actions, setActions] = useState<GitActions | null>(null),
+    [actionDialog, setActionDialog] = useState<{ initial?: string; autoRun?: boolean } | null>(null)
+  const [actionMenu, setActionMenu] = useState<{
+      x: number
+      y: number
+      anchor: HTMLElement
+    } | null>(null),
+    [branchMenu, setBranchMenu] = useState<{ branch: GitBranch; x: number; y: number } | null>(
+      null,
+    ),
+    [resetMenu, setResetMenu] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(null)
+  const container = useRef<HTMLDivElement>(null),
+    changed = Boolean(
+      status &&
+      status.changes.length +
+        status.untracked.length +
+        status.staged.length +
+        status.conflicts.length,
+    )
+  const navigate = useCallback(
+    (next: 'files' | 'history') => {
+      pageNavigation.set(root, next)
+      if (pageNavigation.size > 128) pageNavigation.delete(pageNavigation.keys().next().value!)
+      setPage(next)
+      useUi.getState().setActivityView(next === 'files' ? 'git' : 'history')
+    },
+    [root],
+  )
+  useEffect(() => {
+    let alive = true,
+      stops: UnlistenFn[] = []
+    const git = useGit.getState()
+    void Promise.all([
+      git.refresh(root, true),
+      git.loadBranches(root, true),
+      git.loadIdentity(root),
+      git.loadPreferences(),
+      git.loadProjectPreferences(root),
+    ]).then(() => {
+      if (alive) fetchIfDue()
+    })
+    const refresh = () => {
+      void git.refresh(root, true)
+      void git.loadBranches(root, true)
+      void git.loadIdentity(root, true)
+    }
+    const config = () => {
+      void git.loadPreferences(true)
+      void git.loadProjectPreferences(root, true)
+      void git.loadIdentity(root, true)
+    }
+    const fetchIfDue = () => void fetchRepositoryIfDue(root)
+    const focus = () => {
+      config()
+      fetchIfDue()
+    }
+    const historyEvent = () => navigate('history'),
+      filesEvent = () => {
+        if (
+          (useGit.getState().projectPreferences[root] ?? useGit.getState().preferences).autoRefresh
+        )
+          refresh()
+      }
+    void listen('git:config-changed', config)
+      .then((stop) => {
+        if (alive) stops.push(stop)
+        else stop()
+      })
+      .catch(() => {})
+    window.addEventListener('focus', focus)
+    window.addEventListener('git:open-history', historyEvent)
+    window.addEventListener('gitgt:repository-changed', filesEvent)
+    return () => {
+      alive = false
+      for (const stop of stops) stop()
+      window.removeEventListener('focus', focus)
+      window.removeEventListener('git:open-history', historyEvent)
+      window.removeEventListener('gitgt:repository-changed', filesEvent)
+    }
+  }, [root, navigate])
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined,
+      alive = true,
+      reading = false
+    const schedule = () => {
+      clearTimeout(timer)
+      if (alive && document.visibilityState === 'visible' && document.hasFocus())
+        timer = setTimeout(
+          refresh,
+          (autoRefresh ? refreshInterval : Math.max(180, refreshInterval)) * 1000,
+        )
+    }
+    const refresh = async () => {
+      if (
+        !alive ||
+        reading ||
+        useGit.getState().busy ||
+        document.visibilityState !== 'visible' ||
+        !document.hasFocus()
+      ) {
+        schedule()
+        return
+      }
+      reading = true
+      const fetched = await fetchRepositoryIfDue(root)
+      if (!fetched && alive)
+        await Promise.allSettled([
+          autoRefresh ? useGit.getState().refresh(root, true) : Promise.resolve(),
+          useGit.getState().loadBranches(root, true),
+        ])
+      reading = false
+      schedule()
+    }
+    const visibility = () => {
+      clearTimeout(timer)
+      if (!reading) schedule()
+    }
+    schedule()
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('focus', visibility)
+    window.addEventListener('blur', visibility)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('focus', visibility)
+      window.removeEventListener('blur', visibility)
+    }
+  }, [root, autoRefresh, refreshInterval])
+  useEffect(() => {
+    if (!sections.stashes) {
+      setStashes([])
+      return
+    }
+    let alive = true
+    void api
+      .gitStashList(root)
+      .then((value) => {
+        if (alive) setStashes(value.entries)
+      })
+      .catch((error) => {
+        if (alive) reportGitError(error, root)
+      })
+    return () => {
+      alive = false
+    }
+  }, [root, sections.stashes, status?.head])
+  const resetPrimary = async () => {
+    try {
+      const preview = await api.gitReturnPreview(root, null)
+      if (
+        !(await useUi.getState().confirm({
+          title: t('git.graph.resetPrimary'),
+          message:
+            t('git.graph.resetPrimaryConfirm', { branch: preview.branch }) +
+            '\n' +
+            t('git.resetAllConfirm'),
+          danger: true,
+        }))
+      )
+        return
+      await branchMutation(
+        root,
+        'reset-primary',
+        () => api.gitResetReturn(root, preview, true),
+        true,
+      )
+    } catch (error) {
+      reportGitError(error, root)
+    }
+  }
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshRunning = useRef(false),
+    mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const refreshNow = useCallback(async () => {
+    if (refreshRunning.current) return
+    refreshRunning.current = true
+    setRefreshing(true)
+    await Promise.allSettled([
+      useGit.getState().refresh(root, true),
+      useGit.getState().loadBranches(root, true),
+      new Promise((resolve) => setTimeout(resolve, 500)),
+    ])
+    refreshRunning.current = false
+    if (mounted.current) {
+      // Porcelain can stay M/U after an external edit; an explicit refresh must reread its preview.
+      useTabs.getState().bump(root)
+      setRefreshing(false)
+    }
+  }, [root])
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('gitgt:operation', {
+        detail: busy
+          ? `${gitOperationLabel(busy, t)}…`
+          : refreshing
+            ? `${t('git.refreshTip')}…`
+            : '',
+      }),
+    )
+    return () => {
+      window.dispatchEvent(new CustomEvent('gitgt:operation', { detail: '' }))
+    }
+  }, [busy, refreshing, t])
+  const tools = async (action: 'remote' | 'folder' | 'terminal') => {
+    try {
+      await (action === 'remote'
+        ? api.gitOpenRemote(root)
+        : action === 'folder'
+          ? api.projectOpenDirectory(root)
+          : api.gitOpenTerminal(root))
+    } catch (error) {
+      reportGitError(error, root)
+    }
+  }
+  const run = useCallback(
+    (action: string, anchor?: HTMLElement) => {
+      const git = useGit.getState(),
+        current = git.statuses[root]
+      if (action === 'files' || action === 'commit') {
+        navigate('files')
+        return
+      }
+      if (action === 'history') {
+        navigate('history')
+        return
+      }
+      if (action === 'git-settings') {
+        setSettings(true)
+        return
+      }
+      if (git.busy) return
+      switch (action) {
+        case 'pull':
+          if (!current?.operation) setPullDialog(true)
+          break
+        case 'push':
+          if (!current?.operation) setRepositoryDialog('push')
+          break
+        case 'fetch':
+          setFetchDialog(true)
+          break
+        case 'branch':
+          if (current?.head && !current.operation) setRepositoryDialog('branches')
+          break
+        case 'stash':
+          if (!current?.operation)
+            setWorkflow({ kind: 'stash', root, current: current?.branch ?? '' })
+          break
+        case 'reset':
+          void resetPrimary()
+          break
+        case 'refresh':
+          void refreshNow()
+          break
+        case 'tag':
+          if (current?.head) setTags('manage')
+          break
+        case 'worktree':
+          onWorktree(
+            anchor ??
+              container.current?.querySelector<HTMLElement>('[data-git-action="worktree"]') ??
+              undefined,
+          )
+          break
+        case 'pop':
+          if (!current?.operation) void git.popStash(root)
+          break
+        case 'recover':
+          if (current?.head && !current.operation)
+            void (async () => {
+              if (
+                await useUi.getState().confirm({
+                  title: t('git.rebase.recover'),
+                  message: t('git.rebase.recover'),
+                  danger: true,
+                })
+              )
+                await branchMutation(
+                  root,
+                  'recover',
+                  () =>
+                    api.gitHistoryAction(root, {
+                      action: 'recover',
+                      sha: current.head,
+                      expectedHead: current.head,
+                    }),
+                  true,
+                )
+            })()
+          break
+        case 'continue':
+          if (current?.operation && !current.conflicts.length) void git.continueOperation(root, '')
+          break
+        case 'abort':
+          if (current?.operation) void git.abortOperation(root)
+          break
+        case 'skip':
+          if (current?.operation?.canSkip) void git.skipOperation(root)
+          break
+        case 'conflicts':
+          navigate('files')
+          break
+        case 'resolve-ours':
+        case 'resolve-theirs':
+        case 'resolve-both':
+          if (current?.conflicts.length) {
+            const strategy = action.slice('resolve-'.length) as 'ours' | 'theirs' | 'both'
+            navigate('files')
+            void (async () => {
+              if (
+                current.operation?.kind === 'rebase' &&
+                !(await useUi.getState().confirm({
+                  title: t('git.resolveConflictTitle'),
+                  message: t('git.conflictRebaseSides'),
+                }))
+              )
+                return
+              await branchMutation(
+                root,
+                'resolve-conflict',
+                async () => {
+                  for (const file of current.conflicts)
+                    await api.gitResolveConflict(root, file.path, strategy)
+                },
+                true,
+              )
+            })()
+          }
+          break
+        case 'repair':
+          setRepair(true)
+          break
+        case 'flow':
+        case 'lfs':
+          setTool(action)
+          break
+        case 'mark-resolved':
+          if (current?.conflicts.length)
+            void branchMutation(
+              root,
+              'resolve-conflict',
+              () =>
+                api.gitMarkResolved(
+                  root,
+                  current.conflicts.map((file) => file.path),
+                ),
+              true,
+            )
+          break
+        case 'remote':
+          void tools('remote')
+          break
+        case 'folder':
+          void tools('folder')
+          break
+        case 'terminal':
+          void tools('terminal')
+          break
+      }
+    },
+    [root, navigate, onWorktree, refreshNow],
+  )
+  useEffect(() => {
+    const event = (event: Event) => run((event as CustomEvent<string>).detail)
+    window.addEventListener('gitgt:git-action', event)
+    return () => window.removeEventListener('gitgt:git-action', event)
+  }, [run])
+  const branchJump = useRef('')
+  useEffect(
+    () => () => {
+      if (branchJump.current) void api.gitCancelRead(branchJump.current).catch(() => {})
+      branchJump.current = ''
+    },
+    [root],
+  )
+  const focusBranch = async (branch: GitBranch) => {
+    if (branchJump.current) void api.gitCancelRead(branchJump.current).catch(() => {})
+    const id = `branch-tip:${crypto.randomUUID()}`
+    branchJump.current = id
+    navigate('history')
+    try {
+      const sha = await api.gitBranchTip(root, branch.name, id)
+      if (branchJump.current !== id) return
+      jumpToGitCommit(root, sha)
+    } catch (error) {
+      if (branchJump.current === id) reportGitError(error, root)
+    } finally {
+      if (branchJump.current === id) branchJump.current = ''
+    }
+  }
+  const checkout = async (branch: GitBranch) => {
+    if (branch.current || busy) return
+    await branchMutation(
+      root,
+      'checkout',
+      () => api.gitCheckout(root, branch.name, branch.kind),
+      true,
+    )
+  }
+  const branchItems = (branch: GitBranch): MenuItem[] => [
+    {
+      label: t('git.checkoutBranch'),
+      disabled: Boolean(busy) || branch.current,
+      onClick: () => void checkout(branch),
+    },
+    {
+      label: t('git.checkoutAs'),
+      disabled: Boolean(busy),
+      onClick: () =>
+        setWorkflow({
+          kind: 'checkoutAs',
+          root,
+          current: status?.branch ?? '',
+          branch: branch,
+        }),
+    },
+    { label: t('git.copyBranchName'), onClick: () => void copyText(branch.name) },
+    { type: 'separator' },
+    {
+      label: t('git.renameBranch'),
+      disabled: Boolean(busy),
+      onClick: () =>
+        setWorkflow({
+          kind: 'rename',
+          root,
+          current: status?.branch ?? '',
+          branch: branch,
+        }),
+    },
+    {
+      label: t('git.mergeBranch'),
+      disabled: Boolean(busy) || branch.current,
+      onClick: () =>
+        setWorkflow({
+          kind: 'merge',
+          root,
+          current: status?.branch ?? '',
+          branch: branch,
+        }),
+    },
+    {
+      label: t('git.rebaseBranch'),
+      disabled: Boolean(busy) || branch.current,
+      onClick: () =>
+        setWorkflow({
+          kind: 'rebase',
+          root,
+          current: status?.branch ?? '',
+          branch: branch,
+        }),
+    },
+    {
+      label: t('git.fetchBranch'),
+      disabled: Boolean(busy) || branch.kind !== 'remote',
+      onClick: () =>
+        void useGit.getState().fetchBranch(root, { name: branch.name, kind: branch.kind }),
+    },
+    { type: 'separator' },
+    {
+      label: t('git.deleteBranch'),
+      danger: true,
+      disabled: Boolean(busy) || branch.current,
+      onClick: () =>
+        setWorkflow({
+          kind: 'delete',
+          root,
+          current: status?.branch ?? '',
+          branch: branch,
+        }),
+    },
+  ]
+  const toolbar: { action: string; icon: IconName; label: string; disabled?: boolean }[] = [
+    { action: 'commit', icon: 'plus', label: t('git.graph.commitLabel') },
+    {
+      action: 'pull',
+      icon: 'git-pull',
+      label: t('git.graph.pullLabel'),
+      disabled: Boolean(busy || status?.operation),
+    },
+    {
+      action: 'push',
+      icon: 'git-push',
+      label: t('git.graph.pushLabel'),
+      disabled: Boolean(busy || status?.operation),
+    },
+    {
+      action: 'fetch',
+      icon: 'git-fetch',
+      label: t('git.graph.fetchLabel'),
+      disabled: Boolean(busy),
+    },
+    {
+      action: 'branch',
+      icon: 'git',
+      label: t('git.graph.branchLabel'),
+      disabled: Boolean(busy || status?.operation || !status?.head),
+    },
+    {
+      action: 'stash',
+      icon: 'git-stash',
+      label: t('git.graph.stashLabel'),
+      disabled: Boolean(busy || status?.operation) || !changed,
+    },
+    {
+      action: 'reset',
+      icon: 'rotate-ccw',
+      label: t('git.graph.resetLabel'),
+      disabled: Boolean(busy || !status?.head),
+    },
+    {
+      action: 'refresh',
+      icon: 'refresh',
+      label: t('git.graph.refreshLabel'),
+      disabled: Boolean(busy),
+    },
+    {
+      action: 'tag',
+      icon: 'git-tag',
+      label: t('git.graph.tagLabel'),
+      disabled: Boolean(busy || !status?.head),
+    },
+    {
+      action: 'worktree',
+      icon: 'structure',
+      label: t('git.worktree'),
+      disabled: Boolean(busy || !status?.head),
+    },
+  ]
+  useEffect(() => {
+    const ready = Boolean(status?.isRepo && !busy),
+      operation = Boolean(status?.operation)
+    const labels = Object.fromEntries([
+      ['commit', t('git.graph.commitLabel')],
+      ['pull', t('git.graph.pullLabel')],
+      ['push', t('git.graph.pushLabel')],
+      ['fetch', t('git.graph.fetchLabel')],
+      ['branch', t('git.graph.branchLabel')],
+      ['stash', t('git.graph.stashLabel')],
+      ['reset', t('git.graph.resetLabel')],
+      ['tag', t('git.graph.tagLabel')],
+      ['worktree', t('git.worktree')],
+      ['refresh', t('git.graph.refreshLabel')],
+      ['git_settings', t('git.settings.title')],
+      ['pop', t('git.popStash')],
+      ['continue', t('git.menu.continue')],
+      ['skip', t('git.menu.skip')],
+      ['abort', t('git.menu.abort')],
+      ['conflicts', t('git.menu.conflicts')],
+      ['resolve_ours', t('git.resolveAllCurrent')],
+      ['resolve_theirs', t('git.resolveAllIncoming')],
+      ['resolve_both', t('git.resolveAllBoth')],
+      ['repair', t('git.repair.title')],
+      ['flow', t('Git-flow 向导')],
+      ['lfs', 'Git LFS'],
+      ['mark_resolved', t('标记为已解决')],
+      ['recover', t('git.rebase.recover')],
+    ])
+    const enabled = Object.fromEntries(
+      [
+        'commit',
+        'pull',
+        'push',
+        'fetch',
+        'branch',
+        'stash',
+        'reset',
+        'tag',
+        'refresh',
+        'pop',
+        'continue',
+        'skip',
+        'abort',
+        'conflicts',
+        'resolve-ours',
+        'resolve-theirs',
+        'resolve-both',
+        'worktree',
+        'repair',
+        'flow',
+        'lfs',
+        'mark-resolved',
+        'recover',
+        'git-settings',
+      ].map((id) => [
+        `${id === 'worktree' ? 'shell' : 'git'}:${id}`,
+        id === 'continue'
+          ? ready && operation && !status?.conflicts.length
+          : id === 'skip'
+            ? ready && Boolean(status?.operation?.canSkip)
+            : id === 'abort'
+              ? ready && operation
+              : [
+                    'conflicts',
+                    'resolve-ours',
+                    'resolve-theirs',
+                    'resolve-both',
+                    'mark-resolved',
+                  ].includes(id)
+                ? ready && Boolean(status?.conflicts.length)
+                : id === 'stash'
+                  ? ready && !operation && changed
+                  : [
+                        'commit',
+                        'refresh',
+                        'repair',
+                        'git-settings',
+                        'fetch',
+                        'flow',
+                        'lfs',
+                      ].includes(id)
+                    ? ready
+                    : ready && !operation,
+      ]),
+    )
+    window.dispatchEvent(new CustomEvent('gitgt:menu-state', { detail: { labels, enabled } }))
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent('gitgt:menu-state', { detail: { labels: {}, enabled: {} } }),
+      )
+    }
+  }, [busy, status?.head, status?.operation, status?.conflicts.length, changed, t])
+  const section = (
+    kind: 'branches' | 'stashes' | 'submodules' | 'subtrees',
+    icon: IconName,
+    label: string,
+  ) => (
+    <button
+      className="mt-4 flex h-8 w-full items-center gap-2 px-3 text-left text-xs font-semibold text-muted hover:text-fg"
+      aria-expanded={sections[kind]}
+      onClick={() => setSections((current) => ({ ...current, [kind]: !current[kind] }))}
+    >
+      <Icon name={icon} size={15} />
+      <span className="flex-1">{label}</span>
+      <Icon name={sections[kind] ? 'chevron-down' : 'chevron-right'} size={11} />
+    </button>
+  )
+  return (
+    <div lang={locale} className="git-workspace flex h-full min-h-0 flex-col" ref={container}>
+      <FileIconSprite />
+      <div
+        className="flex h-[64px] shrink-0 items-center gap-1 overflow-x-auto border-b border-line-soft bg-panel px-3"
+        role="toolbar"
+        aria-label={name}
+      >
+        {toolbar.map((item, index) => (
+          <button
+            key={item.action}
+            data-git-action={item.action}
+            className={`git-toolbar-action ${index === 1 || index === 4 || index === 9 ? 'ml-3' : ''} ${item.action === 'commit' && page === 'files' ? 'bg-row-selected text-accent' : ''}`}
+            title={item.label}
+            aria-label={item.label}
+            aria-pressed={item.action === 'commit' ? page === 'files' : undefined}
+            disabled={item.disabled}
+            onClick={(event) => {
+              if (item.action === 'reset') {
+                const rect = event.currentTarget.getBoundingClientRect()
+                setResetMenu({ x: rect.left, y: rect.bottom + 4, anchor: event.currentTarget })
+              } else run(item.action, event.currentTarget)
+            }}
+          >
+            <Icon
+              name={item.icon}
+              size={20}
+              className={item.action === 'refresh' && refreshing ? 'animate-spin' : ''}
+            />
+            <span>{item.label}</span>
+            {item.action === 'commit' && changed ? (
+              <span className="git-toolbar-badge absolute right-1 top-0 min-w-4 rounded bg-accent px-1 text-center text-2xs text-accent-fg">
+                {(status?.changes.length ?? 0) +
+                  (status?.untracked.length ?? 0) +
+                  (status?.staged.length ?? 0) +
+                  (status?.conflicts.length ?? 0)}
+              </span>
+            ) : null}
+          </button>
+        ))}
+        <div className="ml-auto flex shrink-0 items-center gap-1 pl-6">
+          <button
+            className="git-toolbar-action"
+            onClick={(event) => {
+              const anchor = event.currentTarget
+              const rect = anchor.getBoundingClientRect()
+              void api
+                .gitActions()
+                .then((config) => {
+                  setActions(config)
+                  setActionMenu({ x: rect.left, y: rect.bottom + 4, anchor })
+                })
+                .catch((error) => reportGitError(error, root))
+            }}
+          >
+            <Icon name="play" size={20} />
+            <span>{t('git.actions.title')}</span>
+          </button>
+          {[
+            { action: 'remote', icon: 'repository' as const, label: t('git.openRemote') },
+            { action: 'folder', icon: 'folder-open' as const, label: t('git.graph.openGitFolder') },
+            {
+              action: 'terminal',
+              icon: 'terminal' as const,
+              label: t('git.graph.openGitTerminal'),
+            },
+          ].map((item) => (
+            <button
+              key={item.action}
+              data-git-action={item.action}
+              className="git-toolbar-action"
+              title={item.label}
+              aria-label={item.label}
+              onClick={() => void tools(item.action as 'remote' | 'folder' | 'terminal')}
+            >
+              <Icon
+                name={item.icon}
+                size={20}
+                className={item.action === 'refresh' && refreshing ? 'animate-spin' : ''}
+              />
+              <span>{t(`git.toolbar.${item.action}`)}</span>
+            </button>
+          ))}
+          <button
+            className="git-toolbar-action"
+            aria-label={t('git.settings.title')}
+            title={t('git.settings.title')}
+            onClick={() => setSettings(true)}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              onSettings()
+            }}
+          >
+            <Icon name="settings" size={20} />
+            <span>{t('git.toolbar.settings')}</span>
+          </button>
+        </div>
+      </div>
+      <div className="flex min-h-0 flex-1">
+        <aside
+          className="flex min-h-0 shrink-0 flex-col border-r border-line-soft bg-panel"
+          style={{ width: sidebarWidth }}
+          aria-label={name}
+        >
+          <div className="min-h-0 flex-1 overflow-auto pb-3">
+            <div className="flex h-10 items-center gap-2 px-3 text-xs font-semibold text-muted">
+              <Icon name="monitor" size={16} />
+              {t('git.workspace')}
+            </div>
+            {[
+              { id: 'files' as const, icon: 'files' as const, label: t('git.fileStatus') },
+              { id: 'history' as const, icon: 'git-graph' as const, label: t('git.history') },
+            ].map((item) => (
+              <button
+                key={item.id}
+                className={`mx-2 flex h-8 w-[calc(100%-16px)] items-center gap-2 rounded px-3 text-left text-xs ${page === item.id ? 'bg-row-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg'}`}
+                aria-current={page === item.id ? 'page' : undefined}
+                onClick={() => navigate(item.id)}
+              >
+                <Icon name={item.icon} size={14} />
+                {item.label}
+              </button>
+            ))}
+            {section('branches', 'git', t('git.branches'))}
+            {sections.branches &&
+            status?.head &&
+            (branches?.detached || status.branch === '(detached)' || !status.branch) ? (
+              <button
+                className="flex h-7 w-full items-center gap-2 px-5 text-left text-xs font-semibold text-fg"
+                aria-current="true"
+                title={`HEAD ${status.head}`}
+                onClick={() => {
+                  setPage('history')
+                  jumpToGitCommit(root, status.head)
+                }}
+              >
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+                <span>HEAD</span>
+              </button>
+            ) : null}
+            {sections.branches ? (
+              <VirtualList
+                count={localBranches.length}
+                initialScrollTop={savedSidebar?.branchScroll}
+                onScroll={(top) => {
+                  sidebarState.current.branchScroll = top
+                }}
+                rowHeight={28}
+                selectedIndex={localBranches.findIndex((branch) => branch.current)}
+                label={t('git.branches')}
+              >
+                {(index) => {
+                  const branch = localBranches[index]
+                  return (
+                    <button
+                      key={`${branch.kind}:${branch.name}`}
+                      className={`flex h-7 w-full items-center gap-2 px-5 text-left text-xs ${branch.current ? 'font-semibold text-fg' : 'text-muted hover:bg-hover hover:text-fg'}`}
+                      title={branch.name}
+                      onClick={() => void focusBranch(branch)}
+                      onDoubleClick={() => void checkout(branch)}
+                      onContextMenu={(event) => {
+                        event.preventDefault()
+                        setBranchMenu({ branch, x: event.clientX, y: event.clientY })
+                      }}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${branch.current ? 'bg-accent' : 'bg-transparent'}`}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{branch.name}</span>
+                      {branch.ahead ? (
+                        <span
+                          className={`rounded px-1 text-2xs ${branch.current ? 'bg-accent/20 font-bold text-fg' : 'text-muted'}`}
+                        >
+                          ↑{branch.ahead}
+                        </span>
+                      ) : null}
+                      {branch.behind ? (
+                        <span
+                          className={`rounded px-1 text-2xs ${branch.current ? 'bg-accent/20 font-bold text-fg' : 'text-muted'}`}
+                        >
+                          ↓{branch.behind}
+                        </span>
+                      ) : null}
+                    </button>
+                  )
+                }}
+              </VirtualList>
+            ) : null}
+            <button
+              className="mt-4 flex h-8 w-full items-center gap-2 px-3 text-left text-xs font-semibold text-muted hover:text-fg"
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                branchTrigger.current = event.currentTarget
+                setBranchPicker('all')
+              }}
+            >
+              <Icon name="git" size={15} />
+              {t('git.allBranches')}
+            </button>
+            <button
+              className="flex h-8 w-full items-center gap-2 px-3 text-left text-xs font-semibold text-muted hover:bg-hover hover:text-fg"
+              aria-label={t('git.tags.title')}
+              disabled={!status?.head}
+              onClick={() => setTags('browse')}
+            >
+              <Icon name="git-tag" size={15} />
+              {t('git.tags.title')}
+            </button>
+            {section('stashes', 'git-stash', t('git.stashes'))}
+            {sections.stashes ? (
+              <VirtualList
+                count={stashes.length}
+                initialScrollTop={savedSidebar?.stashScroll}
+                onScroll={(top) => {
+                  sidebarState.current.stashScroll = top
+                }}
+                rowHeight={28}
+                label={t('git.stashes')}
+              >
+                {(index) => {
+                  const stash = stashes[index]
+                  return (
+                    <button
+                      key={stash.sha}
+                      className="flex h-7 w-full items-center gap-2 px-5 text-left text-xs text-muted hover:bg-hover"
+                      title={stash.message}
+                      onClick={() => setStashBrowser(true)}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{stash.message}</span>
+                    </button>
+                  )
+                }}
+              </VirtualList>
+            ) : null}
+            {section('submodules', 'submodule', t('git.submodules'))}
+            {sections.submodules ? (
+              <Suspense fallback={null}>
+                <GitNestedPanel root={root} kind="submodule" />
+              </Suspense>
+            ) : null}
+            {section('subtrees', 'subtree', t('git.subtrees'))}
+            {sections.subtrees ? (
+              <Suspense fallback={null}>
+                <GitNestedPanel root={root} kind="subtree" />
+              </Suspense>
+            ) : null}
+          </div>
+        </aside>
+        <Splitter
+          direction="v"
+          tone="editor"
+          onDrag={(delta) =>
+            setSidebarWidth((value) => Math.max(170, Math.min(400, value + delta)))
+          }
+        />
+        <div data-git-content className="relative min-h-0 min-w-0 flex-1">
+          {status?.isRepo === false ? (
+            <div className="p-6 text-sm text-muted">{t('git.notRepo')}</div>
+          ) : page === 'files' ? (
+            <GitFilesPage root={root} />
+          ) : (
+            <GitGraphView root={root} hideToolbar />
+          )}
+        </div>
+      </div>
+      <div className="flex h-6 shrink-0 items-center gap-3 border-t border-line-soft bg-panel px-3 text-2xs text-muted">
+        <button
+          className="flex h-full min-w-0 items-center gap-1.5 rounded px-1 hover:bg-hover hover:text-fg"
+          aria-label={t('branch.searchPlaceholder')}
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            branchTrigger.current = event.currentTarget
+            setBranchPicker('all')
+          }}
+        >
+          <Icon name="git" size={12} />
+          <span className="truncate">{status?.branch ?? name}</span>
+          <Icon name="chevron-down" size={10} />
+        </button>{' '}
+        <button
+          aria-label={t('git.syncBranch')}
+          data-tip={t('git.syncBranch')}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover"
+          disabled={Boolean(busy) || !status?.isRepo}
+          onClick={() => void useGit.getState().fetch(root)}
+        >
+          <Icon name="refresh" size={12} className={busy === 'fetch' ? 'animate-spin' : ''} />
+        </button>
+        <span
+          className="ml-auto cursor-text select-text truncate"
+          title={root}
+          onDoubleClick={() => void copyText(root)}
+        >
+          {root}
+        </span>
+      </div>
+      {branchPicker ? (
+        <BranchMenu
+          root={root}
+          onClose={closeBranchPicker}
+          onPick={(branch) => void checkout(branch)}
+          actions={branchItems}
+        />
+      ) : null}
+      {branchMenu ? (
+        <ContextMenu
+          {...branchMenu}
+          items={branchItems(branchMenu.branch)}
+          onClose={() => setBranchMenu(null)}
+        />
+      ) : null}
+      {resetMenu ? (
+        <ContextMenu
+          {...resetMenu}
+          items={[
+            {
+              label: t('git.undoLastCommit'),
+              onClick: () => void useGit.getState().undoLastCommit(root),
+            },
+            {
+              label: t('git.resetAll'),
+              danger: true,
+              onClick: () => void useGit.getState().resetAll(root),
+            },
+            {
+              label: t('git.graph.resetPrimary'),
+              danger: true,
+              onClick: () => void resetPrimary(),
+            },
+          ]}
+          onClose={() => setResetMenu(null)}
+        />
+      ) : null}
+      {actionMenu && actions ? (
+        <ContextMenu
+          {...actionMenu}
+          items={[
+            ...orderedGitActions(actions.actions).map((action) => ({
+              label: action.name,
+              disabled: Boolean(busy),
+              onClick: () =>
+                void (async () => {
+                  if (
+                    await useUi.getState().confirm({ title: action.name, message: action.command })
+                  )
+                    await runGitAction(root, action, () => {})
+                })(),
+            })),
+            { type: 'separator' },
+            { label: t('git.actions.edit'), onClick: () => setActionDialog({}) },
+          ]}
+          onClose={() => setActionMenu(null)}
+        />
+      ) : null}
+      {actionDialog && actions ? (
+        <GitActionsDialog
+          root={root}
+          config={actions}
+          {...actionDialog}
+          onSaved={setActions}
+          onClose={() => setActionDialog(null)}
+        />
+      ) : null}
+      {pullDialog ? <GitPullDialog root={root} onClose={() => setPullDialog(false)} /> : null}
+      {fetchDialog ? (
+        <Suspense fallback={null}>
+          <GitFetchDialog root={root} onClose={() => setFetchDialog(false)} />
+        </Suspense>
+      ) : null}
+      {repositoryDialog ? (
+        <GitRepositoryDialog
+          root={root}
+          mode={repositoryDialog}
+          onClose={() => setRepositoryDialog(null)}
+          onChanged={() => void useGit.getState().refresh(root, true)}
+        />
+      ) : null}
+      {workflow ? <GitDialogs dialog={workflow} onClose={() => setWorkflow(null)} /> : null}
+      {settings ? <GitSettings root={root} onClose={() => setSettings(false)} /> : null}
+      {tags && status ? (
+        <GitTagsDialog
+          root={root}
+          head={status.head}
+          browse={tags === 'browse'}
+          onChanged={() => void useGit.getState().refresh(root, true)}
+          onClose={() => setTags(null)}
+        />
+      ) : null}
+      {stashBrowser ? <GitStashBrowser root={root} onClose={() => setStashBrowser(false)} /> : null}
+      {repair ? <GitRepairDialog root={root} onClose={() => setRepair(false)} /> : null}
+      <Suspense fallback={null}>
+        {tool === 'flow' ? <GitFlowDialog root={root} onClose={() => setTool(null)} /> : null}
+        {tool === 'lfs' ? <GitLfsDialog root={root} onClose={() => setTool(null)} /> : null}
+        {fileHistory ? (
+          <GitFileHistoryDialog root={root} {...fileHistory} onClose={() => setFileHistory(null)} />
+        ) : null}
+      </Suspense>
+      <GitShellDialogs />
+      <GitErrorDialog />
+    </div>
+  )
+}

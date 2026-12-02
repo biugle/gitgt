@@ -1,0 +1,33 @@
+# GitGT
+
+GitGT is a desktop Git GUI for people working across multiple repositories and parallel worktrees. The
+target platforms are macOS, Windows and Linux. The implementation uses Appbox's lightweight Tauri
+platform shell and the shared desktop UI and Git domain, preserving its visual conventions and existing
+operations before extending the workspace layout.
+
+## Operating context
+
+The default window opens a welcome page with the product version and recent repositories. Repository groups occupy the first row; repository tabs occupy the second. Most repositories share one window; an explicit context action opens a separate window. File status is a dedicated staging/diff/commit surface; history uses a commit graph and details.
+
+Worktrees are real Git worktrees. Closing a tab only releases its view. Worktrees can be reopened from the original repository, assigned to another group, and deleted with confirmation. Conflict actions use Git's actual status, and ours/theirs wording explains the active operation's sides.
+
+## Product principles
+
+Use the operating system WebView and local/system fonts. Start with the welcome shell; load the Git rendering island on demand. Retain only bounded metadata for inactive tabs, cancel abandoned reads, discard hidden graph/diff content, serialize native writes and avoid idle polling. Theme/language/settings belong to the shell, Git belongs to a feature boundary, and website assets stay outside the desktop bundle.
+
+GitGT defines the desktop visual system. Appearance mode selects independently saved day/night palettes
+from the local 21-palette registry. UI and code/diff typography have separate controls, using system UI
+fonts and packaged or installed code fonts. Appbox supplies platform behavior rather than a competing
+visual skin.
+
+Respect platform chrome and input conventions. Preserve focus, keyboard access, reduced motion, visible destructive consequences and recovery paths. System defaults apply on first use, with explicit preferences taking precedence.
+
+## Evidence on hand
+
+The supplied source checkouts and reference captures informed repository creation/grouping, the Git
+toolbar, navigation, history graph, file-state layout and commit identity. They are design evidence;
+published screenshots show only GitGT with a fictitious Demo repository.
+
+## Distribution
+
+Product identity and budgets live in app.config.json. The repository is biugle/gitgt and the website deploys through Vercel. Source development updates remain disabled until a public signing key is configured; the automatic-check preference defaults on for configured release builds. The website serves users with product features, real screenshots, platform downloads and release notes; developer instructions stay in this repository. The selected release workflow runs only on version tags; Vercel Git integration deploys the website only on main pushes. Optional CI and dependency automation remain inactive templates.

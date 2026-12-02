@@ -1,0 +1,74 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { checkReleaseEnvironment, decodeSigningText } from './release-preflight.mjs'
+import { verifyUpdaterAssets } from './verify-updater-assets.mjs'
+const encoded = (length) => {
+  const bytes = Buffer.alloc(length)
+  bytes.write('Ed')
+  return Buffer.from('untrusted comment: test\n' + bytes.toString('base64') + '\n').toString(
+    'base64',
+  )
+}
+test('release rejects missing keys, malformed public keys and non-version tags', () => {
+  const env = { GITHUB_REF_NAME: 'v1.0.0', SIGNING_KEY: 'private', UPDATER_KEY: encoded(42) }
+  checkReleaseEnvironment(env)
+  for (const change of [{ SIGNING_KEY: '' }, { UPDATER_KEY: 'bad' }, { GITHUB_REF_NAME: 'main' }])
+    assert.throws(() => checkReleaseEnvironment({ ...env, ...change }))
+  assert.throws(() => decodeSigningText(encoded(74), 'public key'))
+})
+test('optional OS signing cannot silently accept an incomplete configured identity', () => {
+  checkReleaseEnvironment({}, true)
+  assert.throws(() => checkReleaseEnvironment({ WINDOWS_CERTIFICATE: 'certificate' }, true))
+  assert.throws(() =>
+    checkReleaseEnvironment(
+      { APPLE_ID: 'id', APPLE_PASSWORD: 'password', APPLE_TEAM_ID: 'team' },
+      true,
+    ),
+  )
+})
+test('signature verification deduplicates universal artifacts and stops publication on mismatch', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'gitgt-signing-test-'))
+  try {
+    writeFileSync(join(directory, 'app.tar.gz.sig'), encoded(74))
+    const artifact = { url: 'https://github.com/owner/repo/releases/download/v1.0.0/app.tar.gz' }
+    const manifest = { platforms: { 'darwin-aarch64': artifact, 'darwin-x86_64': artifact } }
+    let calls = 0
+    verifyUpdaterAssets(directory, manifest, encoded(42), (command, args) => {
+      calls++
+      assert.equal(command, 'minisign')
+      assert.equal(args[args.indexOf('-m') + 1], join(directory, 'app.tar.gz'))
+    })
+    assert.equal(calls, 1)
+    assert.throws(
+      () =>
+        verifyUpdaterAssets(directory, manifest, encoded(42), () => {
+          throw new Error('bad signature')
+        }),
+      /signature verification failed/,
+    )
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+// Catch accidental broadening of the product's explicitly selected automation triggers.
+test('workflow policy rejects branch releases and non-main Vercel deployments', async () => {
+  const { checkWorkflowTriggers } = await import('./check-workflows.mjs')
+  const { readFileSync } = await import('node:fs')
+  const release = readFileSync('.github/workflows/release.yml', 'utf8')
+  const website = JSON.parse(readFileSync('vercel.json', 'utf8'))
+  checkWorkflowTriggers(release, website)
+  assert.throws(() =>
+    checkWorkflowTriggers(release.replace("tags: ['v*']", 'branches: [main]'), website),
+  )
+  assert.throws(() =>
+    checkWorkflowTriggers(release, {
+      ...website,
+      git: { deploymentEnabled: { main: true, '*': true } },
+    }),
+  )
+  assert.throws(() => checkWorkflowTriggers(release, { ...website, outputDirectory: 'dist' }))
+})

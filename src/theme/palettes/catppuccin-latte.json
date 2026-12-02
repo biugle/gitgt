@@ -1,0 +1,29 @@
+{
+  "id": "catppuccin-latte",
+  "label": "Catppuccin Latte",
+  "group": "light",
+  "dark": false,
+  "swatches": ["#eff1f5", "#8839ef", "#40a02b", "#8839ef"],
+  "ui": {
+    "bg": "#eff1f5",
+    "panel": "#e6e9ef",
+    "panelAlt": "#dce0e8",
+    "border": "#acb0be",
+    "fg": "#4c4f69",
+    "muted": "#8c8fa1",
+    "accent": "#8839ef",
+    "accentFg": "#ffffff",
+    "success": "#40a02b",
+    "warning": "#df8e1d",
+    "danger": "#d20f39",
+    "hover": "#d9dce4",
+    "active": "#ccd0da",
+    "selection": "#7c7f934d",
+    "activityBar": "#dce0e8",
+    "titleBar": "#dce0e8",
+    "tabBar": "#dce0e8",
+    "statusBar": "#dce0e8",
+    "tab": "#eff1f5",
+    "shadow": "rgba(15,15,30,0.12)"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "rose-pine-dawn",
+  "label": "Rosé Pine Dawn",
+  "group": "light",
+  "dark": false,
+  "swatches": ["#faf4ed", "#907aa9", "#ea9d34", "#286983"],
+  "ui": {
+    "bg": "#faf4ed",
+    "panel": "#faf4ed",
+    "panelAlt": "#f9f2ea",
+    "border": "#e0d8d1",
+    "fg": "#575279",
+    "muted": "#797593",
+    "accent": "#907aa9",
+    "accentFg": "#000000",
+    "success": "#56949f",
+    "warning": "#ea9d34",
+    "danger": "#b4637a",
+    "hover": "#f3ede8",
+    "active": "#efe9e5",
+    "selection": "#6e6a8614",
+    "activityBar": "#faf4ed",
+    "titleBar": "#faf4ed",
+    "tabBar": "#faf4ed",
+    "statusBar": "#faf4ed",
+    "tab": "#faf4ed",
+    "shadow": "rgba(15,15,30,0.12)"
+  }
+}

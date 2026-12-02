@@ -1,0 +1,29 @@
+{
+  "id": "dark-modern",
+  "label": "Dark Modern",
+  "group": "dark",
+  "dark": true,
+  "swatches": ["#1f1f1f", "#0078d4", "#ce9178", "#569cd6"],
+  "ui": {
+    "bg": "#1f1f1f",
+    "panel": "#181818",
+    "panelAlt": "#313131",
+    "border": "#2b2b2b",
+    "fg": "#cccccc",
+    "muted": "#9d9d9d",
+    "accent": "#0078d4",
+    "accentFg": "#ffffff",
+    "success": "#89d185",
+    "warning": "#cca700",
+    "danger": "#f14c4c",
+    "hover": "#2a2d2e",
+    "active": "#37373d",
+    "selection": "#264f78",
+    "activityBar": "#181818",
+    "titleBar": "#181818",
+    "tabBar": "#181818",
+    "statusBar": "#181818",
+    "tab": "#1f1f1f",
+    "shadow": "rgba(0,0,0,0.5)"
+  }
+}

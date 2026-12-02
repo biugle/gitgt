@@ -1,0 +1,28 @@
+import { readFileSync } from 'node:fs'
+
+export function checkWorkflowTriggers(release, website) {
+  const trigger = (source) => source.match(/^on:\n([\s\S]*?)(?=^\S)/m)?.[1] ?? ''
+  if (!/^  push:\n    tags: \[(['"]?)v\*\1\]\s*$/.test(trigger(release)))
+    throw new Error('Release must trigger only on pushed v* tags')
+  if (
+    website.git?.deploymentEnabled?.main !== true ||
+    website.git?.deploymentEnabled?.['*'] !== false ||
+    Object.keys(website.git.deploymentEnabled).length !== 2
+  )
+    throw new Error('Vercel must deploy only main pushes')
+  if (website.buildCommand !== 'pnpm site:build' || website.outputDirectory !== 'site-dist')
+    throw new Error('Vercel must deploy the independent website output')
+  if (
+    !release.includes('needs: [prepare, build]') ||
+    !release.includes('node scripts/verify-updater-assets.mjs release-assets')
+  )
+    throw new Error('Publication must await every build and verify updater signatures')
+  if (release.includes('git push'))
+    throw new Error('Release must not push automatic source commits')
+}
+export function checkWorkflows() {
+  checkWorkflowTriggers(
+    readFileSync('.github/workflows/release.yml', 'utf8'),
+    JSON.parse(readFileSync('vercel.json', 'utf8')),
+  )
+}

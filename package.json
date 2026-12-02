@@ -1,0 +1,55 @@
+{
+  "name": "gitgt",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@10.20.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "configure": "node scripts/configure.mjs",
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build && node scripts/budget.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "app:dev": "node scripts/native.mjs dev",
+    "app:build": "node scripts/native.mjs build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p site/tsconfig.json",
+    "test": "vitest run --maxWorkers=1 && node --test scripts/*.test.mjs",
+    "check:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo check --manifest-path src-tauri/Cargo.toml",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "check": "pnpm format:check && pnpm typecheck && pnpm test && node scripts/check.mjs",
+    "verify": "pnpm check && pnpm check:rust && pnpm test:rust && pnpm build && pnpm site:build",
+    "release:notes": "node scripts/release-notes.mjs",
+    "site:dev": "node scripts/site-prepare.mjs && vite --config site/vite.config.ts",
+    "site:acceptance": "node scripts/site-prepare.mjs --local && vite --config site/vite.config.ts",
+    "site:build": "node scripts/site-prepare.mjs --build && vite build --config site/vite.config.ts && node scripts/site-budget.mjs",
+    "site:preview": "vite preview --config site/vite.config.ts",
+    "release:prepare": "node scripts/prepare-release.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "app:build:dev": "node scripts/native.mjs build --development"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.12.0",
+    "@tauri-apps/plugin-updater": "^2.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.0",
+    "@types/node": "^22.0.0",
+    "jsdom": "^31.0.1",
+    "prettier": "^3.7.0",
+    "typescript": "^5.6.0",
+    "vite": "^8.0.0",
+    "vitest": "^5.1.1",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "tailwindcss": "^4.1.0",
+    "@tailwindcss/vite": "^4.1.0"
+  }
+}

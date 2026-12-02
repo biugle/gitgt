@@ -1,0 +1,22 @@
+{
+  "merge.log": ["true", "false"],
+  "merge.ff": ["true", "false", "only"],
+  "pull.rebase": ["true", "false", "merges", "interactive"],
+  "fetch.prune": ["true", "false"],
+  "gitgt.fetchAllRemotes": ["true", "false"],
+  "gitgt.fetchTags": ["true", "false"],
+  "rerere.enabled": ["true", "false"],
+  "core.autocrlf": ["true", "false", "input"],
+  "core.ignorecase": ["true", "false"],
+  "core.longpaths": ["true", "false"],
+  "submodule.recurse": ["true", "false"],
+  "gitgt.checkSubmodules": ["true", "false"],
+  "gitgt.mergeAutoCommit": ["true", "false"],
+  "gitgt.autoRefresh": ["true", "false"],
+  "gitgt.backgroundFetch": ["true", "false"],
+  "gitgt.disableSubmoduleRecursion": ["true", "false"],
+  "http.postBuffer": { "min": 1048576, "max": 1073741824 },
+  "lfs.concurrenttransfers": { "min": 1, "max": 32 },
+  "lfs.fetchrecentrefsdays": { "min": 0, "max": 365 },
+  "lfs.fetchrecentcommitsdays": { "min": 0, "max": 365 }
+}

@@ -1,0 +1,157 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, expect, it, vi } from 'vitest'
+import GitLfsDialog from './GitLfsDialog'
+import GitFlowDialog from './GitFlowDialog'
+import GitFileHistoryDialog from './GitFileHistoryDialog'
+import { api } from '../lib/ipc'
+import { useUi } from '../store/ui'
+import { t } from '../i18n'
+
+vi.mock('../store/git', () => ({
+  useGit: (select: (state: { busy: null }) => unknown) => select({ busy: null }),
+  branchMutation: vi.fn(async (_root: string, _action: string, run: () => Promise<void>) => {
+    await run()
+    return true
+  }),
+}))
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+async function mount(view: React.ReactNode) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  await act(async () => root.render(view))
+  return {
+    host,
+    close: async () => {
+      await act(async () => root.unmount())
+      host.remove()
+    },
+  }
+}
+it('does not initialize LFS automatically and refuses unavailable operations', async () => {
+  vi.spyOn(api, 'gitLfsInfo').mockResolvedValue({
+    available: false,
+    version: '',
+    patterns: [],
+    truncated: false,
+  })
+  vi.spyOn(api, 'gitRemotes').mockResolvedValue([])
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const action = vi.spyOn(api, 'gitLfsAction').mockResolvedValue(undefined)
+  const view = await mount(<GitLfsDialog root="/fixture" onClose={() => {}} />)
+  try {
+    expect(view.host.textContent).toContain(t('LFS 未安装'))
+    expect(action).not.toHaveBeenCalled()
+  } finally {
+    await view.close()
+  }
+})
+it('initializes LFS only after a repository-scoped confirmation', async () => {
+  vi.spyOn(api, 'gitLfsInfo').mockResolvedValue({
+    available: true,
+    version: 'git-lfs/test',
+    patterns: [],
+    truncated: false,
+  })
+  vi.spyOn(api, 'gitRemotes').mockResolvedValue([])
+  const action = vi.spyOn(api, 'gitLfsAction').mockResolvedValue(undefined)
+  const confirm = vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(false)
+  const view = await mount(<GitLfsDialog root="/fixture" onClose={() => {}} />)
+  try {
+    const button = [...view.host.querySelectorAll('button')].find(
+      (node) => node.textContent === t('初始化 Git LFS'),
+    )!
+    await act(async () => button.click())
+    expect(action).not.toHaveBeenCalled()
+    confirm.mockResolvedValue(true)
+    await act(async () => button.click())
+    expect(action).toHaveBeenCalledWith('/fixture', 'initialize', null, null, null)
+    expect(confirm).toHaveBeenCalledTimes(2)
+  } finally {
+    await view.close()
+  }
+})
+it('keeps a pending Git-flow plan locked to its saved branch and configuration', async () => {
+  const config = {
+    production: 'main',
+    development: 'develop',
+    feature: 'feature/',
+    release: 'release/',
+    hotfix: 'hotfix/',
+  }
+  const pending = {
+    branch: 'feature/test',
+    sha: 'a'.repeat(40),
+    kind: 'feature' as const,
+    config,
+    tag: null,
+    deleteBranch: true,
+  }
+  vi.spyOn(api, 'gitFlowInfo').mockResolvedValue({
+    configured: true,
+    config,
+    branches: ['main', 'develop', 'feature/test'],
+    current: 'develop',
+    pending,
+  })
+  const finish = vi.spyOn(api, 'gitFlowFinish').mockResolvedValue(undefined)
+  vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+  const view = await mount(<GitFlowDialog root="/fixture" onClose={() => {}} />)
+  try {
+    const button = [...view.host.querySelectorAll('button')].find(
+      (node) => node.textContent === t('继续 Git-flow'),
+    )!
+    await act(async () => button.click())
+    expect(finish).toHaveBeenCalledWith('/fixture', 'feature/test', 'feature', null, true)
+  } finally {
+    await view.close()
+  }
+})
+it('previews an old file revision at its historical name and cancels reads on close', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  const entry = {
+    sha: 'b'.repeat(40),
+    parents: ['a'.repeat(40)],
+    subject: 'Before rename',
+    author: 'Demo',
+    email: 'demo@example.invalid',
+    time: 1,
+    path: 'old.txt',
+    previousPath: null,
+    status: 'M',
+  }
+  const history = vi
+    .spyOn(api, 'gitFileHistory')
+    .mockResolvedValue({ entries: [entry], anchor: entry.sha, hasMore: false })
+  const diff = vi
+    .spyOn(api, 'gitGraphDiff')
+    .mockResolvedValue({ patch: '', binary: false, truncated: false })
+  const cancel = vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const view = await mount(
+    <GitFileHistoryDialog root="/fixture" rel="new.txt" revision={null} onClose={() => {}} />,
+  )
+  try {
+    expect(history).toHaveBeenCalledWith('/fixture', 'new.txt', null, 0, expect.any(String))
+    expect(diff).toHaveBeenCalledWith(
+      '/fixture',
+      expect.any(String),
+      entry.sha,
+      entry.parents[0],
+      'old.txt',
+    )
+  } finally {
+    await view.close()
+  }
+  expect(cancel).toHaveBeenCalledWith(expect.stringMatching(/^file-diff:/))
+})

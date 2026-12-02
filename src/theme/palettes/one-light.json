@@ -1,0 +1,29 @@
+{
+  "id": "one-light",
+  "label": "One Light",
+  "group": "light",
+  "dark": false,
+  "swatches": ["#fafafa", "#526fff", "#50a14f", "#a626a4"],
+  "ui": {
+    "bg": "#fafafa",
+    "panel": "#eaeaeb",
+    "panelAlt": "#ffffff",
+    "border": "#dbdbdc",
+    "fg": "#383a42",
+    "muted": "#9d9d9f",
+    "accent": "#526fff",
+    "accentFg": "#000000",
+    "success": "#50a14f",
+    "warning": "#c18401",
+    "danger": "#e45649",
+    "hover": "#e4e4e5",
+    "active": "#dbdbdc",
+    "selection": "#e5e5e6",
+    "activityBar": "#fafafa",
+    "titleBar": "#eaeaeb",
+    "tabBar": "#eaeaeb",
+    "statusBar": "#eaeaeb",
+    "tab": "#fafafa",
+    "shadow": "rgba(15,15,30,0.12)"
+  }
+}

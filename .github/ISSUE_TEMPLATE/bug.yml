@@ -1,0 +1,24 @@
+name: Bug report
+description: Report reproducible application or website behavior.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version and operating system
+      placeholder: App version, OS version, architecture
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction and expected behavior
+      description: Include minimal steps and screenshots if useful. Remove private data.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true

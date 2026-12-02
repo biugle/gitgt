@@ -1,0 +1,41 @@
+.clone-source-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.clone-source-field input {
+  width: 100%;
+  padding-right: 36px;
+}
+.clone-source-state {
+  position: absolute;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+.clone-source-state[data-source-state='loading'] {
+  color: var(--c-muted);
+}
+.clone-source-state[data-source-state='loading'] svg {
+  animation: clone-source-spin 1s linear infinite;
+}
+.clone-source-state[data-source-state='valid'] {
+  color: var(--c-success);
+}
+.clone-source-state[data-source-state='invalid'] {
+  color: var(--c-danger);
+}
+@keyframes clone-source-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .clone-source-state svg {
+    animation: none !important;
+  }
+}
+html[data-reduce-motion='true'] .clone-source-state svg {
+  animation: none;
+}

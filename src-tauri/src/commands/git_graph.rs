@@ -1,0 +1,1710 @@
+//! Bounded, cancellable Git history reads. No repository index or background history cache.
+use super::git;
+use super::git::git_cmd;
+use crate::{
+    error::{AppError, AppResult},
+    state::AppState,
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{HashMap, HashSet},
+    io::{BufRead, BufReader, Read, Write},
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::{Duration, Instant},
+};
+use tauri::{Manager, State, Window};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ProfileLimits {
+    pub page: usize,
+    pub refs: usize,
+    pub output_bytes: usize,
+    pub rebase_commits: usize,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct GitLimits {
+    pub normal: ProfileLimits,
+    pub light: ProfileLimits,
+    pub read_jobs: usize,
+    pub read_timeout_seconds: u64,
+    pub operation_timeout_seconds: u64,
+    pub stderr_bytes: usize,
+    pub structured_bytes: usize,
+    pub mutation_log_bytes: usize,
+    pub hash_buffer_bytes: usize,
+    pub rebase_message_bytes: usize,
+    pub rebase_plan_bytes: usize,
+}
+pub(super) fn limits() -> &'static GitLimits {
+    static LIMITS: std::sync::OnceLock<GitLimits> = std::sync::OnceLock::new();
+    LIMITS.get_or_init(|| {
+        serde_json::from_str(include_str!(
+            "../../../src/features/git/lib/gitUiLimits.json"
+        ))
+        .expect("static Git limits")
+    })
+}
+pub(super) fn profile(light: bool) -> &'static ProfileLimits {
+    if light {
+        &limits().light
+    } else {
+        &limits().normal
+    }
+}
+pub struct GitReadJob {
+    pub owner: String,
+    pub root: String,
+    pub cancel: AtomicBool,
+}
+pub fn cancel_matching(state: &AppState, owner: &str, root: Option<&str>) {
+    for job in state.git_reads.lock().values() {
+        if job.owner == owner && root.is_none_or(|root| job.root == root) {
+            job.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+}
+pub(super) struct ReadGuard<'a> {
+    state: &'a AppState,
+    key: String,
+    pub(super) job: Arc<GitReadJob>,
+}
+impl Drop for ReadGuard<'_> {
+    fn drop(&mut self) {
+        let mut jobs = self.state.git_reads.lock();
+        if jobs
+            .get(&self.key)
+            .is_some_and(|job| Arc::ptr_eq(job, &self.job))
+        {
+            jobs.remove(&self.key);
+        }
+    }
+}
+pub(super) fn register_read_job<'a>(
+    state: &'a AppState,
+    window: &Window,
+    root: &str,
+    id: &str,
+) -> AppResult<ReadGuard<'a>> {
+    if id.is_empty() || id.len() > 160 {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let owner = window.label().to_owned();
+    let key = format!("{owner}:{id}");
+    let mut jobs = state.git_reads.lock();
+    if let Some(old) = jobs.remove(&key) {
+        old.cancel.store(true, Ordering::Relaxed);
+    }
+    if jobs.values().filter(|job| job.owner == owner).count() >= limits().read_jobs {
+        return Err(AppError::c("git.readBusy"));
+    }
+    let job = Arc::new(GitReadJob {
+        owner,
+        root: root.into(),
+        cancel: AtomicBool::new(false),
+    });
+    jobs.insert(key.clone(), job.clone());
+    drop(jobs);
+    let guard = ReadGuard { state, key, job };
+    Ok(guard)
+}
+pub(super) fn read_job<'a>(
+    state: &'a AppState,
+    window: &Window,
+    root: &str,
+    id: &str,
+) -> AppResult<ReadGuard<'a>> {
+    let guard = register_read_job(state, window, root, id)?;
+    if !root.is_empty() {
+        super::git::require_work_repo(root)?;
+    }
+    Ok(guard)
+}
+
+#[tauri::command]
+pub fn git_cancel_read(state: State<'_, AppState>, window: Window, request_id: String) {
+    if let Some(job) = state
+        .git_reads
+        .lock()
+        .get(&format!("{}:{request_id}", window.label()))
+    {
+        job.cancel.store(true, Ordering::Relaxed);
+    }
+}
+pub(super) fn valid_sha(sha: &str) -> AppResult<()> {
+    if !matches!(sha.len(), 40 | 64) || !sha.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err(AppError::c("git.invalidSha"));
+    }
+    Ok(())
+}
+/// Drain a pipe without ever retaining more than the cap.
+fn capped<R: Read>(mut pipe: R, cap: usize) -> std::io::Result<Vec<u8>> {
+    let mut data = Vec::new();
+    (&mut pipe).take(cap as u64).read_to_end(&mut data)?;
+    std::io::copy(&mut pipe, &mut std::io::sink())?;
+    Ok(data)
+}
+pub(super) fn bounded(
+    root: &str,
+    args: &[String],
+    cap: usize,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<Vec<u8>> {
+    let mut command = git_cmd(root);
+    command.args(args);
+    run_command(&mut command, root, args, cap, cancel, None)
+}
+/// Each command owns a process group, including its credential/SSH/editor helpers.
+fn isolate(command: &mut Command) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+}
+fn kill_group(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    unsafe {
+        libc::kill(-(child.id() as i32), libc::SIGKILL);
+    }
+    #[cfg(windows)]
+    {
+        let _ = crate::proc::command("taskkill")
+            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .status();
+    }
+    let _ = child.kill();
+}
+/// Reader closures retain only their page; cancellation always kills and joins every pipe reader.
+pub(super) fn stream<T: Send + 'static>(
+    command: &mut Command,
+    root: &str,
+    args: &[String],
+    cancel: Option<&AtomicBool>,
+    input: Option<&[u8]>,
+    seconds: u64,
+    enough: Arc<AtomicBool>,
+    reader: impl FnOnce(std::process::ChildStdout) -> std::io::Result<T> + Send + 'static,
+) -> AppResult<T> {
+    super::git_transport::prepare(command, root, args, cancel)?;
+    isolate(command);
+    command.stdin(if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    });
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| AppError::c("git.spawnFailed"))?;
+    let stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| AppError::c("git.spawnFailed"))?;
+    let out = std::thread::spawn(move || reader(stdout));
+    let err = std::thread::spawn(move || capped(stderr, limits().stderr_bytes));
+    let writer = input.map(|input| {
+        let input = input.to_vec();
+        let pipe = child.stdin.take();
+        std::thread::spawn(move || {
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.write_all(&input);
+            }
+        })
+    });
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    let mut stopped = None;
+    let status = loop {
+        if enough.load(Ordering::Relaxed)
+            || cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
+            || Instant::now() > deadline
+        {
+            if !enough.load(Ordering::Relaxed) {
+                stopped = Some(if Instant::now() > deadline {
+                    "git.readTimeout"
+                } else {
+                    "git.readCancelled"
+                });
+            }
+            kill_group(&mut child);
+            break child.wait();
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(status),
+            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+            Err(error) => {
+                kill_group(&mut child);
+                let _ = child.wait();
+                break Err(error);
+            }
+        }
+    };
+    // A helper must not hold a pipe after its parent exits.
+    kill_group(&mut child);
+    let output = out.join().map_err(|_| AppError::c("git.readFailed"))??;
+    let error = err.join().map_err(|_| AppError::c("git.readFailed"))??;
+    if let Some(writer) = writer {
+        let _ = writer.join();
+    }
+    if let Some(code) = stopped {
+        return Err(AppError::c(code));
+    }
+    let status = status?;
+    if !status.success() && !enough.load(Ordering::Relaxed) {
+        return Err(AppError::git(
+            root,
+            args,
+            status.code(),
+            String::from_utf8_lossy(&error).trim(),
+        ));
+    }
+    Ok(output)
+}
+/// Mutation logs are presentation data, not structured results: drain them without failing a successful write.
+pub(super) fn run_mutation_timeout(
+    command: &mut Command,
+    root: &str,
+    args: &[String],
+    cancel: Option<&AtomicBool>,
+    seconds: u64,
+) -> AppResult<Vec<u8>> {
+    stream(
+        command,
+        root,
+        args,
+        cancel,
+        None,
+        seconds,
+        Arc::new(AtomicBool::new(false)),
+        |stdout| capped(stdout, limits().mutation_log_bytes),
+    )
+}
+/// A confirmation fingerprint consumes the complete output with a fixed buffer, never a diff-sized allocation.
+pub(super) fn hash_output(root: &str, args: &[String]) -> AppResult<[u8; 32]> {
+    let mut command = git_cmd(root);
+    command.args(args);
+    stream(
+        &mut command,
+        root,
+        args,
+        None,
+        None,
+        limits().operation_timeout_seconds,
+        Arc::new(AtomicBool::new(false)),
+        |mut stdout| {
+            let mut digest = Sha256::new();
+            let mut buffer = vec![0; limits().hash_buffer_bytes];
+            loop {
+                let count = stdout.read(&mut buffer)?;
+                if count == 0 {
+                    break;
+                }
+                digest.update(&buffer[..count]);
+            }
+            Ok(digest.finalize().into())
+        },
+    )
+}
+pub(super) fn run_command_timeout(
+    command: &mut Command,
+    root: &str,
+    args: &[String],
+    cap: usize,
+    cancel: Option<&AtomicBool>,
+    input: Option<&[u8]>,
+    seconds: u64,
+) -> AppResult<Vec<u8>> {
+    let output = stream(
+        command,
+        root,
+        args,
+        cancel,
+        input,
+        seconds,
+        Arc::new(AtomicBool::new(false)),
+        move |stdout| capped(stdout, cap + 1),
+    )?;
+    if output.len() > cap {
+        return Err(AppError::c("git.outputLimit"));
+    }
+    Ok(output)
+}
+pub(super) fn run_command(
+    command: &mut Command,
+    root: &str,
+    args: &[String],
+    cap: usize,
+    cancel: Option<&AtomicBool>,
+    input: Option<&[u8]>,
+) -> AppResult<Vec<u8>> {
+    run_command_timeout(
+        command,
+        root,
+        args,
+        cap,
+        cancel,
+        input,
+        limits().read_timeout_seconds,
+    )
+}
+pub(super) fn strings(args: &[&str]) -> Vec<String> {
+    args.iter().map(|value| (*value).into()).collect()
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphRef {
+    pub name: String,
+    pub kind: String,
+    pub sha: String,
+    pub ahead: u32,
+    pub behind: u32,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphCommit {
+    pub sha: String,
+    pub parents: Vec<String>,
+    pub subject: String,
+    pub author: String,
+    pub email: String,
+    pub time: i64,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphPage {
+    pub commits: Vec<GraphCommit>,
+    pub refs: Vec<GraphRef>,
+    pub head: String,
+    pub branch: String,
+    pub snapshot: String,
+    pub offset: usize,
+    pub has_more: bool,
+    pub total: Option<usize>,
+    pub branches: Vec<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphQuery {
+    pub scope: String,
+    pub remote: bool,
+    pub ascending: bool,
+    pub search: String,
+    pub offset: usize,
+    pub limit: usize,
+    pub snapshot: Option<String>,
+    pub light: bool,
+    pub branch: Option<String>,
+    pub total: Option<usize>,
+    #[serde(default)]
+    pub remote_source: Option<String>,
+}
+fn read_refs(
+    root: &str,
+    query: &GraphQuery,
+    cancel: &AtomicBool,
+    commit_shas: Option<HashSet<String>>,
+) -> AppResult<(Vec<GraphRef>, Vec<String>, String, String, String)> {
+    let args = strings(&[
+        "for-each-ref",
+        "--format=%(objectname)%00%(refname)%00%(*objectname)%00%(upstream:track)",
+        "refs/heads",
+        "refs/remotes",
+        "refs/tags",
+        "refs/gitgt/remote-tags",
+    ]);
+    let mut command = git_cmd(root);
+    command.args(&args);
+    let max = profile(query.light).refs;
+    let byte_cap = profile(query.light).output_bytes;
+    let show_remote = query.remote;
+    let source = query
+        .remote_source
+        .clone()
+        .filter(|source| !source.is_empty());
+    let known_sources: Vec<String> = super::git_config::remotes(root)?
+        .into_iter()
+        .map(|remote| remote.name)
+        .collect();
+    let collect_branches = query.snapshot.is_none() && commit_shas.is_none();
+    let search = query.search.to_lowercase();
+    let (refs, branches, digest) = stream(
+        &mut command,
+        root,
+        &args,
+        Some(cancel),
+        None,
+        limits().read_timeout_seconds,
+        Arc::new(AtomicBool::new(false)),
+        move |stdout| {
+            let mut reader = BufReader::new(stdout);
+            let mut refs = Vec::new();
+            let mut branches = Vec::new();
+            let mut refs_bytes = 0usize;
+            let mut branches_bytes = 0usize;
+            let mut digest = Sha256::new();
+            while let Some(line) = record(&mut reader, b'\n', 16 * 1024)? {
+                digest.update(&line);
+                digest.update(b"\n");
+                let text = String::from_utf8_lossy(&line);
+                let parts: Vec<_> = text.split('\0').collect();
+                if parts.len() < 2 {
+                    continue;
+                }
+                let (kind, name) = if let Some(name) = parts[1].strip_prefix("refs/heads/") {
+                    ("local", name)
+                } else if let Some(name) = parts[1].strip_prefix("refs/remotes/") {
+                    ("remote", name)
+                } else if let Some(name) = parts[1].strip_prefix("refs/gitgt/remote-tags/") {
+                    ("remote-tag", name)
+                } else if let Some(name) = parts[1].strip_prefix("refs/tags/") {
+                    ("tag", name)
+                } else {
+                    continue;
+                };
+                if collect_branches
+                    && kind == "local"
+                    && branches.len() < max
+                    && branches_bytes + name.len() <= byte_cap
+                {
+                    branches_bytes += name.len();
+                    branches.push(name.to_owned());
+                }
+                if kind == "remote-tag"
+                    && !known_sources
+                        .iter()
+                        .any(|source| name.starts_with(&format!("{source}/")))
+                {
+                    continue;
+                }
+                // Excess decorations are omitted; they never prevent selecting a branch or reading history.
+                if (kind == "remote" || kind == "remote-tag")
+                    && (!show_remote
+                        || source
+                            .as_ref()
+                            .is_some_and(|source| !name.starts_with(&format!("{source}/"))))
+                {
+                    continue;
+                }
+                let sha = parts
+                    .get(2)
+                    .filter(|sha| !sha.is_empty())
+                    .copied()
+                    .unwrap_or(parts[0]);
+                if commit_shas.as_ref().is_some_and(|shas| !shas.contains(sha)) {
+                    continue;
+                }
+                let rank = |kind: &str| match kind {
+                    "local" => 0,
+                    "remote" => 1,
+                    "tag" => 2,
+                    _ => 3,
+                };
+                if refs.len() >= max || refs_bytes + name.len() + 80 > byte_cap {
+                    if let Some(index) = refs
+                        .iter()
+                        .rposition(|reference: &GraphRef| rank(&reference.kind) > rank(kind))
+                    {
+                        let removed = refs.remove(index);
+                        refs_bytes =
+                            refs_bytes.saturating_sub(removed.name.len() + removed.sha.len());
+                    }
+                }
+                if refs.len() >= max
+                    || refs_bytes + name.len() + 80 > byte_cap
+                    || (commit_shas.is_none()
+                        && !search.is_empty()
+                        && !name.to_lowercase().contains(&search))
+                {
+                    continue;
+                }
+                let sha = parts
+                    .get(2)
+                    .filter(|sha| !sha.is_empty())
+                    .copied()
+                    .unwrap_or(parts[0]);
+                refs_bytes += name.len() + sha.len();
+                refs.push(GraphRef {
+                    name: name.into(),
+                    kind: kind.into(),
+                    sha: sha.into(),
+                    ahead: git::tracking_count(parts.get(3).copied().unwrap_or(""), "ahead"),
+                    behind: git::tracking_count(parts.get(3).copied().unwrap_or(""), "behind"),
+                });
+            }
+            Ok((refs, branches, format!("{:x}", digest.finalize())))
+        },
+    )?;
+    let probe = |args: &[&str]| -> AppResult<String> {
+        match bounded(root, &strings(args), 1024, Some(cancel)) {
+            Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).trim().to_owned()),
+            Err(error)
+                if error
+                    .params
+                    .get("exitCode")
+                    .is_some_and(|code| code == "1" || code == "128") =>
+            {
+                Ok(String::new())
+            }
+            Err(error) => Err(error),
+        }
+    };
+    let head = probe(&["rev-parse", "--verify", "HEAD"])?;
+    let branch = probe(&["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+    let snapshot = format!(
+        "{:x}",
+        Sha256::digest(format!("{head}\n{branch}\n{digest}").as_bytes())
+    );
+    Ok((refs, branches, head, branch, snapshot))
+}
+/// Read a separator-delimited record while bounding even a pathological commit message.
+pub(super) fn record<R: BufRead>(
+    reader: &mut R,
+    separator: u8,
+    cap: usize,
+) -> std::io::Result<Option<Vec<u8>>> {
+    let mut value = Vec::new();
+    loop {
+        let buf = reader.fill_buf()?;
+        if buf.is_empty() {
+            return Ok(if value.is_empty() { None } else { Some(value) });
+        }
+        let end = buf.iter().position(|c| *c == separator);
+        let count = end.unwrap_or(buf.len());
+        let room = cap.saturating_sub(value.len());
+        value.extend_from_slice(&buf[..count.min(room)]);
+        reader.consume(count + usize::from(end.is_some()));
+        if end.is_some() {
+            return Ok(Some(value));
+        }
+    }
+}
+/// NUL-delimited fixed fields remain safe when commit messages contain arbitrary control characters.
+fn walk(
+    root: &str,
+    args: &[String],
+    query: &GraphQuery,
+    refs: &[GraphRef],
+    job: &Arc<GitReadJob>,
+    count_only: bool,
+    locate: Option<&str>,
+) -> AppResult<(Vec<GraphCommit>, bool, usize)> {
+    let mut command = git_cmd(root);
+    command.args(args);
+    let enough = Arc::new(AtomicBool::new(false));
+    let done = enough.clone();
+    let flag = job.clone();
+    let search = query.search.to_lowercase();
+    let target = locate.map(str::to_owned);
+    let offset = query.offset;
+    let limit = query.limit;
+    let cap = profile(query.light).output_bytes;
+    let mut tags = HashMap::<String, Vec<String>>::new();
+    for reference in refs {
+        tags.entry(reference.sha.clone())
+            .or_default()
+            .push(reference.name.to_lowercase());
+    }
+    stream(
+        &mut command,
+        root,
+        args,
+        Some(&job.cancel),
+        None,
+        limits().read_timeout_seconds,
+        enough,
+        move |stdout| {
+            let mut reader = BufReader::new(stdout);
+            let mut result = Vec::new();
+            let mut matched = 0usize;
+            let mut bytes = 0;
+            loop {
+                let mut fields = Vec::new();
+                for _ in 0..if search.is_empty() { 6 } else { 8 } {
+                    let Some(field) = record(&mut reader, 0, 64 * 1024)? else {
+                        return Ok((result, false, matched));
+                    };
+                    fields.push(String::from_utf8_lossy(&field).into_owned());
+                }
+                fields[0] = fields[0].trim_start_matches('\n').to_owned();
+                if flag.cancel.load(Ordering::Relaxed) {
+                    return Ok((result, false, matched));
+                }
+                if !search.is_empty()
+                    && !fields
+                        .iter()
+                        .any(|field| field.to_lowercase().contains(&search))
+                    && !tags
+                        .get(&fields[0])
+                        .is_some_and(|names| names.iter().any(|name| name.contains(&search)))
+                {
+                    continue;
+                }
+                matched += 1;
+                if target.as_ref().is_some_and(|sha| sha == &fields[0]) {
+                    done.store(true, Ordering::Relaxed);
+                    return Ok((vec![], true, matched - 1));
+                }
+                if count_only || matched <= offset {
+                    continue;
+                }
+                if result.len() == limit
+                    || bytes + fields.iter().take(6).map(String::len).sum::<usize>() > cap
+                {
+                    done.store(true, Ordering::Relaxed);
+                    return Ok((result, true, matched));
+                }
+                bytes += fields.iter().take(6).map(String::len).sum::<usize>();
+                result.push(GraphCommit {
+                    sha: fields[0].clone(),
+                    parents: fields[1]
+                        .split_whitespace()
+                        .take(64)
+                        .map(String::from)
+                        .collect(),
+                    author: fields[2].chars().take(256).collect(),
+                    email: fields[3].chars().take(256).collect(),
+                    time: fields[4].parse().unwrap_or(0),
+                    subject: fields[5].chars().take(4096).collect(),
+                });
+            }
+        },
+    )
+}
+#[tauri::command(async)]
+pub fn git_graph_page(
+    state: State<'_, AppState>,
+    window: Window,
+    root: String,
+    request_id: String,
+    query: GraphQuery,
+) -> AppResult<GraphPage> {
+    let root = state
+        .authorize_window(window.label(), &root)?
+        .to_string_lossy()
+        .into_owned();
+    if !["all", "local", "current", "branch"].contains(&query.scope.as_str())
+        || query.search.len() > 512
+        || query.limit == 0
+        || query.limit > profile(query.light).page
+    {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let guard = read_job(&state, &window, &root, &request_id)?;
+    read_graph_page(&root, query, &guard.job)
+}
+pub(super) fn read_graph_page(
+    root: &str,
+    mut query: GraphQuery,
+    job: &Arc<GitReadJob>,
+) -> AppResult<GraphPage> {
+    let (refs, branches, head, branch, snapshot) = read_refs(root, &query, &job.cancel, None)?;
+    if query.snapshot.as_ref().is_some_and(|old| old != &snapshot) {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    if head.is_empty() && refs.is_empty() {
+        return Ok(GraphPage {
+            commits: vec![],
+            refs,
+            branches,
+            head,
+            branch,
+            snapshot,
+            offset: query.offset,
+            has_more: false,
+            total: Some(0),
+        });
+    }
+    let args = graph_log_args(root, &query, &head, &branch, &job.cancel)?;
+    let original_offset = query.offset;
+    let total = if query.ascending {
+        let count = if query.snapshot.is_some() {
+            query.total
+        } else {
+            None
+        };
+        Some(if let Some(count) = count {
+            count
+        } else {
+            walk(root, &args, &query, &refs, job, true, None)?.2
+        })
+    } else {
+        None
+    };
+    let count = total.unwrap_or(0);
+    if query.ascending {
+        query.offset = count.saturating_sub(original_offset.saturating_add(query.limit));
+        query.limit = query.limit.min(count.saturating_sub(original_offset));
+    }
+    let (mut commits, more, _) = if query.limit == 0 {
+        (vec![], false, 0)
+    } else {
+        walk(root, &args, &query, &refs, job, false, None)?
+    };
+    if query.ascending {
+        commits.reverse();
+    }
+    let has_more = if query.ascending {
+        original_offset.saturating_add(commits.len()) < count
+    } else {
+        more
+    };
+    let include_refs = query.snapshot.is_none();
+    let decorations = if commits.is_empty() {
+        vec![]
+    } else {
+        let shas = commits.iter().map(|commit| commit.sha.clone()).collect();
+        let (decorations, _, _, _, after) = read_refs(root, &query, &job.cancel, Some(shas))?;
+        if after != snapshot {
+            return Err(AppError::c("git.graphChanged"));
+        }
+        decorations
+    };
+    Ok(GraphPage {
+        commits,
+        refs: decorations,
+        branches: if include_refs { branches } else { vec![] },
+        head,
+        branch,
+        snapshot,
+        offset: original_offset,
+        has_more,
+        total,
+    })
+}
+
+fn graph_log_args(
+    root: &str,
+    query: &GraphQuery,
+    head: &str,
+    branch: &str,
+    cancel: &AtomicBool,
+) -> AppResult<Vec<String>> {
+    if let Some(source) = query
+        .remote_source
+        .as_ref()
+        .filter(|value| !value.is_empty())
+    {
+        if source.len() > 1024 || source.contains(['*', '?', '[', ']', '\\']) {
+            return Err(AppError::c("git.invalidQuery"));
+        }
+        bounded(
+            root,
+            &strings(&["check-ref-format", &format!("refs/remotes/{source}/x")]),
+            1024,
+            Some(cancel),
+        )?;
+    }
+    let format = if query.search.is_empty() {
+        "--format=%H%x00%P%x00%an%x00%ae%x00%ct%x00%s%x00"
+    } else {
+        "--format=%H%x00%P%x00%an%x00%ae%x00%ct%x00%s%x00%B%x00%D%x00"
+    };
+    let mut args = strings(&["log", "--date-order", "--no-show-signature", format]);
+    if !query.search.is_empty() {
+        args.extend(strings(&["--decorate=full", "--decorate-refs=refs/tags/*"]));
+    }
+    if query.scope == "branch" {
+        let name = query
+            .branch
+            .as_ref()
+            .filter(|name| !name.is_empty() && name.len() <= 1024)
+            .ok_or_else(|| AppError::c("git.invalidBranch"))?;
+        bounded(
+            root,
+            &strings(&["check-ref-format", &format!("refs/heads/{name}")]),
+            1024,
+            Some(cancel),
+        )?;
+        args.push(format!("refs/heads/{name}"));
+    } else if query.scope == "current" {
+        if head.is_empty() {
+            return Err(AppError::c("git.noCommitToReset"));
+        }
+        args.push("HEAD".into());
+        if branch.is_empty() {
+            // Detached HEAD is an extra local tip; retain named local tips even after a restart.
+            args.push("--branches".into());
+        }
+    } else {
+        args.push("--branches".into());
+        if query.scope == "all" {
+            args.push("--tags".into());
+            if query.remote {
+                for source in super::git_config::remotes(root)? {
+                    if query
+                        .remote_source
+                        .as_ref()
+                        .filter(|value| !value.is_empty())
+                        .is_none_or(|selected| selected == &source.name)
+                    {
+                        args.push(format!("--glob=refs/gitgt/remote-tags/{}/*", source.name));
+                    }
+                }
+                args.push(
+                    query
+                        .remote_source
+                        .as_ref()
+                        .filter(|source| !source.is_empty())
+                        .map(|source| format!("--remotes={source}/*"))
+                        .unwrap_or_else(|| "--remotes".into()),
+                );
+            }
+        }
+        if branch.is_empty() && !head.is_empty() {
+            args.push("HEAD".into());
+        }
+    }
+    args.push("--".into());
+    Ok(args)
+}
+
+pub(super) fn read_branch_tip(root: &str, name: &str, cancel: &AtomicBool) -> AppResult<String> {
+    if name.is_empty() || name.len() > 1024 || name.chars().any(char::is_control) {
+        return Err(AppError::c("git.invalidBranch"));
+    }
+    let reference = format!("refs/heads/{name}");
+    bounded(
+        root,
+        &strings(&["check-ref-format", &reference]),
+        1024,
+        Some(cancel),
+    )?;
+    let bytes = bounded(
+        root,
+        &strings(&["rev-parse", "--verify", &format!("{reference}^{{commit}}")]),
+        1024,
+        Some(cancel),
+    )?;
+    let sha = String::from_utf8_lossy(&bytes).trim().to_owned();
+    valid_sha(&sha)?;
+    Ok(sha)
+}
+#[tauri::command(async)]
+pub fn git_branch_tip(
+    state: State<'_, AppState>,
+    window: Window,
+    root: String,
+    name: String,
+    request_id: String,
+) -> AppResult<String> {
+    let root = state
+        .authorize_window(window.label(), &root)?
+        .to_string_lossy()
+        .into_owned();
+    let guard = read_job(&state, &window, &root, &request_id)?;
+    read_branch_tip(&root, &name, &guard.job.cancel)
+}
+
+/// Locate inside the exact active filter/order using a bounded streaming read. No history cache.
+#[tauri::command(async)]
+pub fn git_graph_locate(
+    state: State<'_, AppState>,
+    window: Window,
+    root: String,
+    request_id: String,
+    query: GraphQuery,
+    sha: String,
+) -> AppResult<Option<GraphPage>> {
+    let root = state
+        .authorize_window(window.label(), &root)?
+        .to_string_lossy()
+        .into_owned();
+    if !["all", "local", "current", "branch"].contains(&query.scope.as_str())
+        || query.search.len() > 512
+        || query.limit == 0
+        || query.limit > profile(query.light).page
+        || ![40, 64].contains(&sha.len())
+        || !sha.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let guard = read_job(&state, &window, &root, &request_id)?;
+    locate_graph_page(&root, query, &sha, &guard.job)
+}
+fn locate_graph_page(
+    root: &str,
+    mut query: GraphQuery,
+    sha: &str,
+    job: &Arc<GitReadJob>,
+) -> AppResult<Option<GraphPage>> {
+    let (refs, branches, head, branch, snapshot) = read_refs(root, &query, &job.cancel, None)?;
+    if head.is_empty() && refs.is_empty() {
+        return Ok(None);
+    }
+    let args = graph_log_args(root, &query, &head, &branch, &job.cancel)?;
+    let (_, found, index) = walk(root, &args, &query, &refs, job, true, Some(sha))?;
+    if !found {
+        return Ok(None);
+    }
+    let index = if query.ascending {
+        let total = walk(root, &args, &query, &refs, job, true, None)?.2;
+        query.total = Some(total);
+        total.saturating_sub(index + 1)
+    } else {
+        index
+    };
+    query.offset = index / query.limit * query.limit;
+    query.snapshot = Some(snapshot);
+    let mut page = read_graph_page(root, query, job)?;
+    page.branches = branches;
+    Ok(Some(page))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphDetail {
+    pub sha: String,
+    pub parents: Vec<String>,
+    pub author: String,
+    pub email: String,
+    pub time: i64,
+    pub author_time: i64,
+    pub subject: String,
+    pub body: String,
+}
+#[tauri::command(async)]
+pub fn git_graph_detail(
+    state: State<'_, AppState>,
+    window: Window,
+    root: String,
+    request_id: String,
+    sha: String,
+) -> AppResult<GraphDetail> {
+    let root = state
+        .authorize_window(window.label(), &root)?
+        .to_string_lossy()
+        .into_owned();
+    valid_sha(&sha)?;
+    let guard = read_job(&state, &window, &root, &request_id)?;
+    let data = bounded(
+        &root,
+        &strings(&[
+            "show",
+            "--no-show-signature",
+            "-s",
+            "--format=%H%x00%P%x00%an%x00%ae%x00%ct%x00%at%x00%s%x00%b",
+            &sha,
+            "--",
+        ]),
+        64 * 1024,
+        Some(&guard.job.cancel),
+    )?;
+    let text = String::from_utf8_lossy(&data);
+    let parts: Vec<_> = text.splitn(8, '\0').collect();
+    if parts.len() != 8 {
+        return Err(AppError::c("git.readFailed"));
+    }
+    Ok(GraphDetail {
+        sha: parts[0].into(),
+        parents: parts[1].split_whitespace().map(String::from).collect(),
+        author: parts[2].into(),
+        email: parts[3].into(),
+        time: parts[4].parse().unwrap_or(0),
+        author_time: parts[5].parse().unwrap_or(0),
+        subject: parts[6].into(),
+        body: parts[7].trim_end().into(),
+    })
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphFiles {
+    pub files: Vec<super::git::GitFile>,
+    pub has_more: bool,
+}
+#[tauri::command(async)]
+pub fn git_graph_files(
+    state: State<'_, AppState>,
+    window: Window,
+    root: String,
+    request_id: String,
+    sha: String,
+    parent: Option<String>,
+    offset: usize,
+    limit: usize,
+) -> AppResult<GraphFiles> {
+    let root = state
+        .authorize_window(window.label(), &root)?
+        .to_string_lossy()
+        .into_owned();
+    valid_sha(&sha)?;
+    if limit == 0 || limit > 200 {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let guard = read_job(&state, &window, &root, &request_id)?;
+    let mut args = strings(&[
+        "diff-tree",
+        "--root",
+        "--no-commit-id",
+        "--name-status",
+        "--find-renames=50%",
+        "-l200",
+        "-r",
+        "-z",
+    ]);
+    if let Some(parent) = parent {
+        valid_sha(&parent)?;
+        args.push(parent);
+    }
+    args.push(sha);
+    args.push("--".into());
+    let mut command = git_cmd(&root);
+    command.args(&args);
+    let enough = Arc::new(AtomicBool::new(false));
+    let done = enough.clone();
+    let files = stream(
+        &mut command,
+        &root,
+        &args,
+        Some(&guard.job.cancel),
+        None,
+        limits().read_timeout_seconds,
+        enough,
+        move |stdout| {
+            let mut reader = BufReader::new(stdout);
+            let mut files = Vec::new();
+            let mut seen = 0usize;
+            loop {
+                let Some(status) = record(&mut reader, 0, 32)? else {
+                    break;
+                };
+                let Some(path) = record(&mut reader, 0, 16 * 1024)? else {
+                    break;
+                };
+                let renamed = matches!(status.first(), Some(b'R' | b'C'));
+                let destination = if renamed {
+                    record(&mut reader, 0, 16 * 1024)?
+                } else {
+                    None
+                };
+                if seen >= offset {
+                    files.push(super::git::GitFile {
+                        original_path: destination
+                            .as_ref()
+                            .map(|_| String::from_utf8_lossy(&path).into_owned()),
+                        path: String::from_utf8_lossy(destination.as_ref().unwrap_or(&path))
+                            .into_owned(),
+                        status: String::from_utf8_lossy(&status[..1.min(status.len())])
+                            .into_owned(),
+                    });
+                }
+                seen += 1;
+                if files.len() > limit {
+                    done.store(true, Ordering::Relaxed);
+                    break;
+                }
+            }
+            Ok(files)
+        },
+    )?;
+    let has_more = files.len() > limit;
+    Ok(GraphFiles {
+        files: files.into_iter().take(limit).collect(),
+        has_more,
+    })
+}
+
+#[tauri::command(async)]
+pub fn git_graph_diff(
+    state: State<'_, AppState>,
+    window: Window,
+    root: String,
+    request_id: String,
+    sha: String,
+    parent: Option<String>,
+    rel: String,
+) -> AppResult<super::git::GitDiffFull> {
+    let preview = super::git::preview_limits(window.app_handle());
+    let root_path = state.authorize(&root)?;
+    valid_sha(&sha)?;
+    let abs = crate::state::resolve_in_root(&root_path, &rel)?;
+    crate::state::assert_inside(&root_path, &abs)?;
+    let root = root_path.to_string_lossy().into_owned();
+    let guard = read_job(&state, &window, &root, &request_id)?;
+    if let Some(parent) = &parent {
+        valid_sha(parent)?;
+    }
+    for revision in std::iter::once(&sha).chain(parent.iter()) {
+        let size_args = strings(&["cat-file", "-s", &format!("{revision}:{rel}")]);
+        match bounded(&root, &size_args, 1024, Some(&guard.job.cancel)) {
+            Ok(bytes) => {
+                if String::from_utf8_lossy(&bytes)
+                    .trim()
+                    .parse::<usize>()
+                    .unwrap_or(0)
+                    > profile(false).output_bytes
+                {
+                    return Ok(super::git::GitDiffFull {
+                        patch: String::new(),
+                        binary: false,
+                        truncated: true,
+                    });
+                }
+            }
+            Err(error)
+                if error
+                    .params
+                    .get("exitCode")
+                    .is_some_and(|code| code == "128")
+                    && error.params.get("message").is_some_and(|message| {
+                        message.contains("does not exist")
+                            || message.contains("exists on disk, but not in")
+                    }) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let mut args = strings(&[
+        "--literal-pathspecs",
+        "show",
+        "--format=",
+        "--no-show-signature",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "-U3",
+    ]);
+    if let Some(parent) = parent {
+        valid_sha(&parent)?;
+        args = strings(&[
+            "--literal-pathspecs",
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "-U3",
+            &parent,
+        ]);
+    }
+    args.extend([sha, "--".into(), rel]);
+    let bytes = match bounded(&root, &args, preview.bytes, Some(&guard.job.cancel)) {
+        Ok(bytes) => bytes,
+        Err(error) if error.code == "git.outputLimit" => {
+            return Ok(super::git::GitDiffFull {
+                patch: String::new(),
+                binary: false,
+                truncated: true,
+            })
+        }
+        Err(error) => return Err(error),
+    };
+    let patch = String::from_utf8_lossy(&bytes).into_owned();
+    if super::git::preview_too_large(&patch, &preview) {
+        return Ok(super::git::GitDiffFull {
+            patch: String::new(),
+            binary: false,
+            truncated: true,
+        });
+    }
+    let binary = patch.lines().any(|line| line.starts_with("Binary files"));
+    Ok(super::git::GitDiffFull {
+        patch,
+        binary,
+        truncated: false,
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileBlame {
+    pub lines: Vec<String>,
+    pub ranges: Vec<super::blame::BlameRange>,
+    pub truncated: bool,
+}
+#[tauri::command(async)]
+pub fn git_graph_blame(
+    state: State<'_, AppState>,
+    window: Window,
+    root: String,
+    request_id: String,
+    sha: Option<String>,
+    rel: String,
+    light: bool,
+    staged: Option<bool>,
+) -> AppResult<FileBlame> {
+    let root_path = state.authorize(&root)?;
+    let abs = crate::state::resolve_in_root(&root_path, &rel)?;
+    crate::state::assert_inside(&root_path, &abs)?;
+    let root = root_path.to_string_lossy().into_owned();
+    let guard = read_job(&state, &window, &root, &request_id)?;
+    let max = if light { 1500 } else { 3000 };
+    let data = if let Some(ref sha) = sha {
+        valid_sha(sha)?;
+        bounded(
+            &root,
+            &strings(&["cat-file", "blob", &format!("{sha}:{rel}")]),
+            1024 * 1024,
+            Some(&guard.job.cancel),
+        )?
+    } else if staged.unwrap_or(false) {
+        bounded(
+            &root,
+            &strings(&["cat-file", "blob", &format!(":{rel}")]),
+            1024 * 1024,
+            Some(&guard.job.cancel),
+        )?
+    } else {
+        if std::fs::metadata(&abs)?.len() > 1024 * 1024 {
+            return Err(AppError::c("git.outputLimit"));
+        }
+        std::fs::read(&abs)?
+    };
+    if data.contains(&0) {
+        return Err(AppError::c("git.linesUnsupported"));
+    }
+    let text = String::from_utf8_lossy(&data);
+    let lines: Vec<_> = text.lines().take(max + 1).map(String::from).collect();
+    let truncated = lines.len() > max;
+    let lines: Vec<_> = lines.into_iter().take(max).collect();
+    if lines.is_empty() {
+        return Ok(FileBlame {
+            lines,
+            ranges: vec![],
+            truncated,
+        });
+    }
+    if sha.is_none() {
+        let has_head =
+            super::git::run_text_with_timeout(&root, &["rev-parse", "--verify", "HEAD"])?.0;
+        let tracked = super::git::run_text_with_timeout(
+            &root,
+            &[
+                "--literal-pathspecs",
+                "ls-files",
+                "--error-unmatch",
+                "--",
+                &rel,
+            ],
+        )?
+        .0;
+        if !has_head || !tracked {
+            let ranges = vec![super::blame::BlameRange {
+                start_line: 1,
+                line_count: lines.len() as u32,
+                orig_line: 1,
+                orig_path: rel,
+                sha: "0".repeat(40),
+                author: String::new(),
+                author_email: String::new(),
+                author_time: 0,
+                summary: String::new(),
+                uncommitted: true,
+                previous_sha: None,
+                previous_path: None,
+            }];
+            return Ok(FileBlame {
+                lines,
+                ranges,
+                truncated,
+            });
+        }
+    }
+    let mut args = strings(&[
+        "--literal-pathspecs",
+        "blame",
+        "--line-porcelain",
+        "-L",
+        &format!("1,{}", lines.len()),
+    ]);
+    if let Some(sha) = sha {
+        args.push(sha);
+    } else if staged.unwrap_or(false) {
+        args.extend(["--contents".into(), "-".into()]);
+    }
+    args.extend(["--".into(), rel.clone()]);
+    let raw = if staged.unwrap_or(false) {
+        let mut command = git_cmd(&root);
+        command.args(&args);
+        run_command(
+            &mut command,
+            &root,
+            &args,
+            2 * 1024 * 1024,
+            Some(&guard.job.cancel),
+            Some(&data),
+        )?
+    } else {
+        bounded(&root, &args, 2 * 1024 * 1024, Some(&guard.job.cancel))?
+    };
+    let (_, ranges) = super::blame::parse_blame_porcelain(&String::from_utf8_lossy(&raw), &rel);
+    Ok(FileBlame {
+        lines,
+        ranges,
+        truncated,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn records_bound_large_messages_and_continue_after_them() {
+        let mut input = std::io::Cursor::new(b"abcdefgh\x1exy\x1e".to_vec());
+        assert_eq!(record(&mut input, 0x1e, 3).unwrap(), Some(b"abc".to_vec()));
+        assert_eq!(record(&mut input, 0x1e, 3).unwrap(), Some(b"xy".to_vec()));
+        assert_eq!(record(&mut input, 0x1e, 3).unwrap(), None);
+    }
+    #[test]
+    fn revisions_never_accept_options_or_path_expressions() {
+        assert!(valid_sha(&"a".repeat(40)).is_ok());
+        assert!(valid_sha(&"b".repeat(64)).is_ok());
+        for value in ["HEAD", "-c", "../config", "HEAD:secret", "abcd"] {
+            assert!(valid_sha(value).is_err());
+        }
+    }
+    fn query(scope: &str) -> GraphQuery {
+        GraphQuery {
+            scope: scope.into(),
+            remote_source: None,
+            branch: None,
+            total: None,
+            remote: false,
+            ascending: false,
+            search: String::new(),
+            offset: 0,
+            limit: 2,
+            snapshot: None,
+            light: true,
+        }
+    }
+    #[test]
+    fn branch_tip_resolves_a_full_commit_without_changing_legacy_short_ids() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "first");
+        let first = repo.commit("first");
+        repo.git(&["branch", "topic"]);
+        let cancel = AtomicBool::new(false);
+        assert_eq!(
+            read_branch_tip(repo.path(), "topic", &cancel).unwrap(),
+            first
+        );
+        assert!(
+            repo.git(&[
+                "for-each-ref",
+                "--format=%(objectname:short)",
+                "refs/heads/topic"
+            ])
+            .trim()
+            .len()
+                < first.len()
+        );
+        for value in ["../bad", "main^{commit}", "-c", "bad\nref"] {
+            assert!(read_branch_tip(repo.path(), value, &cancel).is_err());
+        }
+    }
+    #[test]
+    fn locate_keeps_query_filters_and_order_and_finds_nonresident_commits() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "first");
+        let first = repo.commit("first message");
+        repo.git(&["branch", "old-tip"]);
+        repo.write("a", "second");
+        repo.commit("second message");
+        repo.write("a", "third");
+        let last = repo.commit("third message");
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        let page = locate_graph_page(repo.path(), query("all"), &first, &job)
+            .unwrap()
+            .unwrap();
+        assert_eq!(page.offset, 2);
+        assert_eq!(page.commits[0].sha, first);
+        let mut request = query("all");
+        request.ascending = true;
+        let page = locate_graph_page(repo.path(), request, &last, &job)
+            .unwrap()
+            .unwrap();
+        assert_eq!(page.offset, 2);
+        assert_eq!(page.commits[0].sha, last);
+        let mut request = query("all");
+        request.search = "third message".into();
+        assert!(locate_graph_page(repo.path(), request, &first, &job)
+            .unwrap()
+            .is_none());
+        let mut request = query("branch");
+        request.branch = Some("old-tip".into());
+        assert!(locate_graph_page(repo.path(), request, &last, &job)
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            repo.git(&["symbolic-ref", "--short", "HEAD"]).trim(),
+            "main"
+        );
+    }
+    #[test]
+    fn history_scopes_pages_search_and_reverse_use_real_git() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "one");
+        let first = repo.commit("first");
+        repo.git(&["branch", "feature"]);
+        repo.write("a", "two");
+        repo.commit("second");
+        repo.write("a", "three");
+        let last = repo.commit("third with control \u{1e} text");
+        repo.git(&["tag", "release-one", &first]);
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        let page = read_graph_page(repo.path(), query("local"), &job).unwrap();
+        assert_eq!(page.commits[0].sha, last);
+        assert_eq!(page.commits.len(), 2);
+        assert!(page.has_more);
+        assert!(page.branches.contains(&"feature".into()));
+        let mut single = query("branch");
+        single.branch = Some("feature".into());
+        assert_eq!(
+            read_graph_page(repo.path(), single, &job).unwrap().commits[0].sha,
+            first
+        );
+        let mut ascending = query("local");
+        ascending.ascending = true;
+        let page = read_graph_page(repo.path(), ascending, &job).unwrap();
+        assert_eq!(page.commits[0].sha, first);
+        assert!(page.has_more);
+        let mut next = query("local");
+        next.ascending = true;
+        next.offset = 2;
+        next.snapshot = Some(page.snapshot);
+        next.total = page.total;
+        let page = read_graph_page(repo.path(), next, &job).unwrap();
+        assert_eq!(page.commits[0].sha, last);
+        assert!(page.refs.iter().all(|reference| reference.sha == last));
+        assert!(page.branches.is_empty());
+        assert!(!page.has_more);
+        let mut search = query("all");
+        search.search = "release-one".into();
+        assert_eq!(
+            read_graph_page(repo.path(), search, &job).unwrap().commits[0].sha,
+            first
+        );
+    }
+    #[test]
+    fn excessive_remote_refs_do_not_prevent_local_branch_filtering() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "one");
+        let sha = repo.commit("base");
+        let input = (0..2100)
+            .map(|index| format!("update refs/remotes/origin/branch-{index} {sha}\n"))
+            .collect::<String>();
+        let args = strings(&["update-ref", "--stdin"]);
+        let mut command = git_cmd(repo.path());
+        command.args(&args);
+        run_command(
+            &mut command,
+            repo.path(),
+            &args,
+            1024,
+            None,
+            Some(input.as_bytes()),
+        )
+        .unwrap();
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        let page = read_graph_page(repo.path(), query("local"), &job).unwrap();
+        assert_eq!(page.branches, vec!["main"]);
+        assert_eq!(page.commits.len(), 1);
+        assert!(page.refs.len() <= profile(true).refs);
+    }
+    #[test]
+    fn page_decorations_find_recent_tags_beyond_the_global_ref_limit() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "one");
+        let first = repo.commit("base");
+        repo.write("a", "two");
+        let latest = repo.commit("latest");
+        let input = (0..2100)
+            .map(|index| format!("update refs/tags/old-{index:04} {first}\n"))
+            .chain(std::iter::once(format!(
+                "update refs/tags/z-recent {latest}\n"
+            )))
+            .collect::<String>();
+        let args = strings(&["update-ref", "--stdin"]);
+        let mut command = git_cmd(repo.path());
+        command.args(&args);
+        run_command(
+            &mut command,
+            repo.path(),
+            &args,
+            1024,
+            None,
+            Some(input.as_bytes()),
+        )
+        .unwrap();
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        let mut request = query("all");
+        request.limit = 1;
+        let page = read_graph_page(repo.path(), request, &job).unwrap();
+        assert!(page
+            .refs
+            .iter()
+            .any(|reference| reference.name == "z-recent" && reference.sha == latest));
+        let mut request = query("all");
+        request.search = "z-recent".into();
+        assert_eq!(
+            read_graph_page(repo.path(), request, &job).unwrap().commits[0].sha,
+            latest
+        );
+    }
+    #[test]
+    fn cancellation_and_process_helpers_are_reaped() {
+        let cancel = AtomicBool::new(true);
+        let args = strings(&["--version"]);
+        assert_eq!(
+            bounded(".", &args, 1024, Some(&cancel)).unwrap_err().code,
+            "git.readCancelled"
+        );
+        #[cfg(unix)]
+        {
+            let mut command = crate::proc::command("sh");
+            command.args(["-c", "sleep 30 & wait"]);
+            let start = Instant::now();
+            assert_eq!(
+                run_command_timeout(&mut command, "", &strings(&[]), 1024, None, None, 1)
+                    .unwrap_err()
+                    .code,
+                "git.readTimeout"
+            );
+            assert!(start.elapsed() < Duration::from_secs(3));
+        }
+    }
+    #[test]
+    fn source_filter_keeps_local_tips_and_detached_current_keeps_previous_branch() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        let base = repo.commit("base");
+        repo.write("a", "local");
+        let local = repo.commit("local");
+        repo.git(&["switch", "--detach", &base]);
+        repo.write("a", "origin");
+        let origin = repo.commit("origin");
+        repo.git(&["update-ref", "refs/remotes/origin/topic", &origin]);
+        repo.git(&["switch", "--detach", &base]);
+        repo.write("a", "upstream");
+        let upstream = repo.commit("upstream");
+        repo.git(&["update-ref", "refs/remotes/upstream/topic", &upstream]);
+        repo.git(&["switch", "main"]);
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        let mut selected = query("all");
+        selected.remote = true;
+        selected.light = false;
+        selected.limit = 200;
+        selected.remote_source = Some("origin".into());
+        let result = read_graph_page(repo.path(), selected, &job).unwrap();
+        assert!(result.commits.iter().any(|commit| commit.sha == local));
+        assert!(result.commits.iter().any(|commit| commit.sha == origin));
+        assert!(!result.commits.iter().any(|commit| commit.sha == upstream));
+        assert!(!result
+            .refs
+            .iter()
+            .any(|reference| reference.name.starts_with("upstream/")));
+        repo.git(&["switch", "--detach", &base]);
+        let mut current = query("current");
+        current.branch = Some("main".into());
+        current.limit = 100;
+        let result = read_graph_page(repo.path(), current, &job).unwrap();
+        assert_eq!(result.head, base);
+        assert!(result.commits.iter().any(|commit| commit.sha == local));
+        assert!(result.refs.iter().any(|reference| reference.name == "main"));
+    }
+    #[test]
+    fn mutation_output_truncates_but_complete_fingerprints_do_not() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        repo.commit("base");
+        let output = "long commit text ".repeat(10000);
+        repo.write(".git/message.txt", &output);
+        repo.git(&["commit", "--allow-empty", "-F", ".git/message.txt"]);
+        let args = strings(&["log", "-1", "--format=%B"]);
+        let mut command = git_cmd(repo.path());
+        command.args(&args);
+        let retained = run_mutation_timeout(&mut command, repo.path(), &args, None, 30).unwrap();
+        assert_eq!(retained.len(), limits().mutation_log_bytes);
+        assert!(bounded(repo.path(), &args, limits().mutation_log_bytes, None).is_err());
+        let digest = hash_output(repo.path(), &args).unwrap();
+        assert_eq!(
+            digest.as_slice(),
+            Sha256::digest(repo.git(&["log", "-1", "--format=%B"]).as_bytes()).as_slice()
+        );
+    }
+    #[test]
+    fn remote_tag_sources_remain_distinct_and_unconfigured_caches_are_excluded() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        let sha = repo.commit("base");
+        repo.git(&["remote", "add", "origin", repo.path()]);
+        repo.git(&["remote", "add", "gitlab", repo.path()]);
+        repo.git(&["tag", "v1"]);
+        for source in ["origin", "gitlab", "removed"] {
+            repo.git(&[
+                "update-ref",
+                &format!("refs/gitgt/remote-tags/{source}/v1"),
+                &sha,
+            ]);
+        }
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        let mut all = query("all");
+        all.remote = true;
+        all.light = false;
+        all.limit = 200;
+        let result = read_graph_page(repo.path(), all, &job).unwrap();
+        assert!(result
+            .refs
+            .iter()
+            .any(|reference| reference.kind == "tag" && reference.name == "v1"));
+        assert!(result
+            .refs
+            .iter()
+            .any(|reference| reference.kind == "remote-tag" && reference.name == "origin/v1"));
+        assert!(result
+            .refs
+            .iter()
+            .any(|reference| reference.kind == "remote-tag" && reference.name == "gitlab/v1"));
+        assert!(!result
+            .refs
+            .iter()
+            .any(|reference| reference.name == "removed/v1"));
+        let mut origin = query("all");
+        origin.remote = true;
+        origin.remote_source = Some("origin".into());
+        let result = read_graph_page(repo.path(), origin, &job).unwrap();
+        assert!(result
+            .refs
+            .iter()
+            .any(|reference| reference.kind == "tag" && reference.name == "v1"));
+        assert!(!result
+            .refs
+            .iter()
+            .any(|reference| reference.name == "gitlab/v1"));
+    }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "monokai",
+  "label": "Monokai",
+  "group": "dark",
+  "dark": true,
+  "swatches": ["#272822", "#a6e22e", "#e6db74", "#f92672"],
+  "ui": {
+    "bg": "#272822",
+    "panel": "#1e1f1c",
+    "panelAlt": "#414339",
+    "border": "#414339",
+    "fg": "#f8f8f2",
+    "muted": "#90908a",
+    "accent": "#a6e22e",
+    "accentFg": "#272822",
+    "success": "#a6e22e",
+    "warning": "#e6db74",
+    "danger": "#f92672",
+    "hover": "#3e3d32",
+    "active": "#75715e",
+    "selection": "#878b9180",
+    "activityBar": "#272822",
+    "titleBar": "#1e1f1c",
+    "tabBar": "#1e1f1c",
+    "statusBar": "#414339",
+    "tab": "#272822",
+    "shadow": "rgba(0,0,0,0.5)"
+  }
+}

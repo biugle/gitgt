@@ -1,0 +1,29 @@
+{
+  "id": "one-dark",
+  "label": "One Dark Pro",
+  "group": "dark",
+  "dark": true,
+  "swatches": ["#282c34", "#61afef", "#98c379", "#c678dd"],
+  "ui": {
+    "bg": "#282c34",
+    "panel": "#21252b",
+    "panelAlt": "#1d1f23",
+    "border": "#3e4452",
+    "fg": "#abb2bf",
+    "muted": "#495162",
+    "accent": "#61afef",
+    "accentFg": "#000000",
+    "success": "#8cc265",
+    "warning": "#d19a66",
+    "danger": "#e05561",
+    "hover": "#2c313a",
+    "active": "#2c313a",
+    "selection": "#67769660",
+    "activityBar": "#282c34",
+    "titleBar": "#282c34",
+    "tabBar": "#21252b",
+    "statusBar": "#21252b",
+    "tab": "#282c34",
+    "shadow": "rgba(0,0,0,0.5)"
+  }
+}

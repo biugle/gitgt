@@ -1,0 +1,46 @@
+import limits from './commitMessageLimits.json'
+export type GitFilesNavigation = {
+  message: string
+  amend: boolean
+  skipHooks: boolean
+  signOff: boolean
+  sign?: boolean
+  push: boolean
+  stagedTree?: boolean
+  changesTree?: boolean
+  tree: boolean
+  search: string
+  width: number
+  upper: number
+  chosenPath?: string
+  chosenStaged?: boolean
+  diffView?: 'unified' | 'split' | 'blame'
+  stagedScroll?: number
+  changesScroll?: number
+  diffScroll?: number
+  selection?: { staged: boolean; paths: string[]; anchor: string }
+  conflictIntent?: string[]
+}
+/** Window-only draft and scalar navigation; no status, patch, file content or commit objects. */
+export const gitFilesNavigation = new Map<string, GitFilesNavigation>()
+export function navigationPathsFit(paths: string[]) {
+  return paths.length <= 256 && paths.reduce((total, path) => total + path.length * 2, 0) <= 16384
+}
+export function saveGitFilesNavigation(root: string, value: GitFilesNavigation) {
+  if (new TextEncoder().encode(value.message).length > limits.messageBytes) return
+  gitFilesNavigation.delete(root)
+  gitFilesNavigation.set(root, {
+    ...value,
+    selection:
+      value.selection && navigationPathsFit(value.selection.paths) ? value.selection : undefined,
+    conflictIntent:
+      value.conflictIntent && navigationPathsFit(value.conflictIntent)
+        ? value.conflictIntent
+        : undefined,
+  })
+  if (gitFilesNavigation.size > 64)
+    gitFilesNavigation.delete(gitFilesNavigation.keys().next().value!)
+}
+export function forgetGitFiles(root: string) {
+  gitFilesNavigation.delete(root)
+}

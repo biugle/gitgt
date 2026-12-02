@@ -1,0 +1,29 @@
+{
+  "id": "eyecare",
+  "label": "护眼",
+  "group": "eyecare",
+  "dark": false,
+  "swatches": ["#f4f0e4", "#3f7d5e", "#4a7a4a", "#7a5a2e"],
+  "ui": {
+    "bg": "#f4f0e4",
+    "panel": "#ebe6d6",
+    "panelAlt": "#e1dbc8",
+    "border": "#d6cfb9",
+    "fg": "#2f3a33",
+    "muted": "#6f7a6b",
+    "accent": "#3f7d5e",
+    "accentFg": "#ffffff",
+    "success": "#2f7d55",
+    "warning": "#9a6b1f",
+    "danger": "#a8433f",
+    "hover": "#e8e2d1",
+    "active": "#e3dcc9",
+    "selection": "#cfe0ca",
+    "activityBar": "#ebe6d6",
+    "titleBar": "#ebe6d6",
+    "tabBar": "#ebe6d6",
+    "statusBar": "#ebe6d6",
+    "tab": "#f4f0e4",
+    "shadow": "rgba(15,15,30,0.12)"
+  }
+}

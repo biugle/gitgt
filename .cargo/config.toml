@@ -1,0 +1,3 @@
+[build]
+# Limit compiler concurrency; developer tooling should also respect memory budgets.
+jobs = 2

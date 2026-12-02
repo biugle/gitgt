@@ -1,0 +1,577 @@
+import { GitSettingsSaveContext, type SettingsSaveAction } from './GitSettingsSave'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { api, type GitIdentity, type GitPreferences, type GitRemote } from '../lib/ipc'
+import { useGit, waitForIndexQueue } from '../store/git'
+import { useUi } from '../store/ui'
+import { useTabs } from '../store/tabs'
+import { useWorkspace } from '../store/workspace'
+import { useT, type MessageKey } from '../i18n'
+import {
+  Card,
+  Row,
+  Toggle,
+  SettingsChoices,
+  settingsButton,
+  settingsInput as inputStyle,
+} from './SettingsControls'
+import { openRemoteRepository } from '../lib/actions'
+import { Icon } from './Icon'
+import { GitEnvironmentSettings } from './GitEnvironmentSettings'
+import { GitPreviewSettings } from './GitPreviewSettings'
+import { GitSigningSettings } from './GitSigningSettings'
+import { GitApplicationSettings } from './GitApplicationSettings'
+import { GitGlobalSettings } from './GitGlobalSettings'
+import { reportGitError } from '../lib/gitErrors'
+
+const fields: [keyof GitPreferences, MessageKey][] = [
+  ['backgroundFetch', 'git.settings.backgroundFetch'],
+  ['disableSubmoduleRecursion', 'git.settings.disableSubmoduleRecursion'],
+]
+
+function GitSettingLabel({ messageKey }: { messageKey: MessageKey }) {
+  const t = useT()
+  return <span title={t(messageKey)}>{t(messageKey)}</span>
+}
+
+export function GitSettings({ root, onClose }: { root: string | null; onClose: () => void }) {
+  const t = useT()
+  const [savingSection, setSavingSection] = useState(false)
+  const savingSectionRef = useRef(false)
+  const saveActions = useRef(new Map<string, SettingsSaveAction>())
+  const registerSave = useCallback((id: string, action: SettingsSaveAction) => {
+    saveActions.current.set(id, action)
+    return () => {
+      saveActions.current.delete(id)
+    }
+  }, [])
+  const [preferenceDraft, setPreferenceDraft] = useState<GitPreferences | null>(null)
+  const globalPreferences = useGit((s) => s.preferences)
+  const projectPreferences = useGit((s) => (root ? s.projectPreferences[root] : undefined))
+  const preferences = preferenceDraft ?? projectPreferences ?? globalPreferences
+  const gitBusy = useGit((s) => s.busy) !== null
+  const info = useGit((s) => (root ? s.identities[root] : undefined))
+  const [section, setSection] = useState<
+    'general' | 'global' | 'preview' | 'identity' | 'remotes' | 'authentication' | 'ssh' | 'signing'
+  >('general')
+  const [globalIdentity, setGlobalIdentity] = useState<GitIdentity | null>(null)
+  const [scope, setScope] = useState<'global' | 'local'>(root ? 'local' : 'global')
+  const [useGlobal, setUseGlobal] = useState(true)
+  const [name, setName] = useState(''),
+    [email, setEmail] = useState('')
+  const [remotes, setRemotes] = useState<GitRemote[]>([])
+  const [oldRemote, setOldRemote] = useState<string | null>(null)
+  const [remoteName, setRemoteName] = useState(''),
+    [url, setUrl] = useState('')
+  const [running, setRunning] = useState(false),
+    [loaded, setLoaded] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const identityTouched = useRef(false)
+  useEffect(() => {
+    let disposed = false
+    const git = useGit.getState()
+    void Promise.all([
+      git.loadPreferences(true),
+      root ? git.loadProjectPreferences(root, true) : Promise.resolve(),
+      root
+        ? git.loadIdentity(root, true)
+        : api.gitGlobalIdentity().then((identity) => {
+            if (!disposed) setGlobalIdentity(identity)
+          }),
+      root
+        ? api.gitRemotes(root).then((value) => {
+            if (!disposed) setRemotes(value)
+          })
+        : Promise.resolve(),
+    ])
+      .catch((error) => reportGitError(error, root ?? '', t('git.settings.title')))
+      .finally(() => {
+        if (!disposed) setLoaded(true)
+      })
+    ref.current?.querySelector<HTMLElement>('button')?.focus()
+    return () => {
+      disposed = true
+    }
+  }, [root])
+  useEffect(() => {
+    if (identityTouched.current) return
+    const identity = scope === 'global' ? (info?.global ?? globalIdentity) : info?.effective
+    setName(identity?.name ?? '')
+    setEmail(identity?.email ?? '')
+    setUseGlobal(info?.useGlobal ?? true)
+  }, [info, scope, globalIdentity])
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      if (useUi.getState().confirmReq || document.querySelector('[data-context-menu]')) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        if (!savingSection && !running && !gitBusy && !useUi.getState().confirmReq) onClose()
+      }
+      if (event.key !== 'Tab') return
+      const controls = [
+        ...(ref.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input:not(:disabled)',
+        ) ?? []),
+      ]
+      if (!controls.length) {
+        event.preventDefault()
+        return
+      }
+      if (event.shiftKey && document.activeElement === controls[0]) {
+        event.preventDefault()
+        controls.at(-1)?.focus()
+      } else if (!event.shiftKey && document.activeElement === controls.at(-1)) {
+        event.preventDefault()
+        controls[0]?.focus()
+      }
+    }
+    window.addEventListener('keydown', keydown, true)
+    return () => window.removeEventListener('keydown', keydown, true)
+  }, [onClose, running, gitBusy, savingSection])
+  const run = async (operation: () => Promise<unknown>) => {
+    const git = useGit.getState()
+    if (running || git.busy) return
+    git.setBusy('settings')
+    setRunning(true)
+    try {
+      if (root) await waitForIndexQueue(root)
+      await operation()
+    } catch (error) {
+      reportGitError(error, root ?? '', t('git.settings.title'))
+    } finally {
+      git.setBusy(null)
+      setRunning(false)
+    }
+  }
+  useEffect(() => {
+    if (!preferenceDraft && projectPreferences) setPreferenceDraft(projectPreferences)
+  }, [projectPreferences, preferenceDraft])
+  const editConfig = (target: 'global' | 'local' | 'ignore') =>
+    void run(async () => {
+      const path = await api.gitPrepareConfig(root, target)
+      await useTabs.getState().openExternalFile(path)
+      onClose()
+    })
+  const saveRemote = () =>
+    run(async () => {
+      if (!root) return
+      await api.gitSetRemote(root, oldRemote, remoteName.trim(), url.trim())
+      setRemotes(await api.gitRemotes(root))
+      setOldRemote(null)
+      setRemoteName('')
+      setUrl('')
+      useGit.getState().invalidateBranches(root)
+      await useGit.getState().loadBranches(root, true)
+    })
+  const saveSection = async () => {
+    if (savingSectionRef.current || running || gitBusy || !loaded) return
+    savingSectionRef.current = true
+    setSavingSection(true)
+    try {
+      for (const action of saveActions.current.values()) if ((await action()) === false) return
+      if (section === 'general') {
+        if (root && preferenceDraft)
+          await run(() =>
+            useGit
+              .getState()
+              .setProjectPreferences(
+                root,
+                Object.fromEntries(fields.map(([key]) => [key, preferenceDraft[key]])),
+              ),
+          )
+      } else if (section === 'identity') {
+        await run(async () => {
+          await api.gitSetIdentity(
+            scope === 'local' ? root : null,
+            scope === 'local' && useGlobal,
+            scope === 'local' && useGlobal ? null : { name: name.trim(), email: email.trim() },
+          )
+          if (root) await useGit.getState().loadIdentity(root, true)
+        })
+      } else if (section === 'remotes' && remoteName.trim() && url.trim()) await saveRemote()
+    } catch (error) {
+      reportGitError(error, root ?? '', t('git.settings.title'))
+    } finally {
+      savingSectionRef.current = false
+      setSavingSection(false)
+    }
+  }
+  return (
+    <GitSettingsSaveContext.Provider value={registerSave}>
+      <div
+        className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4"
+        onMouseDown={() => {
+          if (!savingSection && !running && !gitBusy && !useUi.getState().confirmReq) onClose()
+        }}
+      >
+        <div
+          ref={ref}
+          role="dialog"
+          aria-modal="true"
+          data-shortcut-dialog
+          aria-label={t('git.settings.title')}
+          onMouseDown={(event) => event.stopPropagation()}
+          className="flex h-[680px] max-h-[calc(100vh-32px)] w-[760px] max-w-full flex-col overflow-hidden rounded-dialog border border-line-soft bg-bg shadow-dialog"
+        >
+          <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
+            <h2 className="text-md font-semibold">{t('git.settings.title')}</h2>
+            <button
+              aria-label={t('common.close')}
+              disabled={savingSection || running || gitBusy}
+              className="flex h-6 w-6 items-center justify-center rounded hover:bg-hover"
+              onClick={onClose}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+          <div className="flex shrink-0 justify-start overflow-x-auto border-b border-line px-4 py-2">
+            <SettingsChoices
+              value={section}
+              className="git-settings-nav"
+              onChange={setSection}
+              disabled={savingSection || running || gitBusy}
+              label={t('git.settings.title')}
+              options={[
+                {
+                  value: 'general',
+                  label: t('git.config.navProject'),
+                  tooltip: t('git.settings.general'),
+                },
+                {
+                  value: 'global',
+                  label: t('git.config.navGlobal'),
+                  tooltip: t('git.settings.globalConfig'),
+                },
+                {
+                  value: 'preview',
+                  label: t('git.config.navPreview'),
+                  tooltip: t('git.preview.title'),
+                },
+                {
+                  value: 'identity',
+                  label: t('git.config.navIdentity'),
+                  tooltip: t('git.commitIdentity'),
+                },
+                {
+                  value: 'signing',
+                  label: t('git.config.navSigning'),
+                  tooltip: t('git.signing.title'),
+                },
+                {
+                  value: 'remotes',
+                  label: t('git.config.navRemotes'),
+                  tooltip: t('git.settings.remotes'),
+                },
+                {
+                  value: 'authentication',
+                  label: t('git.config.navAuthentication'),
+                  tooltip: t('git.settings.authentication'),
+                },
+                { value: 'ssh', label: t('git.config.navSsh'), tooltip: t('git.settings.ssh') },
+              ]}
+            />
+          </div>
+          <fieldset
+            disabled={savingSection}
+            className="m-0 min-h-0 min-w-0 flex-1 overflow-y-auto border-0 p-4"
+          >
+            {section === 'signing' ? <GitSigningSettings root={root} /> : null}
+            {section === 'preview' ? <GitPreviewSettings /> : null}
+            {section === 'global' ? <GitGlobalSettings root={root} /> : null}
+            {section === 'authentication' || section === 'ssh' ? (
+              <GitEnvironmentSettings root={root} section={section} onClose={onClose} />
+            ) : null}
+            {section === 'general' ? (
+              <>
+                <GitApplicationSettings />
+                <Card title={t('git.settings.projectPreferences')}>
+                  {fields.map(([key, label]) => (
+                    <Row key={key} label={<GitSettingLabel messageKey={label} />}>
+                      <Toggle
+                        role="switch"
+                        ariaLabel={t(label)}
+                        value={
+                          key === 'disableSubmoduleRecursion' ? !preferences[key] : preferences[key]
+                        }
+                        disabled={
+                          savingSection ||
+                          running ||
+                          gitBusy ||
+                          !loaded ||
+                          !root ||
+                          !projectPreferences
+                        }
+                        onChange={(value) =>
+                          setPreferenceDraft({
+                            ...preferences,
+                            [key]: key === 'disableSubmoduleRecursion' ? !value : value,
+                          })
+                        }
+                      />
+                    </Row>
+                  ))}
+                </Card>
+                <Card title={t('git.settings.globalConfig')}>
+                  <Row label={<GitSettingLabel messageKey="git.settings.editGlobal" />}>
+                    <button
+                      className={settingsButton}
+                      disabled={savingSection || running || gitBusy}
+                      onClick={() => editConfig('global')}
+                    >
+                      {t('common.edit')}
+                    </button>
+                  </Row>
+                </Card>
+                <Card title={t('git.settings.projectConfig')}>
+                  <Row label={<GitSettingLabel messageKey="git.settings.editLocal" />}>
+                    <button
+                      className={settingsButton}
+                      disabled={savingSection || running || gitBusy || !loaded || !root}
+                      onClick={() => editConfig('local')}
+                    >
+                      {t('common.edit')}
+                    </button>
+                  </Row>
+                  <Row label={<GitSettingLabel messageKey="git.settings.editIgnore" />}>
+                    <button
+                      className={settingsButton}
+                      disabled={savingSection || running || gitBusy || !loaded || !root}
+                      onClick={() => editConfig('ignore')}
+                    >
+                      {t('common.edit')}
+                    </button>
+                  </Row>
+                </Card>
+              </>
+            ) : null}
+            {section === 'identity' ? (
+              <Card>
+                <Row label={<GitSettingLabel messageKey="git.identityMode" />}>
+                  <SettingsChoices
+                    label={t('git.identityMode')}
+                    value={scope}
+                    onChange={(value) => {
+                      identityTouched.current = false
+                      setScope(value)
+                    }}
+                    disabled={savingSection || running || gitBusy || !loaded || !root}
+                    options={[
+                      { value: 'global', label: t('git.settings.global') },
+                      { value: 'local', label: t('git.settings.project') },
+                    ]}
+                  />
+                </Row>
+                {scope === 'local' ? (
+                  <Row label={<GitSettingLabel messageKey="git.settings.useGlobal" />}>
+                    <Toggle
+                      role="switch"
+                      ariaLabel={t('git.settings.useGlobal')}
+                      value={useGlobal}
+                      disabled={savingSection || running || gitBusy || !loaded}
+                      onChange={(value) => {
+                        identityTouched.current = true
+                        setUseGlobal(value)
+                      }}
+                    />
+                  </Row>
+                ) : null}
+                <div className="space-y-3 px-4 py-3">
+                  <label className="block text-xs text-muted">
+                    <GitSettingLabel messageKey="git.identityName" />
+                    <input
+                      aria-label={t('git.identityName')}
+                      className={`${inputStyle} mt-1`}
+                      value={name}
+                      maxLength={200}
+                      disabled={
+                        savingSection ||
+                        running ||
+                        gitBusy ||
+                        !loaded ||
+                        (scope === 'local' && useGlobal)
+                      }
+                      onChange={(event) => {
+                        identityTouched.current = true
+                        setName(event.target.value)
+                      }}
+                    />
+                  </label>
+                  <label className="block text-xs text-muted">
+                    <GitSettingLabel messageKey="git.identityEmail" />
+                    <input
+                      aria-label={t('git.identityEmail')}
+                      className={`${inputStyle} mt-1`}
+                      value={email}
+                      type="email"
+                      maxLength={320}
+                      disabled={
+                        savingSection ||
+                        running ||
+                        gitBusy ||
+                        !loaded ||
+                        (scope === 'local' && useGlobal)
+                      }
+                      onChange={(event) => {
+                        identityTouched.current = true
+                        setEmail(event.target.value)
+                      }}
+                    />
+                  </label>
+                </div>
+              </Card>
+            ) : null}
+            {section === 'remotes' ? (
+              <Card title={t('git.settings.projectHint')}>
+                {remotes.map((remote) => (
+                  <Row key={remote.name} label={<span title={remote.url}>{remote.name}</span>}>
+                    <div className="flex gap-1">
+                      <button
+                        className={settingsButton}
+                        disabled={savingSection || running || gitBusy}
+                        onClick={() => {
+                          setOldRemote(remote.name)
+                          setRemoteName(remote.name)
+                          setUrl(remote.url)
+                        }}
+                      >
+                        {t('common.edit')}
+                      </button>
+                      <button
+                        className={`${settingsButton} text-danger`}
+                        disabled={savingSection || running || gitBusy}
+                        onClick={() =>
+                          void run(async () => {
+                            if (
+                              !root ||
+                              !(await useUi.getState().confirm({
+                                title: t('git.settings.removeRemote'),
+                                message: t('git.settings.removeRemoteConfirm', {
+                                  name: remote.name,
+                                }),
+                                danger: true,
+                              }))
+                            )
+                              return
+                            await api.gitRemoveRemote(root, remote.name)
+                            setRemotes(await api.gitRemotes(root))
+                            useGit.getState().invalidateBranches(root)
+                          })
+                        }
+                      >
+                        {t('common.delete')}
+                      </button>
+                    </div>
+                  </Row>
+                ))}
+                <div className="space-y-3 px-4 py-3">
+                  <label className="block text-xs text-muted">
+                    <GitSettingLabel messageKey="git.settings.remoteName" />
+                    <input
+                      aria-label={t('git.settings.remoteName')}
+                      className={`${inputStyle} mt-1`}
+                      value={remoteName}
+                      disabled={savingSection || running || gitBusy || !loaded || !root}
+                      onChange={(event) => setRemoteName(event.target.value)}
+                    />
+                  </label>
+                  <label className="block text-xs text-muted">
+                    <GitSettingLabel messageKey="git.settings.remoteUrl" />
+                    <input
+                      aria-label={t('git.settings.remoteUrl')}
+                      className={`${inputStyle} mt-1`}
+                      value={url}
+                      disabled={savingSection || running || gitBusy || !loaded || !root}
+                      onChange={(event) => setUrl(event.target.value)}
+                    />
+                  </label>
+                </div>
+              </Card>
+            ) : null}
+          </fieldset>
+          <div className="flex shrink-0 justify-end gap-2 border-t border-line px-4 py-3">
+            <button
+              className={settingsButton}
+              disabled={savingSection || running || gitBusy}
+              onClick={onClose}
+            >
+              {t('common.close')}
+            </button>
+            <button
+              className={`${settingsButton} git-button-primary`}
+              disabled={savingSection || running || gitBusy || !loaded}
+              onClick={() => void saveSection()}
+            >
+              {t('common.save')}
+            </button>
+          </div>
+        </div>
+      </div>
+    </GitSettingsSaveContext.Provider>
+  )
+}
+
+function useCurrentGitRoot() {
+  const roots = useWorkspace((s) => s.roots),
+    active = useWorkspace((s) => s.activeRootId)
+  const root = roots.find((node) => node.id === active && node.isGitRepo)
+  const status = useGit((s) => (root ? s.statuses[root.id] : undefined))
+  return status?.isRepo ? root : undefined
+}
+export function GitHeaderRemote() {
+  const t = useT(),
+    root = useCurrentGitRoot()
+  return (
+    <button
+      type="button"
+      aria-label={t('git.viewRemote')}
+      data-tip={t('git.viewRemote')}
+      disabled={!root}
+      onClick={() => {
+        if (root) void openRemoteRepository(root.id)
+      }}
+      className="ml-auto mr-[1px] flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <Icon name="eye" size={13} />
+    </button>
+  )
+}
+
+export function GitHeaderSettings() {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  const root = useCurrentGitRoot()
+  if (!root) return null
+  return (
+    <>
+      <button
+        aria-label={t('git.settings.title')}
+        data-tip={t('git.settings.title')}
+        onClick={() => setOpen(true)}
+        className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
+      >
+        <Icon name="settings" size={14} />
+      </button>
+      {open ? <GitSettings root={root?.id ?? null} onClose={() => setOpen(false)} /> : null}
+    </>
+  )
+}
+
+export function GitHeaderGraph() {
+  const t = useT(),
+    root = useCurrentGitRoot()
+  if (!root) return null
+  return (
+    <button
+      type="button"
+      aria-label={t('git.graph.title')}
+      data-tip={t('git.graph.title')}
+      disabled={!root}
+      onClick={() => {
+        if (root) useTabs.getState().openGitGraph(root.id)
+      }}
+      className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded bg-accent/10 text-accent hover:bg-accent/20 disabled:opacity-40"
+    >
+      <Icon name="git-graph" size={14} />
+    </button>
+  )
+}

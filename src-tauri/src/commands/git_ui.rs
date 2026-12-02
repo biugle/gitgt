@@ -1,0 +1,1233 @@
+use super::git::{read_status, run_text_with_timeout, run_with_timeout, NET_TIMEOUT};
+use crate::{
+    error::{AppError, AppResult},
+    state::AppState,
+};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use tauri::State;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryRef {
+    name: String,
+    kind: String,
+    sha: String,
+    upstream: String,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryRefs {
+    head: String,
+    current: String,
+    refs: Vec<RepositoryRef>,
+    remotes: Vec<super::git_config::GitRemote>,
+    tag_snapshot: String,
+}
+fn repository_refs(
+    root: &str,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> AppResult<RepositoryRefs> {
+    use super::git_graph::{bounded, limits, strings};
+    use sha2::{Digest, Sha256};
+    let bytes = bounded(
+        root,
+        &strings(&[
+            "for-each-ref",
+            "--format=%(refname)%00%(objectname)%00%(upstream:short)%00%(symref)",
+            "refs/heads/",
+            "refs/remotes/",
+            "refs/tags/",
+        ]),
+        limits().normal.output_bytes,
+        cancel,
+    )?;
+    let mut refs = Vec::new();
+    let mut tags = Sha256::new();
+    for line in String::from_utf8_lossy(&bytes).lines() {
+        let fields: Vec<_> = line.split('\0').collect();
+        if fields.len() != 4 || !fields[3].is_empty() {
+            continue;
+        }
+        if fields[0].starts_with("refs/tags/") {
+            tags.update(line.as_bytes());
+            tags.update([0]);
+            continue;
+        }
+        let (name, kind) = if let Some(name) = fields[0].strip_prefix("refs/heads/") {
+            (name, "local")
+        } else if let Some(name) = fields[0].strip_prefix("refs/remotes/") {
+            (name, "remote")
+        } else {
+            continue;
+        };
+        refs.push(RepositoryRef {
+            name: name.into(),
+            kind: kind.into(),
+            sha: fields[1].into(),
+            upstream: fields[2].into(),
+        });
+        if refs.len() > limits().normal.refs {
+            return Err(AppError::c("git.outputLimit"));
+        }
+    }
+    let (ok, head) = run_text_with_timeout(root, &["rev-parse", "--verify", "HEAD"])?;
+    Ok(RepositoryRefs {
+        head: if ok {
+            head.trim().into()
+        } else {
+            String::new()
+        },
+        current: current(root).unwrap_or_default(),
+        refs,
+        remotes: super::git_config::remotes(root)?,
+        tag_snapshot: format!("{:x}", tags.finalize()),
+    })
+}
+#[tauri::command(async)]
+pub fn git_repository_refs(
+    state: State<'_, AppState>,
+    window: tauri::Window,
+    root: String,
+    request_id: String,
+) -> AppResult<RepositoryRefs> {
+    let root = state.authorize(&root)?.to_string_lossy().into_owned();
+    let guard = super::git_graph::read_job(&state, &window, &root, &request_id)?;
+    repository_refs(&root, Some(&guard.job.cancel))
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullOptions {
+    pub merge_auto_commit: bool,
+    pub merge_log: bool,
+    pub merge_no_ff: bool,
+    pub pull_rebase: bool,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullSelection {
+    remote: String,
+    expected_url: String,
+    remote_branch: String,
+    local_branch: String,
+    expected_head: String,
+    expected_local_head: String,
+    expected_current: String,
+    identity: Option<GitIdentity>,
+    #[serde(default)]
+    options: Option<PullOptions>,
+}
+fn pull_selection(root: &Path, request: &PullSelection) -> AppResult<String> {
+    let text = root.to_string_lossy();
+    let snapshot = repository_refs(&text, None)?;
+    if snapshot.head != request.expected_head
+        || snapshot.current != request.expected_current
+        || !snapshot
+            .remotes
+            .iter()
+            .any(|remote| remote.name == request.remote && remote.url == request.expected_url)
+        || !snapshot.refs.iter().any(|r| {
+            r.kind == "local"
+                && r.name == request.local_branch
+                && r.sha == request.expected_local_head
+        })
+    {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    validate_name(&text, &request.remote_branch)?;
+    validate_name(&text, &request.local_branch)?;
+    let status = read_status(root)?;
+    if status.operation.is_some() {
+        return Err(AppError::c("git.operationInProgress"));
+    }
+    if !status.changes.is_empty() || !status.staged.is_empty() || !status.conflicts.is_empty() {
+        return Err(AppError::c("git.branchDirty"));
+    }
+    let target = BranchTarget {
+        name: format!("{}/{}", request.remote, request.remote_branch),
+        kind: "remote".into(),
+    };
+    if let Some(options) = &request.options {
+        super::git_config::remember_project_options(
+            &text,
+            &[
+                ("mergeAutoCommit", options.merge_auto_commit),
+                ("mergeLog", options.merge_log),
+                ("mergeNoFf", options.merge_no_ff),
+                ("pullRebase", options.pull_rebase),
+            ],
+        )?;
+    }
+    fetch_branch(&text, &target)?;
+    if current(&text)? != request.expected_current
+        || read_status(root)?.head != request.expected_head
+        || oid(&text, &format!("refs/heads/{}", request.local_branch))?
+            != request.expected_local_head
+    {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    if current(&text)? != request.local_branch {
+        run(
+            &text,
+            vec![
+                "switch".into(),
+                "--no-overwrite-ignore".into(),
+                "--".into(),
+                request.local_branch.clone(),
+            ],
+        )?;
+    }
+    let preferences = super::git_config::load_project(&text)?;
+    let mode = config(&text, "pull.rebase", false)?;
+    integrate_branch_options(
+        root,
+        &target,
+        if let Some(options) = &request.options {
+            options.pull_rebase
+        } else if mode.is_empty() {
+            preferences.pull_rebase
+        } else {
+            matches!(mode.as_str(), "true" | "merges" | "interactive")
+        },
+        request.identity.as_ref(),
+        request.options.as_ref(),
+    )
+}
+#[tauri::command(async)]
+pub fn git_pull_selection(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+    request: PullSelection,
+) -> AppResult<String> {
+    let _write = crate::state::begin_git_write()?;
+    let result = pull_selection(&state.authorize(&root)?, &request);
+    if request.options.is_some() {
+        let _ = tauri::Emitter::emit(&app, "git:config-changed", ());
+    }
+    result
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushBranch {
+    local: String,
+    remote: String,
+    sha: String,
+    remote_sha: Option<String>,
+    track: bool,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushSelection {
+    remote: String,
+    expected_url: String,
+    branches: Vec<PushBranch>,
+    tags: bool,
+    tag_snapshot: String,
+    force: bool,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushSelectionResult {
+    output: String,
+    tracking_error: Option<AppError>,
+}
+fn push_selection(root: &str, request: &PushSelection) -> AppResult<PushSelectionResult> {
+    use super::git_graph::{bounded, strings, valid_sha};
+    let snapshot = repository_refs(root, None)?;
+    if !snapshot
+        .remotes
+        .iter()
+        .any(|remote| remote.name == request.remote && remote.url == request.expected_url)
+    {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    if request.branches.is_empty() && !request.tags
+        || request.branches.len() > super::git_graph::limits().normal.refs
+    {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    if request.tags && snapshot.tag_snapshot != request.tag_snapshot {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    let mut args = super::git::submodule_push_prefix(root)?;
+    args.extend(strings(&[
+        "-c",
+        "push.followTags=false",
+        "push",
+        "--atomic",
+        "--porcelain",
+    ]));
+    let mut destinations = std::collections::HashSet::new();
+    for item in &request.branches {
+        validate_name(root, &item.local)?;
+        validate_name(root, &item.remote)?;
+        valid_sha(&item.sha)?;
+        if !snapshot.refs.iter().any(|reference| {
+            reference.kind == "local" && reference.name == item.local && reference.sha == item.sha
+        }) || !destinations.insert(item.remote.clone())
+        {
+            return Err(AppError::c("git.graphChanged"));
+        }
+        if request.force {
+            let reference = format!("{}/{}", request.remote, item.remote);
+            let expected = snapshot
+                .refs
+                .iter()
+                .find(|reference_item| {
+                    reference_item.kind == "remote" && reference_item.name == reference
+                })
+                .map(|reference| reference.sha.as_str());
+            if expected != item.remote_sha.as_deref() {
+                return Err(AppError::c("git.graphChanged"));
+            }
+            if let Some(sha) = expected {
+                valid_sha(sha)?;
+            }
+            args.push(format!(
+                "--force-with-lease=refs/heads/{}:{}",
+                item.remote,
+                expected.unwrap_or("")
+            ));
+        }
+    }
+    args.extend(["--".into(), request.remote.clone()]);
+    args.extend(
+        request
+            .branches
+            .iter()
+            .map(|item| format!("{}:refs/heads/{}", item.sha, item.remote)),
+    );
+    let mut tag_count = 0;
+    if request.tags {
+        let bytes = bounded(
+            root,
+            &strings(&[
+                "for-each-ref",
+                "--format=%(objectname):%(refname)",
+                "refs/tags/",
+            ]),
+            super::git_graph::limits().normal.output_bytes,
+            None,
+        )?;
+        let tags: Vec<_> = String::from_utf8_lossy(&bytes)
+            .lines()
+            .map(String::from)
+            .collect();
+        tag_count = tags.len();
+        args.extend(tags);
+    }
+    if request.branches.is_empty() && tag_count == 0 {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let output = run(root, args)?;
+    let mut tracking_error = None;
+    for item in request.branches.iter().filter(|item| item.track) {
+        let tracked = (|| -> AppResult<()> {
+            if oid(root, &format!("refs/heads/{}", item.local))? != item.sha {
+                return Err(AppError::c("git.graphChanged"));
+            }
+            run(
+                root,
+                strings(&[
+                    "config",
+                    "--local",
+                    &format!("branch.{}.remote", item.local),
+                    &request.remote,
+                ]),
+            )?;
+            run(
+                root,
+                strings(&[
+                    "config",
+                    "--local",
+                    &format!("branch.{}.merge", item.local),
+                    &format!("refs/heads/{}", item.remote),
+                ]),
+            )?;
+            Ok(())
+        })();
+        if let Err(error) = tracked {
+            tracking_error = Some(error);
+            break;
+        }
+    }
+    Ok(PushSelectionResult {
+        output,
+        tracking_error,
+    })
+}
+#[tauri::command(async)]
+pub fn git_push_selection(
+    state: State<'_, AppState>,
+    root: String,
+    request: PushSelection,
+) -> AppResult<PushSelectionResult> {
+    let _write = crate::state::begin_git_write()?;
+    push_selection(&state.authorize(&root)?.to_string_lossy(), &request)
+}
+
+#[derive(Deserialize)]
+pub struct DeleteRef {
+    name: String,
+    kind: String,
+    sha: String,
+}
+#[derive(Serialize)]
+pub struct DeleteSelectionResult {
+    completed: Vec<String>,
+    error: Option<AppError>,
+}
+fn delete_selection(
+    root: &str,
+    targets: &[DeleteRef],
+    force: bool,
+) -> AppResult<DeleteSelectionResult> {
+    if let Some(operation) = read_status(Path::new(root))?.operation {
+        return Err(AppError::p(
+            "git.operationInProgress",
+            [("operation", operation.kind)],
+        ));
+    }
+    if targets.is_empty() || targets.len() > super::git_graph::limits().normal.refs {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for target in targets {
+        let full = full_ref(
+            root,
+            &BranchTarget {
+                name: target.name.clone(),
+                kind: target.kind.clone(),
+            },
+        )?;
+        if !seen.insert(full.clone()) || oid(root, &full)? != target.sha {
+            return Err(AppError::c("git.graphChanged"));
+        }
+        if target.kind == "local" && current(root).ok().as_deref() == Some(&target.name) {
+            return Err(AppError::c("git.currentBranchCannotDelete"));
+        }
+        if run_text_with_timeout(root, &["symbolic-ref", "--quiet", &full])?.0 {
+            return Err(AppError::c("git.invalidBranch"));
+        }
+    }
+    let mut result = DeleteSelectionResult {
+        completed: vec![],
+        error: None,
+    };
+    for target in targets {
+        match delete_branch(
+            root,
+            &BranchTarget {
+                name: target.name.clone(),
+                kind: target.kind.clone(),
+            },
+            false,
+            force,
+        ) {
+            Ok(deleted) if deleted.error.is_none() => result
+                .completed
+                .push(format!("{}:{}", target.kind, target.name)),
+            Ok(deleted) => {
+                result.error = deleted.error;
+                break;
+            }
+            Err(error) => {
+                result.error = Some(error);
+                break;
+            }
+        }
+    }
+    Ok(result)
+}
+#[tauri::command(async)]
+pub fn git_delete_selection(
+    state: State<'_, AppState>,
+    root: String,
+    targets: Vec<DeleteRef>,
+    force: bool,
+) -> AppResult<DeleteSelectionResult> {
+    let _write = crate::state::begin_git_write()?;
+    delete_selection(&state.authorize(&root)?.to_string_lossy(), &targets, force)
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct GitIdentity {
+    pub name: String,
+    pub email: String,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitIdentityInfo {
+    pub global: GitIdentity,
+    pub effective: GitIdentity,
+    pub use_global: bool,
+}
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GitCommitOptions {
+    pub amend: bool,
+    pub skip_hooks: bool,
+    pub sign_off: bool,
+    pub sign: bool,
+    pub identity: Option<GitIdentity>,
+    pub reset_author: bool,
+}
+#[derive(Clone, Deserialize)]
+pub struct BranchTarget {
+    pub name: String,
+    pub kind: String,
+}
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchDeleteResult {
+    pub local_deleted: bool,
+    pub remote_deleted: bool,
+    pub error: Option<AppError>,
+}
+#[derive(Serialize)]
+pub struct StashEntry {
+    pub selector: String,
+    pub sha: String,
+    pub time: i64,
+    pub message: String,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StashPage {
+    pub entries: Vec<StashEntry>,
+    pub has_more: bool,
+}
+
+pub(super) fn validate_identity(identity: &GitIdentity) -> AppResult<()> {
+    if identity.name.trim().is_empty()
+        || identity.name.chars().count() > 200
+        || identity.name.contains(['\0', '\n', '\r', '<', '>'])
+        || identity.email.len() > 320
+        || !identity.email.contains('@')
+        || identity.email.starts_with('@')
+        || identity.email.ends_with('@')
+        || identity
+            .email
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '\0' | '<' | '>'))
+    {
+        return Err(AppError::c("git.invalidIdentity"));
+    }
+    Ok(())
+}
+
+fn config(root: &str, key: &str, global: bool) -> AppResult<String> {
+    let args = if global {
+        vec!["config", "--global", "--includes", "--get", key]
+    } else {
+        vec!["config", "--get", key]
+    };
+    let (ok, value) = run_text_with_timeout(root, &args)?;
+    Ok(if ok {
+        value.trim().to_owned()
+    } else {
+        String::new()
+    })
+}
+fn run(root: &str, args: Vec<String>) -> AppResult<String> {
+    let refs: Vec<_> = args.iter().map(String::as_str).collect();
+    let (ok, text) = run_with_timeout(root, &refs, NET_TIMEOUT)?;
+    if !ok {
+        return Err(AppError::new(text.trim().to_owned()));
+    }
+    Ok(text.trim().to_owned())
+}
+
+#[tauri::command(async)]
+pub fn git_stash_list(
+    state: State<'_, AppState>,
+    root: String,
+    offset: usize,
+) -> AppResult<StashPage> {
+    let _guard = super::git::STASH_LOCK.lock();
+    let root = state.authorize(&root)?;
+    let text = run(
+        &root.to_string_lossy(),
+        vec![
+            "stash".into(),
+            "list".into(),
+            format!("--skip={offset}"),
+            "--max-count=101".into(),
+            "--format=%gd%x00%H%x00%ct%x00%gs".into(),
+        ],
+    )?;
+    let mut entries: Vec<_> = text
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(4, '\0');
+            Some(StashEntry {
+                selector: parts.next()?.to_owned(),
+                sha: parts.next()?.to_owned(),
+                time: parts.next()?.parse().unwrap_or(0),
+                message: parts.next()?.to_owned(),
+            })
+        })
+        .collect();
+    let has_more = entries.len() > 100;
+    entries.truncate(100);
+    Ok(StashPage { entries, has_more })
+}
+#[tauri::command(async)]
+pub fn git_stash_clear(state: State<'_, AppState>, root: String) -> AppResult<()> {
+    let _write = crate::state::begin_git_write()?;
+    let _guard = super::git::STASH_LOCK.lock();
+    let root = state.authorize(&root)?;
+    run(
+        &root.to_string_lossy(),
+        vec!["stash".into(), "clear".into()],
+    )?;
+    Ok(())
+}
+fn current(root: &str) -> AppResult<String> {
+    let (ok, name) = run_text_with_timeout(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+    if !ok {
+        return Err(AppError::c("git.noCurrentBranch"));
+    }
+    Ok(name.trim().to_owned())
+}
+pub(super) fn validate_name(root: &str, name: &str) -> AppResult<()> {
+    if name.is_empty() || name.starts_with('-') {
+        return Err(AppError::c("git.invalidBranch"));
+    }
+    let (ok, _) =
+        run_text_with_timeout(root, &["check-ref-format", &format!("refs/heads/{name}")])?;
+    if !ok {
+        return Err(AppError::c("git.invalidBranch"));
+    }
+    Ok(())
+}
+pub(super) fn full_ref(root: &str, target: &BranchTarget) -> AppResult<String> {
+    validate_name(root, &target.name)?;
+    let prefix = match target.kind.as_str() {
+        "local" => "refs/heads",
+        "remote" => "refs/remotes",
+        _ => return Err(AppError::c("git.invalidBranch")),
+    };
+    let full = format!("{prefix}/{}", target.name);
+    let (ok, _) = run_text_with_timeout(root, &["show-ref", "--verify", "--quiet", &full])?;
+    if !ok {
+        return Err(AppError::c("git.invalidBranch"));
+    }
+    Ok(full)
+}
+fn oid(root: &str, full: &str) -> AppResult<String> {
+    let (ok, value) = run_text_with_timeout(root, &["rev-parse", "--verify", full])?;
+    if !ok {
+        return Err(AppError::c("git.invalidBranch"));
+    }
+    Ok(value.trim().to_owned())
+}
+fn remote_ref(root: &str, full: &str) -> AppResult<(String, String, String)> {
+    let name = full
+        .strip_prefix("refs/remotes/")
+        .ok_or_else(|| AppError::c("git.noUpstream"))?;
+    let (ok, remotes) = run_text_with_timeout(root, &["remote"])?;
+    if !ok {
+        return Err(AppError::c("git.unknownRemote"));
+    }
+    let mut remotes: Vec<_> = remotes
+        .lines()
+        .filter(|r| !r.is_empty() && !r.starts_with('-'))
+        .collect();
+    remotes.sort_by_key(|r| std::cmp::Reverse(r.len()));
+    for remote in remotes {
+        if let Some(branch) = name.strip_prefix(&format!("{remote}/")) {
+            validate_name(root, branch)?;
+            return Ok((
+                remote.to_owned(),
+                format!("refs/heads/{branch}"),
+                oid(root, full)?,
+            ));
+        }
+    }
+    Err(AppError::c("git.unknownRemote"))
+}
+fn upstream(root: &str, name: &str) -> AppResult<String> {
+    let (ok, text) = run_text_with_timeout(
+        root,
+        &[
+            "for-each-ref",
+            "--format=%(upstream)",
+            &format!("refs/heads/{name}"),
+        ],
+    )?;
+    if !ok || text.trim().is_empty() {
+        return Err(AppError::c("git.noUpstream"));
+    }
+    Ok(text.trim().to_owned())
+}
+
+pub(super) fn read_identity(root: &str) -> AppResult<GitIdentityInfo> {
+    let local_name = run_text_with_timeout(
+        root,
+        &["config", "--local", "--includes", "--get", "user.name"],
+    )?;
+    let local_email = run_text_with_timeout(
+        root,
+        &["config", "--local", "--includes", "--get", "user.email"],
+    )?;
+    Ok(GitIdentityInfo {
+        global: GitIdentity {
+            name: config(root, "user.name", true)?,
+            email: config(root, "user.email", true)?,
+        },
+        effective: GitIdentity {
+            name: config(root, "user.name", false)?,
+            email: config(root, "user.email", false)?,
+        },
+        use_global: !local_name.0 && !local_email.0,
+    })
+}
+#[tauri::command(async)]
+pub fn git_identity(state: State<'_, AppState>, root: String) -> AppResult<GitIdentityInfo> {
+    let root = state.authorize(&root)?;
+    read_identity(&root.to_string_lossy())
+}
+#[tauri::command(async)]
+pub fn git_last_message(state: State<'_, AppState>, root: String) -> AppResult<String> {
+    let root = state.authorize(&root)?;
+    run(
+        &root.to_string_lossy(),
+        vec!["log".into(), "-1".into(), "--format=%B".into()],
+    )
+}
+pub(super) fn force_push(root: &str) -> AppResult<String> {
+    let name = current(root)?;
+    let (remote, dest, expected) = remote_ref(root, &upstream(root, &name)?)?;
+    let source = oid(root, "HEAD")?;
+    let mut args = super::git::submodule_push_prefix(root)?;
+    args.extend(vec![
+        "push".into(),
+        format!("--force-with-lease={dest}:{expected}"),
+        remote,
+        format!("{source}:{dest}"),
+    ]);
+    run(root, args)
+}
+#[tauri::command(async)]
+pub fn git_force_push(state: State<'_, AppState>, root: String) -> AppResult<String> {
+    let _write = crate::state::begin_git_write()?;
+    let root = state.authorize(&root)?;
+    force_push(&root.to_string_lossy())
+}
+pub(super) fn fetch_branch(root: &str, target: &BranchTarget) -> AppResult<String> {
+    super::git_config::load_project(root)?;
+    let full = full_ref(root, target)?;
+    let remote_full = if target.kind == "local" {
+        match upstream(root, &target.name) {
+            Ok(value) => value,
+            Err(error) if error.code == "git.noUpstream" => {
+                return run(root, vec!["fetch".into(), "--all".into(), "--prune".into()])
+            }
+            Err(error) => return Err(error),
+        }
+    } else {
+        full
+    };
+    let (remote, dest, _) = remote_ref(root, &remote_full)?;
+    run(
+        root,
+        vec![
+            "fetch".into(),
+            "--prune".into(),
+            remote,
+            format!("+{dest}:{remote_full}"),
+        ],
+    )
+}
+#[tauri::command(async)]
+pub fn git_fetch_branch(
+    state: State<'_, AppState>,
+    root: String,
+    target: BranchTarget,
+) -> AppResult<String> {
+    let _write = crate::state::begin_git_write()?;
+    let root = state.authorize(&root)?;
+    fetch_branch(&root.to_string_lossy(), &target)
+}
+pub(super) fn rename_branch(root: &str, target: &BranchTarget, name: &str) -> AppResult<String> {
+    let full = full_ref(root, target)?;
+    validate_name(root, name)?;
+    if target.kind == "local" {
+        return run(
+            root,
+            vec![
+                "branch".into(),
+                "-m".into(),
+                target.name.clone(),
+                name.to_owned(),
+            ],
+        );
+    }
+    let (remote, old, expected) = remote_ref(root, &full)?;
+    let new = format!("refs/heads/{name}");
+    let new_tracking = format!("refs/remotes/{remote}/{name}");
+    if run_text_with_timeout(root, &["show-ref", "--verify", "--quiet", &new_tracking])?.0 {
+        return Err(AppError::c("git.branchExists"));
+    }
+    let text = run(
+        root,
+        vec![
+            "push".into(),
+            "--atomic".into(),
+            format!("--force-with-lease={old}:{expected}"),
+            format!("--force-with-lease={new}:"),
+            remote.clone(),
+            format!("{expected}:{new}"),
+            format!(":{old}"),
+        ],
+    )?;
+    // Successful push may already update/delete the local tracking refs. Respect that and leases.
+    if !run_text_with_timeout(root, &["show-ref", "--verify", "--quiet", &new_tracking])?.0 {
+        run(
+            root,
+            vec![
+                "update-ref".into(),
+                new_tracking.clone(),
+                expected.clone(),
+                String::new(),
+            ],
+        )?;
+    }
+    if run_text_with_timeout(root, &["show-ref", "--verify", "--quiet", &full])?.0 {
+        run(
+            root,
+            vec!["update-ref".into(), "-d".into(), full.clone(), expected],
+        )?;
+    }
+    let (_, locals) = run_text_with_timeout(
+        root,
+        &[
+            "for-each-ref",
+            "--format=%(refname:strip=2)%00%(upstream)",
+            "refs/heads",
+        ],
+    )?;
+    for line in locals.lines() {
+        if let Some((local, parent)) = line.split_once('\0') {
+            if parent == full {
+                run(
+                    root,
+                    vec![
+                        "branch".into(),
+                        format!("--set-upstream-to={remote}/{name}"),
+                        local.to_owned(),
+                    ],
+                )?;
+            }
+        }
+    }
+    Ok(text)
+}
+#[tauri::command(async)]
+pub fn git_rename_branch(
+    state: State<'_, AppState>,
+    root: String,
+    target: BranchTarget,
+    name: String,
+) -> AppResult<String> {
+    let _write = crate::state::begin_git_write()?;
+    let root = state.authorize(&root)?;
+    rename_branch(&root.to_string_lossy(), &target, name.trim())
+}
+pub(super) fn delete_branch(
+    root: &str,
+    target: &BranchTarget,
+    delete_remote: bool,
+    force: bool,
+) -> AppResult<BranchDeleteResult> {
+    let full = full_ref(root, target)?;
+    if target.kind == "local" && current(root).ok().as_deref() == Some(target.name.as_str()) {
+        return Err(AppError::c("git.currentBranchCannotDelete"));
+    }
+    let remote = if target.kind == "remote" {
+        Some(remote_ref(root, &full)?)
+    } else if delete_remote {
+        Some(remote_ref(root, &upstream(root, &target.name)?)?)
+    } else {
+        None
+    };
+    let mut result = BranchDeleteResult {
+        local_deleted: false,
+        remote_deleted: false,
+        error: None,
+    };
+    if target.kind == "local" {
+        run(
+            root,
+            vec![
+                "branch".into(),
+                if force { "-D".into() } else { "-d".into() },
+                target.name.clone(),
+            ],
+        )?;
+        result.local_deleted = true;
+    }
+    if let Some((remote, dest, expected)) = remote {
+        if let Err(error) = run(
+            root,
+            vec![
+                "push".into(),
+                format!("--force-with-lease={dest}:{expected}"),
+                remote.clone(),
+                format!(":{dest}"),
+            ],
+        ) {
+            result.error = Some(error);
+            return Ok(result);
+        }
+        result.remote_deleted = true;
+        let tracking = format!(
+            "refs/remotes/{remote}/{}",
+            dest.trim_start_matches("refs/heads/")
+        );
+        if run_text_with_timeout(root, &["show-ref", "--verify", "--quiet", &tracking])?.0 {
+            if let Err(error) = run(
+                root,
+                vec!["update-ref".into(), "-d".into(), tracking, expected],
+            ) {
+                result.error = Some(error);
+            }
+        }
+    }
+    Ok(result)
+}
+#[tauri::command(async)]
+pub fn git_delete_branch(
+    state: State<'_, AppState>,
+    root: String,
+    target: BranchTarget,
+    delete_remote: bool,
+    force: bool,
+) -> AppResult<BranchDeleteResult> {
+    let _write = crate::state::begin_git_write()?;
+    let root = state.authorize(&root)?;
+    delete_branch(&root.to_string_lossy(), &target, delete_remote, force)
+}
+pub(super) fn integrate_branch(
+    root: &Path,
+    target: &BranchTarget,
+    rebase: bool,
+    identity: Option<&GitIdentity>,
+) -> AppResult<String> {
+    integrate_branch_options(root, target, rebase, identity, None)
+}
+fn integrate_branch_options(
+    root: &Path,
+    target: &BranchTarget,
+    rebase: bool,
+    identity: Option<&GitIdentity>,
+    options: Option<&PullOptions>,
+) -> AppResult<String> {
+    let root_str = root.to_string_lossy();
+    let preferences = super::git_config::load_project(&root_str)?;
+    current(&root_str)?;
+    let target = full_ref(&root_str, target)?;
+    let status = read_status(root)?;
+    if status.operation.is_some() {
+        return Err(AppError::c("git.operationInProgress"));
+    }
+    if !status.staged.is_empty() || !status.changes.is_empty() || !status.conflicts.is_empty() {
+        return Err(AppError::c("git.branchDirty"));
+    }
+    let mut args = Vec::new();
+    if let Some(identity) = identity {
+        validate_identity(identity)?;
+        args.extend([
+            "-c".into(),
+            format!("user.name={}", identity.name),
+            "-c".into(),
+            format!("user.email={}", identity.email),
+        ]);
+    }
+    args.push(if rebase {
+        "rebase".into()
+    } else {
+        "merge".into()
+    });
+    if rebase && config(&root_str, "pull.rebase", false)? == "merges" {
+        args.push("--rebase-merges".into());
+    }
+    if !rebase {
+        args.push("--no-edit".into());
+        if let Some(options) = options {
+            args.push(
+                if options.merge_log {
+                    "--log"
+                } else {
+                    "--no-log"
+                }
+                .into(),
+            );
+            args.push(
+                if options.merge_auto_commit {
+                    "--commit"
+                } else {
+                    "--no-commit"
+                }
+                .into(),
+            );
+            args.push(
+                if options.merge_no_ff {
+                    "--no-ff"
+                } else {
+                    "--ff"
+                }
+                .into(),
+            );
+        } else {
+            if config(&root_str, "merge.log", false)?.is_empty() && preferences.merge_log {
+                args.push("--log".into());
+            }
+            if !preferences.merge_auto_commit {
+                args.push("--no-commit".into());
+            }
+        }
+    }
+    args.extend(["--".into(), target]);
+    run(&root_str, args)
+}
+#[tauri::command(async)]
+pub fn git_integrate_branch(
+    state: State<'_, AppState>,
+    root: String,
+    target: BranchTarget,
+    rebase: bool,
+    identity: Option<GitIdentity>,
+) -> AppResult<String> {
+    let _write = crate::state::begin_git_write()?;
+    let root = state.authorize(&root)?;
+    integrate_branch(&root, &target, rebase, identity.as_ref())
+}
+
+#[cfg(test)]
+mod selection_tests {
+    use super::super::git_test_repo::TestRepo;
+    use super::*;
+    #[test]
+    fn push_pins_refs_sets_tracking_and_protects_remote_updates() {
+        let local = TestRepo::new();
+        let remote = TestRepo::new();
+        remote.git(&["config", "core.bare", "true"]);
+        local.git(&[
+            "remote",
+            "add",
+            "origin",
+            remote.root.join(".git").to_str().unwrap(),
+        ]);
+        local.write("a", "base");
+        let base = local.commit("base");
+        local.git(&["tag", "v1"]);
+        local.git(&["switch", "-c", "feature"]);
+        local.write("feature", "new");
+        let feature = local.commit("feature");
+        let snapshot = repository_refs(local.path(), None).unwrap();
+        let request = PushSelection {
+            remote: "origin".into(),
+            expected_url: snapshot.remotes[0].url.clone(),
+            branches: vec![
+                PushBranch {
+                    local: "main".into(),
+                    remote: "main".into(),
+                    sha: base.clone(),
+                    remote_sha: None,
+                    track: true,
+                },
+                PushBranch {
+                    local: "feature".into(),
+                    remote: "review".into(),
+                    sha: feature.clone(),
+                    remote_sha: None,
+                    track: false,
+                },
+            ],
+            tags: true,
+            tag_snapshot: snapshot.tag_snapshot,
+            force: false,
+        };
+        assert!(push_selection(local.path(), &request)
+            .unwrap()
+            .tracking_error
+            .is_none());
+        assert_eq!(
+            remote.git(&["rev-parse", "refs/heads/review"]).trim(),
+            feature
+        );
+        assert_eq!(remote.git(&["rev-parse", "refs/tags/v1"]).trim(), base);
+        assert_eq!(
+            local.git(&["config", "--get", "branch.main.merge"]).trim(),
+            "refs/heads/main"
+        );
+        assert!(
+            !run_text_with_timeout(local.path(), &["config", "--get", "branch.feature.remote"])
+                .unwrap()
+                .0
+        );
+        local.write("feature", "later");
+        let later = local.commit("later");
+        let force = PushSelection {
+            branches: vec![PushBranch {
+                local: "feature".into(),
+                remote: "review".into(),
+                sha: later,
+                remote_sha: Some(feature),
+                track: false,
+            }],
+            force: true,
+            tags: false,
+            ..request
+        };
+        remote.git(&["update-ref", "refs/heads/review", &base]);
+        assert!(push_selection(local.path(), &force).is_err());
+        assert_eq!(remote.git(&["rev-parse", "refs/heads/review"]).trim(), base);
+        assert!(push_selection(
+            local.path(),
+            &PushSelection {
+                branches: vec![],
+                tags: false,
+                ..force
+            }
+        )
+        .is_err());
+    }
+    #[test]
+    fn batch_delete_preflights_current_refs_and_reports_partial_completion() {
+        let repo = TestRepo::new();
+        repo.write("a", "base");
+        let base = repo.commit("base");
+        repo.git(&["branch", "merged"]);
+        repo.git(&["switch", "-c", "unmerged"]);
+        repo.write("feature", "new");
+        let feature = repo.commit("feature");
+        repo.git(&["switch", "main"]);
+        let targets = [
+            DeleteRef {
+                name: "merged".into(),
+                kind: "local".into(),
+                sha: base.clone(),
+            },
+            DeleteRef {
+                name: "main".into(),
+                kind: "local".into(),
+                sha: base.clone(),
+            },
+        ];
+        assert!(delete_selection(repo.path(), &targets, true).is_err());
+        assert!(
+            run_text_with_timeout(repo.path(), &["show-ref", "--verify", "refs/heads/merged"])
+                .unwrap()
+                .0
+        );
+        let targets = [
+            DeleteRef {
+                name: "merged".into(),
+                kind: "local".into(),
+                sha: base,
+            },
+            DeleteRef {
+                name: "unmerged".into(),
+                kind: "local".into(),
+                sha: feature,
+            },
+        ];
+        let result = delete_selection(repo.path(), &targets, false).unwrap();
+        assert_eq!(result.completed, ["local:merged"]);
+        assert!(result.error.is_some());
+        assert_eq!(
+            delete_selection(repo.path(), &targets[1..], true)
+                .unwrap()
+                .completed,
+            ["local:unmerged"]
+        );
+    }
+    #[test]
+    fn explicit_merge_options_create_a_commit_log_or_leave_a_pending_merge() {
+        use super::super::git_test_repo::TestRepo;
+        for commit_now in [true, false] {
+            let repo = TestRepo::new();
+            repo.write("base", "base");
+            let base = repo.commit("base");
+            repo.git(&["switch", "-c", "incoming"]);
+            repo.write("incoming", "incoming");
+            repo.commit("incoming change");
+            repo.git(&["switch", "main"]);
+            let options = PullOptions {
+                merge_auto_commit: commit_now,
+                merge_log: commit_now,
+                merge_no_ff: true,
+                pull_rebase: false,
+            };
+            integrate_branch_options(
+                &repo.root,
+                &BranchTarget {
+                    name: "incoming".into(),
+                    kind: "local".into(),
+                },
+                false,
+                None,
+                Some(&options),
+            )
+            .unwrap();
+            if commit_now {
+                assert_eq!(
+                    repo.git(&["rev-list", "--parents", "-n", "1", "HEAD"])
+                        .split_whitespace()
+                        .count(),
+                    3
+                );
+                assert!(repo
+                    .git(&["log", "-1", "--format=%B"])
+                    .contains("incoming change"));
+            } else {
+                assert_eq!(repo.git(&["rev-parse", "HEAD"]).trim(), base);
+                assert!(repo.root.join(".git/MERGE_HEAD").is_file());
+                assert!(!std::fs::read_to_string(repo.root.join(".git/MERGE_MSG"))
+                    .unwrap()
+                    .contains("incoming change"));
+            }
+        }
+    }
+    #[test]
+    fn selected_pull_fetches_only_local_test_remote_and_rejects_stale_url() {
+        let remote = super::super::git_test_repo::TestRepo::new();
+        remote.write("base", "one");
+        remote.commit("base");
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.git(&["remote", "add", "origin", remote.path()]);
+        repo.git(&["fetch", "origin"]);
+        repo.git(&["reset", "--hard", "origin/main"]);
+        let snapshot = repository_refs(repo.path(), None).unwrap();
+        let request = PullSelection {
+            remote: "origin".into(),
+            expected_url: remote.path().into(),
+            remote_branch: "main".into(),
+            local_branch: "main".into(),
+            expected_head: snapshot.head.clone(),
+            expected_local_head: snapshot.head,
+            expected_current: "main".into(),
+            identity: None,
+            options: None,
+        };
+        remote.write("incoming", "two");
+        remote.commit("upstream");
+        pull_selection(&repo.root, &request).unwrap();
+        assert!(repo.root.join("incoming").is_file());
+        let snapshot = repository_refs(repo.path(), None).unwrap();
+        let request = PullSelection {
+            expected_url: "changed".into(),
+            expected_head: snapshot.head.clone(),
+            expected_local_head: snapshot.head,
+            ..request
+        };
+        assert_eq!(
+            pull_selection(&repo.root, &request).unwrap_err().code,
+            "git.graphChanged"
+        );
+    }
+}

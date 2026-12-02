@@ -1,0 +1,37 @@
+@layer components {
+  .all-repositories {
+    display: grid;
+    gap: 4px;
+    max-height: 50vh;
+    overflow: auto;
+  }
+  .all-repositories button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px;
+    border-radius: var(--r-row);
+    text-align: left;
+  }
+  .all-repositories button:hover {
+    background: var(--c-hover);
+  }
+  .all-repositories button > span {
+    flex: 1;
+    min-width: 0;
+  }
+  .all-repositories button span span,
+  .all-repositories strong,
+  .all-repositories small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .all-repositories button span span,
+  .all-repositories small {
+    color: var(--c-muted);
+    font-size: var(--text-xs);
+  }
+}

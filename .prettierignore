@@ -1,0 +1,17 @@
+node_modules
+dist
+site-dist
+artifacts
+src-tauri/target
+src-tauri/gen
+site/.generated
+docs/vendor
+pnpm-lock.yaml
+
+release-assets
+published-downloads
+release-notes.md
+release-fragment.md
+latest.json
+downloads.json
+SHA256SUMS.txt

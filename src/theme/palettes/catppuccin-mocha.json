@@ -1,0 +1,29 @@
+{
+  "id": "catppuccin-mocha",
+  "label": "Catppuccin Mocha",
+  "group": "dark",
+  "dark": true,
+  "swatches": ["#1e1e2e", "#cba6f7", "#a6e3a1", "#cba6f7"],
+  "ui": {
+    "bg": "#1e1e2e",
+    "panel": "#181825",
+    "panelAlt": "#313244",
+    "border": "#585b70",
+    "fg": "#cdd6f4",
+    "muted": "#7f849c",
+    "accent": "#cba6f7",
+    "accentFg": "#11111b",
+    "success": "#a6e3a1",
+    "warning": "#f9e2af",
+    "danger": "#f38ba8",
+    "hover": "#252535",
+    "active": "#313244",
+    "selection": "#9399b240",
+    "activityBar": "#11111b",
+    "titleBar": "#11111b",
+    "tabBar": "#11111b",
+    "statusBar": "#11111b",
+    "tab": "#1e1e2e",
+    "shadow": "rgba(0,0,0,0.5)"
+  }
+}

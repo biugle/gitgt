@@ -1,0 +1,437 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { GitFilesPage } from './GitFilesPage'
+import { api, type GitStatus } from '../lib/ipc'
+import { useGit } from '../store/git'
+import { useWorkspace } from '../store/workspace'
+import { useUi } from '../store/ui'
+import { gitFilesNavigation } from '../lib/gitFilesState'
+import { useTabs } from '../store/tabs'
+const repository = '/test/repository'
+let host: HTMLDivElement, renderer: Root, status: GitStatus
+const blank = (): GitStatus => ({
+  isRepo: true,
+  branch: 'main',
+  head: 'a'.repeat(40),
+  ahead: 0,
+  behind: 0,
+  staged: [],
+  changes: [],
+  untracked: [],
+  conflicts: [],
+  operation: null,
+  pendingMessage: '',
+  error: null,
+})
+
+it('reloads edited conflict context without replacing the unchanged status snapshot', async () => {
+  await act(async () => {
+    await import('./GitConflictPreview')
+  })
+  status = { ...blank(), conflicts: [{ path: 'conflict.txt', status: 'UU' }] }
+  await render()
+  await vi.waitFor(() =>
+    expect(host.querySelector('[data-conflict-context="added"]')?.textContent).toBe('new\n'),
+  )
+  const snapshot = useGit.getState().statuses[repository]
+  const previousReads = vi.mocked(api.gitConflictPreview).mock.calls.length
+  vi.mocked(api.gitDiffFull).mockResolvedValue({
+    patch: '@@ -1 +1 @@\n-old\n+externally edited\n',
+    binary: false,
+    truncated: false,
+  })
+  vi.mocked(api.gitConflictPreview).mockResolvedValue({
+    fingerprint: 'edited',
+    blocks: [
+      {
+        id: 'block',
+        before: 'externally edited\n',
+        ours: 'ours\n',
+        theirs: 'theirs\n',
+        startLine: 2,
+        endLine: 6,
+      },
+    ],
+    trailing: 'normal tail\n',
+    truncated: false,
+  })
+  await act(async () => useTabs.getState().bump(repository))
+  await vi.waitFor(() =>
+    expect(host.querySelector('[data-conflict-context="added"]')?.textContent).toBe(
+      'externally edited\n',
+    ),
+  )
+  expect(useGit.getState().statuses[repository]).toBe(snapshot)
+  expect(api.gitConflictPreview).toHaveBeenCalledTimes(previousReads + 1)
+})
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    },
+  )
+  status = blank()
+  host = document.createElement('div')
+  document.body.append(host)
+  renderer = createRoot(host)
+  useWorkspace.setState({
+    roots: [{ id: repository, name: 'Repo', isGitRepo: true }],
+    activeRootId: repository,
+  })
+  useGit.setState({
+    statuses: {},
+    busy: null,
+    indexPending: {},
+    branches: {},
+    branchesAt: {},
+    branchesLoading: {},
+    identities: {
+      [repository]: {
+        effective: { name: 'User', email: 'user@example.test' },
+        global: { name: 'User', email: 'user@example.test' },
+        useGlobal: true,
+      },
+    },
+  })
+  vi.spyOn(api, 'gitDiffFull').mockResolvedValue({
+    patch: '@@ -1 +1 @@\n-old\n+new\n',
+    binary: false,
+    truncated: false,
+  })
+  vi.spyOn(api, 'gitConflictPreview').mockResolvedValue({
+    fingerprint: 'current',
+    blocks: [
+      {
+        id: 'block',
+        before: 'new\n',
+        ours: 'ours\n',
+        theirs: 'theirs\n',
+        startLine: 2,
+        endLine: 6,
+      },
+    ],
+    trailing: 'normal tail\n',
+    truncated: false,
+  })
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  vi.spyOn(api, 'gitSigningConfig').mockResolvedValue({
+    format: 'ssh',
+    key: '',
+    program: '',
+    ready: false,
+  })
+  vi.spyOn(api, 'gitStatus').mockImplementation(async () => status)
+  vi.spyOn(api, 'gitBranches').mockResolvedValue({ current: 'main', detached: false, branches: [] })
+  vi.spyOn(api, 'gitStage').mockResolvedValue(undefined)
+  gitFilesNavigation.clear()
+})
+afterEach(async () => {
+  await act(async () => renderer.unmount())
+  host.remove()
+  useUi.getState().clearTransient()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+async function render() {
+  useGit.setState({ statuses: { [repository]: status } })
+  await act(async () => renderer.render(<GitFilesPage root={repository} />))
+}
+async function click(element: Element | null) {
+  expect(element).not.toBeNull()
+  await act(async () => element?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+}
+describe('Git file status workflow', () => {
+  it('keeps unresolved conflicts in the index until explicit resolution, including visual staging', async () => {
+    status = {
+      ...blank(),
+      conflicts: [{ path: 'conflict.txt', status: 'UU' }],
+      operation: { kind: 'merge', label: 'merge', canSkip: false },
+      pendingMessage: 'Resolve merge',
+    }
+    const resolve = vi.spyOn(api, 'gitResolveConflict').mockImplementation(async () => {
+      status = { ...status, conflicts: [], staged: [{ path: 'conflict.txt', status: 'M' }] }
+    })
+    await render()
+    expect(host.querySelector('[aria-label="Resolve before committing"] svg')).not.toBeNull()
+    expect(host.querySelector('[aria-label="Resolve before committing"]')?.className).toContain(
+      'text-conflict',
+    )
+    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
+    await click(host.querySelector('input[aria-label="Stage conflict.txt"]'))
+    expect(api.gitStage).not.toHaveBeenCalled()
+    expect(host.querySelectorAll('section')[0].textContent).toContain('Resolve before committing')
+    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
+    await click(
+      Array.from(host.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Keep both sides',
+      ) ?? null,
+    )
+    expect(resolve).toHaveBeenCalledWith(repository, 'conflict.txt', 'both', undefined)
+    expect(useGit.getState().statuses[repository].conflicts).toEqual([])
+    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false)
+  })
+  it('loads ordinary HEAD diff alongside conflict blocks and displays normal red/green edits', async () => {
+    status = { ...blank(), conflicts: [{ path: 'conflict.txt', status: 'UU' }] }
+    vi.mocked(api.gitDiffFull).mockResolvedValue({
+      patch: '@@ -1 +1 @@\n-old\n+new\n',
+      binary: false,
+      truncated: false,
+    })
+    await render()
+    await vi.waitFor(() =>
+      expect(host.querySelector('[data-conflict-context="added"]')?.textContent).toBe('new\n'),
+    )
+    expect(host.querySelector('[data-conflict-context="removed"]')?.textContent).toBe('old\n')
+    expect(host.textContent).toContain('normal tail')
+    expect(vi.mocked(api.gitDiffFull).mock.calls.at(-1)?.slice(0, 5)).toEqual([
+      repository,
+      'conflict.txt',
+      false,
+      true,
+      true,
+    ])
+  })
+  it('retains the worktree side when the same path has both staged and unstaged changes', async () => {
+    status = {
+      ...blank(),
+      staged: [{ path: 'same.txt', status: 'M' }],
+      changes: [{ path: 'same.txt', status: 'M' }],
+    }
+    await render()
+    const row =
+      Array.from(host.querySelectorAll('section')[1].querySelectorAll('[role="option"]')).find(
+        (row) => row.textContent?.includes('same.txt'),
+      ) ?? null
+    await click(row)
+    expect(vi.mocked(api.gitDiffFull).mock.calls.at(-1)?.[2]).toBe(false)
+    status = { ...status, head: 'b'.repeat(40) }
+    await act(async () => useGit.setState({ statuses: { [repository]: status } }))
+    expect(vi.mocked(api.gitDiffFull).mock.calls.at(-1)?.[2]).toBe(false)
+  })
+  it('restores a bounded commit draft after the page is unmounted and reopened', async () => {
+    status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }
+    await render()
+    const input = host.querySelector('textarea')!
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+      setter?.call(input, 'Draft for the next commit')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => renderer.unmount())
+    renderer = createRoot(host)
+    await act(async () => renderer.render(<GitFilesPage root={repository} />))
+    expect(host.querySelector('textarea')?.value).toBe('Draft for the next commit')
+  })
+  it('restores staged preview and conflict intent after fresh status arrives', async () => {
+    gitFilesNavigation.set(repository, {
+      message: 'Draft',
+      amend: false,
+      skipHooks: false,
+      signOff: false,
+      push: false,
+      tree: false,
+      search: '',
+      width: 0.42,
+      upper: 0.48,
+      chosenPath: 'same.txt',
+      chosenStaged: true,
+      selection: { staged: true, paths: ['same.txt'], anchor: 'same.txt' },
+      conflictIntent: ['conflict.txt'],
+    })
+    await act(async () => renderer.render(<GitFilesPage root={repository} />))
+    status = {
+      ...blank(),
+      staged: [{ path: 'same.txt', status: 'M' }],
+      changes: [{ path: 'same.txt', status: 'M' }],
+      conflicts: [{ path: 'conflict.txt', status: 'UU' }],
+    }
+    await act(async () => useGit.setState({ statuses: { [repository]: status } }))
+    expect(vi.mocked(api.gitDiffFull).mock.calls.at(-1)?.[2]).toBe(true)
+    expect(host.querySelectorAll('section')[0].textContent).toContain('conflict.txt')
+    expect(
+      host.querySelectorAll('section')[0].querySelector('[aria-selected="true"]')?.textContent,
+    ).toContain('same.txt')
+    await act(async () => renderer.unmount())
+    renderer = createRoot(host)
+    expect(gitFilesNavigation.get(repository)?.selection?.paths).toEqual(['same.txt'])
+    expect(gitFilesNavigation.get(repository)?.conflictIntent).toEqual(['conflict.txt'])
+  })
+  it('requires explicit confirmation before regenerating conflict markers', async () => {
+    status = { ...blank(), conflicts: [{ path: 'conflict.txt', status: 'UU' }] }
+    await render()
+    const reset = vi.spyOn(api, 'gitConflictReset').mockResolvedValue(undefined)
+    let pending: Promise<void>
+    await act(async () => {
+      pending = useGit.getState().resetConflict(repository, 'conflict.txt')
+    })
+    expect(useUi.getState().confirmReq?.message).toContain('current edits will be lost')
+    expect(reset).not.toHaveBeenCalled()
+    await act(async () => useUi.getState().answerConfirm(false))
+    await pending!
+    expect(reset).not.toHaveBeenCalled()
+    await act(async () => {
+      pending = useGit.getState().resetConflict(repository, 'conflict.txt')
+    })
+    await act(async () => useUi.getState().answerConfirm(true))
+    await pending!
+    expect(reset).toHaveBeenCalledWith(repository, 'conflict.txt')
+  })
+  it('passes the explicit sign-off option and current identity to a commit', async () => {
+    status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }
+    gitFilesNavigation.set(repository, {
+      message: 'Document the change',
+      amend: false,
+      skipHooks: false,
+      signOff: false,
+      push: false,
+      tree: false,
+      search: '',
+      width: 0.42,
+      upper: 0.48,
+    })
+    const commit = vi.spyOn(api, 'gitCommit').mockResolvedValue({ output: '', historyError: null })
+    await render()
+    await click(
+      Array.from(host.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Commit options',
+      ) ?? null,
+    )
+    await click(
+      Array.from(document.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Sign off',
+      ) ?? null,
+    )
+    await click(host.querySelector('button[type="submit"]'))
+    expect(commit).toHaveBeenCalledWith(
+      repository,
+      'Document the change',
+      expect.objectContaining({
+        signOff: true,
+        identity: { name: 'User', email: 'user@example.test' },
+      }),
+    )
+  })
+  it('disables signing until a key is configured and keeps sign-off independent', async () => {
+    status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }
+    await render()
+    await click(
+      Array.from(host.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Commit options',
+      ) ?? null,
+    )
+    const signing = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+      (button) => button.textContent?.startsWith('Sign commit'),
+    )!
+    expect(signing.disabled).toBe(true)
+    expect(signing.textContent).toContain('Configure a signing key')
+    expect(
+      Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+        (button) => button.textContent === 'Sign off',
+      )?.disabled,
+    ).toBe(false)
+  })
+  it('labels rebase index stages by their actual sides and confirms before applying ours', async () => {
+    status = {
+      ...blank(),
+      conflicts: [{ path: 'conflict.txt', status: 'UU' }],
+      operation: { kind: 'rebase', label: 'rebase', canSkip: true },
+      pendingMessage: 'Replay commit',
+    }
+    const resolve = vi.spyOn(api, 'gitResolveConflict').mockResolvedValue(undefined)
+    await render()
+    const target =
+      Array.from(host.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Target branch · stage 2 (ours)',
+      ) ?? null
+    expect(
+      Array.from(host.querySelectorAll('button')).some(
+        (button) => button.textContent === 'Replayed commit · stage 3 (theirs)',
+      ),
+    ).toBe(true)
+    await click(target)
+    expect(useUi.getState().confirmReq?.message).toContain('stage 2 (ours) is the target branch')
+    expect(useUi.getState().confirmReq?.message).toContain(
+      'Stage 3 (theirs) is the commit being replayed',
+    )
+    expect(resolve).not.toHaveBeenCalled()
+    await act(async () => useUi.getState().answerConfirm(true))
+    expect(resolve).toHaveBeenCalledWith(repository, 'conflict.txt', 'ours', undefined)
+  })
+})
+
+it('applies shift-selected delete, discard and ignore to every selected file', async () => {
+  status = {
+    ...blank(),
+    untracked: [
+      { path: 'one.txt', status: '?' },
+      { path: 'two.txt', status: '?' },
+      { path: 'three.txt', status: '?' },
+    ],
+  }
+  const remove = vi.spyOn(useGit.getState(), 'removeFiles').mockResolvedValue(undefined),
+    discard = vi.spyOn(useGit.getState(), 'discardFiles').mockResolvedValue(undefined),
+    ignore = vi.spyOn(useGit.getState(), 'ignoreFiles').mockResolvedValue(undefined)
+  await render()
+  const rows = Array.from(host.querySelectorAll('[role="option"]'))
+  await act(async () => rows[0].dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  await act(async () =>
+    rows[2].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })),
+  )
+  const menu = async (label: string) => {
+    await act(async () => rows[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+    const button = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menu"] button'),
+    ).find((button) => button.textContent === label)!
+    await click(button)
+  }
+  await menu('Remove selected files')
+  expect(remove).toHaveBeenCalledWith(repository, ['one.txt', 'three.txt', 'two.txt'])
+  await menu('Discard changes')
+  expect(discard).toHaveBeenCalledWith(repository, ['one.txt', 'three.txt', 'two.txt'])
+  await menu('Add to .gitignore')
+  expect(ignore).toHaveBeenCalledWith(repository, ['one.txt', 'three.txt', 'two.txt'])
+})
+
+it('keeps Cmd/Ctrl+A selection within the focused staged or changed file region', async () => {
+  status = {
+    ...blank(),
+    staged: [
+      { path: 'staged-a', status: 'M' },
+      { path: 'staged-b', status: 'M' },
+    ],
+    changes: [
+      { path: 'work-a', status: 'M' },
+      { path: 'work-b', status: 'M' },
+    ],
+  }
+  await render()
+  const lists = host.querySelectorAll('[role="listbox"]')
+  await act(async () =>
+    lists[0].dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'a', metaKey: true, bubbles: true, cancelable: true }),
+    ),
+  )
+  expect(lists[0].querySelectorAll('[aria-selected="true"]')).toHaveLength(2)
+  expect(lists[1].querySelectorAll('[aria-selected="true"]')).toHaveLength(0)
+  await act(async () =>
+    lists[1].dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true }),
+    ),
+  )
+  expect(lists[1].querySelectorAll('[aria-selected="true"]')).toHaveLength(2)
+  expect(lists[0].querySelectorAll('[aria-selected="true"]')).toHaveLength(0)
+  const text = host.querySelector('textarea')!,
+    event = new KeyboardEvent('keydown', {
+      key: 'a',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+  await act(async () => text.dispatchEvent(event))
+  expect(event.defaultPrevented).toBe(false)
+})

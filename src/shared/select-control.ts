@@ -1,0 +1,213 @@
+import './select-control.css'
+import { positionPopup } from './popup'
+import { icon } from '../lib/icons'
+
+let nextId = 0
+
+/** Keep native value/change/form behavior; share one small, keyboard-accessible visual control. */
+export function enhanceSelects(root: HTMLElement): () => void {
+  const lifecycle = new AbortController()
+  const signal = lifecycle.signal
+  let closeOpen: (() => void) | undefined
+  let openWrapper: HTMLElement | undefined
+  let openMenu: HTMLElement | undefined
+  const menus: HTMLElement[] = []
+
+  for (const select of root.querySelectorAll<HTMLSelectElement>('select')) {
+    if (select.closest('.select-control')) continue
+    const wrapper = document.createElement('div')
+    wrapper.className = 'select-control'
+    const variant = ['fontWeight', 'uiFontWeight'].includes(select.dataset.preference ?? '')
+      ? 'compact'
+      : 'field'
+    wrapper.dataset.selectVariant = variant
+    select.before(wrapper)
+    wrapper.append(select)
+    select.hidden = true
+    select.tabIndex = -1
+
+    const trigger = document.createElement('button')
+    trigger.type = 'button'
+    trigger.className = 'select-trigger'
+    trigger.dataset.selectVariant = variant
+    trigger.setAttribute('role', 'combobox')
+    trigger.setAttribute('aria-haspopup', 'listbox')
+    trigger.setAttribute('aria-expanded', 'false')
+    trigger.setAttribute('aria-label', select.getAttribute('aria-label') || '')
+    for (const attribute of select.attributes)
+      if (attribute.name.startsWith('data-')) trigger.setAttribute(attribute.name, attribute.value)
+    trigger.disabled = select.matches(':disabled')
+    trigger.title = select.title || select.selectedOptions[0]?.textContent || ''
+    if (select.id) {
+      trigger.id = select.id
+      select.id = select.id + '-native'
+    }
+    const value = document.createElement('span')
+    value.className = 'select-value'
+    trigger.append(value)
+    trigger.insertAdjacentHTML('beforeend', icon('chevron', 14))
+    wrapper.append(trigger)
+
+    const menu = document.createElement('div')
+    menu.className = 'select-menu'
+    menu.id = 'select-menu-' + ++nextId
+    menu.hidden = true
+    menu.setAttribute('role', 'listbox')
+    menu.setAttribute('aria-label', select.getAttribute('aria-label') || '')
+    trigger.setAttribute('aria-controls', menu.id)
+    const options = Array.from(select.options, (option, index) => {
+      const item = document.createElement('div')
+      item.className = 'select-option'
+      item.id = menu.id + '-' + index
+      item.setAttribute('role', 'option')
+      item.setAttribute('aria-disabled', String(option.disabled))
+      item.title = option.textContent || ''
+      const label = document.createElement('span')
+      label.textContent = option.textContent
+      item.append(label)
+      item.insertAdjacentHTML('beforeend', icon('check', 14))
+      item.addEventListener('pointerdown', (event) => event.preventDefault(), { signal })
+      item.addEventListener('click', () => choose(index), { signal })
+      menu.append(item)
+      return item
+    })
+    ;(select.closest('dialog') ?? document.body).append(menu)
+    menus.push(menu)
+    let active = select.selectedIndex
+    let typed = ''
+    let typedAt = 0
+
+    function sync(): void {
+      value.textContent = select.selectedOptions[0]?.textContent || ''
+      if (!select.title) trigger.title = value.textContent
+      options.forEach((option, index) =>
+        option.setAttribute('aria-selected', String(index === select.selectedIndex)),
+      )
+    }
+    function highlight(index: number): void {
+      active = index
+      options.forEach((option, position) => {
+        option.dataset.active = String(position === index)
+      })
+      if (options[index]) {
+        trigger.setAttribute('aria-activedescendant', options[index].id)
+        options[index].scrollIntoView?.({ block: 'nearest' })
+      }
+    }
+    function close(): void {
+      menu.hidden = true
+      trigger.setAttribute('aria-expanded', 'false')
+      trigger.removeAttribute('aria-activedescendant')
+      if (closeOpen === close) closeOpen = undefined
+      if (openWrapper === wrapper) openWrapper = undefined
+      if (openMenu === menu) openMenu = undefined
+    }
+    function open(): void {
+      closeOpen?.()
+      // Safari does not focus buttons on pointer/AX activation; keyboard choices need this owner.
+      trigger.focus({ preventScroll: true })
+      menu.hidden = false
+      trigger.setAttribute('aria-expanded', 'true')
+      closeOpen = close
+      openWrapper = wrapper
+      openMenu = menu
+      const bounds = trigger.getBoundingClientRect()
+      menu.style.minWidth = `${Math.min(Math.max(190, bounds.width), window.innerWidth - 16)}px`
+      positionPopup(menu, { x: bounds.left, y: bounds.bottom + 4 }, bounds, 'end', 300)
+      highlight(select.selectedIndex)
+    }
+    function choose(index: number): void {
+      if (select.matches(':disabled') || !select.options[index] || select.options[index].disabled)
+        return
+      select.selectedIndex = index
+      sync()
+      close()
+      trigger.focus({ preventScroll: true })
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    function move(direction: number): void {
+      let index = active + direction
+      while (index >= 0 && index < options.length) {
+        if (!select.options[index].disabled) {
+          highlight(index)
+          break
+        }
+        index += direction
+      }
+    }
+    trigger.addEventListener('click', () => (menu.hidden ? open() : close()), { signal })
+    trigger.addEventListener(
+      'keydown',
+      (event) => {
+        if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' '].includes(event.key)) {
+          event.preventDefault()
+          if (menu.hidden) open()
+          else if (event.key === 'Enter' || event.key === ' ') choose(active)
+          else if (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+            move(event.key === 'ArrowDown' ? 1 : -1)
+          else {
+            const enabled = Array.from(select.options)
+              .map((option, index) => (option.disabled ? -1 : index))
+              .filter((index) => index >= 0)
+            highlight(event.key === 'Home' ? enabled[0] : enabled.at(-1)!)
+          }
+        } else if (event.key === 'Escape' && !menu.hidden) {
+          event.preventDefault()
+          event.stopPropagation()
+          close()
+        } else if (event.key === 'Tab') close()
+        else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          const now = Date.now()
+          typed = (now - typedAt < 750 ? typed : '') + event.key.toLocaleLowerCase()
+          typed = typed.slice(-64)
+          typedAt = now
+          const index = Array.from(select.options).findIndex(
+            (option) => !option.disabled && option.text.toLocaleLowerCase().startsWith(typed),
+          )
+          if (index >= 0) {
+            event.preventDefault()
+            if (menu.hidden) choose(index)
+            else highlight(index)
+          }
+        }
+      },
+      { signal },
+    )
+    wrapper.addEventListener(
+      'focusout',
+      (event) => {
+        if (!(event.relatedTarget instanceof Node) || !wrapper.contains(event.relatedTarget))
+          close()
+      },
+      { signal },
+    )
+    select.addEventListener('change', sync, { signal })
+    sync()
+  }
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (
+        openWrapper &&
+        event.target instanceof Node &&
+        !openWrapper.contains(event.target) &&
+        !openMenu?.contains(event.target)
+      )
+        closeOpen?.()
+    },
+    { signal },
+  )
+  window.addEventListener('resize', () => closeOpen?.(), { signal })
+  document.addEventListener(
+    'scroll',
+    (event) => {
+      if (event.target !== openMenu) closeOpen?.()
+    },
+    { signal, capture: true },
+  )
+  return () => {
+    closeOpen?.()
+    lifecycle.abort()
+    for (const menu of menus) menu.remove()
+  }
+}

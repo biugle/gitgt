@@ -1,0 +1,239 @@
+---
+name: GitGT
+description: Compact desktop UI with a lightweight Appbox platform shell.
+sources:
+  paletteRegistry: src/theme/registry.json
+  paletteTokens: src/theme/palettes/
+  preferences: src/lib/settings.ts
+  typography: src/font-faces.css
+  product: app.config.json
+defaults:
+  appearance: system
+  lightPalette: default-light
+  darkPalette: dark-modern
+  uiFontSize: 14px
+  codeFontSize: 12px
+  codeFontFamily: system
+colors:
+  light-bg: '#ffffff'
+  light-panel: '#fafafa'
+  light-fg: '#242424'
+  light-accent: '#0a726e'
+  dark-bg: '#1f1f1f'
+  dark-panel: '#181818'
+  dark-fg: '#cccccc'
+  dark-accent: '#0078d4'
+---
+
+# GitGT design
+
+GitGT design rules are the authority for desktop layout, controls, typography and palettes. Appbox supplies the
+lightweight Tauri platform shell: window lifetime, native chrome, settings persistence and signed
+updates. Its earlier lavender sample UI is not the GitGT design system. SourceTree reference captures
+inform Git workflows and grouping; their proprietary assets are not part of the product.
+
+The desktop uses local SVG geometry, ordinary CSS, installed UI fonts and packaged code fonts. Keep the
+Git rendering domain separate from the platform shell and load it only for an active repository.
+Website presentation has its own [design record](site/DESIGN.md).
+
+## Color and appearance
+
+[The registry](src/theme/registry.json) provides the shared 21 palettes: nine light, eleven dark and one
+eye-care palette. Preferences save an appearance mode (`system`, `light`, `dark`) independently from
+the day and night palette IDs. System mode selects the appropriate slot when the OS scheme changes;
+the initial defaults are Default Light by day and Default Dark by night.
+
+Palette JSON owns UI colors. `src/theme/palettes.ts` maps them to the shared `--c-*` properties used by
+the shell and Git surfaces: content, panel, alternate panel, border, foreground, muted text, accent,
+accent foreground, hover, active, selection, success, warning, danger, activity bar, title bar, tab bar,
+status bar, active tab and overlay shadow. Components use these semantic properties rather than fixed
+palette colors. Swatches are small previews of the registered palettes.
+
+`data-theme` contains the actual palette ID. `data-scheme` and CSS `color-scheme` describe whether that
+palette is light or dark. The early [bootstrap](public/theme-boot.js) restores the last valid palette
+cache only when its scheme and selected slot still agree. If the OS scheme changed or a cache is
+invalid, the corresponding default palette establishes the first paint; authoritative preferences
+and the selected local palette load next. This cache never writes preferences or loads remote code.
+
+Default Light and Default Dark are available immediately. Other palettes load as local data on selection and
+reuse their loaded module. Palette previews do not instantiate an editor, terminal or Git view.
+
+## Typography
+
+UI and code/diff typography have independent size, weight and italic controls. The interface uses the
+system sans stack. Its configured size choices are 11–16px. Code and diffs use the selected monospace
+family, sizes 10–24px, weights 100–900, italic and optional ligatures. The interface defaults to 14px and diffs to 12px, both using system fonts with weight
+400 and normal style. Explicit saved selections take precedence over these first-use defaults. Headings and native chrome retain their role-specific hierarchy.
+
+[Local font faces](src/font-faces.css) package JetBrains Mono, Fira Code, IBM Plex Mono, Source Code Pro
+and Smiley Sans. Fonts are requested by CSS only when used; no network font service or font scanner is
+introduced. Consolas and the system choice use installed fonts with the configured fallback stack.
+Legacy custom family names remain compatible with saved preferences. Smiley Sans has an intrinsically
+slanted upstream glyph design. Available font files determine native weight and italic coverage;
+requested faces without a matching file use normal browser font matching or synthesis.
+
+Font files and their OFL notices stay together in distribution. The font list and allowed typography
+values come from `app.config.json`; preference normalization stays in `src/lib/settings.ts`.
+
+## Desktop layout
+
+The frame follows the shared compact activity/navigation and workspace arrangement while preserving native
+window controls. Repository groups occupy the first row and repository tabs the second. Closing a tab
+releases its Git view; it leaves the worktree on disk. File state is a dedicated staging/diff/commit
+surface, and history is a separate graph/filter/details surface.
+
+Welcome places repository creation/opening, recent repositories and project groups in the workspace.
+Settings use a compact left navigation and a scrolling content column. Appearance presents mode pills,
+day/night palette slots, grouped swatch choices and distinct code/UI typography previews. Controls
+retain their focused target when settings redraw after a change. The workspace menu is anchored to its
+trigger as a nonmodal popover and closes on dismissal without blocking unrelated controls.
+
+At smaller widths, preserve accessible action names, readable text and scrollable content. Do not
+allow small status text to become the default action size. Native captions, system scrollbars and
+pointer/text/disabled cursors retain platform behavior. A browser preview explains unavailable native
+Git operations.
+
+## Components and motion
+
+Optional Git-flow, LFS and file-history tools use the shared transient dialog shell: fixed header/footer,
+bounded body, consistent two-column fields, searchable selectors and no unsolicited microcopy.
+Icon close actions and truncated paths/subjects expose full tooltips. Escape/focus/Tab follow native
+control conventions; active writes cannot be dismissed, and read-only dialogs release their reads and
+virtualized previews on close. Missing optional tools are an explicit unavailable state, not an
+installation prompt or a forced default.
+
+Use compact aligned controls, restrained borders and consistent surface spacing. Palette-provided shadow is
+available for transient overlays; ordinary content remains flat. Do not add gradients, blur, decorative illustration, background animation or continuous render loops to desktop pages. User-requested Gravatar images and Git image previews are bounded feature content. Version/title heart feedback and refresh rotation are brief and respect reduced motion. The user-requested memory number uses a subtle CSS heartbeat with pauses, stops hidden/reduced-motion, and stays one text size smaller with reserved scale space.
+
+Keyboard focus must remain visible. Selected palette buttons expose `aria-pressed`; settings navigation
+exposes its current page; switches expose their name and checked state. The shared select enhancer
+preserves native values, keyboard choice/cancel, disabled state and focus restoration. Destructive
+worktree operations describe their consequences and require a separate confirmation. Still-open,
+locked and stale worktrees refuse deletion with recovery information.
+
+Control feedback remains brief. Both OS and application reduced-motion settings remove unnecessary
+transitions without changing state. Page disposal removes listeners and cancels abandoned feature
+reads. No idle polling or hidden WebView supports appearance. A separately enabled status refresh runs only for the visible focused active project.
+
+## Identity and evidence
+
+The original [GitGT mark](docs/logo.md) has a recognizable, balanced tree canopy with five equal circular endpoints,
+a central trunk, two parallel lower worktree lines with a small centered crossbar and a subtly rounded group base.
+Its circular construction uses golden ratios and equal padding on all four sides. The application asset has only charcoal and off-white; the transparent
+and black variants share its geometry. Welcome and About use the same canonical two-color application asset. Generic Git and grouping icons retain their own meanings.
+
+Earlier Appbox welcome/settings captures at 1440×900 and 390×844 are source-reference evidence. They
+do not validate the current current GitGT UI. Actual GitGT checks and their scope belong in
+[verification](docs/verification.md); source metadata and defaults are not a claim of native GUI,
+installer, memory or signed-upgrade acceptance.
+
+## Alignment contract
+
+- Form inputs and selects use 32px frames; compact filters, picker chips and menu rows use 28px.
+  Compact input/picker helpers replace the standard height instead of stacking conflicting Tailwind
+  height utilities. Checkbox tracks are 14×14px with zero browser margin/padding; the 10px mark shares
+  their center. Switches keep the 32×18px track and 14px thumb.
+- Toolbar actions share a responsive 64–84×48px grid (equal widths within the window), a 20px icon row and a 16px label row. Short localized labels
+  keep this grid readable while accessible names/tooltips retain the complete action.
+- Font steppers and weight pickers occupy the same 92×28px control column. Theme and font choices
+  use fixed grid tracks; sparse groups retain those tracks rather than stretching one option.
+- File/tree rows reserve equal checkbox, status/disclosure and icon columns. Icons and controls
+  align through flex/grid centers rather than manual offsets or font baselines.
+- Dropdown surfaces use the same muted border, radius, 28px row spacing, neutral selected fill and
+  accent checkmark in shell and Git views. Application language has a single entry in system settings; Git views follow it.
+
+## Popup placement
+
+Dropdowns measure the trigger and their content rather than guessing an offset. They use a 4px gap,
+flip above when the lower space is insufficient, and retain an 8px viewport edge. Long menus scroll
+within the chosen space. Right-click menus use the pointer. Native/fallback dialog popups convert
+viewport coordinates to the actual fixed containing block; React menus remain in their owning modal
+for accessibility. Scroll/resize dismiss transient menus and disposal removes observers/listeners.
+
+The local sidebar stays compact without a bottom search input. Branch search and operations live in
+the shared shared branch dialog, opened from the status-bar branch name or all-branches row.
+
+## Tooltips, inputs and workspace chrome
+
+Every icon-only action has an accessible name and a hover/focus tooltip. Ellipsized text exposes its
+complete text. The delegated tooltip layer loads on first interaction and measures only its current
+target, including disabled controls and modal content; it does not scan, poll or observe the whole page.
+
+Text fields clear browser-native appearance, margins and shadows. Standard fields use 32px frames,
+compact fields 28px. A focused text field has one accent border; button/checkbox keyboard focus remains
+visible. Commit/saved-search popups reserve a stable 370px frame, clamp to available space and position
+before becoming visible, so loading or filtering cannot flip the popup after its first paint.
+
+The titlebar's right edge contains Home, Restart and Settings before platform caption controls.
+Group and project rows have separate horizontal scroll strips; add actions remain at the right edge.
+Pinned groups/tabs occupy the left strip, with their own bounded scrolling when necessary. Context
+menus toggle pinning, which persists across reopening. Dragging preserves pin state, shows a dashed
+source placeholder and destination outline, and scrolls near strip edges. Groups open all their open
+projects in one independent window through their context menu; that window does not replace the main
+window's workspace configuration.
+
+Settings retain their scroll position when the same section redraws after a preference edit. Changing
+sections starts at the top. Focus restoration uses preventScroll, including enhanced select controls.
+
+## Recent project and footer layout
+
+Welcome uses two equal recent-project columns and at most six cards. More opens the bounded complete
+local project record with name/path/group search; long values expose full text tooltips. Clickable
+labels and controls use pointer cursors, selectable/editable content uses text cursors. Search fields
+have no decorative magnifier and the WebView's default Back/Reload context menu is disabled.
+
+The title single-click opens the most recent workspace; double-click opens Home. An empty recent
+list uses the same brief heart feedback as the footer version. Git busy text appears brightly in the
+title until completion. Refresh rotates for at least 500 ms. Group/project drag uses an unchanged
+native drag ghost with a dashed source placeholder; blank-row double-click adds a group/project.
+Workspace metadata updates merge by project/group identity across windows, retaining other windows'
+projects and fields. Nested context menus retain their parent, with Escape dismissing the top layer.
+The Window menu provides a new blank Home window and Hide without closing the process/state.
+
+Current-branch tracking labels share the accent foreground contrast; detached HEAD uses the same
+badge treatment. File-type icons use the compact bundled Material suffix atlas with generic folders, while status
+letters independently retain change colors. Submodules use nested frames, distinct from grouping and worktree glyphs. Diff row
+selection uses a faint overlay and retains red/green semantics. Split diff panes contain long lines
+independently. Drag ghosts retain a solid border; the vacated source slot uses a dashed placeholder.
+Footer memory text has slightly stronger foreground contrast, and Install update sits beside version.
+
+Global preference controls form one Switch group. Existing extended Git modes remain unchanged until
+that setting is edited. Conflict rows and resolution controls use a warm
+orange exclamation glyph, distinct from ordinary deletions. Clone source inputs show an inline loading,
+green-valid or red-invalid state and include HTTPS, SSH/scp and Git protocol examples. About's complete
+preference path aligns right; its blue repository link includes an external-navigation glyph.
+
+Reference emphasis follows current HEAD/branch > other locals > remote HEAD > remote branches >
+local tags > remote tags. Multi-source prefixes have distinct theme-adapted colors; a single source
+keeps uniform remote text and omits tag prefixes. Both ahead/behind metrics appear beside local refs.
+Deletion prompts use secondary text with spaces around the brighter, bold target name.
+
+Remote branches use warm emphasis above neutral local/source tags. Multiple source prefixes use subtly tinted blue/violet tones. Ahead and behind occupy separate contrasting bordered badges with direction arrows and spacing, including on the current branch.
+
+History overflow counters contain tags only. Every branch/HEAD decoration is retained. Current branch/HEAD badges lead local branches, then remote HEAD and other remote branches, then local/source tags. Names use adaptive middle ellipsis inside the existing column; short local names are protected and every full name is available on hover. Tags alone may enter +N. Columns never expand because of decorations; extreme density can scroll inside the bounded badge strip.
+
+Conflict resolution is named separately from ordinary unified diff. It keeps the complete working
+file context and normal HEAD-relative additions/deletions around conflict blocks. Each remaining
+block shows labeled current/ours (red) and incoming/theirs (green) source panels, including an empty
+side for deletion conflicts, with theme-aware borders/tints. Color identifies the source, not an
+automatic deletion decision. Per-block and remaining-file resolution behavior is unchanged.
+
+Shared Git concepts follow SourceTree terminology in English and Chinese; GitGT-specific workspace
+concepts keep their own names. Action/title labels omit trailing ellipses; prompts/progress retain
+necessary punctuation. Do not show extra explanatory microcopy under ordinary controls. Actual
+status/error text, remote URLs on hover and warnings required by an active setting stay available.
+
+Configuration navigation uses short single-line labels, 28px rows and complete tooltips. Compact toolbar/menu labels stay on one line and ellipsize inside their allocated
+width. Settings labels may use two lines; editable content, Git output and error/detail bodies retain
+their own scrolling/selection behavior. No label expands the window, column or control bounds.
+
+Graph lane and branch labels share a color source. Emphasis is expressed through fill, border strength
+and weight, not a different unrelated hue: current/HEAD > locals > remote HEAD > remotes > local tags >
+remote tags. Multiple source prefixes retain subtle differentiation. Filled current labels select a
+contrasting foreground from the actual theme color; theme changes do not add polling or per-row listeners.
+
+Filled Git actions use shared normal/hover foreground-background pairs. A palette update computes
+contrasting text once for primary and destructive colors; ordinary neutral hover styles cannot replace
+their backgrounds. Disabled actions use an opaque subdued foreground/panel pair, without fading white
+text into a light surface. Shell primary hover preserves the text/background contrast and uses a small
+inset edge highlight. Every shipped palette has readable accent foregrounds.

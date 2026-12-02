@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest a focused improvement.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: User problem
+      description: Explain the task and why existing behavior does not cover it.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed behavior and resource impact
+      description: Keep the template lightweight; include alternatives and meaningful tradeoffs.
+    validations:
+      required: true

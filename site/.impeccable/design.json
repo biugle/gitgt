@@ -1,0 +1,526 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T02:38:13.627879+00:00",
+  "title": "Design System: Appbox Website",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Lavender Accent",
+        "tonalRamp": [
+          "oklch(15% 0.0365 304.31)",
+          "oklch(25% 0.0669 304.31)",
+          "oklch(35% 0.0973 304.31)",
+          "oklch(45% 0.1216 304.31)",
+          "oklch(60% 0.1216 304.31)",
+          "oklch(72% 0.1034 304.31)",
+          "oklch(85% 0.0608 304.31)",
+          "oklch(95% 0.0243 304.31)"
+        ]
+      },
+      "accent-fg": {
+        "role": "primary",
+        "displayName": "Accent Foreground",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.00)",
+          "oklch(25% 0.0000 0.00)",
+          "oklch(35% 0.0000 0.00)",
+          "oklch(45% 0.0000 0.00)",
+          "oklch(60% 0.0000 0.00)",
+          "oklch(72% 0.0000 0.00)",
+          "oklch(85% 0.0000 0.00)",
+          "oklch(95% 0.0000 0.00)"
+        ]
+      },
+      "accent-strong": {
+        "role": "primary",
+        "displayName": "Deep Lavender",
+        "tonalRamp": [
+          "oklch(15% 0.0345 303.87)",
+          "oklch(25% 0.0632 303.87)",
+          "oklch(35% 0.0920 303.87)",
+          "oklch(45% 0.1150 303.87)",
+          "oklch(60% 0.1150 303.87)",
+          "oklch(72% 0.0977 303.87)",
+          "oklch(85% 0.0575 303.87)",
+          "oklch(95% 0.0230 303.87)"
+        ]
+      },
+      "active": {
+        "role": "primary",
+        "displayName": "Lavender Wash",
+        "tonalRamp": [
+          "oklch(15% 0.0080 302.56)",
+          "oklch(25% 0.0146 302.56)",
+          "oklch(35% 0.0213 302.56)",
+          "oklch(45% 0.0266 302.56)",
+          "oklch(60% 0.0266 302.56)",
+          "oklch(72% 0.0226 302.56)",
+          "oklch(85% 0.0133 302.56)",
+          "oklch(95% 0.0053 302.56)"
+        ]
+      },
+      "selection": {
+        "role": "primary",
+        "displayName": "Selection Wash",
+        "tonalRamp": [
+          "oklch(15% 0.0128 303.65)",
+          "oklch(25% 0.0235 303.65)",
+          "oklch(35% 0.0342 303.65)",
+          "oklch(45% 0.0427 303.65)",
+          "oklch(60% 0.0427 303.65)",
+          "oklch(72% 0.0363 303.65)",
+          "oklch(85% 0.0214 303.65)",
+          "oklch(95% 0.0085 303.65)"
+        ]
+      },
+      "accent-line": {
+        "role": "primary",
+        "displayName": "Lavender Stroke",
+        "tonalRamp": [
+          "oklch(15% 0.0096 306.15)",
+          "oklch(25% 0.0175 306.15)",
+          "oklch(35% 0.0255 306.15)",
+          "oklch(45% 0.0319 306.15)",
+          "oklch(60% 0.0319 306.15)",
+          "oklch(72% 0.0271 306.15)",
+          "oklch(85% 0.0159 306.15)",
+          "oklch(95% 0.0064 306.15)"
+        ]
+      },
+      "stage": {
+        "role": "primary",
+        "displayName": "Pale Lavender Stage",
+        "tonalRamp": [
+          "oklch(15% 0.0068 305.60)",
+          "oklch(25% 0.0124 305.60)",
+          "oklch(35% 0.0181 305.60)",
+          "oklch(45% 0.0226 305.60)",
+          "oklch(60% 0.0226 305.60)",
+          "oklch(72% 0.0192 305.60)",
+          "oklch(85% 0.0113 305.60)",
+          "oklch(95% 0.0045 305.60)"
+        ]
+      },
+      "support": {
+        "role": "primary",
+        "displayName": "Quiet Lavender Surface",
+        "tonalRamp": [
+          "oklch(15% 0.0042 304.14)",
+          "oklch(25% 0.0077 304.14)",
+          "oklch(35% 0.0112 304.14)",
+          "oklch(45% 0.0139 304.14)",
+          "oklch(60% 0.0139 304.14)",
+          "oklch(72% 0.0119 304.14)",
+          "oklch(85% 0.0070 304.14)",
+          "oklch(95% 0.0028 304.14)"
+        ]
+      },
+      "code-accent": {
+        "role": "primary",
+        "displayName": "Light Lavender",
+        "tonalRamp": [
+          "oklch(15% 0.0333 304.02)",
+          "oklch(25% 0.0610 304.02)",
+          "oklch(35% 0.0888 304.02)",
+          "oklch(45% 0.1110 304.02)",
+          "oklch(60% 0.1110 304.02)",
+          "oklch(72% 0.0943 304.02)",
+          "oklch(85% 0.0555 304.02)",
+          "oklch(95% 0.0222 304.02)"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Page Ground",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.00)",
+          "oklch(25% 0.0000 0.00)",
+          "oklch(35% 0.0000 0.00)",
+          "oklch(45% 0.0000 0.00)",
+          "oklch(60% 0.0000 0.00)",
+          "oklch(72% 0.0000 0.00)",
+          "oklch(85% 0.0000 0.00)",
+          "oklch(95% 0.0000 0.00)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Field Surface",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.00)",
+          "oklch(25% 0.0000 0.00)",
+          "oklch(35% 0.0000 0.00)",
+          "oklch(45% 0.0000 0.00)",
+          "oklch(60% 0.0000 0.00)",
+          "oklch(72% 0.0000 0.00)",
+          "oklch(85% 0.0000 0.00)",
+          "oklch(95% 0.0000 0.00)"
+        ]
+      },
+      "fg": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "tonalRamp": [
+          "oklch(15% 0.0055 289.76)",
+          "oklch(25% 0.0100 289.76)",
+          "oklch(35% 0.0146 289.76)",
+          "oklch(45% 0.0182 289.76)",
+          "oklch(60% 0.0182 289.76)",
+          "oklch(72% 0.0155 289.76)",
+          "oklch(85% 0.0091 289.76)",
+          "oklch(95% 0.0036 289.76)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Quiet Ink",
+        "tonalRamp": [
+          "oklch(15% 0.0061 296.26)",
+          "oklch(25% 0.0113 296.26)",
+          "oklch(35% 0.0164 296.26)",
+          "oklch(45% 0.0205 296.26)",
+          "oklch(60% 0.0205 296.26)",
+          "oklch(72% 0.0174 296.26)",
+          "oklch(85% 0.0102 296.26)",
+          "oklch(95% 0.0041 296.26)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Divider",
+        "tonalRamp": [
+          "oklch(15% 0.0025 301.35)",
+          "oklch(25% 0.0046 301.35)",
+          "oklch(35% 0.0067 301.35)",
+          "oklch(45% 0.0083 301.35)",
+          "oklch(60% 0.0083 301.35)",
+          "oklch(72% 0.0071 301.35)",
+          "oklch(85% 0.0042 301.35)",
+          "oklch(95% 0.0017 301.35)"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Hover Ground",
+        "tonalRamp": [
+          "oklch(15% 0.0025 301.35)",
+          "oklch(25% 0.0046 301.35)",
+          "oklch(35% 0.0066 301.35)",
+          "oklch(45% 0.0083 301.35)",
+          "oklch(60% 0.0083 301.35)",
+          "oklch(72% 0.0070 301.35)",
+          "oklch(85% 0.0041 301.35)",
+          "oklch(95% 0.0017 301.35)"
+        ]
+      },
+      "download-muted": {
+        "role": "neutral",
+        "displayName": "Download Quiet Ink",
+        "tonalRamp": [
+          "oklch(15% 0.0196 307.54)",
+          "oklch(25% 0.0359 307.54)",
+          "oklch(35% 0.0523 307.54)",
+          "oklch(45% 0.0653 307.54)",
+          "oklch(60% 0.0653 307.54)",
+          "oklch(72% 0.0555 307.54)",
+          "oklch(85% 0.0327 307.54)",
+          "oklch(95% 0.0131 307.54)"
+        ]
+      },
+      "scrollbar": {
+        "role": "neutral",
+        "displayName": "Scrollbar",
+        "tonalRamp": [
+          "oklch(15% 0.0096 304.18)",
+          "oklch(25% 0.0176 304.18)",
+          "oklch(35% 0.0256 304.18)",
+          "oklch(45% 0.0320 304.18)",
+          "oklch(60% 0.0320 304.18)",
+          "oklch(72% 0.0272 304.18)",
+          "oklch(85% 0.0160 304.18)",
+          "oklch(95% 0.0064 304.18)"
+        ]
+      },
+      "code-bg": {
+        "role": "neutral",
+        "displayName": "Command Ground",
+        "tonalRamp": [
+          "oklch(15% 0.0045 291.02)",
+          "oklch(25% 0.0083 291.02)",
+          "oklch(35% 0.0120 291.02)",
+          "oklch(45% 0.0150 291.02)",
+          "oklch(60% 0.0150 291.02)",
+          "oklch(72% 0.0128 291.02)",
+          "oklch(85% 0.0075 291.02)",
+          "oklch(95% 0.0030 291.02)"
+        ]
+      },
+      "code-fg": {
+        "role": "neutral",
+        "displayName": "Command Ink",
+        "tonalRamp": [
+          "oklch(15% 0.0020 295.45)",
+          "oklch(25% 0.0037 295.45)",
+          "oklch(35% 0.0054 295.45)",
+          "oklch(45% 0.0067 295.45)",
+          "oklch(60% 0.0067 295.45)",
+          "oklch(72% 0.0057 295.45)",
+          "oklch(85% 0.0034 295.45)",
+          "oklch(95% 0.0013 295.45)"
+        ]
+      },
+      "code-scrollbar": {
+        "role": "neutral",
+        "displayName": "Command Scrollbar",
+        "tonalRamp": [
+          "oklch(15% 0.0096 299.48)",
+          "oklch(25% 0.0175 299.48)",
+          "oklch(35% 0.0255 299.48)",
+          "oklch(45% 0.0319 299.48)",
+          "oklch(60% 0.0319 299.48)",
+          "oklch(72% 0.0271 299.48)",
+          "oklch(85% 0.0159 299.48)",
+          "oklch(95% 0.0064 299.48)"
+        ]
+      },
+      "overlay": {
+        "role": "neutral",
+        "displayName": "Modal Veil",
+        "tonalRamp": [
+          "oklch(15% 0.0051 307.50)",
+          "oklch(25% 0.0093 307.50)",
+          "oklch(35% 0.0136 307.50)",
+          "oklch(45% 0.0169 307.50)",
+          "oklch(60% 0.0169 307.50)",
+          "oklch(72% 0.0144 307.50)",
+          "oklch(85% 0.0085 307.50)",
+          "oklch(95% 0.0034 307.50)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Product Display",
+        "purpose": "Fluid product heading with a short balanced measure."
+      },
+      "guide-display": {
+        "displayName": "Guide Display",
+        "purpose": "A quieter guide introduction in the same local sans stack."
+      },
+      "headline": {
+        "displayName": "Section Headline",
+        "purpose": "Main product sections with a balanced short measure."
+      },
+      "gallery-title": {
+        "displayName": "Gallery Title",
+        "purpose": "The compact heading beside screenshot context."
+      },
+      "guide-title": {
+        "displayName": "Guide Section Title",
+        "purpose": "Repeated guide sections with generous spacing."
+      },
+      "title": {
+        "displayName": "Platform Title",
+        "purpose": "Platform names; feature subheadings use a smaller local variant."
+      },
+      "body": {
+        "displayName": "Website Body",
+        "purpose": "Open reading scale for the product page and guide."
+      },
+      "body-small": {
+        "displayName": "Supporting Body",
+        "purpose": "Navigation, short section context and release text."
+      },
+      "control": {
+        "displayName": "Action Label",
+        "purpose": "Main and secondary website buttons."
+      },
+      "select": {
+        "displayName": "Native Select",
+        "purpose": "Compact language and platform selectors."
+      },
+      "label": {
+        "displayName": "Quiet Label",
+        "purpose": "Screenshot tools, versions and subordinate metadata."
+      },
+      "metadata": {
+        "displayName": "Checksum Metadata",
+        "purpose": "Compact checksum affordances, never ordinary reading text."
+      },
+      "code-action": {
+        "displayName": "Command Action",
+        "purpose": "Copy control on dark command blocks."
+      },
+      "code": {
+        "displayName": "Local Monospace",
+        "purpose": "Commands; checksum values inherit their compact surrounding size."
+      }
+    },
+    "shadows": [
+      {
+        "name": "screenshot-frame",
+        "value": "0 28px 56px -20px #3e27543d",
+        "purpose": "Only the real screenshot frame in the lavender stage; enlargement removes it."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-view",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The stylesheet's --ease property for screenshot reorientation."
+      },
+      {
+        "name": "screenshot-reframe",
+        "value": "transform 450ms var(--ease)",
+        "purpose": "Pointer hover or keyboard focus returns the perspective screenshot to a flat plane."
+      },
+      {
+        "name": "screenshot-perspective",
+        "value": "rotateX(4deg) rotateY(-6deg)",
+        "purpose": "A static screenshot pose within a 1800px perspective container; no resting animation."
+      },
+      {
+        "name": "anchor-scroll",
+        "value": "scroll-behavior: smooth",
+        "purpose": "Scrolling caused by explicit anchor navigation."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "scroll-behavior: auto; transition: none; transform: none",
+        "purpose": "The reduced-motion media query removes smooth scrolling and the screenshot perspective transition/pose."
+      },
+      {
+        "name": "visible-slideshow",
+        "value": "presentation.rotationMs",
+        "purpose": "One configured timeout only while visible and unattended; interaction, comparison, detail and reduced motion pause it."
+      },
+      {
+        "name": "screenshot-arrive",
+        "value": "240ms var(--ease)",
+        "purpose": "A brief already-visible image arrival during local screenshot changes; reduced motion disables it."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "medium",
+        "value": "900px"
+      },
+      {
+        "name": "narrow",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary download action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main platform download uses lavender fill, aligned text and the authored arrow.",
+      "html": "<a class=\"ds-primary\" href=\"#download\">查看下载<svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12h16m-6-6 6 6-6 6\"/></svg></a>",
+      "css": ".ds-primary{display:inline-flex;align-items:center;justify-content:center;gap:20px;min-height:46px;padding:11px 18px;border-radius:8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',sans-serif;font-size:14px;font-weight:500;line-height:1.65;text-decoration:none;cursor:pointer;background:var(--accent,#76529e);color:var(--accent-fg,#fff)}.ds-primary:hover{background:#624187}.ds-primary svg{display:block;flex-shrink:0}.ds-primary:focus-visible{outline:2px solid var(--accent,#76529e);outline-offset:4px}.ds-primary[aria-disabled='true']{cursor:not-allowed;opacity:.5}"
+    },
+    {
+      "name": "Secondary guide action",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A quiet outlined action leads to the guide with the same website control geometry.",
+      "html": "<a class=\"ds-secondary\" href=\"./guide.html\">阅读开发指南<svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12h16m-6-6 6 6-6 6\"/></svg></a>",
+      "css": ".ds-secondary{display:inline-flex;align-items:center;justify-content:center;gap:20px;min-height:46px;padding:11px 18px;border-radius:8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',sans-serif;font-size:14px;font-weight:500;line-height:1.65;text-decoration:none;cursor:pointer;border:1px solid #d7cde3;background:transparent;color:var(--accent,#76529e)}.ds-secondary:hover{background:#e7e0f3}.ds-secondary svg{display:block;flex-shrink:0}.ds-secondary:focus-visible{outline:2px solid var(--accent,#76529e);outline-offset:4px}.ds-secondary[aria-disabled='true']{cursor:not-allowed;opacity:.5}"
+    },
+    {
+      "name": "Shared language select",
+      "kind": "input",
+      "refersTo": "native-select",
+      "description": "Styled native-value control shared by the shell, language and platform fields.",
+      "html": "<button class=\"ds-select\" role=\"combobox\" aria-expanded=\"false\" aria-label=\"语言\"><span>简体中文</span><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m6 9 6 6 6-6\"/></svg></button>",
+      "css": ".ds-select{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:34px;padding:5px 11px;border:1px solid var(--line,#e5e3e9);background:var(--surface,#fff);border-radius:6px;color:var(--fg,#292832);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',sans-serif;font-size:13px;line-height:1.65;cursor:pointer}.ds-select svg{flex:0 0 14px;color:var(--muted,#6b6875)}.ds-select:hover{background:var(--hover,#e9e7ed)}.ds-select:focus-visible{outline:2px solid var(--accent,#76529e);outline-offset:4px}.ds-select:disabled{cursor:not-allowed;opacity:.48}"
+    },
+    {
+      "name": "Screenshot view choices",
+      "kind": "chip",
+      "refersTo": "segmented-button",
+      "description": "Bordered wrapping view groups use aria-pressed to expose the selected lavender segment.",
+      "html": "<div class=\"ds-segmented\" role=\"group\" aria-label=\"展示方式\"><button class=\"ds-segment\" aria-pressed=\"true\">立体</button><button class=\"ds-segment\" aria-pressed=\"false\">平面</button><button class=\"ds-segment\" aria-pressed=\"false\">明暗对比</button></div>",
+      "css": ".ds-segmented{display:flex;flex-wrap:wrap;gap:3px;padding:4px;border:1px solid var(--line,#e5e3e9);border-radius:9px}.ds-segment{min-height:34px;padding:7px 13px;border:0;border-radius:5px;background:none;color:#292832;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',sans-serif;font-size:12px;line-height:1.65;cursor:pointer}.ds-segment:hover{background:#e9e7ed}.ds-segment[aria-pressed='true']{background:#e7e0f3;color:#624187}.ds-segment:focus-visible{outline:2px solid var(--accent,#76529e);outline-offset:4px}.ds-segment:disabled{cursor:not-allowed;opacity:.5}@media(max-width:640px){.ds-segment{padding-inline:10px}}"
+    },
+    {
+      "name": "Compact website navigation",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "Plain text links identify interface, downloads and the guide; the current guide remains semantic.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"导航\"><a class=\"ds-nav-link\" href=\"#showcase\">界面</a><a class=\"ds-nav-link\" href=\"#download\">下载</a><a class=\"ds-nav-link\" href=\"./guide.html\" aria-current=\"page\">开发者</a></nav>",
+      "css": ".ds-nav{display:flex;gap:26px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',sans-serif;font-size:14px;line-height:1.65;color:#292832}.ds-nav-link{color:inherit;text-decoration:none;text-underline-offset:4px;cursor:pointer}.ds-nav-link:hover{color:var(--accent,#76529e)}.ds-nav-link:focus-visible{outline:2px solid var(--accent,#76529e);outline-offset:4px}@media(max-width:900px){.ds-nav{gap:16px}}@media(max-width:640px){.ds-nav{width:100%;justify-content:space-between;font-size:12px}.ds-nav-link{min-height:30px;padding-top:4px}}"
+    },
+    {
+      "name": "Screenshot text action",
+      "kind": "button",
+      "refersTo": "text-link",
+      "description": "Compact enlargement and retry actions use accent text and an understated hover underline.",
+      "html": "<button class=\"ds-text-link\">放大截图<svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5\"/></svg></button>",
+      "css": ".ds-text-link{display:inline-flex;align-items:center;gap:8px;padding:6px 8px;border:0;background:none;color:var(--accent,#76529e);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',sans-serif;font-size:12px;line-height:1.65;text-underline-offset:4px;cursor:pointer}.ds-text-link:hover{text-decoration:underline}.ds-text-link svg{display:block;flex-shrink:0}.ds-text-link:focus-visible{outline:2px solid var(--accent,#76529e);outline-offset:4px}.ds-text-link:disabled{cursor:not-allowed;opacity:.5}"
+    },
+    {
+      "name": "Installer download tile",
+      "kind": "card",
+      "refersTo": "download-tile",
+      "description": "Actual format, architecture and file size align with the arrow. Preview data follows the supplied local capture; runtime values come from the manifest.",
+      "html": "<a class=\"ds-download\" href=\"#download\"><span><strong class=\"ds-download-format\">ZIP</strong><small class=\"ds-download-meta\">ARM64 · 2.5 MiB</small></span><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 12h16m-6-6 6 6-6 6\"/></svg></a>",
+      "css": ".ds-download{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:78px;padding:16px;border-radius:8px;background:#f1edf7;color:#624187;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',sans-serif;font-size:16px;line-height:1.65;text-decoration:none;cursor:pointer}.ds-download:hover{background:#e7e0f3}.ds-download-format,.ds-download-meta{display:block}.ds-download-format{font-weight:700}.ds-download-meta{font-size:12px;color:#6b577e}.ds-download svg{display:block;flex-shrink:0}.ds-download:focus-visible{outline:2px solid var(--accent,#76529e);outline-offset:4px}"
+    },
+    {
+      "name": "Guide command block",
+      "kind": "card",
+      "refersTo": "code-block",
+      "description": "A dark local-monospace command surface scrolls long lines and keeps its explicit copy action.",
+      "html": "<div class=\"ds-code-block\"><pre class=\"ds-code-pre\"><code class=\"ds-code\">pnpm install --frozen-lockfile\\npnpm app:dev\\npnpm site:dev</code></pre><button class=\"ds-code-copy\">复制命令</button></div>",
+      "css": ".ds-code-block{position:relative;padding:28px 24px;border-radius:10px;background:#222129;color:#eeedf2}.ds-code-pre{margin:0;overflow:auto;padding-bottom:20px;scrollbar-color:#514b5e transparent}.ds-code{font-family:'SFMono-Regular',Consolas,'Liberation Mono',monospace;font-size:13px;line-height:1.8;font-variant-numeric:tabular-nums}.ds-code-copy{display:block;margin-left:auto;min-height:28px;padding:3px 8px;border:0;background:none;color:#bc9be6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',sans-serif;font-size:11px;line-height:1.65;cursor:pointer}.ds-code-copy:focus-visible{outline:2px solid var(--accent,#76529e);outline-offset:4px}.ds-code-copy:disabled{cursor:not-allowed;opacity:.5}@media(max-width:640px){.ds-code-block{padding:20px 16px}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Quiet Desktop Foundation",
+    "overview": "The website expresses Appbox's established Tide-derived identity through cool neutral ground, lavender\nactions, aligned controls and local system typography. Larger reading and display roles make the same\nquiet vocabulary legible outside the compact desktop shell.\n\nReal interface captures supply the imagery. A pale lavender stage and one screenshot shadow give those\ncaptures depth; ordinary sections remain calm and flat. Interaction is inexpensive, user-driven and\ncompatible with reduced motion. Design metadata stays outside website assets and the desktop bundle.",
+    "keyCharacteristics": [
+      "Cool neutral page ground with lavender actions, selection and screenshot backing.",
+      "A single local sans stack, with local monospace for commands and checksums.",
+      "Spacious website hierarchy alongside compact, plainly labelled controls.",
+      "Real screenshot surfaces with controlled perspective, comparison and enlargement.",
+      "Tonal containers and dividers, with depth confined to the screenshot frame.",
+      "Responsive reflow, shared native-value dropdowns, system appearance and visible keyboard focus."
+    ],
+    "rules": [
+      {
+        "name": "The One Stack Rule",
+        "body": "Use local system sans for website prose and controls; reserve local monospace\nfor commands and checksums.",
+        "section": "typography"
+      },
+      {
+        "name": "The Website Scale Rule",
+        "body": "Use this file's reading, display and corner tokens for website pages; retain\nthe desktop design inside actual interface captures.",
+        "section": "typography"
+      },
+      {
+        "name": "The Scoped Depth Rule",
+        "body": "Confine the recorded shadow and perspective to the screenshot frame; use\ntone, borders and whitespace for ordinary website sections and controls.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use website tokens for `site/` and desktop tokens for the application.",
+      "Do keep system-local typography and the authored SVG geometry.",
+      "Do retain actual screenshot proportions and raster provenance.",
+      "Do preserve labelled native-value controls, selected state and visible keyboard focus.",
+      "Do allow translated controls and navigation to wrap at narrow widths.",
+      "Do pause configured screenshot rotation for interaction, respect reduced motion and exclude design metadata from runtime assets."
+    ],
+    "donts": [
+      "Don't add bundled fonts, icon packages or an animation framework.",
+      "Don't spread the screenshot shadow or perspective onto ordinary website sections.",
+      "Don't add idle effects or background loops outside the explicitly requested visible screenshot carousel.",
+      "Don't substitute fabricated interface artwork for the product captures.",
+      "Don't turn compact checksum/version typography into ordinary body or action text.",
+      "Don't conceal unavailable downloads or failed copy/request outcomes."
+    ]
+  }
+}

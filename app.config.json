@@ -1,0 +1,63 @@
+{
+  "name": "GitGT",
+  "identifier": "dev.gitgt.desktop",
+  "version": "0.1.0",
+  "description": "A lightweight Git desktop client",
+  "repository": "biugle/gitgt",
+  "window": { "width": 1440, "height": 900, "minWidth": 900, "minHeight": 600 },
+  "updates": {
+    "enabled": true,
+    "publicKey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ5QzYzODk2NDkwRTMzMzcKUldRM013NUpsampHMlhBRXhFOVlGeVlwSlVFUnR6VWpySjllWHgxSnVrVG1yQ2VWYnRQYnMwc2UK",
+    "endpoint": "https://github.com/biugle/gitgt/releases/latest/download/latest.json"
+  },
+  "budgets": { "initialGzipBytes": 32768, "totalGzipBytes": 524288, "runtimeDependencyLimit": 5 },
+  "category": "DeveloperTool",
+  "preferences": { "maxBytes": 131072 },
+  "appearance": {
+    "fontFamilies": [
+      {
+        "id": "jetbrains",
+        "label": "JetBrains Mono",
+        "family": "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Hiragino Sans', 'Apple SD Gothic Neo', monospace"
+      },
+      {
+        "id": "fira",
+        "label": "Fira Code",
+        "family": "'Fira Code', ui-monospace, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Hiragino Sans', 'Apple SD Gothic Neo', monospace"
+      },
+      {
+        "id": "consolas",
+        "label": "Consolas",
+        "family": "'Consolas', ui-monospace, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Hiragino Sans', 'Apple SD Gothic Neo', monospace"
+      },
+      {
+        "id": "smiley-sans",
+        "label": "Smiley Sans",
+        "family": "'Smiley Sans', ui-monospace, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Hiragino Sans', 'Apple SD Gothic Neo', monospace"
+      },
+      {
+        "id": "ibm-plex",
+        "label": "IBM Plex Mono",
+        "family": "'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Hiragino Sans', 'Apple SD Gothic Neo', monospace"
+      },
+      {
+        "id": "source-code",
+        "label": "Source Code Pro",
+        "family": "'Source Code Pro', ui-monospace, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Hiragino Sans', 'Apple SD Gothic Neo', monospace"
+      },
+      {
+        "id": "system",
+        "label": "系统字体",
+        "family": "ui-monospace, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Hiragino Sans', 'Apple SD Gothic Neo', monospace"
+      }
+    ],
+    "fontWeights": [100, 200, 300, 400, 500, 600, 700, 800, 900],
+    "fontSizes": [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24],
+    "defaultFontSize": 12,
+    "defaultFontFamily": "system",
+    "uiFontSizes": [11, 12, 13, 14, 15, 16],
+    "defaultUiFontSize": 14
+  },
+  "repositoryPlaceholder": "biugle/gitgt",
+  "development": { "name": "GitGT Dev", "identifier": "dev.gitgt.desktop.development" }
+}
