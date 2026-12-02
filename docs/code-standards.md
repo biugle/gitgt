@@ -16,6 +16,8 @@ smallest coherent implementation that fulfills the requested behavior.
   type errors. Explain a necessary exception beside its owner.
 - Prettier owns TypeScript/JavaScript/CSS/HTML/JSON/Markdown/YAML formatting. Rust uses rustfmt.
   `pnpm format:check` and `cargo fmt --check` run before committing or publishing. Do not weaken checks.
+  `.gitattributes` keeps text checkouts at LF on every OS, including Windows with autocrlf enabled;
+  packaged icons, screenshots and fonts retain binary attributes.
 
 ## Configuration and localization
 

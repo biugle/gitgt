@@ -32,3 +32,6 @@
   long lists and reclaim inactive views while allowing started writes to finish.
 - Add tag-triggered three-platform release automation with verified signed updates and a separate
   main-only Vercel website using reviewed Demo screenshots and cyclic image previews.
+- Normalize text checkout line endings across operating systems while preserving binary assets.
+- Clear stale unpublished draft artifacts before a complete release retry, keeping published
+  releases immutable and binding the draft to its reviewed tag commit.

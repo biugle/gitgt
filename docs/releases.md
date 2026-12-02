@@ -82,6 +82,12 @@ before the next release, download the previous release's `releases.json` and `re
 run `rtk proxy node scripts/archive-release.mjs /path/to/release-fragment.md /path/to/releases.json`.
 Review and include those changes in the next normal commit; the script preserves new unreleased notes.
 
+An initial repository push sends main before the release tag so GitHub can register its workflow.
+Text files check out with LF on every OS; icons, fonts and screenshots retain binary attributes.
+When preparation is rerun for an unpublished draft, it rechecks draft state, removes only that draft's
+old assets and sets its target/notes from the current tag commit before building. Publication still
+requires every current target and signature; published releases are never cleared or reused.
+
 Vercel Git integration deploys only main pushes, as constrained by `vercel.json`. The public website queries the latest stable
 release when visited; it does not need redeployment after a tag. Its last deployed trusted download
 snapshot is a fallback for network failures or GitHub API rate limits.
