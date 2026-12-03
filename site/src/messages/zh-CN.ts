@@ -40,6 +40,7 @@ export const catalog: Record<Key, string> = {
   下载: '下载',
   语言: '语言',
   开源许可: '以 MIT 协议开源',
+  了解关联项目: '了解 {name}',
   所有版本: '所有版本',
   反馈问题: '反馈问题',
   官网标题: '{name} — 轻量的跨平台 Git 客户端',

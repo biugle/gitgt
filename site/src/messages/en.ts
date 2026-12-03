@@ -46,6 +46,7 @@ export const catalog = {
   下载: 'Download',
   语言: 'Language',
   开源许可: 'Open source under MIT',
+  了解关联项目: 'Discover {name}',
   所有版本: 'All releases',
   反馈问题: 'Report an issue',
   官网标题: '{name} — A lightweight cross-platform Git client',

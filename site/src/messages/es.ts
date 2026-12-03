@@ -46,6 +46,7 @@ export const catalog: Record<Key, string> = {
   下载: 'Descargar',
   语言: 'Idioma',
   开源许可: 'Código abierto con licencia MIT',
+  了解关联项目: 'Conoce {name}',
   所有版本: 'Todas las versiones',
   反馈问题: 'Informar de un problema',
   官网标题: '{name} — Un cliente Git ligero y multiplataforma',

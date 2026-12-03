@@ -13,6 +13,10 @@ The GitGT website lives in `site/` and uses the existing Vite/TypeScript toolcha
 
 The page introduces repository tabs/groups, Git file status/history and worktrees, then provides platform downloads, real release notes and FAQ. Appearance and language start from the visitor's system; explicit choices persist. The shared select control preserves keyboard choice, Escape and focus.
 
+The footer places a localized related-project link immediately after the license text.
+`site/site.config.json.relatedProject` owns its label and URL; it opens in a separate tab with no
+opener/referrer access and does not fetch project metadata or enter the desktop bundle.
+
 Only actual GitGT captures belong in `site/public/screenshots/`. Reference application captures must not appear as GitGT product evidence. `site/site.config.json` records image paths, dimensions and light/dark alternatives. Without captures the product feature section remains usable; when captures exist the two-row wall and enlargement are available. Visible unattended screenshot motion pauses on hover, focus, hidden/offscreen pages, detail mode and reduced motion. No frame loop or desktop animation service is introduced.
 
 `app.config.json → repository` supplies repository/release links and optional bounded GitHub Stars. Empty configuration creates no fabricated repository links. `site/site.config.json → url` accepts a public credential-free HTTPS website URL and enables generated robots/sitemap files.

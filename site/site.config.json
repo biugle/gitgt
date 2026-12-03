@@ -1,6 +1,7 @@
 {
   "url": "",
   "port": 1432,
+  "relatedProject": { "name": "Tide", "url": "https://github.com/ilemon18/tide" },
   "presentation": {
     "detailWidth": 1440,
     "wallRows": 2,
