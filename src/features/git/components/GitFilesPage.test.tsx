@@ -459,3 +459,51 @@ it('replaces only the empty file/diff area and retains the same editable commit 
   expect(host.querySelectorAll('section')).toHaveLength(2)
   expect(host.textContent).not.toContain('Nothing to commit')
 })
+
+it('clears only an untouched automatic operation message when reset or abort ends the operation', async () => {
+  status = {
+    ...blank(),
+    operation: { kind: 'merge', label: 'merge', canSkip: false },
+    pendingMessage: 'Merge auto message',
+  }
+  await render()
+  expect(host.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('Merge auto message')
+  status = blank()
+  await render()
+  expect(host.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('')
+})
+it('preserves an edited commit draft after the operation ends', async () => {
+  status = {
+    ...blank(),
+    operation: { kind: 'merge', label: 'merge', canSkip: false },
+    pendingMessage: 'Merge auto message',
+  }
+  await render()
+  const field = host.querySelector<HTMLTextAreaElement>('textarea')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      field,
+      'User draft',
+    )
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  status = blank()
+  await render()
+  expect(field.value).toBe('User draft')
+})
+it('discards restored automatic operation text after an operation ended while the view was closed', async () => {
+  gitFilesNavigation.set(repository, {
+    message: 'Old merge',
+    operationMessage: 'Old merge',
+    amend: false,
+    skipHooks: false,
+    signOff: false,
+    push: false,
+    tree: false,
+    search: '',
+    width: 40,
+    upper: 70,
+  })
+  await render()
+  expect(host.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('')
+})

@@ -1,6 +1,7 @@
 import limits from './commitMessageLimits.json'
 export type GitFilesNavigation = {
   message: string
+  operationMessage?: string
   amend: boolean
   skipHooks: boolean
   signOff: boolean
@@ -31,6 +32,7 @@ export function saveGitFilesNavigation(root: string, value: GitFilesNavigation) 
   gitFilesNavigation.delete(root)
   gitFilesNavigation.set(root, {
     ...value,
+    operationMessage: value.operationMessage === value.message ? value.operationMessage : undefined,
     selection:
       value.selection && navigationPathsFit(value.selection.paths) ? value.selection : undefined,
     conflictIntent:

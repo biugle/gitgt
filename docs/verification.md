@@ -10,7 +10,7 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
-The latest completed local gate on 2026-12-03 passed 75 frontend suites / 267 cases, 31 script cases
+The latest completed local gate on 2026-12-03 passed 75 frontend suites / 270 cases, 31 script cases
 and 171 native cases. Five explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain ignored in the ordinary
 gate. Earlier runs exercised them in an isolated authorized large-history copy; they are not counted
 as part of the latest 171 passing cases. The first-release regression also reran all five successfully
@@ -19,8 +19,8 @@ remain outside published source.
 
 | Resource                      | Measured bytes | Approved ceiling |
 | ----------------------------- | -------------: | ---------------: |
-| Desktop startup JS/CSS gzip   |         32,698 |           32,768 |
-| Complete desktop JS/CSS gzip  |        380,328 |          524,288 |
+| Desktop startup JS/CSS gzip   |         32,690 |           32,768 |
+| Complete desktop JS/CSS gzip  |        380,431 |          524,288 |
 | Website JS/CSS gzip           |         43,213 |           49,152 |
 | Six reviewed Demo screenshots |        514,234 |        1,048,576 |
 
@@ -361,3 +361,29 @@ No production Git or rendering behavior changed for this recovery. The complete 
 source gate passed: 75 suites / 267 frontend cases, 31 script cases and 171 native cases, with the
 same six opt-in native cases ignored. Desktop/website builds and budgets passed. The previous tag
 remains unchanged; the correction uses a new release tag.
+
+## Version 0.1.5 stability acceptance
+
+The original 0.1.5 CI attempt exposed a native test fixture that inherited the host's initial branch
+name. The checkout regression now explicitly names its disposable branch and passes with global and
+system Git configuration disabled. No test was removed or native gate bypassed. The final local
+source gate passes 75 suites / 270 frontend cases, 31 script cases and 171 native cases (six existing
+opt-in cases ignored), with production resource budgets unchanged.
+
+A newly built isolated macOS App used two invented repositories with 452 commits and one local bare
+remote. Actual UI checks exercised sidebar/footer checkout confirmation and cancellation, tag/detached
+HEAD positioning, blocking-search fallback, several tab returns with restored history position,
+staging/commit/local push, conflict colors and per-block resolution, Reset All during merge, and
+worktree creation/tab-close retention. The final App confirmed that reset removes only an untouched
+automatic operation message; user drafts and closed-view restoration have targeted regressions.
+
+The observed native RSS varied from approximately 40 to 84 MB during startup and those operations
+and did not grow monotonically. These samples exclude OS WebView helpers, do not establish absence
+of every leak and are not Windows/Linux GUI latency benchmarks. No Windows/Linux GUI or installer
+acceptance was performed on this Mac. Production preferences stayed unchanged; development preferences
+were restored byte-for-byte and the owned repositories/temporary output were removed.
+
+The user explicitly requested completion as 0.1.5 after its failed draft. Recovery checks the failed
+publication state and the exact remote tag object, updates only that unissued tag with a scoped lease,
+and keeps main fast-forward and every published version immutable. The existing tag workflow owns
+draft cleanup, three-platform verification, signing and publication.

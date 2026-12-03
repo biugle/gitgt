@@ -130,18 +130,18 @@ those operations and Git's operation settings apply.
 
 ## Current interaction refinements
 
-Sidebar local branches locate their tip on one click and checkout directly on double-click. Git
-errors block unsafe switches without an extra confirmation. Cherry-pick's options dialog is its
-execution boundary; no second prompt follows OK. History filters change only through their own
-controls. Ref labels occupy their visible width after truncation, remote refs use brighter neutral
+Sidebar local branches locate their tip on one click and request checkout on double-click.
+One confirmation protects checkout from every branch entry; Git still blocks unsafe switches. Cherry-pick's options dialog is its
+execution boundary; no second prompt follows OK. Ordinary history navigation keeps filters unless scope alone excludes a reachable target.
+Successful checkout follows actual HEAD and removes only filters blocking that target. Ref labels occupy their visible width after truncation, remote refs use brighter neutral
 borders/text, HEAD has a stronger badge and the effective identity's author email highlights names.
 SHA, commit subject/body and repository paths support double-click copying; paths remain selectable.
 
 Delete, discard, stage/unstage and ignore use the complete selected file set, preserving staged vs
-worktree selection. Reset-all and reset-and-return explicitly remove untracked new files with Git's
-`clean -fd`; confirmations explain that ignored files and nested repositories remain protected. The
-legacy IPC default retains untracked files. Reset-and-return checks its status fingerprint and target
-again before destructive operations, and appears last in the reset menu.
+worktree selection. The unified Reset All action removes untracked new files with Git's `clean -fd`, aborts unfinished
+operations and keeps the current attached branch or returns to the recent branch when detached.
+Confirmation and a fresh fingerprint protect destructive writes; ignored files and nested repositories
+remain protected. Legacy IPC defaults stay compatible.
 
 Pull presents remote, credential-redacted URL, remote branch, local target, refresh, operation options
 and OK/Cancel. Its sole dialog confirms the selected merge/rebase behavior.
@@ -173,8 +173,8 @@ Local branches carry ahead/behind counts from actual upstream tracking. The acti
 project refreshes branch tracking at its configured interval, at least every three minutes when status
 refresh is disabled; switching projects or branches refreshes immediately. With background fetch enabled, foreground activity and the active schedule fetch no more often than every 15 minutes so tracking counts can reflect server changes. History defaults to all refs,
 remotes and tags. Filter and independent staging/change list-tree choices persist as bounded per-repository
-scalars; external navigation never edits filters. Current local HEAD uses a solid accent badge without
-changing normal commit or badge ordering. Branch labels truncate in the middle beyond 25 characters;
+scalars; ordinary jumps widen scope only for an excluded reachable target, while checkout follows the actual new HEAD. Current local HEAD uses a solid accent badge without
+changing normal commit ordering. Badge order prioritizes current HEAD/branch, other local branches, remote HEAD, remote branches and then tags. Branch labels truncate in the middle beyond 25 characters;
 tags beyond 10. Short local branches stay whole. Commit subjects may shrink to 10% of the Description column, with a complete tooltip, so references can use the remaining width before tags enter +N.
 Overflow refs are used only when space is exhausted and expose newline-separated complete names.
 
@@ -449,3 +449,8 @@ Checkout validates current operation state and the selected reference's actual c
 old history HEAD does not block ordinary checkout; moved target references and history rewrites retain
 their guards. Commit files always come from actual Git status: a clean checkout stays clean, while
 Git-preserved uncommitted/untracked changes remain visible. Checkout never implicitly discards them.
+
+Automatic merge/rebase messages carry a window-only origin marker in the bounded commit draft.
+When the operation ends or Reset All aborts it, an untouched automatic message clears; a user-edited
+or explicitly selected message survives. Restoring a closed view applies the same rule to fresh Git
+status. Typing or clearing does not reinsert an automatic default.

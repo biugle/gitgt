@@ -8,3 +8,4 @@
 
 - Synchronize branch and tag checkout with actual HEAD navigation, confirm sidebar/footer checkout, and retain history while replacing filters. Avoid redundant graph-node and search-layout rendering.
 - Fix the retained-history regression to validate visible virtual rows during an explicitly pending filter read, independent of platform scroll position.
+- Clear obsolete automatic merge/rebase messages after abort/reset while preserving user drafts, including restored tabs; make checkout regression fixtures independent of global branch defaults.

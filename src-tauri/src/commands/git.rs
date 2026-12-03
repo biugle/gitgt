@@ -3312,6 +3312,7 @@ mod tests {
         repo.write("shared.txt", "base\n");
         repo.write("old.txt", "old\n");
         repo.commit();
+        repo.git(&["branch", "-M", "main"]);
         repo.git(&["switch", "-c", "feature"]);
         repo.git(&["mv", "old.txt", "renamed.txt"]);
         repo.write("added.txt", "added\n");

@@ -85,6 +85,7 @@ export function GitFilesPage({ root }: { root: string }) {
   const [lines, setLines] = useState<GitLineSelection[]>([]),
     [view, setView] = useState<'unified' | 'split' | 'blame'>(saved?.diffView ?? 'unified')
   const previewKey = `${root}\0${chosen?.file.path ?? ''}\0${chosen?.staged}:${view}`
+  const operationMessage = useRef(saved?.operationMessage ?? '')
   const [message, setMessage] = useState(saved?.message ?? ''),
     [amend, setAmend] = useState(saved?.amend ?? false),
     [skipHooks, setSkipHooks] = useState(saved?.skipHooks ?? false),
@@ -160,6 +161,7 @@ export function GitFilesPage({ root }: { root: string }) {
   )
   const navigation = useRef({
     message,
+    operationMessage: operationMessage.current || undefined,
     amend,
     skipHooks,
     signOff,
@@ -182,6 +184,7 @@ export function GitFilesPage({ root }: { root: string }) {
   })
   navigation.current = {
     message,
+    operationMessage: operationMessage.current || undefined,
     amend,
     skipHooks,
     signOff,
@@ -237,8 +240,21 @@ export function GitFilesPage({ root }: { root: string }) {
     pendingIndex = useGit((s) => Boolean(s.indexPending[root]))
   useEffect(() => {
     void useGit.getState().loadIdentity(root)
-    if (status?.pendingMessage && !message) setMessage(status.pendingMessage)
-  }, [root, status?.pendingMessage])
+  }, [root])
+  useEffect(() => {
+    if (!status) return
+    const previous = operationMessage.current
+    const pending = status.operation ? status.pendingMessage : ''
+    if (pending && (!message || message === previous)) {
+      operationMessage.current = pending
+      setMessage(pending)
+    } else if (!pending && previous) {
+      operationMessage.current = ''
+      setMessage((current) => (current === previous ? '' : current))
+    }
+    // Only actual operation changes inject defaults; editing or clearing the field remains a user choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root, status?.operation?.kind, status?.pendingMessage])
   useEffect(() => {
     if (!amend || message.trim()) return
     let alive = true
@@ -955,7 +971,10 @@ export function GitFilesPage({ root }: { root: string }) {
           ref={textarea}
           className={`${settingsInput} h-[74px] resize-none py-2 font-mono text-xs`}
           value={message}
-          onChange={(event) => setMessage(event.target.value)}
+          onChange={(event) => {
+            operationMessage.current = ''
+            setMessage(event.target.value)
+          }}
           aria-label={t('git.commitPlaceholder')}
           placeholder={t('git.commitPlaceholder')}
           disabled={locked}
@@ -1101,6 +1120,7 @@ export function GitFilesPage({ root }: { root: string }) {
           root={root}
           {...history}
           onPick={(value) => {
+            operationMessage.current = ''
             setMessage(value)
             closeHistory(true)
           }}

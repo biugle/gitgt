@@ -187,3 +187,6 @@ background polling or enlarged cache is introduced. Windows GUI latency still ne
 Retained-history regression compares the currently mounted virtual rows while the replacement query
 is explicitly pending. It does not assume that the first commit is mounted at every scroll position;
 viewport-dependent tests must exercise the visible range on every platform.
+
+Operation-message provenance retains at most the same bounded draft string while a view is open or
+tombstoned. It introduces no timer, native request, listener or history/diff cache.

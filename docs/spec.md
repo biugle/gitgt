@@ -325,3 +325,8 @@ Checkout validates current operation state and the selected reference's actual c
 old history HEAD does not block ordinary checkout; moved target references and history rewrites retain
 their guards. Commit files always come from actual Git status: a clean checkout stays clean, while
 Git-preserved uncommitted/untracked changes remain visible. Checkout never implicitly discards them.
+
+Operation completion/abort removes only untouched automatically inserted merge/rebase messages from
+the commit editor. User-authored/selected drafts remain intact, including across tab reclamation.
+Cross-platform regression fixtures explicitly set their initial branch and do not depend on a
+developer's global Git defaults.
