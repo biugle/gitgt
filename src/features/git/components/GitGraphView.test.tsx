@@ -164,6 +164,16 @@ it('keeps history position after detached checkout and omits the return-branch b
     expect(table.scrollTop).toBeGreaterThan(0)
     expect(host.textContent).not.toContain('Current filters exclude')
     const input = host.querySelector<HTMLInputElement>('input[maxlength="512"]')!
+    const visibleRows = () =>
+      [...host.querySelectorAll('[role="row"]')].map((row) => row.textContent)
+    const beforeFilter = visibleRows()
+    expect(beforeFilter.length).toBeGreaterThan(0)
+    let completeFilter!: (value: GitGraphPage) => void
+    vi.mocked(api.gitGraphPage).mockReturnValueOnce(
+      new Promise((resolve) => {
+        completeFilter = resolve
+      }),
+    )
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
         input,
@@ -180,7 +190,8 @@ it('keeps history position after detached checkout and omits the return-branch b
         ),
       ),
     )
-    expect(host.textContent).toContain('subject-0')
+    expect(visibleRows()).toEqual(beforeFilter)
+    await act(async () => completeFilter(page))
     const followed = 'e'.repeat(40)
     vi.mocked(api.gitGraphLocate).mockImplementation(async (_root, _id, query) =>
       query.search

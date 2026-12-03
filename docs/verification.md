@@ -19,8 +19,8 @@ remain outside published source.
 
 | Resource                      | Measured bytes | Approved ceiling |
 | ----------------------------- | -------------: | ---------------: |
-| Desktop startup JS/CSS gzip   |         32,691 |           32,768 |
-| Complete desktop JS/CSS gzip  |        380,333 |          524,288 |
+| Desktop startup JS/CSS gzip   |         32,698 |           32,768 |
+| Complete desktop JS/CSS gzip  |        380,328 |          524,288 |
 | Website JS/CSS gzip           |         43,213 |           49,152 |
 | Six reviewed Demo screenshots |        514,234 |        1,048,576 |
 
@@ -351,3 +351,13 @@ values and reports failed writes with retryable drafts.
 The run corrected test-fixture issues before all stages passed. Six existing opt-in native cases
 remain ignored. No new Windows/Linux GUI timings, installer acceptance or signed upgrade was run.
 Knip, AI consistency and optional UI/copy review were skipped at the user's explicit request.
+
+## Version 0.1.5 release recovery
+
+Version 0.1.4 CI stopped in the frontend retained-history test before platform builds. The test
+incorrectly required the first commit to be mounted after a deep scroll. It now compares the actual
+visible virtual rows while an explicitly pending replacement query waits, then completes that read.
+No production Git or rendering behavior changed for this recovery. The complete prepared 0.1.5
+source gate passed: 75 suites / 267 frontend cases, 31 script cases and 171 native cases, with the
+same six opt-in native cases ignored. Desktop/website builds and budgets passed. The previous tag
+remains unchanged; the correction uses a new release tag.

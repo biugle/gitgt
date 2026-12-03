@@ -183,3 +183,7 @@ arrives; pure SVG graph nodes memoize stable row inputs. Snapshot races retry on
 anchor, then defer a busy-operation retry until completion. Persistent failures remain visible.
 Checkout follow uses resident rows when possible and otherwise cancellable location reads; no new
 background polling or enlarged cache is introduced. Windows GUI latency still needs target profiling.
+
+Retained-history regression compares the currently mounted virtual rows while the replacement query
+is explicitly pending. It does not assume that the first commit is mounted at every scroll position;
+viewport-dependent tests must exercise the visible range on every platform.

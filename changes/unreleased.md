@@ -7,3 +7,4 @@
 - Refine both README layouts with a centered logo/title, slogan, language navigation, feature overview, screenshots and getting-started guidance.
 
 - Synchronize branch and tag checkout with actual HEAD navigation, confirm sidebar/footer checkout, and retain history while replacing filters. Avoid redundant graph-node and search-layout rendering.
+- Fix the retained-history regression to validate visible virtual rows during an explicitly pending filter read, independent of platform scroll position.
