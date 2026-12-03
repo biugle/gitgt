@@ -35,7 +35,7 @@ import {
   type DownloadManifest,
   type Platform,
 } from './downloads.mjs'
-import { loadRepositoryStars } from './github'
+import { watchRepositoryStars } from './github'
 import { createScreenshotMarquee } from './marquee'
 import { loadCatalog, type Key } from './i18n'
 
@@ -66,7 +66,7 @@ let requestId = 0
 let languageRequest = 0
 let disposeSelects: (() => void) | undefined
 let dismissDialog: (() => void) | undefined
-let stars = 0
+let stars: number | undefined
 let wallMotion: ReturnType<typeof createScreenshotMarquee> | undefined
 let wallPaused = false
 let zoomWasKeyboard = false
@@ -462,13 +462,16 @@ void loadCatalog(locale)
     void loadDownloads()
   })
 
-void loadRepositoryStars(repository, site.github.cacheTtlMs, lifecycle.signal).then((count) => {
+watchRepositoryStars(repository, site.github.refreshMinIntervalMs, lifecycle.signal, (count) => {
   if (lifecycle.signal.aborted) return
-  stars = count ?? 0
+  stars = count
   const value = root.querySelector<HTMLElement>('[data-star-count]')
-  if (value && count !== undefined) {
-    value.textContent = new Intl.NumberFormat(locale, { notation: 'compact' }).format(count)
+  if (value) {
+    value.textContent =
+      count === undefined
+        ? '—'
+        : new Intl.NumberFormat(locale, { notation: 'compact' }).format(count)
     value.parentElement!.hidden = false
-    value.parentElement!.title = t('仓库收藏数', { count: String(count) })
+    value.parentElement!.title = t('仓库收藏数', { count: String(count ?? '—') })
   }
 })

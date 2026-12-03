@@ -51,11 +51,11 @@ export function nextTheme(theme: Theme): Theme {
 export function pageTranslator(locale: Locale) {
   return (key: Key, values?: Record<string, string>) => translate(locale, key, values)
 }
-export function header(locale: Locale, theme: Theme = 'system', stars = 0): string {
+export function header(locale: Locale, theme: Theme = 'system', stars?: number): string {
   const t = pageTranslator(locale)
   const themeLabel: Key = theme === 'system' ? '跟随系统' : theme === 'light' ? '浅色' : '深色'
   const source = repository
-    ? `<a class="repository-link" href="https://github.com/${h(repository)}" aria-label="${h(t('查看仓库'))}" target="_blank" rel="noopener noreferrer">${githubIcon}<span>GitHub</span><span class="repository-stars"  title="${h(t('仓库收藏数', { count: String(stars) }))}">${starIcon}<span data-star-count>${new Intl.NumberFormat(locale, { notation: 'compact' }).format(stars)}</span></span></a>`
+    ? `<a class="repository-link" href="https://github.com/${h(repository)}" aria-label="${h(t('查看仓库'))}" target="_blank" rel="noopener noreferrer">${githubIcon}<span>GitHub</span><span class="repository-stars"  title="${h(t('仓库收藏数', { count: String(stars ?? '—') }))}">${starIcon}<span data-star-count>${stars === undefined ? '—' : new Intl.NumberFormat(locale, { notation: 'compact' }).format(stars)}</span></span></a>`
     : ''
   return `<header class="site-header"><a class="wordmark" href="./index.html">${icon('gitgt', 24)}<span>${h(name)}</span></a><nav aria-label="${h(t('导航'))}"><a href="#home">${h(t('主页'))}</a><a href="#download">${h(t('下载'))}</a><a href="#changelog">${h(t('更新日志'))}</a><a href="#qa">${h(t('常见问题'))}</a></nav><div class="header-tools">${source}<button class="icon-link theme-toggle" data-site-theme aria-label="${h(t('切换主题', { theme: t(themeLabel) }))}" title="${h(t(themeLabel))}">${icon(theme === 'system' ? 'monitor' : theme === 'light' ? 'sun' : 'moon', 18)}</button><select data-site-locale aria-label="${h(t('语言'))}">${LOCALES.map((item) => `<option value="${item.id}" ${locale === item.id ? 'selected' : ''}>${item.label}</option>`).join('')}</select></div></header>`
 }

@@ -21,7 +21,7 @@ repository is active; switching away disposes its view and heavy data.
 | `src-tauri/src/main.rs`        | IPC registration, window/single-instance handling, updater and restart      |
 | `src-tauri/src/preferences.rs` | Bounded, serialized atomic settings writes                                  |
 | `src-tauri/src/native_menu.rs` | Application, input, window and real Git/workspace menu actions              |
-| `site/`                        | Independent static product website; no native bridge                        |
+| `site/`                        | Independent product website; bounded public Stars API, no native bridge     |
 | `.github/workflows/`           | Selected tag-only three-platform release                                    |
 | `vercel.json`                  | Main-only Vercel website build/deployment configuration                     |
 | `templates/github/`            | Inactive three-platform check/release/deployment examples                   |

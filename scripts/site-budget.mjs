@@ -6,8 +6,11 @@ for (const key of ['detailWidth', 'wallRows', 'wallSpeedPxPerSecond'])
   if (!Number.isSafeInteger(config.presentation?.[key]) || config.presentation[key] <= 0)
     throw new Error('Website presentation configuration must contain positive integer values')
 if (!Array.isArray(config.screenshots)) throw new Error('Website screenshots must be an array')
-if (!Number.isSafeInteger(config.github?.cacheTtlMs) || config.github.cacheTtlMs <= 0)
-  throw new Error('Keep a positive repository cache lifetime')
+if (
+  !Number.isSafeInteger(config.github?.refreshMinIntervalMs) ||
+  config.github.refreshMinIntervalMs <= 0
+)
+  throw new Error('Keep a positive foreground refresh interval')
 if (
   !Array.isArray(config.faq) ||
   !config.faq.every((item) => typeof item.question === 'string' && typeof item.answer === 'string')

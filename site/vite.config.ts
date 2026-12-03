@@ -2,9 +2,21 @@ import { defineConfig } from 'vite'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import site from './site.config.json' with { type: 'json' }
+import githubStars from '../api/github-stars'
 const root = fileURLToPath(new URL('.', import.meta.url))
 export default defineConfig(({ command }) => ({
   cacheDir: resolve(root, '../node_modules/.vite/website'),
+  plugins: [
+    {
+      name: 'gitgt-public-stars',
+      configureServer(server) {
+        server.middlewares.use('/api/github-stars', githubStars)
+      },
+      configurePreviewServer(server) {
+        server.middlewares.use('/api/github-stars', githubStars)
+      },
+    },
+  ],
   root,
   base: process.env.SITE_BASE_PATH || './',
   publicDir: resolve(

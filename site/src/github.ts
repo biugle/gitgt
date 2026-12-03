@@ -1,56 +1,39 @@
 import { readLimitedJson } from '../../src/shared/http'
-import app from '../../app.config.json'
+import { normalizeRepository } from './repository'
+export { normalizeRepository } from './repository'
 
-const cacheKey = `${app.identifier}.website.github`
-
-export function normalizeRepository(value: string): string {
-  return /^[\w.-]+\/[\w.-]+$/.test(value) &&
-    value.split('/').every((part) => part !== '.' && part !== '..')
-    ? value
-    : ''
-}
-
-/** One bounded request, one compact cache record, no polling or retained repository response. */
+/** Each explicit refresh reads GitHub, rather than treating a stored count as live data. */
 export async function loadRepositoryStars(
   repository: string,
-  cacheTtlMs: number,
   signal: AbortSignal,
 ): Promise<number | undefined> {
   if (!normalizeRepository(repository) || signal.aborted) return
-  const now = Date.now()
-  try {
-    const cached = JSON.parse(sessionStorage.getItem(cacheKey) ?? 'null')
-    if (
-      cached?.repository === repository &&
-      Number.isSafeInteger(cached.count) &&
-      cached.count >= 0 &&
-      Number.isFinite(cached.time) &&
-      cached.time <= now &&
-      now - cached.time < cacheTtlMs
-    )
-      return cached.count
-  } catch {
-    /* Repository navigation remains available when cache storage is unavailable. */
-  }
   const controller = new AbortController()
   const abort = () => controller.abort()
   signal.addEventListener('abort', abort, { once: true })
   const timeout = setTimeout(abort, 10_000)
   try {
-    const response = await fetch(`https://api.github.com/repos/${repository}`, {
-      signal: controller.signal,
-      credentials: 'omit',
-      headers: { Accept: 'application/json' },
-    })
-    const data = (await readLimitedJson(response, 64 * 1024)) as { stargazers_count?: unknown }
+    let data: { stargazers_count?: unknown }
+    try {
+      const response = await fetch('/api/github-stars', {
+        signal: controller.signal,
+        credentials: 'omit',
+        cache: 'no-store',
+      })
+      data = (await readLimitedJson(response, 64 * 1024)) as typeof data
+    } catch {
+      if (controller.signal.aborted) return
+      const response = await fetch(`https://api.github.com/repos/${repository}`, {
+        signal: controller.signal,
+        credentials: 'omit',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      })
+      data = (await readLimitedJson(response, 64 * 1024)) as typeof data
+    }
     const count = data?.stargazers_count
     if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0 || signal.aborted)
       return
-    try {
-      sessionStorage.setItem(cacheKey, JSON.stringify({ repository, count, time: Date.now() }))
-    } catch {
-      /* The count can still be displayed without caching. */
-    }
     return count
   } catch {
     return undefined
@@ -58,6 +41,38 @@ export async function loadRepositoryStars(
     clearTimeout(timeout)
     signal.removeEventListener('abort', abort)
   }
+}
+
+/** Foreground events refresh after a minimum interval; no polling is scheduled. */
+export function watchRepositoryStars(
+  repository: string,
+  refreshMinIntervalMs: number,
+  signal: AbortSignal,
+  onCount: (count: number | undefined) => void,
+): void {
+  let reading = false,
+    lastAttempt = -Infinity
+  const refresh = () => {
+    if (
+      signal.aborted ||
+      reading ||
+      document.visibilityState === 'hidden' ||
+      Date.now() - lastAttempt < refreshMinIntervalMs
+    )
+      return
+    reading = true
+    lastAttempt = Date.now()
+    void loadRepositoryStars(repository, signal)
+      .then((count) => {
+        if (!signal.aborted) onCount(count)
+      })
+      .finally(() => {
+        reading = false
+      })
+  }
+  window.addEventListener('focus', refresh, { signal })
+  document.addEventListener('visibilitychange', refresh, { signal })
+  refresh()
 }
 
 export const githubIcon =

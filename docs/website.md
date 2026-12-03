@@ -27,7 +27,7 @@ Framework Preset **Other**, Production Branch **main**, and Node.js **22.x**. `v
 modules above `site/`, so selecting `site/` as the root would break those imports/toolchain paths.
 
 `git.deploymentEnabled` allows main and disables every other branch. Tags do not trigger Vercel's Git
-integration. There is no website Actions workflow, Vercel CLI, token, Pages deployment or preview branch
+integration. There is no website Actions workflow, Vercel CLI, Pages deployment or preview branch
 build. Git provider integration must remain enabled in the Vercel project.
 
 Each visit reads the latest stable GitHub release once. Valid static snapshot metadata, when supplied,
@@ -74,3 +74,18 @@ and local acceptance never uses this snapshot. Each visit attempts the live rele
 uses the recorded downloads/notes if GitHub's anonymous API is limited or unavailable. Refresh
 this snapshot from actual published downloads when archiving a later release; it never marks
 unpublished source as released or modifies an existing tag.
+
+GitHub Stars reads the repository on each visit with browser caching disabled. Returning to the
+foreground can refresh it after a 60-second request-deduplication interval. No interval or idle
+polling is scheduled; hidden pages do not request, and disposal cancels reads and event listeners.
+The obsolete one-hour session count no longer suppresses a live request. A failed/unavailable
+response shows a dash, while a genuine GitHub zero remains zero. Locale/theme rerenders retain
+the latest fetched value without starting extra requests.
+
+The same-origin `/api/github-stars` Vercel Function reads only the configured public repository and
+returns its count, with a 60-second CDN cache. It bounds responses to 64 KiB and requests to five
+seconds, cancels disconnected reads, and returns an unavailable status on failures. The browser
+can fall back to the public GitHub API when this endpoint is unavailable. Local dev/preview uses
+the same handler. No runtime dependency, desktop API, idle timer or user credential is added.
+Optional `GITHUB_API_TOKEN` can be configured in the Vercel server environment to avoid GitHub
+anonymous rate limits; never prefix it with `VITE_` or put it in the repository/client bundle.

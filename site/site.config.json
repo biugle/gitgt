@@ -37,7 +37,7 @@
     }
   ],
   "github": {
-    "cacheTtlMs": 3600000
+    "refreshMinIntervalMs": 60000
   },
   "faq": [
     {
