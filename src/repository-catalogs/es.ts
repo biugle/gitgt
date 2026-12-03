@@ -90,4 +90,10 @@ export const catalog: RepositoryCatalog = {
   工作树锁定说明: 'Este worktree está bloqueado. Desbloquéalo primero.',
   工作树失效说明: 'El registro de este worktree está obsoleto. Repáralo o límpialo primero.',
   更新已下载: 'Actualización descargada',
+  关闭其他: 'Cerrar otros',
+  关闭左侧: 'Cerrar a la izquierda',
+  关闭右侧: 'Cerrar a la derecha',
+  复制项目路径: 'Copiar ruta del proyecto',
+  打开项目文件夹: 'Abrir carpeta del proyecto',
+  打开终端: 'Abrir terminal',
 }

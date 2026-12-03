@@ -22,6 +22,8 @@ export const fr: Record<string, string> = {
   'error.git.historyMessageTooLarge': 'Le message dépasse la limite de l’historique de {limit} Kio',
   'git.settings.projectPreferences': 'Préférences du projet',
   'git.settings.projectConfig': 'Configuration du projet',
+  'git.settings.globalIgnore': 'Fichier d’exclusion global',
+  'git.settings.chooseFile': 'Choisir un fichier',
   'git.settings.globalConfig': 'Configuration globale',
   'common.close': 'Fermer',
   'common.save': 'Enregistrer',
@@ -147,7 +149,7 @@ export const fr: Record<string, string> = {
   'git.stashChanges': 'Remiser les modifications',
   'git.popStash': 'Appliquer et supprimer la remise',
   'git.popStashCount': 'Appliquer et supprimer la remise ({count})',
-  'git.resetAll': 'Réinitialiser toutes les modifications',
+  'git.resetAll': 'Tout réinitialiser',
   'git.conflictsCount': '{count} conflit | {count} conflits',
   'git.markResolvedFirst': 'Marquez d’abord les fichiers en conflit comme résolus',
   'git.commitPlaceholderOp': '{label} : message de commit (de l’autre côté)',
@@ -231,6 +233,7 @@ export const fr: Record<string, string> = {
   'git.graph.tags': 'Afficher les étiquettes',
   'git.graph.resizeFileDetails': 'Redimensionner la liste des fichiers et les détails du commit',
   'git.graph.resizeColumn': 'Redimensionner la colonne {column}',
+  'git.graph.loading': 'Chargement de l’historique',
   'git.graph.remote': 'Afficher les branches distantes',
   'git.graph.graph': 'Graphe',
   'git.graph.message': 'Description',
@@ -302,6 +305,8 @@ export const fr: Record<string, string> = {
   'git.ssh.defaultKey': 'Clés SSH par défaut et agent',
   'git.ssh.project': 'Projet actuel',
   'git.ssh.browse': 'Choisir un fichier',
+  'git.ssh.clearKey': 'Effacer la sélection de clé SSH',
+  'git.ssh.clearConfig': 'Effacer la sélection de configuration SSH',
   'git.ssh.useDefault': 'Utiliser SSH par défaut',
   'git.ssh.replaceCustom':
     'L’enregistrement remplace la commande SSH personnalisée dans cette portée.',
@@ -412,6 +417,8 @@ export const fr: Record<string, string> = {
     'Impossible de lire les comptes. Ouvrez la configuration d’authentification Git puis réessayez.',
   'error.git.accountRecordsWriteFailed':
     'Git a mis à jour les identifiants, mais le compte n’a pas été enregistré : {error}',
+  'git.graph.moreBranches': 'Autres branches ({count})',
+  'git.graph.moreTags': 'Autres tags ({count})',
   'git.graph.moreRefs': 'Autres références ({count})',
   'git.graph.copyRef': 'Copier {name}',
   'git.graph.today': 'Aujourd’hui à {time}',
@@ -422,10 +429,12 @@ export const fr: Record<string, string> = {
   'git.graph.tools': 'Actions du dépôt',
   'git.graph.openGitFolder': 'Ouvrir le dossier du projet',
   'git.graph.openGitTerminal': 'Ouvrir le terminal Git ici',
-  'git.graph.resetPrimary': 'Réinitialiser, abandonner les opérations et revenir',
+  'git.graph.resetPrimary': 'Tout réinitialiser',
   'git.graph.resetPrimaryConfirm':
-    'Abandonner l’opération actuelle, supprimer toutes les modifications de l’index et de l’arbre de travail, y compris les nouveaux fichiers, puis passer à {branch} ? Les fichiers ignorés et dépôts imbriqués seront conservés.',
+    'Abandonner les opérations Git inachevées et supprimer les changements indexés, locaux et les nouveaux fichiers. Branche de travail : {branch}. Les fichiers ignorés et dépôts imbriqués sont conservés.',
   'git.graph.checkoutBranchConfirm': 'Passer la copie de travail à la branche {branch} ?',
+  'git.openWith': 'Ouvrir avec',
+  'error.git.openWithTooLarge': 'Les fichiers historiques peuvent être ouverts jusqu’à 8 Mo.',
   'git.openRemote': 'Voir le distant',
   'error.git.noReturnBranch':
     'La branche locale initiale est indisponible. Passez d’abord à une branche existante.',
@@ -528,6 +537,7 @@ export const fr: Record<string, string> = {
   'git.forceCommitConfirm': 'Créer le commit et forcer l’envoi avec protection lease ?',
   'git.amendConfirm': 'Remplacer le dernier commit ?',
   'git.copyRelativePath': 'Copier le chemin relatif',
+  'git.copyProjectPath': 'Copier le chemin du projet',
   'git.copyAbsolutePath': 'Copier le chemin absolu',
   'git.revealFile': 'Afficher dans le dossier',
   'git.config.countUnit': 'unités',
@@ -552,6 +562,8 @@ export const fr: Record<string, string> = {
   'git.settings.refreshInterval': 'Intervalle',
   'git.settings.cloneDirectory': 'Dossier de clonage',
   'git.preview.imageSize': 'Limite des images',
+  'git.graph.locateCurrent': 'Localiser la branche actuelle',
+  'git.graph.locateHead': 'Localiser HEAD',
   'git.graph.top': 'Retour en haut',
   'git.submodules': 'Sous-modules',
   'git.subtrees': 'Sous-arbres',
@@ -561,7 +573,7 @@ export const fr: Record<string, string> = {
   'git.config.lfsRefDays': 'Jours de références LFS',
   'git.config.lfsCommitDays': 'Jours de commits LFS',
   'git.resetAllConfirm':
-    'Toutes les modifications suivies et les nouveaux fichiers seront supprimés. Les fichiers ignorés et dépôts imbriqués seront conservés.',
+    'Supprimer les modifications suivies et nouveaux fichiers, puis abandonner les opérations Git inachevées. Les fichiers ignorés et dépôts imbriqués sont conservés.',
   'git.actions.copyOutput': 'Copier la sortie',
   'git.graph.previousPage': 'Page précédente',
   'git.settings.configScope': 'Portée des réglages',
@@ -743,4 +755,7 @@ export const fr: Record<string, string> = {
     'GPG est indisponible. Installez GnuPG ou configurez un exécutable GPG fonctionnel.',
   'git.signing.keyUnavailable':
     'Cette clé est expirée, révoquée ou ne peut pas signer. Choisissez une autre clé.',
+  'error.git.returnBranchInUse':
+    'La branche {branch} est utilisée dans {path}. Fermez ou changez ce worktree avant de tout réinitialiser.',
+  'git.settings.clearIgnore': 'Effacer la sélection',
 }

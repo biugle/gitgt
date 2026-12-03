@@ -21,6 +21,8 @@ export const ru: Record<string, string> = {
   'error.git.historyMessageTooLarge': 'Сообщение превышает лимит истории {limit} КиБ',
   'git.settings.projectPreferences': 'Настройки проекта',
   'git.settings.projectConfig': 'Конфигурация проекта',
+  'git.settings.globalIgnore': 'Глобальный файл исключений',
+  'git.settings.chooseFile': 'Выбрать файл',
   'git.settings.globalConfig': 'Глобальная конфигурация',
   'common.close': 'Закрыть',
   'common.save': 'Сохранить',
@@ -143,7 +145,7 @@ export const ru: Record<string, string> = {
   'git.stashChanges': 'Сохранить изменения в stash',
   'git.popStash': 'Применить и удалить stash',
   'git.popStashCount': 'Применить и удалить stash ({count})',
-  'git.resetAll': 'Сбросить все изменения',
+  'git.resetAll': 'Сбросить всё',
   'git.conflictsCount': '{count} конфликт | {count} конфликта | {count} конфликтов',
   'git.markResolvedFirst': 'Сначала отметьте конфликтующие файлы как разрешённые',
   'git.commitPlaceholderOp': '{label}: сообщение коммита (с другой стороны)',
@@ -224,6 +226,7 @@ export const ru: Record<string, string> = {
   'git.graph.tags': 'Показывать метки',
   'git.graph.resizeFileDetails': 'Изменить размер списка файлов и сведений о коммите',
   'git.graph.resizeColumn': 'Изменить ширину столбца {column}',
+  'git.graph.loading': 'Загрузка истории',
   'git.graph.remote': 'Показывать удалённые ветки',
   'git.graph.graph': 'Граф',
   'git.graph.message': 'Описание',
@@ -295,6 +298,8 @@ export const ru: Record<string, string> = {
   'git.ssh.defaultKey': 'Стандартные SSH-ключи и агент',
   'git.ssh.project': 'Текущий проект',
   'git.ssh.browse': 'Выбрать файл',
+  'git.ssh.clearKey': 'Отменить выбор ключа SSH',
+  'git.ssh.clearConfig': 'Отменить выбор конфигурации SSH',
   'git.ssh.useDefault': 'Использовать SSH по умолчанию',
   'git.ssh.replaceCustom':
     'При сохранении пользовательская команда SSH в этой области будет заменена.',
@@ -404,6 +409,8 @@ export const ru: Record<string, string> = {
     'Не удалось прочитать учётные записи. Откройте настройки аутентификации Git и повторите.',
   'error.git.accountRecordsWriteFailed':
     'Учётные данные Git обновлены, но запись аккаунта не сохранена: {error}',
+  'git.graph.moreBranches': 'Другие ветки ({count})',
+  'git.graph.moreTags': 'Другие теги ({count})',
   'git.graph.moreRefs': 'Другие ссылки ({count})',
   'git.graph.copyRef': 'Копировать {name}',
   'git.graph.today': 'Сегодня в {time}',
@@ -414,10 +421,12 @@ export const ru: Record<string, string> = {
   'git.graph.tools': 'Действия с репозиторием',
   'git.graph.openGitFolder': 'Открыть папку проекта',
   'git.graph.openGitTerminal': 'Открыть терминал Git здесь',
-  'git.graph.resetPrimary': 'Сбросить, прервать операции и вернуться',
+  'git.graph.resetPrimary': 'Сбросить всё',
   'git.graph.resetPrimaryConfirm':
-    'Прервать текущую операцию, удалить все изменения в индексе и рабочем дереве, включая новые файлы, и перейти к {branch}? Игнорируемые файлы и вложенные репозитории сохранятся.',
+    'Прервать незавершённые операции Git и удалить изменения индекса, рабочие изменения и новые файлы. Рабочая ветка: {branch}. Игнорируемые файлы и вложенные репозитории сохраняются.',
   'git.graph.checkoutBranchConfirm': 'Переключить рабочую копию на ветку {branch}?',
+  'git.openWith': 'Открыть с помощью',
+  'error.git.openWithTooLarge': 'Можно открыть исторический файл размером до 8 МБ.',
   'git.openRemote': 'Открыть удалённый',
   'error.git.noReturnBranch':
     'Исходная локальная ветка недоступна. Сначала переключитесь на существующую ветку.',
@@ -518,6 +527,7 @@ export const ru: Record<string, string> = {
   'git.forceCommitConfirm': 'Создать коммит и отправить с защитой lease?',
   'git.amendConfirm': 'Заменить последний коммит?',
   'git.copyRelativePath': 'Копировать относительный путь',
+  'git.copyProjectPath': 'Копировать путь проекта',
   'git.copyAbsolutePath': 'Копировать абсолютный путь',
   'git.revealFile': 'Показать в папке',
   'git.config.countUnit': 'шт.',
@@ -541,6 +551,8 @@ export const ru: Record<string, string> = {
   'git.settings.refreshInterval': 'Интервал обновления',
   'git.settings.cloneDirectory': 'Папка клонирования',
   'git.preview.imageSize': 'Лимит просмотра изображений',
+  'git.graph.locateCurrent': 'Перейти к текущей ветке',
+  'git.graph.locateHead': 'Перейти к HEAD',
   'git.graph.top': 'Наверх',
   'git.submodules': 'Подмодули',
   'git.subtrees': 'Поддеревья',
@@ -550,7 +562,7 @@ export const ru: Record<string, string> = {
   'git.config.lfsRefDays': 'Дни недавних ссылок LFS',
   'git.config.lfsCommitDays': 'Дни недавних коммитов LFS',
   'git.resetAllConfirm':
-    'Все отслеживаемые изменения и новые файлы будут удалены. Игнорируемые файлы и вложенные репозитории сохранятся.',
+    'Удалить отслеживаемые изменения и новые файлы, прервать незавершённые операции Git. Игнорируемые файлы и вложенные репозитории сохранятся.',
   'git.actions.copyOutput': 'Копировать вывод',
   'git.graph.previousPage': 'Предыдущая страница',
   'git.settings.configScope': 'Область настройки',
@@ -727,4 +739,7 @@ export const ru: Record<string, string> = {
     'GPG недоступен. Установите GnuPG или укажите рабочую программу GPG.',
   'git.signing.keyUnavailable':
     'Ключ просрочен, отозван или не может подписывать. Выберите другой ключ.',
+  'error.git.returnBranchInUse':
+    'Ветка {branch} используется в {path}. Закройте или переключите это рабочее дерево перед сбросом.',
+  'git.settings.clearIgnore': 'Отменить выбор',
 }

@@ -22,6 +22,8 @@ export const en: Record<string, string> = {
   'error.git.historyMessageTooLarge': 'Message exceeds the history limit of {limit} KiB',
   'git.settings.projectPreferences': 'Project preferences',
   'git.settings.projectConfig': 'Project configuration',
+  'git.settings.globalIgnore': 'Global ignore',
+  'git.settings.chooseFile': 'Choose file',
   'git.settings.globalConfig': 'Global configuration',
   'common.close': 'Close',
   'common.save': 'Save',
@@ -144,7 +146,7 @@ export const en: Record<string, string> = {
   'git.stashChanges': 'Stash changes',
   'git.popStash': 'Pop stash',
   'git.popStashCount': 'Pop stash ({count})',
-  'git.resetAll': 'Reset all changes',
+  'git.resetAll': 'Reset All',
   'git.conflictsCount': '{count} conflict | {count} conflicts',
   'git.markResolvedFirst': 'Mark the conflicted files as resolved first',
   'git.commitPlaceholderOp': '{label}: commit message (from the other side)',
@@ -226,6 +228,7 @@ export const en: Record<string, string> = {
   'git.graph.tags': 'Show tags',
   'git.graph.resizeFileDetails': 'Resize file list and commit details',
   'git.graph.resizeColumn': 'Resize {column} column',
+  'git.graph.loading': 'Loading history…',
   'git.graph.remote': 'Show remote branches',
   'git.graph.graph': 'Graph',
   'git.graph.message': 'Description',
@@ -297,6 +300,8 @@ export const en: Record<string, string> = {
   'git.ssh.defaultKey': 'Default SSH keys and agent',
   'git.ssh.project': 'Current project',
   'git.ssh.browse': 'Choose file',
+  'git.ssh.clearKey': 'Clear SSH key selection',
+  'git.ssh.clearConfig': 'Clear SSH configuration selection',
   'git.ssh.useDefault': 'Use default SSH',
   'git.ssh.replaceCustom': 'Saving replaces the custom SSH command in this scope.',
   'git.ssh.environmentOverride':
@@ -401,6 +406,8 @@ export const en: Record<string, string> = {
     'Account records could not be read. Open the Git authentication settings and retry.',
   'error.git.accountRecordsWriteFailed':
     'Git updated the credential, but its account record was not saved: {error}',
+  'git.graph.moreBranches': 'More branches ({count})',
+  'git.graph.moreTags': 'More tags ({count})',
   'git.graph.moreRefs': 'More references ({count})',
   'git.graph.copyRef': 'Copy {name}',
   'git.graph.today': 'Today at {time}',
@@ -411,11 +418,13 @@ export const en: Record<string, string> = {
   'git.graph.tools': 'Repository actions',
   'git.graph.openGitFolder': 'Open project folder',
   'git.graph.openGitTerminal': 'Open Git terminal here',
-  'git.graph.resetPrimary': 'Reset, abort operations and return',
+  'git.graph.resetPrimary': 'Reset All',
   'git.graph.resetPrimaryConfirm':
-    'Abort the current operation, discard all staged and working changes including new files, and switch to {branch}? Ignored files and nested repositories are preserved.',
+    'Abort unfinished Git operations and discard staged/working changes and new files. Work on {branch}. Ignored files and nested repositories are preserved.',
   'git.graph.checkoutBranchConfirm': 'Switch the working copy to branch {branch}?',
-  'git.openRemote': 'View Remote',
+  'git.openWith': 'Open with',
+  'error.git.openWithTooLarge': 'Opening a historical file supports files up to 8 MB.',
+  'git.openRemote': 'Remote',
   'error.git.noReturnBranch':
     'The original local branch is unavailable. Switch to an existing branch first.',
   'git.graph.branchLabel': 'Branch',
@@ -518,6 +527,7 @@ export const en: Record<string, string> = {
     'Commit and force push with lease protection? Remote history may be replaced.',
   'git.amendConfirm': 'Replace the last commit with the staged changes and current message?',
   'git.copyRelativePath': 'Copy relative path',
+  'git.copyProjectPath': 'Copy project path',
   'git.copyAbsolutePath': 'Copy absolute path',
   'git.revealFile': 'Reveal in folder',
   'git.config.countUnit': 'count',
@@ -541,6 +551,8 @@ export const en: Record<string, string> = {
   'git.settings.refreshInterval': 'Refresh interval',
   'git.settings.cloneDirectory': 'Default clone directory',
   'git.preview.imageSize': 'Image preview limit',
+  'git.graph.locateCurrent': 'Locate current branch',
+  'git.graph.locateHead': 'Locate HEAD',
   'git.graph.top': 'Back to top',
   'git.submodules': 'Submodules',
   'git.subtrees': 'Subtrees',
@@ -550,7 +562,7 @@ export const en: Record<string, string> = {
   'git.config.lfsRefDays': 'LFS recent ref days',
   'git.config.lfsCommitDays': 'LFS recent commit days',
   'git.resetAllConfirm':
-    'All tracked changes and new files will be removed. Ignored files and nested repositories are preserved.',
+    'All tracked changes and new files will be removed and unfinished Git operations aborted. Ignored files and nested repositories are kept.',
   'git.actions.copyOutput': 'Copy output',
   'git.graph.previousPage': 'Previous page',
   'git.settings.configScope': 'Configuration scope',
@@ -588,7 +600,7 @@ export const en: Record<string, string> = {
   'error.git.invalidSigningConfig':
     'Invalid signing configuration. Choose OpenPGP or SSH and valid key/tool values.',
   'git.graph.clearSearch': 'Clear search',
-  'git.toolbar.remote': 'View Remote',
+  'git.toolbar.remote': 'Remote',
   'git.toolbar.folder': 'Folder',
   'git.toolbar.terminal': 'Terminal',
   'git.toolbar.settings': 'Config',
@@ -730,4 +742,7 @@ export const en: Record<string, string> = {
   'git.signing.toolUnavailable':
     'GPG is unavailable. Install GnuPG or configure a working GPG executable.',
   'git.signing.keyUnavailable': 'This key is expired, revoked or cannot sign. Choose another key.',
+  'error.git.returnBranchInUse':
+    'Branch {branch} is checked out in {path}. Close or switch that worktree before Reset All.',
+  'git.settings.clearIgnore': 'Clear selection',
 }

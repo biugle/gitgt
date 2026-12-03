@@ -1,6 +1,6 @@
 import './settings.css'
 import { renderReleaseNotes } from '../shared/release-markdown'
-import { DATE_FORMATS } from '../shared/date-format'
+import { DATE_FORMATS, formatTimestamp } from '../shared/date-format'
 import type { UpdateState } from '../shell-updates'
 import {
   appearance as productAppearance,
@@ -32,6 +32,7 @@ type Context = {
   updateState: UpdateState
   updateVersion: string
   updateNotes: string
+  updateDate?: string
   updateProgress: string
   transferBusy: boolean
   transferMessage: Key | null
@@ -39,7 +40,7 @@ type Context = {
 }
 
 function updatesView(context: Context) {
-  const { info, updateState, updateVersion, updateNotes, updateProgress } = context
+  const { info, updateState, updateVersion, updateProgress } = context
   const preferences = context.preferences,
     t = translator(preferences.locale)
   const label: string =
@@ -63,7 +64,7 @@ function updatesView(context: Context) {
         : updateState === 'available'
           ? t('发现新版本', { version: updateVersion })
           : ''
-  return `<div class="about-update-controls">${updateState === 'downloaded' ? `<span role="status">${h(repositoryText(preferences.locale, '更新已下载'))}</span>` : `<button class="button secondary" data-update title="${h(hint)}" ${!info.updatesReady || busy ? 'disabled' : ''}>${icon('refresh', 15)}${h(updateState === 'available' ? label : t(label as Key, { progress: updateProgress }))}</button>`}${hint ? `<p class="update-state" ${updateState === 'error' ? 'role="alert"' : 'role="status"'}>${h(hint)}</p>` : ''}</div>${['available', 'downloading', 'downloaded', 'installing'].includes(updateState) && updateNotes ? `<div class="release-notes"><h3>${h(t('本次更新'))} · v${h(updateVersion)}</h3><div class="release-content">${renderReleaseNotes(updateNotes)}</div></div>` : ''}`
+  return `<div class="about-update-controls">${updateState === 'downloaded' ? `<span role="status">${h(repositoryText(preferences.locale, '更新已下载'))}</span>` : `<button class="button secondary" data-update title="${h(hint)}" ${!info.updatesReady || busy ? 'disabled' : ''}>${icon('refresh', 15)}${h(updateState === 'available' ? label : t(label as Key, { progress: updateProgress }))}</button>`}${hint ? `<p class="update-state" ${updateState === 'error' ? 'role="alert"' : 'role="status"'}>${h(hint)}</p>` : ''}</div>`
 }
 
 export function renderSettings(context: Context): string {
@@ -226,6 +227,16 @@ export function renderSettings(context: Context): string {
         toggle('checkUpdatesOnLaunch', '启动时检查更新', !info.updatesReady || loadFailed),
       ) + updatesView(context),
     )
+    if (
+      ['available', 'downloading', 'downloaded', 'installing'].includes(context.updateState) &&
+      context.updateNotes
+    ) {
+      const date = formatTimestamp(Date.parse(context.updateDate ?? ''), p.locale, p.dateFormat)
+      content += card(
+        h(t('本次更新')),
+        `<div class="release-notes"><div class="release-notes-meta"><strong>v${h(context.updateVersion)}</strong>${date ? `<time datetime="${h(context.updateDate ?? '')}" title="${h(date)}">${h(date)}</time>` : ''}</div><div class="release-content">${renderReleaseNotes(context.updateNotes)}</div></div>`,
+      )
+    }
   }
   return `<section class="settings-page"><nav class="settings-nav" aria-label="${h(t('设置'))}">${Object.entries(
     SECTIONS,

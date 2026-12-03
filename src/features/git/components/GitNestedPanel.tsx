@@ -1,5 +1,5 @@
 import { VirtualList } from './VirtualList'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { api, errorCode, type GitNestedEntry } from '../lib/ipc'
 import { useT } from '../i18n'
 import { useGit, branchMutation } from '../store/git'
@@ -12,9 +12,11 @@ import { settingsButton, settingsInput } from './SettingsControls'
 export default function GitNestedPanel({
   root,
   kind,
+  scrollParent,
 }: {
   root: string
   kind: 'submodule' | 'subtree'
+  scrollParent?: RefObject<HTMLDivElement | null>
 }) {
   const t = useT(),
     busy = useGit((s) => Boolean(s.busy)),
@@ -175,6 +177,7 @@ export default function GitNestedPanel({
     <>
       <VirtualList
         count={entries.length}
+        scrollParent={scrollParent}
         rowHeight={28}
         label={t(kind === 'submodule' ? 'git.submodules' : 'git.subtrees')}
       >

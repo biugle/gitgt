@@ -12,6 +12,8 @@ export function GitToolDialog({
   busy = false,
   wide = false,
   footer,
+  fill = false,
+  scroll = true,
 }: {
   title: string
   children: ReactNode
@@ -19,6 +21,8 @@ export function GitToolDialog({
   busy?: boolean
   wide?: boolean
   footer?: ReactNode
+  fill?: boolean
+  scroll?: boolean
 }) {
   const t = useT(),
     dialog = useRef<HTMLDivElement>(null)
@@ -38,7 +42,7 @@ export function GitToolDialog({
         aria-modal="true"
         aria-label={title}
         className="flex max-h-[85vh] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
-        style={{ width: wide ? 960 : 620 }}
+        style={{ width: wide ? 960 : 620, height: fill ? '85vh' : undefined }}
         onKeyDown={(event) => {
           if (useUi.getState().confirmReq || document.querySelector('[data-context-menu]')) return
           if (event.key === 'Escape' && !busy) {
@@ -77,7 +81,9 @@ export function GitToolDialog({
             <Icon name="close" size={14} />
           </button>
         </header>
-        <div className="flex min-h-0 flex-1 flex-col overflow-auto p-4 text-xs gap-3">
+        <div
+          className={`flex min-h-0 flex-1 flex-col ${scroll ? 'overflow-auto' : 'overflow-hidden'} p-4 text-xs gap-3`}
+        >
           {children}
         </div>
         <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3">

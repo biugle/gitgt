@@ -278,12 +278,17 @@ fn main() {
             commands::git_ui::git_integrate_branch,
             commands::project_tools::project_open_directory,
             commands::project_tools::git_reveal_file,
+            commands::project_tools::git_file_exists,
             commands::project_tools::git_open_directory,
             commands::project_tools::git_open_terminal,
             commands::project_tools::project_open_terminal,
             commands::project_tools::git_open_remote,
             commands::project_tools::git_prepare_config,
+            commands::git_ignore_config::git_global_ignore,
+            commands::git_ignore_config::git_choose_global_ignore,
+            commands::git_ignore_config::git_clear_global_ignore,
             commands::project_tools::git_open_config,
+            commands::git_file_open::git_open_with,
             commands::tasks::task_run,
             commands::tasks::task_stop,
         ])
@@ -351,6 +356,7 @@ fn main() {
                 let _ = window_activation::activate(app, "main");
             }
             tauri::RunEvent::Exit => {
+                app.state::<state::AppState>().cleanup_external_files();
                 app.state::<state::AppState>().quick_look.close(None);
                 app.state::<state::AppState>().kill_all_tasks();
             }

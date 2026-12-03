@@ -6,7 +6,8 @@ import { api, type GitGraphPage } from '../lib/ipc'
 import { useWorkspace } from '../store/workspace'
 import { useGit } from '../store/git'
 import { useSettings } from '../store/settings'
-import { gitGraphNavigation, jumpToGitCommit } from '../lib/gitGraphState'
+import { gitGraphNavigation, gitGraphJumpTargets, jumpToGitCommit } from '../lib/gitGraphState'
+import { t } from '../i18n'
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 vi.mock('./GitHistoryDialogs', () => ({
   GitHistoryDialogs: ({ onChanged, onClose }: { onChanged: () => void; onClose: () => void }) => (
@@ -157,7 +158,7 @@ it('keeps history position after detached checkout and omits the return-branch b
           vi
             .mocked(api.gitGraphLocate)
             .mock.calls.filter((call) => call[2].scope === 'all' && call[3] === excluded).length,
-        ).toBeGreaterThanOrEqual(2),
+        ).toBe(1),
       ),
     )
     expect(table.scrollTop).toBeGreaterThan(0)
@@ -183,6 +184,169 @@ it('keeps history position after detached checkout and omits the return-branch b
     await act(async () => renderer.unmount())
     host.remove()
     gitGraphNavigation.delete(root)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+it('locates resident commits during a pending page read and restores a deep tab position with one fresh page', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+  const root = '/resident-navigation'
+  const commits = Array.from({ length: 50 }, (_, i) => ({
+    sha: String(i + 1).padStart(40, '0'),
+    parents: [],
+    subject: `resident-${i}`,
+    author: 'Demo',
+    email: 'demo@example.invalid',
+    time: 1000 - i,
+  }))
+  const page: GitGraphPage = {
+    commits,
+    refs: [],
+    head: commits[0].sha,
+    branch: 'main',
+    snapshot: 'stable',
+    offset: 1000,
+    hasMore: true,
+    branches: ['main'],
+    sources: ['origin'],
+    total: null,
+  }
+  gitGraphNavigation.set(root, {
+    scope: 'all',
+    branch: '',
+    returnBranch: 'main',
+    remote: true,
+    ascending: false,
+    search: '',
+    selected: commits[0].sha,
+    offset: 1000,
+  })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Demo', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, statuses: {}, identities: {} })
+  useSettings.setState({ graphDensity: 'default' })
+  let finish!: (page: GitGraphPage) => void
+  const read = vi
+    .spyOn(api, 'gitGraphPage')
+    .mockResolvedValueOnce(page)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    .mockResolvedValue(page)
+  const locate = vi.spyOn(api, 'gitGraphLocate').mockResolvedValue(page)
+  const cancel = vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => ({
+    ...commits.find((commit) => commit.sha === sha)!,
+    body: '',
+    authorTime: 1000,
+  }))
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
+    await act(async () => vi.waitFor(() => expect(host.textContent).toContain('resident-0')))
+    await act(async () =>
+      [...host.querySelectorAll<HTMLButtonElement>('button')]
+        .find((button) => button.textContent === 'Load more')!
+        .click(),
+    )
+    expect(read).toHaveBeenCalledTimes(2)
+    const pending = read.mock.calls[1][1]
+    await act(async () => jumpToGitCommit(root, commits[20].sha))
+    expect(locate).not.toHaveBeenCalled()
+    expect(cancel).toHaveBeenCalledWith(pending)
+    const table = host.querySelector('[role="row"]')!.closest<HTMLElement>('.overflow-auto')!
+    const top = table.scrollTop
+    expect(top).toBe(460)
+    await act(async () =>
+      finish({ ...page, offset: 1050, commits: [{ ...commits[0], subject: 'late discarded' }] }),
+    )
+    expect(host.textContent).not.toContain('late discarded')
+    await act(async () => renderer.render(null))
+    expect(gitGraphNavigation.get(root)?.offset).toBe(1000)
+    expect(gitGraphNavigation.get(root)?.anchor).toBe(commits[16].sha)
+    await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
+    await act(async () => vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3)))
+    expect(read).toHaveBeenLastCalledWith(
+      root,
+      expect.any(String),
+      expect.objectContaining({ offset: 1000 }),
+    )
+    expect(locate).not.toHaveBeenCalled()
+    expect(
+      host.querySelector('[role="row"]')!.closest<HTMLElement>('.overflow-auto')!.scrollTop,
+    ).toBe(top)
+    const restoredTable = host
+      .querySelector('[role="row"]')!
+      .closest<HTMLElement>('.overflow-auto')!
+    const scroll = vi.fn((options: ScrollToOptions) => {
+      restoredTable.scrollTop = options.top ?? 0
+      restoredTable.dispatchEvent(new Event('scroll'))
+    })
+    Object.defineProperty(restoredTable, 'scrollTo', { value: scroll })
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(`[aria-label="${t('git.graph.locateCurrent')}"]`)!
+        .click(),
+    )
+    expect(scroll).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' })
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(locate).not.toHaveBeenCalled()
+    document.documentElement.dataset.reduceMotion = 'true'
+    try {
+      await act(async () => jumpToGitCommit(root, commits[20].sha))
+      expect(scroll).toHaveBeenCalledOnce()
+      expect(restoredTable.scrollTop).toBe(460)
+    } finally {
+      delete document.documentElement.dataset.reduceMotion
+    }
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    await act(async () => jumpToGitCommit(root, commits[30].sha))
+    expect(scroll).toHaveBeenCalledOnce()
+    expect(restoredTable.scrollTop).toBe(740)
+    Object.defineProperty(restoredTable, 'scrollHeight', { value: 1000 })
+    restoredTable.scrollTop = 800
+    let finishNext!: (page: GitGraphPage) => void
+    read.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishNext = resolve
+        }),
+    )
+    await act(async () => {
+      restoredTable.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 30 }))
+      restoredTable.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 30 }))
+    })
+    expect(read).toHaveBeenCalledTimes(4)
+    expect(read).toHaveBeenLastCalledWith(
+      root,
+      expect.any(String),
+      expect.objectContaining({ offset: 1050 }),
+    )
+    await act(async () => finishNext({ ...page, offset: 1050, commits: [], hasMore: false }))
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    gitGraphNavigation.delete(root)
+    gitGraphJumpTargets.delete(root)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   }

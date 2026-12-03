@@ -236,6 +236,11 @@ pub(super) fn stream<T: Send + 'static>(
                     "git.readCancelled"
                 });
             }
+            // A bounded Git log often exits before the reader marks its page complete.
+            // Avoid launching Windows taskkill for that already-finished process.
+            if let Ok(Some(status)) = child.try_wait() {
+                break Ok(status);
+            }
             kill_group(&mut child);
             break child.wait();
         }
@@ -394,6 +399,16 @@ pub struct GraphPage {
     pub has_more: bool,
     pub total: Option<usize>,
     pub branches: Vec<String>,
+    pub sources: Vec<String>,
+}
+
+struct RefSnapshot {
+    refs: Vec<GraphRef>,
+    branches: Vec<String>,
+    head: String,
+    branch: String,
+    snapshot: String,
+    sources: Vec<String>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -428,7 +443,7 @@ fn read_refs(
     query: &GraphQuery,
     cancel: &AtomicBool,
     commit_shas: Option<HashSet<String>>,
-) -> AppResult<(Vec<GraphRef>, Vec<String>, String, String, String)> {
+) -> AppResult<RefSnapshot> {
     let args = strings(&[
         "for-each-ref",
         "--format=%(objectname)%00%(refname)%00%(*objectname)%00%(upstream:track)",
@@ -448,6 +463,7 @@ fn read_refs(
         .filter(|source| !source.is_empty());
     // Graph filtering needs names only, never remote URLs or credential probes.
     let known_sources = remote_names(root, cancel)?;
+    let sources = known_sources.clone();
     let collect_branches = query.snapshot.is_none() && commit_shas.is_none();
     let search = query.search.to_lowercase();
     let (refs, branches, digest) = stream(
@@ -575,9 +591,16 @@ fn read_refs(
     let branch = probe(&["symbolic-ref", "--quiet", "--short", "HEAD"])?;
     let snapshot = format!(
         "{:x}",
-        Sha256::digest(format!("{head}\n{branch}\n{digest}").as_bytes())
+        Sha256::digest(format!("{head}\n{branch}\n{digest}\n{}", sources.join("\n")).as_bytes())
     );
-    Ok((refs, branches, head, branch, snapshot))
+    Ok(RefSnapshot {
+        refs,
+        branches,
+        head,
+        branch,
+        snapshot,
+        sources,
+    })
 }
 /// Read a separator-delimited record while bounding even a pathological commit message.
 pub(super) fn record<R: BufRead>(
@@ -717,10 +740,27 @@ pub fn git_graph_page(
 }
 pub(super) fn read_graph_page(
     root: &str,
-    mut query: GraphQuery,
+    query: GraphQuery,
     job: &Arc<GitReadJob>,
 ) -> AppResult<GraphPage> {
-    let (refs, branches, head, branch, snapshot) = read_refs(root, &query, &job.cancel, None)?;
+    let refs = read_refs(root, &query, &job.cancel, None)?;
+    read_graph_page_with_refs(root, query, job, refs)
+}
+
+fn read_graph_page_with_refs(
+    root: &str,
+    mut query: GraphQuery,
+    job: &Arc<GitReadJob>,
+    metadata: RefSnapshot,
+) -> AppResult<GraphPage> {
+    let RefSnapshot {
+        refs,
+        branches,
+        head,
+        branch,
+        snapshot,
+        sources,
+    } = metadata;
     if query.snapshot.as_ref().is_some_and(|old| old != &snapshot) {
         return Err(AppError::c("git.graphChanged"));
     }
@@ -735,9 +775,10 @@ pub(super) fn read_graph_page(
             offset: query.offset,
             has_more: false,
             total: Some(0),
+            sources,
         });
     }
-    let args = graph_log_args(root, &query, &head, &branch, &job.cancel)?;
+    let args = graph_log_args(root, &query, &head, &branch, &sources, &job.cancel)?;
     let original_offset = query.offset;
     let total = if query.ascending {
         let count = if query.snapshot.is_some() {
@@ -748,7 +789,11 @@ pub(super) fn read_graph_page(
         Some(if let Some(count) = count {
             count
         } else {
-            walk(root, &args, &query, &refs, job, true, None)?.2
+            if query.search.is_empty() {
+                walk_revisions(root, &args, job, None, true)?.1
+            } else {
+                walk(root, &args, &query, &refs, job, true, None)?.2
+            }
         })
     } else {
         None
@@ -761,7 +806,16 @@ pub(super) fn read_graph_page(
     let (mut commits, more, _) = if query.limit == 0 {
         (vec![], false, 0)
     } else {
-        walk(root, &args, &query, &refs, job, false, None)?
+        if query.search.is_empty() {
+            // Let Git skip object formatting for older commits; readers see only this page.
+            let mut page_args = args.clone();
+            page_args.insert(1, format!("--skip={}", query.offset));
+            page_args.insert(2, format!("--max-count={}", query.limit + 1));
+            query.offset = 0;
+            walk(root, &page_args, &query, &refs, job, false, None)?
+        } else {
+            walk(root, &args, &query, &refs, job, false, None)?
+        }
     };
     if query.ascending {
         commits.reverse();
@@ -776,11 +830,11 @@ pub(super) fn read_graph_page(
         vec![]
     } else {
         let shas = commits.iter().map(|commit| commit.sha.clone()).collect();
-        let (decorations, _, _, _, after) = read_refs(root, &query, &job.cancel, Some(shas))?;
-        if after != snapshot {
+        let after = read_refs(root, &query, &job.cancel, Some(shas))?;
+        if after.snapshot != snapshot {
             return Err(AppError::c("git.graphChanged"));
         }
-        decorations
+        after.refs
     };
     Ok(GraphPage {
         commits,
@@ -792,6 +846,7 @@ pub(super) fn read_graph_page(
         offset: original_offset,
         has_more,
         total,
+        sources,
     })
 }
 
@@ -800,6 +855,7 @@ fn graph_log_args(
     query: &GraphQuery,
     head: &str,
     branch: &str,
+    sources: &[String],
     cancel: &AtomicBool,
 ) -> AppResult<Vec<String>> {
     if let Some(source) = query
@@ -853,12 +909,12 @@ fn graph_log_args(
         if query.scope == "all" {
             args.push("--tags".into());
             if query.remote {
-                for source in remote_names(root, cancel)? {
+                for source in sources {
                     if query
                         .remote_source
                         .as_ref()
                         .filter(|value| !value.is_empty())
-                        .is_none_or(|selected| selected == &source)
+                        .is_none_or(|selected| selected == source)
                     {
                         args.push(format!("--glob=refs/gitgt/remote-tags/{source}/*"));
                     }
@@ -879,6 +935,60 @@ fn graph_log_args(
     }
     args.push("--".into());
     Ok(args)
+}
+
+/// Locate/count commit IDs without formatting author/message data for the entire history.
+/// The revision selection and date ordering are identical to the corresponding log query.
+fn walk_revisions(
+    root: &str,
+    log_args: &[String],
+    job: &Arc<GitReadJob>,
+    target: Option<&str>,
+    count_all: bool,
+) -> AppResult<(Option<usize>, usize)> {
+    let mut args = strings(&["rev-list", "--date-order"]);
+    args.extend(
+        log_args
+            .iter()
+            .skip(4)
+            .filter(|arg| !arg.starts_with("--decorate"))
+            .cloned(),
+    );
+    let mut command = git_cmd(root);
+    command.args(&args);
+    let enough = Arc::new(AtomicBool::new(false));
+    let done = enough.clone();
+    let target = target.map(str::to_owned);
+    let flag = job.clone();
+    stream(
+        &mut command,
+        root,
+        &args,
+        Some(&job.cancel),
+        None,
+        limits().read_timeout_seconds,
+        enough,
+        move |stdout| {
+            let mut reader = BufReader::new(stdout);
+            let mut found = None;
+            let mut count = 0;
+            while let Some(line) = record(&mut reader, b'\n', 128)? {
+                if flag.cancel.load(Ordering::Relaxed) {
+                    break;
+                }
+                let sha = String::from_utf8_lossy(&line);
+                if target.as_deref() == Some(sha.trim()) {
+                    found = Some(count);
+                    if !count_all {
+                        done.store(true, Ordering::Relaxed);
+                        return Ok((found, count + 1));
+                    }
+                }
+                count += 1;
+            }
+            Ok((found, count))
+        },
+    )
 }
 
 pub(super) fn read_branch_tip(root: &str, name: &str, cancel: &AtomicBool) -> AppResult<String> {
@@ -950,25 +1060,42 @@ fn locate_graph_page(
     sha: &str,
     job: &Arc<GitReadJob>,
 ) -> AppResult<Option<GraphPage>> {
-    let (refs, branches, head, branch, snapshot) = read_refs(root, &query, &job.cancel, None)?;
-    if head.is_empty() && refs.is_empty() {
+    let metadata = read_refs(root, &query, &job.cancel, None)?;
+    if metadata.head.is_empty() && metadata.refs.is_empty() {
         return Ok(None);
     }
-    let args = graph_log_args(root, &query, &head, &branch, &job.cancel)?;
-    let (_, found, index) = walk(root, &args, &query, &refs, job, true, Some(sha))?;
-    if !found {
+    let args = graph_log_args(
+        root,
+        &query,
+        &metadata.head,
+        &metadata.branch,
+        &metadata.sources,
+        &job.cancel,
+    )?;
+    let (index, total) = if query.search.is_empty() {
+        walk_revisions(root, &args, job, Some(sha), query.ascending)?
+    } else {
+        let (_, found, index) = walk(root, &args, &query, &metadata.refs, job, true, Some(sha))?;
+        let total = if found && query.ascending {
+            walk(root, &args, &query, &metadata.refs, job, true, None)?.2
+        } else {
+            0
+        };
+        (found.then_some(index), total)
+    };
+    let Some(index) = index else {
         return Ok(None);
-    }
+    };
     let index = if query.ascending {
-        let total = walk(root, &args, &query, &refs, job, true, None)?.2;
         query.total = Some(total);
         total.saturating_sub(index + 1)
     } else {
         index
     };
     query.offset = index / query.limit * query.limit;
-    query.snapshot = Some(snapshot);
-    let mut page = read_graph_page(root, query, job)?;
+    query.snapshot = Some(metadata.snapshot.clone());
+    let branches = metadata.branches.clone();
+    let mut page = read_graph_page_with_refs(root, query, job, metadata)?;
     page.branches = branches;
     Ok(Some(page))
 }
@@ -1456,6 +1583,65 @@ mod tests {
             repo.git(&["symbolic-ref", "--short", "HEAD"]).trim(),
             "main"
         );
+    }
+    #[test]
+    fn sha_only_location_and_native_paging_match_git_order_through_merges() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("base", "base");
+        repo.commit("base");
+        repo.git(&["checkout", "-qb", "topic"]);
+        for i in 0..5 {
+            repo.write("topic", &i.to_string());
+            repo.commit(&format!("topic {i}"));
+        }
+        repo.git(&["checkout", "-q", "main"]);
+        for i in 0..5 {
+            repo.write("main", &i.to_string());
+            repo.commit(&format!("main {i}"));
+        }
+        repo.git(&["merge", "--no-ff", "-m", "merge topic", "topic"]);
+        let ordered: Vec<String> = repo
+            .git(&["log", "--date-order", "--format=%H", "--branches", "--"])
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        for ascending in [false, true] {
+            let expected: Vec<_> = if ascending {
+                ordered.iter().rev().cloned().collect()
+            } else {
+                ordered.clone()
+            };
+            for (index, sha) in expected.iter().enumerate() {
+                let mut request = query("local");
+                request.ascending = ascending;
+                let located = locate_graph_page(repo.path(), request, sha, &job)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(located.offset, index / 2 * 2);
+                assert_eq!(located.commits[index % 2].sha, *sha);
+                assert_eq!(
+                    located
+                        .commits
+                        .iter()
+                        .map(|commit| commit.sha.clone())
+                        .collect::<Vec<_>>(),
+                    expected[located.offset..(located.offset + 2).min(expected.len())]
+                );
+            }
+        }
+        let metadata = read_refs(repo.path(), &query("local"), &job.cancel, None).unwrap();
+        repo.git(&[
+            "remote",
+            "add",
+            "origin",
+            "https://example.invalid/demo.git",
+        ]);
+        assert!(read_graph_page_with_refs(repo.path(), query("local"), &job, metadata).is_err());
     }
     #[test]
     fn history_scopes_pages_search_and_reverse_use_real_git() {

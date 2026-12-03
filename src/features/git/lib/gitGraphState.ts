@@ -11,6 +11,8 @@ export type GitGraphNavigation = {
   search: string
   selected: string
   offset: number
+  anchor?: string
+  scrollOffset?: number
   tags?: boolean
   columns?: number[]
   history?: number

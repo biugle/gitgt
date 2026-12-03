@@ -17,6 +17,9 @@
   width: fit-content;
   max-width: 100%;
 }
+.repository-dialog-body .select-control {
+  width: 100%;
+}
 .select-control > select[hidden],
 .select-menu[hidden] {
   display: none;

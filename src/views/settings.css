@@ -372,6 +372,22 @@
     font-size: var(--text-xs);
     font-weight: var(--font-weight-medium);
   }
+  .release-notes-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    font-size: var(--text-xs);
+  }
+  .release-notes-meta strong {
+    color: var(--c-accent);
+    font-weight: var(--font-weight-semibold);
+  }
+  .release-notes-meta time {
+    color: var(--c-muted);
+    font-variant-numeric: tabular-nums;
+  }
   .release-notes .release-content {
     max-width: 70ch;
     margin-top: 8px;

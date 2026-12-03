@@ -23,7 +23,12 @@ import { forgetGitGraph } from '../lib/gitGraphState'
 import { reportGitError } from '../lib/gitErrors'
 import type { GitLineSelection } from '../lib/gitLineSelection'
 export const DEFAULT_GIT_PREFERENCES: GitPreferences = defaults
-let readEpoch = 0
+const readEpochs = new Map<string, object>()
+function readEpoch(root: string) {
+  const epoch = readEpochs.get(root) ?? {}
+  readEpochs.set(root, epoch)
+  return epoch
+}
 const residentReads = new Map<string, Set<string>>()
 async function residentRead<T>(
   root: string,
@@ -42,8 +47,10 @@ async function residentRead<T>(
   }
 }
 const indexQueues = new Map<string, Promise<void>>(),
-  refreshes = new Map<string, Promise<void>>()
-const refreshAgain = new Set<string>()
+  refreshes = new Map<string, Promise<void>>(),
+  branchReads = new Map<string, Promise<void>>()
+const refreshAgain = new Set<string>(),
+  branchesAgain = new Set<string>()
 const open = (root: string) => useWorkspace.getState().roots.some((item) => item.id === root)
 export const commitIdentity = (root: string): GitIdentity | null =>
   useGit.getState().temporaryIdentity ?? useGit.getState().identities[root]?.effective ?? null
@@ -218,7 +225,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
           (!force && !(get().projectPreferences[target] ?? get().preferences).autoRefresh)
         )
           return
-        const epoch = readEpoch
+        const epoch = readEpoch(target)
         const pending = refreshes.get(target)
         if (pending) {
           if (force) refreshAgain.add(target)
@@ -227,28 +234,28 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
         }
         const read = (async () => {
           set((state) => ({ loading: { ...state.loading, [target]: true } }))
-          try {
-            const status = await residentRead(target, 'status', (id) => api.gitStatus(target, id))
-            if (open(target) && epoch === readEpoch) {
-              useWorkspace.getState().setGitRepo(target, status.isRepo)
-              set((state) => ({
-                ...(sameGitStatus(state.statuses[target], status)
-                  ? {}
-                  : { statuses: { ...state.statuses, [target]: status } }),
-                lastRefresh: Date.now(),
-              }))
+          do {
+            refreshAgain.delete(target)
+            try {
+              const status = await residentRead(target, 'status', (id) => api.gitStatus(target, id))
+              if (open(target) && epoch === readEpochs.get(target) && !refreshAgain.has(target)) {
+                useWorkspace.getState().setGitRepo(target, status.isRepo)
+                set((state) => ({
+                  ...(sameGitStatus(state.statuses[target], status)
+                    ? {}
+                    : { statuses: { ...state.statuses, [target]: status } }),
+                  lastRefresh: Date.now(),
+                }))
+              }
+            } catch (error) {
+              if (
+                open(target) &&
+                epoch === readEpochs.get(target) &&
+                errorCode(error) !== 'git.readCancelled'
+              )
+                reportGitError(error, target)
             }
-          } catch (error) {
-            if (open(target) && epoch === readEpoch && errorCode(error) !== 'git.readCancelled')
-              reportGitError(error, target)
-          } finally {
-            if (epoch !== readEpoch) return
-            set((state) => {
-              const loading = { ...state.loading }
-              delete loading[target]
-              return { loading }
-            })
-          }
+          } while (refreshAgain.has(target) && open(target) && epoch === readEpochs.get(target))
         })()
         refreshes.set(target, read)
         try {
@@ -256,8 +263,14 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
         } finally {
           if (refreshes.get(target) === read) {
             refreshes.delete(target)
-            if (refreshAgain.delete(target) && open(target) && epoch === readEpoch)
-              await get().refresh(target, true)
+            refreshAgain.delete(target)
+          }
+          if (epoch === readEpochs.get(target)) {
+            set((state) => {
+              const loading = { ...state.loading }
+              delete loading[target]
+              return { loading }
+            })
           }
         }
       }),
@@ -268,29 +281,50 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   },
   isIndexPending: (root) => Boolean(get().indexPending[root]),
   loadBranches: async (root, force = false) => {
-    if (
-      !open(root) ||
-      get().branchesLoading[root] ||
-      (!force && get().branches[root] && Date.now() - (get().branchesAt[root] ?? 0) < 30000)
-    )
+    if (!open(root)) return
+    const pending = branchReads.get(root)
+    if (pending) {
+      if (force) branchesAgain.add(root)
+      await pending
       return
-    const epoch = readEpoch
+    }
+    if (!force && get().branches[root] && Date.now() - (get().branchesAt[root] ?? 0) < 30000) return
+    const epoch = readEpoch(root)
     set((state) => ({ branchesLoading: { ...state.branchesLoading, [root]: true } }))
+    const read = (async () => {
+      do {
+        branchesAgain.delete(root)
+        try {
+          const branches = await residentRead(root, 'branches', (id) => api.gitBranches(root, id))
+          if (open(root) && epoch === readEpochs.get(root) && !branchesAgain.has(root)) {
+            const previous = get().branches[root]
+            const changed = !sameGitBranches(previous, branches)
+            set((state) => ({
+              ...(changed ? { branches: { ...state.branches, [root]: branches } } : {}),
+              branchesAt: { ...state.branchesAt, [root]: Date.now() },
+            }))
+            // The first history read has its own fresh ref snapshot; do not cancel/restart it.
+            if (changed && previous) useTabs.getState().bump(root)
+          }
+        } catch (error) {
+          if (
+            open(root) &&
+            epoch === readEpochs.get(root) &&
+            errorCode(error) !== 'git.readCancelled'
+          )
+            reportGitError(error, root)
+        }
+      } while (branchesAgain.has(root) && open(root) && epoch === readEpochs.get(root))
+    })()
+    branchReads.set(root, read)
     try {
-      const branches = await residentRead(root, 'branches', (id) => api.gitBranches(root, id))
-      if (open(root) && epoch === readEpoch) {
-        const changed = !sameGitBranches(get().branches[root], branches)
-        set((state) => ({
-          ...(changed ? { branches: { ...state.branches, [root]: branches } } : {}),
-          branchesAt: { ...state.branchesAt, [root]: Date.now() },
-        }))
-        if (changed) useTabs.getState().bump(root)
-      }
-    } catch (error) {
-      if (open(root) && epoch === readEpoch && errorCode(error) !== 'git.readCancelled')
-        reportGitError(error, root)
+      await read
     } finally {
-      if (epoch !== readEpoch) return
+      if (branchReads.get(root) === read) {
+        branchReads.delete(root)
+        branchesAgain.delete(root)
+      }
+      if (epoch !== readEpochs.get(root)) return
       set((state) => {
         const branchesLoading = { ...state.branchesLoading }
         delete branchesLoading[root]
@@ -303,13 +337,13 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   loadIdentity: async (root, force = false) => {
     if (!force && get().identities[root]) return
     if (!open(root)) return
-    const epoch = readEpoch
+    const epoch = readEpoch(root)
     try {
       const info = await api.gitIdentity(root)
-      if (open(root) && epoch === readEpoch)
+      if (open(root) && epoch === readEpochs.get(root))
         set((state) => ({ identities: { ...state.identities, [root]: info } }))
     } catch (error) {
-      if (open(root) && epoch === readEpoch && errorCode(error) !== 'git.readCancelled')
+      if (open(root) && epoch === readEpochs.get(root) && errorCode(error) !== 'git.readCancelled')
         reportGitError(error, root)
     }
   },
@@ -331,13 +365,13 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   loadProjectPreferences: async (root, force = false) => {
     if (!force && get().projectPreferences[root]) return
     if (!open(root)) return
-    const epoch = readEpoch
+    const epoch = readEpoch(root)
     try {
       const value = await api.gitProjectPreferences(root)
-      if (open(root) && epoch === readEpoch)
+      if (open(root) && epoch === readEpochs.get(root))
         set((state) => ({ projectPreferences: { ...state.projectPreferences, [root]: value } }))
     } catch (error) {
-      if (open(root) && epoch === readEpoch && errorCode(error) !== 'git.readCancelled')
+      if (open(root) && epoch === readEpochs.get(root) && errorCode(error) !== 'git.readCancelled')
         reportGitError(error, root)
     }
   },
@@ -351,11 +385,13 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
     }
   },
   forget: (root) => {
-    if (open(root)) readEpoch++
+    readEpochs.delete(root)
     for (const id of residentReads.get(root) ?? []) void api.gitCancelRead(id).catch(() => {})
     residentReads.delete(root)
     refreshes.delete(root)
     refreshAgain.delete(root)
+    branchReads.delete(root)
+    branchesAgain.delete(root)
     forgetGitGraph(root)
     set((state) => {
       const statuses = { ...state.statuses },
@@ -564,12 +600,20 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
     branchMutation(root, 'pop-stash', () => api.gitStashPop(root, sha), true),
   clearStash: (root) => branchMutation(root, 'clear-stash', () => api.gitClearStash(root)),
   resetAll: async (root) => {
-    if (
-      await useUi
-        .getState()
-        .confirm({ title: t('git.resetAll'), message: t('git.resetAllConfirm'), danger: true })
-    )
-      await branchMutation(root, 'reset-all', () => api.gitResetAll(root, true), true)
+    try {
+      const preview = await api.gitReturnPreview(root, null)
+      if (
+        !(await useUi.getState().confirm({
+          title: t('git.resetAll'),
+          message: t('git.graph.resetPrimaryConfirm', { branch: preview.branch }),
+          danger: true,
+        }))
+      )
+        return
+      await branchMutation(root, 'reset-all', () => api.gitResetReturn(root, preview, true), true)
+    } catch (error) {
+      reportGitError(error, root, t('git.resetAll'))
+    }
   },
   continueOperation: (root, message) =>
     branchMutation(

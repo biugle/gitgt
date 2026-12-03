@@ -6,7 +6,6 @@ import {
   moveRepository,
   normalizeWorkspace,
   rememberRepository,
-  removeGroup,
   WORKSPACE_LIMITS,
   type Repository,
   type Workspace,
@@ -55,6 +54,7 @@ export class WorkspaceShell {
   private menuEpoch = 0
   private currentMount = 0
   private openEpoch = 0
+  private closingRoots = new Map<string, Promise<void>>()
   private disposeGit?: () => void
   private gitModule?: typeof import('./features/git/mount')
   constructor(private options: ShellOptions) {
@@ -66,9 +66,6 @@ export class WorkspaceShell {
   waitForIdle(): Promise<void> {
     return this.busy ? new Promise((resolve) => this.idleWaiters.add(resolve)) : Promise.resolve()
   }
-  guardNavigation(): boolean {
-    return true
-  }
   initialize(value: unknown) {
     this.openEpoch++
     this.state = normalizeWorkspace(value)
@@ -76,10 +73,7 @@ export class WorkspaceShell {
     if (native) void shellApi.syncTabs(this.state.tabs.map((tab) => tab.root)).catch(() => {})
     if (!this.state.tabs.some((t) => t.root === this.activeRoot)) this.activeRoot = null
     for (const root of this.grants)
-      if (!this.state.tabs.some((t) => t.root === root)) {
-        this.grants.delete(root)
-        void nativeCall('git_close_repository', { root }).catch((error) => this.error(error))
-      }
+      if (!this.state.tabs.some((t) => t.root === root)) void this.releaseRoot(root)
   }
   private t = (key: RepositoryKey) => repositoryText(this.options.locale(), key)
   private common = (key: Key) => translate(this.options.locale(), key)
@@ -127,7 +121,6 @@ export class WorkspaceShell {
       this.state.activeGroupId = 'default'
   }
   private async moveTab(id: string, groupId: string, beforeId?: string) {
-    if (!this.guardNavigation()) return
     const repo =
       this.state.tabs.find((tab) => tab.id === id) ?? this.state.recent.find((tab) => tab.id === id)
     if (!repo) return
@@ -168,7 +161,7 @@ export class WorkspaceShell {
         })
         .join('')
     return `<div class="repository-groups" aria-label="${h(this.t('仓库'))}">${strips(groups, (g) => `<button class="repository-group" data-group="${h(g.id)}" draggable="true" aria-pressed="${g.id === this.state.activeGroupId}" title="${h(this.groupName(g.id))}">${icon(g.pinned ? 'pin' : 'box', 14)}<span>${h(this.groupName(g.id))}</span><span class="group-count">${this.state.tabs.filter((t) => t.groupId === g.id).length}</span></button>`)}<div class="tab-row-actions"><button class="icon-button" data-new-group title="${h(this.t('新建分组'))}" aria-label="${h(this.t('新建分组'))}">${icon('plus', 14)}</button></div></div>
-      <div class="repository-tabs" role="tablist" aria-label="${h(this.t('仓库'))}">${strips(tabs, (t) => `<div class="repository-tab" draggable="true" data-tab="${h(t.id)}" data-active="${page === 'repository' && t.root === this.activeRoot}"><button class="repository-tab-open" role="tab" aria-selected="${page === 'repository' && t.root === this.activeRoot}" data-open-tab="${h(t.id)}" title="${h(t.root)}">${icon(t.pinned ? 'pin' : t.isWorktree ? 'worktree' : 'folder', 15)}<span>${h(t.name)}</span></button><button class="tab-close" data-close-tab="${h(t.id)}" title="${h(this.t('关闭标签'))}" aria-label="${h(this.t('关闭标签'))}">${icon('close', 12)}</button></div>`)}<div class="tab-row-actions"><button class="icon-button" data-add-repository title="${h(this.t('新增仓库'))}" aria-label="${h(this.t('新增仓库'))}">${icon('plus', 15)}</button></div></div>`
+      <div class="repository-tabs" role="tablist" aria-label="${h(this.t('仓库'))}">${strips(tabs, (t) => `<div class="repository-tab" data-worktree="${!!t.isWorktree}" draggable="true" data-tab="${h(t.id)}" data-active="${page === 'repository' && t.root === this.activeRoot}"><button class="repository-tab-open" role="tab" aria-selected="${page === 'repository' && t.root === this.activeRoot}" data-open-tab="${h(t.id)}" title="${h(t.root)}">${icon(t.pinned ? 'pin' : t.isWorktree ? 'worktree' : 'folder', 15)}<span>${h(t.name)}</span></button><button class="tab-close" data-close-tab="${h(t.id)}" title="${h(this.t('关闭标签'))}" aria-label="${h(this.t('关闭标签'))}">${icon('close', 12)}</button></div>`)}<div class="tab-row-actions"><button class="icon-button" data-add-repository title="${h(this.t('新增仓库'))}" aria-label="${h(this.t('新增仓库'))}">${icon('plus', 15)}</button></div></div>`
   }
 
   welcome() {
@@ -249,7 +242,6 @@ export class WorkspaceShell {
 
     host.querySelectorAll<HTMLElement>('[data-group]').forEach((el) => {
       el.addEventListener('click', () => {
-        if (!this.guardNavigation()) return
         this.state.activeGroupId = el.dataset.group!
         const next = this.state.tabs.find((r) => r.groupId === this.state.activeGroupId)
         if (page === 'repository' && next) void this.open(next)
@@ -288,24 +280,23 @@ export class WorkspaceShell {
           markDrop(el)
         }
       })
-      el.addEventListener('drop', (e) => {
+      el.addEventListener('drop', async (e) => {
         e.preventDefault()
         const d = this.drag
+        const rect = el.getBoundingClientRect()
         clearDrag()
         if (!d || (d.kind === 'group' && d.id === el.dataset.group)) return
         if (d.kind === 'tab') {
           void this.moveTab(d.id, el.dataset.group!)
           return
         }
-        const groups = this.state.groups.filter((g) => g.id !== d.id)
-        const item = this.state.groups.find((g) => g.id === d.id)
-        if (item) {
-          groups.splice(
-            groups.findIndex((g) => g.id === el.dataset.group),
-            0,
-            item,
-          )
-          void this.save({ ...this.state, groups })
+        try {
+          const { droppedGroups } = await import('./workspace-drop')
+          if (this.disposed) return
+          const groups = droppedGroups(this.state.groups, d.id, el.dataset.group!, e.clientX, rect)
+          if (groups) await this.save({ ...this.state, groups })
+        } catch (error) {
+          this.error(error)
         }
       })
     })
@@ -337,11 +328,20 @@ export class WorkspaceShell {
           markDrop(el)
         }
       })
-      el.addEventListener('drop', (e) => {
+      el.addEventListener('drop', async (e) => {
         e.preventDefault()
         const d = this.drag
+        const rect = el.getBoundingClientRect()
         clearDrag()
-        if (d?.kind === 'tab') void this.moveTab(d.id, this.state.activeGroupId, el.dataset.tab)
+        if (d?.kind !== 'tab' || d.id === el.dataset.tab) return
+        try {
+          const { droppedTab } = await import('./workspace-drop')
+          if (this.disposed) return
+          const target = droppedTab(this.state.tabs, d.id, el.dataset.tab!, e.clientX, rect)
+          if (target) await this.moveTab(d.id, target.groupId, target.beforeId)
+        } catch (error) {
+          this.error(error)
+        }
       })
       el.addEventListener('dragend', clearDrag)
     })
@@ -408,6 +408,7 @@ export class WorkspaceShell {
       this.disposeGit = module.mountGitWorkspace(host, {
         root: repo.root,
         name: repo.name,
+        isWorktree: repo.isWorktree,
         locale: this.options.locale(),
         onWorktree: (anchor) => void this.worktrees(repo, anchor?.getBoundingClientRect()),
         onSettings: () => this.options.navigate('settings'),
@@ -421,11 +422,18 @@ export class WorkspaceShell {
   }
   async open(candidate: Pick<Repository, 'root' | 'groupId'> & Partial<Repository>) {
     if (!native) return
-    if (!this.guardNavigation()) return
     const epoch = ++this.openEpoch
     let acquired: string | undefined
     try {
-      const info = await nativeCall<RepositoryInfo>('git_open_repository', { path: candidate.root })
+      const closing = this.closingRoots.get(candidate.root)
+      if (closing) {
+        await closing
+        if (this.disposed || epoch !== this.openEpoch) return
+      }
+      const info =
+        (this.grants.has(candidate.root) &&
+          this.state.tabs.find((tab) => tab.root === candidate.root)) ||
+        (await nativeCall<RepositoryInfo>('git_open_repository', { path: candidate.root }))
       acquired = info.root
       this.grants.add(info.root)
       const aliases =
@@ -472,10 +480,8 @@ export class WorkspaceShell {
     if (!repo) return
     if (this.activeRoot === repo.root) this.unmountGit()
     this.state = { ...this.state, tabs: this.state.tabs.filter((t) => t.id !== id) }
-    this.grants.delete(repo.root)
-    await nativeCall('git_close_repository', { root: repo.root }).catch((error) =>
-      this.error(error),
-    )
+    await this.releaseRoot(repo.root)
+    if (this.disposed) return
     if (this.gitModule) this.gitModule.forgetGitRepository(repo.root)
     if (this.activeRoot === repo.root) {
       this.activeRoot = null
@@ -487,6 +493,16 @@ export class WorkspaceShell {
       this.options.navigate('welcome')
     }
     await this.save(this.state)
+  }
+  private releaseRoot(root: string): Promise<void> {
+    const pending = this.closingRoots.get(root)
+    if (pending) return pending
+    this.grants.delete(root)
+    const close = nativeCall<void>('git_close_repository', { root })
+      .catch((error) => this.error(error))
+      .finally(() => this.closingRoots.delete(root))
+    this.closingRoots.set(root, close)
+    return close
   }
   private async chooseLocal() {
     try {
@@ -561,141 +577,72 @@ export class WorkspaceShell {
       this.common('应用配置'),
     )
   }
-  private groupMenu(id: string) {
-    const reorder = (offset: number) => {
-      const groups = [...this.state.groups]
-      const from = groups.findIndex((g) => g.id === id)
-      const to = from + offset
-      if (to < 0 || to >= groups.length) return
-      ;[groups[from], groups[to]] = [groups[to], groups[from]]
-      void this.save({ ...this.state, groups })
+  private async groupMenu(id: string) {
+    const epoch = this.menuEpoch
+    try {
+      const { renderGroupMenu } = await import('./workspace-repository-menu')
+      if (this.disposed || epoch !== this.menuEpoch) return
+      renderGroupMenu(id, {
+        state: () => this.state,
+        t: this.t,
+        groupName: (group) => this.groupName(group),
+        save: (state) => this.save(state),
+        show: (...args) => this.show(...args),
+        menu: (...args) => this.menu(...args),
+        error: (error) => this.error(error),
+        editGroup: (group) => this.editGroup(group),
+      })
+    } catch (error) {
+      this.error(error)
     }
-    const group = this.state.groups.find((g) => g.id === id)
-    this.menu(this.groupName(id), [
-      {
-        label: this.t('新窗口打开'),
-        action: () => void shellApi.newGroupWindow(id).catch((error) => this.error(error)),
-        disabled: !native,
-      },
-      {
-        label: this.t(group?.pinned ? '取消固定' : '固定左侧'),
-        action: () =>
-          void this.save({
-            ...this.state,
-            groups: this.state.groups.map((g) => (g.id === id ? { ...g, pinned: !g.pinned } : g)),
-          }),
-      },
-      { label: this.t('重命名'), action: () => this.editGroup(id), disabled: id === 'default' },
-      { label: this.t('移到左边'), action: () => reorder(-1) },
-      { label: this.t('移到右边'), action: () => reorder(1) },
-      {
-        label: this.t('删除分组'),
-        action: () =>
-          this.show(
-            this.t('删除分组'),
-            `<p>${h(this.t('删除分组说明'))}</p>`,
-            () => this.save(removeGroup(this.state, id)),
-            this.t('删除'),
-          ),
-        disabled: id === 'default',
-      },
-    ])
   }
-  private repositoryMenu(repo: Repository, recent: boolean) {
-    const groupItems = this.state.groups.map((g) => ({
-      label: `${this.t('移至分组')} · ${this.groupName(g.id)}`,
-      action: () => {
-        void this.moveTab(repo.id, g.id)
-      },
-    }))
-    const shift = (offset: number) => {
-      const list = this.state.tabs.filter(
-        (r) => r.groupId === repo.groupId && Boolean(r.pinned) === Boolean(repo.pinned),
-      )
-      const index = list.findIndex((r) => r.id === repo.id)
-      const target = index + offset
-      if (target < 0 || target >= list.length) return
-      const before = offset < 0 ? list[target].id : list[target + 1]?.id
-      void this.moveTab(repo.id, repo.groupId, before)
+  private async repositoryMenu(repo: Repository, recent: boolean) {
+    const epoch = this.menuEpoch
+    const { renderRepositoryMenu } = await import('./workspace-repository-menu')
+    if (this.disposed || epoch !== this.menuEpoch) return
+    renderRepositoryMenu(repo, recent, {
+      state: () => this.state,
+      t: this.t,
+      common: this.common,
+      groupName: (id) => this.groupName(id),
+      moveTab: (id, group, before) => this.moveTab(id, group, before),
+      save: (state) => this.save(state),
+      open: (repo) => this.open(repo),
+      closeTab: (id) => this.closeTab(id),
+      closeTabs: (id, side) => this.closeTabs(id, side),
+      error: (error) => this.error(error),
+      receiveWorkspace: (state) => this.receiveWorkspace(state),
+      render: () => this.options.render(),
+      show: (...args) => this.show(...args),
+      menu: (...args) => this.menu(...args),
+    })
+  }
+  private async closeTabs(id: string, side: 'other' | 'left' | 'right') {
+    await this.waitForIdle()
+    if (this.disposed) return
+    const { repositoryTabsToClose } = await import('./workspace-repository-menu')
+    if (this.disposed) return
+    const ids = new Set(repositoryTabsToClose(this.state, id, side))
+    const closed = this.state.tabs.filter((tab) => ids.has(tab.id))
+    const activeClosed = closed.some((tab) => tab.root === this.activeRoot)
+    if (activeClosed) this.unmountGit()
+    const epoch = ++this.openEpoch
+    this.state = { ...this.state, tabs: this.state.tabs.filter((tab) => !ids.has(tab.id)) }
+    for (const tab of closed) {
+      await this.releaseRoot(tab.root)
+      this.gitModule?.forgetGitRepository(tab.root)
     }
-    this.menu(repo.name, [
-      ...(recent
-        ? []
-        : [
-            {
-              label: this.t(repo.pinned ? '取消固定' : '固定左侧'),
-              action: () =>
-                void this.save({
-                  ...this.state,
-                  tabs: this.state.tabs.map((r) =>
-                    r.id === repo.id ? { ...r, pinned: !r.pinned } : r,
-                  ),
-                  recent: this.state.recent.map((r) =>
-                    r.root === repo.root ? { ...r, pinned: !repo.pinned } : r,
-                  ),
-                }),
-            },
-          ]),
-      { label: this.t('打开'), action: () => void this.open(repo), disabled: !native },
-      {
-        label: this.t('新窗口打开'),
-        action: () =>
-          void shellApi.newRepositoryWindow(repo.root).catch((error) => this.error(error)),
-        disabled: !native,
-      },
-      {
-        label: this.t('重命名'),
-        action: () =>
-          this.show(
-            this.t('重命名'),
-            `<label>${h(this.t('名称'))}<input name="name" required maxlength="100" class="text-input" value="${h(repo.name)}"></label>`,
-            async (form) => {
-              const name = String(new FormData(form).get('name') || '').trim()
-              await this.save({
-                ...this.state,
-                tabs: this.state.tabs.map((r) => (r.root === repo.root ? { ...r, name } : r)),
-                recent: this.state.recent.map((r) => (r.root === repo.root ? { ...r, name } : r)),
-              })
-            },
-            this.common('应用配置'),
-          ),
-      },
-      {
-        label: this.t('删除项目'),
-        disabled: !native,
-        action: () => {
-          void import('./workspace-delete')
-            .then(({ deleteRepository }) =>
-              deleteRepository(repo, {
-                t: this.t,
-                show: (...args) => this.show(...args),
-                receive: (workspace) => {
-                  this.receiveWorkspace(workspace)
-                  this.options.render()
-                },
-              }),
-            )
-            .catch((error) => this.error(error))
-        },
-      },
-      ...groupItems,
-      ...(recent
-        ? [
-            {
-              label: this.t('从最近移除'),
-              action: () =>
-                void this.save({
-                  ...this.state,
-                  recent: this.state.recent.filter((r) => r.id !== repo.id),
-                }),
-            },
-          ]
-        : [
-            { label: this.t('移到左边'), action: () => shift(-1) },
-            { label: this.t('移到右边'), action: () => shift(1) },
-            { label: this.t('关闭标签'), action: () => void this.closeTab(repo.id) },
-          ]),
-    ])
+    if (this.disposed) return
+    if (activeClosed && epoch === this.openEpoch) {
+      this.activeRoot = null
+      const keep = this.state.tabs.find((tab) => tab.id === id)
+      if (keep) {
+        await this.open(keep)
+        return
+      }
+      this.options.navigate('welcome')
+    }
+    await this.save(this.state)
   }
   private async cloneDialog() {
     try {

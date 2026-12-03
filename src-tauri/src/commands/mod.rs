@@ -33,7 +33,9 @@ pub mod git_nested;
 pub mod git_conflicts;
 
 pub mod git_file_history;
+pub mod git_file_open;
 pub mod git_flow;
+pub mod git_ignore_config;
 pub mod git_lfs;
 pub mod git_mark_resolved;
 pub mod git_quick_look;

@@ -6,6 +6,10 @@ import { GitToolDialog } from './GitToolDialog'
 import { VirtualList } from './VirtualList'
 import { GitPatchPreview } from './GitPatchPreview'
 import { settingsButton } from './SettingsControls'
+import { ContextMenu } from './ContextMenu'
+import { gitFileMenu } from '../lib/gitFileMenu'
+import { useGitFilePresence } from '../lib/useGitFilePresence'
+import { absoluteTime } from '../lib/format'
 const ImagePreview = lazy(() => import('./GitImagePreview'))
 
 export default function GitFileHistoryDialog({
@@ -30,6 +34,10 @@ export default function GitFileHistoryDialog({
   const [diff, setDiff] = useState<{ patch: string; binary: boolean; truncated: boolean } | null>(
     null,
   )
+  const [menu, setMenu] = useState<{ x: number; y: number; entry: GitFileHistoryEntry } | null>(
+    null,
+  )
+  const exists = useGitFilePresence(root, menu?.entry.path ?? null)
   const load = async (next: boolean) => {
     if (request.current) return
     const id = `file-history:${crypto.randomUUID()}`
@@ -88,6 +96,8 @@ export default function GitFileHistoryDialog({
     <GitToolDialog
       title={t('文件历史')}
       wide
+      fill
+      scroll={false}
       onClose={onClose}
       footer={
         more ? (
@@ -99,46 +109,61 @@ export default function GitFileHistoryDialog({
         ) : null
       }
     >
-      <div className="select-text truncate" title={rel}>
-        {rel}
+      <div className="flex h-7 min-h-7 shrink-0 items-center select-text" title={rel}>
+        <span className="min-w-0 truncate">{rel}</span>
       </div>
-      <VirtualList
-        count={entries.length}
-        rowHeight={36}
-        maxHeight={216}
-        label={t('文件历史')}
-        selectedIndex={entries.findIndex((entry) => entry.sha === selected?.sha)}
-      >
-        {(index) => {
-          const entry = entries[index]
-          return (
-            <button
-              className={`flex h-9 w-full items-center gap-3 rounded px-2 text-left ${selected?.sha === entry.sha ? 'bg-row-selected' : 'hover:bg-hover'}`}
-              onClick={() => setSelected(entry)}
-            >
-              <span className="shrink-0 font-mono text-muted">{entry.sha.slice(0, 7)}</span>
-              <span className="min-w-0 flex-1 truncate" title={entry.subject}>
-                {entry.subject}
-              </span>
-              <span className="max-w-[25%] truncate text-muted" title={entry.author}>
-                {entry.author}
-              </span>
-            </button>
-          )
-        }}
-      </VirtualList>
+      <div className="shrink-0 min-w-0 overflow-hidden" style={{ height: 'min(216px, 25vh)' }}>
+        <VirtualList
+          fill
+          count={entries.length}
+          rowHeight={36}
+          maxHeight={216}
+          label={t('文件历史')}
+          selectedIndex={entries.findIndex((entry) => entry.sha === selected?.sha)}
+        >
+          {(index) => {
+            const entry = entries[index]
+            return (
+              <button
+                className={`flex h-9 w-full items-center gap-3 rounded px-2 text-left ${selected?.sha === entry.sha ? 'bg-row-selected' : 'hover:bg-hover'}`}
+                onClick={() => setSelected(entry)}
+                onContextMenu={(event) => {
+                  event.preventDefault()
+                  setMenu({ x: event.clientX, y: event.clientY, entry })
+                }}
+              >
+                <span className="shrink-0 font-mono text-muted">{entry.sha.slice(0, 7)}</span>
+                <span className="min-w-0 flex-1 truncate" title={entry.subject}>
+                  {entry.subject}
+                </span>
+                <span className="w-[15%] shrink-0 truncate text-muted" title={entry.author}>
+                  {entry.author}
+                </span>
+                <span
+                  className="w-[26ch] shrink-0 truncate text-muted"
+                  title={absoluteTime(entry.time)}
+                >
+                  {absoluteTime(entry.time)}
+                </span>
+              </button>
+            )
+          }}
+        </VirtualList>
+      </div>
       {selected ? (
         <div
-          className="select-text truncate text-muted"
+          className="flex h-7 min-h-7 shrink-0 items-center select-text text-muted"
           title={
             selected.previousPath ? `${selected.previousPath} → ${selected.path}` : selected.path
           }
         >
-          {selected.previousPath ? `${selected.previousPath} → ` : ''}
-          {selected.path}
+          <span className="min-w-0 truncate">
+            {selected.previousPath ? `${selected.previousPath} → ` : ''}
+            {selected.path}
+          </span>
         </div>
       ) : null}
-      <div className="flex min-h-[220px] flex-1 overflow-hidden rounded border border-line">
+      <div className="flex min-h-0 flex-1 overflow-hidden rounded border border-line">
         {selected && /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(selected.path) ? (
           <Suspense fallback={null}>
             <ImagePreview
@@ -156,6 +181,14 @@ export default function GitFileHistoryDialog({
           </span>
         )}
       </div>
+      {menu ? (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          items={gitFileMenu(root, menu.entry.path, menu.entry.sha, false, exists)}
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
     </GitToolDialog>
   )
 }

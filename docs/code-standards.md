@@ -66,6 +66,13 @@ AI consistency/unused-code checks stay outside Actions and the CI-used source ga
   builds; OS GUI acceptance and real signed two-version upgrades are separate validation.
 - Update the owning docs and `changes/unreleased.md` with behavior changes. Before release, require real
   notes; `pnpm release:prepare` backfills an empty fragment from the actual reachable commit range.
+- Pull with rebase before committing and recheck the remote before pushing. Preserve others' changes,
+  resolve conflicts deliberately, and do not introduce unnecessary merge commits or force shared history.
+- Before acceptance restart or commit/push, remove owned obsolete outputs, accidental empty directories,
+  unused scripts and redundant documents only after checking their callers and build/runtime contracts.
+  Keep user data, licenses, necessary source records, useful build caches and the current deliverable.
+- Keep `docs/spec.md` as the concise current feature/behavior overview for new developers and AI tools;
+  update it and the owning domain document when a feature or contract changes, without private data.
 - Published version tags are immutable. Build every target before publishing one signed update manifest;
   preserve concurrent history changes and use non-forced archival. Never claim unrun CI/OS checks passed.
 - Do not commit, tag, push, publish, install global hooks or add external integrations without the user's

@@ -110,6 +110,7 @@
     padding: 0;
     background: transparent;
     box-shadow: none;
+    color: var(--c-fg);
   }
   input:where(:not([type='checkbox'], [type='radio'], [type='range'])):focus,
   textarea:focus {

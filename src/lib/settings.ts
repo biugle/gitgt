@@ -48,7 +48,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   themeDark: 'dark-modern',
   locale: normalizeLocale(undefined),
   gitLocale: 'system',
-  dateFormat: 'system',
+  dateFormat: 'iso',
   reduceMotion: false,
   checkUpdatesOnLaunch: true,
   lastUpdateCheckAt: 0,
@@ -144,7 +144,8 @@ export function normalizePreferences(value: unknown): Preferences {
     themeDark: normalizeThemeSlot(raw.themeDark, 'dark'),
     locale: normalizeLocale(raw.locale),
     gitLocale: typeof raw.gitLocale === 'string' ? raw.gitLocale : 'system',
-    dateFormat: typeof raw.dateFormat === 'string' ? raw.dateFormat : 'system',
+    dateFormat:
+      typeof raw.dateFormat === 'string' ? raw.dateFormat : DEFAULT_PREFERENCES.dateFormat,
     reduceMotion:
       typeof raw.reduceMotion === 'boolean' ? raw.reduceMotion : DEFAULT_PREFERENCES.reduceMotion,
     checkUpdatesOnLaunch:

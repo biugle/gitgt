@@ -7,7 +7,7 @@ export const DATE_FORMATS = [
   { id: 'dmy-dot', label: 'dd.MM.yyyy HH:mm:ss' },
 ] as const
 function selectedFormat(): string {
-  return document.documentElement.dataset.dateFormat ?? 'system'
+  return document.documentElement.dataset.dateFormat ?? 'iso'
 }
 export function formatTime(value: Date, locale: string, format = selectedFormat()): string {
   if (format === 'system' || !DATE_FORMATS.some((item) => item.id === format))

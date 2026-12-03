@@ -18,6 +18,8 @@ const labels: Record<string, string> = {
   ignore: 'git.ignoreFiles',
   index: 'git.stage',
   'pop-stash': 'git.popStash',
+  'apply-stash': 'git.stash.apply',
+  'delete-stash': 'git.stash.delete',
   pull: 'git.pull',
   push: 'git.push',
   recover: 'git.rebase.recover',

@@ -21,6 +21,8 @@ export const ja: Record<string, string> = {
   'error.git.historyMessageTooLarge': 'メッセージが履歴の上限 {limit} KiB を超えています',
   'git.settings.projectPreferences': 'プロジェクトの設定',
   'git.settings.projectConfig': 'プロジェクトの構成',
+  'git.settings.globalIgnore': 'グローバル除外ファイル',
+  'git.settings.chooseFile': 'ファイルを選択',
   'git.settings.globalConfig': 'グローバル構成',
   'common.close': '閉じる',
   'common.save': '保存',
@@ -140,7 +142,7 @@ export const ja: Record<string, string> = {
   'git.stashChanges': '変更を stash する',
   'git.popStash': 'stash を pop する',
   'git.popStashCount': 'stash を pop する（{count}）',
-  'git.resetAll': 'すべての変更をリセット',
+  'git.resetAll': 'すべてリセット',
   'git.conflictsCount': '{count} 件の競合',
   'git.markResolvedFirst': '先に競合ファイルを解決済みにしてください',
   'git.commitPlaceholderOp': '{label}: コミットメッセージ（相手側のコミットから）',
@@ -225,6 +227,7 @@ export const ja: Record<string, string> = {
   'git.graph.tags': 'タグを表示',
   'git.graph.resizeFileDetails': 'ファイル一覧とコミット詳細の高さを変更',
   'git.graph.resizeColumn': '{column}列の幅を変更',
+  'git.graph.loading': '履歴を読み込み中',
   'git.graph.remote': 'リモートブランチを表示',
   'git.graph.graph': 'グラフ',
   'git.graph.message': '説明',
@@ -295,6 +298,8 @@ export const ja: Record<string, string> = {
   'git.ssh.defaultKey': '既定の SSH 鍵と agent',
   'git.ssh.project': '現在のプロジェクト',
   'git.ssh.browse': 'ファイルを選択',
+  'git.ssh.clearKey': 'SSH キーの選択を解除',
+  'git.ssh.clearConfig': 'SSH 設定ファイルの選択を解除',
   'git.ssh.useDefault': '既定の SSH に戻す',
   'git.ssh.replaceCustom': '保存すると、この範囲のカスタム SSH コマンドが置き換わります。',
   'git.ssh.environmentOverride':
@@ -398,6 +403,8 @@ export const ja: Record<string, string> = {
     'アカウント記録を読み取れません。Git 認証設定を開き直してください。',
   'error.git.accountRecordsWriteFailed':
     'Git 認証情報は更新されましたが、アカウント記録を保存できませんでした：{error}',
+  'git.graph.moreBranches': 'その他のブランチ（{count}）',
+  'git.graph.moreTags': 'その他のタグ（{count}）',
   'git.graph.moreRefs': '参照を表示（{count}）',
   'git.graph.copyRef': '{name} をコピー',
   'git.graph.today': '今日 {time}',
@@ -408,10 +415,12 @@ export const ja: Record<string, string> = {
   'git.graph.tools': 'リポジトリ操作',
   'git.graph.openGitFolder': 'プロジェクトフォルダーを開く',
   'git.graph.openGitTerminal': 'ここで Git ターミナルを開く',
-  'git.graph.resetPrimary': 'リセットして操作を中止し、元に戻る',
+  'git.graph.resetPrimary': 'すべてリセット',
   'git.graph.resetPrimaryConfirm':
-    '現在の操作を中止し、新規ファイルを含むステージ済みと作業ツリーの変更を破棄して {branch} に切り替えますか？無視されたファイルと入れ子のリポジトリは保持されます。',
+    '未完了の Git 操作を中止し、ステージ済み・作業中の変更と新規ファイルを破棄します。作業ブランチは {branch} です。無視されたファイルと入れ子のリポジトリは保持します。',
   'git.graph.checkoutBranchConfirm': '作業コピーをブランチ {branch} に切り替えますか？',
+  'git.openWith': 'アプリケーションで開く',
+  'error.git.openWithTooLarge': '履歴ファイルは 8 MB 以下に対応しています。',
   'git.openRemote': 'リモートを表示',
   'error.git.noReturnBranch':
     '元のローカルブランチがありません。既存のブランチに切り替えてください。',
@@ -511,6 +520,7 @@ export const ja: Record<string, string> = {
   'git.forceCommitConfirm': 'コミット後、リース保護付きで強制プッシュしますか？',
   'git.amendConfirm': '前回のコミットを置き換えますか？',
   'git.copyRelativePath': '相対パスをコピー',
+  'git.copyProjectPath': 'プロジェクトのパスをコピー',
   'git.copyAbsolutePath': '絶対パスをコピー',
   'git.revealFile': 'フォルダーで表示',
   'git.config.countUnit': '件',
@@ -534,6 +544,8 @@ export const ja: Record<string, string> = {
   'git.settings.refreshInterval': '更新間隔',
   'git.settings.cloneDirectory': '既定のクローン先',
   'git.preview.imageSize': '画像プレビュー上限',
+  'git.graph.locateCurrent': '現在のブランチへ移動',
+  'git.graph.locateHead': 'HEAD へ移動',
   'git.graph.top': '先頭に戻る',
   'git.submodules': 'サブモジュール',
   'git.subtrees': 'サブツリー',
@@ -543,7 +555,7 @@ export const ja: Record<string, string> = {
   'git.config.lfsRefDays': 'LFS 最近の参照日数',
   'git.config.lfsCommitDays': 'LFS 最近のコミット日数',
   'git.resetAllConfirm':
-    '追跡済みの変更と新規ファイルを削除します。無視されたファイルと入れ子のリポジトリは保持します。',
+    '追跡済みの変更と新規ファイルを削除し、未完了の Git 操作を中止します。無視されたファイルと入れ子のリポジトリは保持します。',
   'git.actions.copyOutput': '出力をコピー',
   'git.graph.previousPage': '前のページ',
   'git.settings.configScope': '設定範囲',
@@ -724,4 +736,7 @@ export const ja: Record<string, string> = {
     'GPGが利用できません。GnuPGをインストールするか、利用できるGPGプログラムを設定してください。',
   'git.signing.keyUnavailable':
     '期限切れ、失効、または署名できない鍵です。別の鍵を選んでください。',
+  'error.git.returnBranchInUse':
+    'ブランチ {branch} は {path} で使用中です。そのワークツリーを閉じるか切り替えてからリセットしてください。',
+  'git.settings.clearIgnore': '選択を解除',
 }

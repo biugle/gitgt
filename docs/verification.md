@@ -10,18 +10,18 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
-The latest completed local gate on 2026-12-03 passed 70 frontend suites / 237 cases, 31 script cases
-and 160 native cases. Five explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain ignored in the ordinary
+The latest completed local gate on 2026-12-03 passed 74 frontend suites / 263 cases, 31 script cases
+and 168 native cases. Five explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain ignored in the ordinary
 gate. Earlier runs exercised them in an isolated authorized large-history copy; they are not counted
-as part of the latest 160 passing cases. The first-release regression also reran all five successfully
+as part of the latest 168 passing cases. The first-release regression also reran all five successfully
 against an isolated 7438-ref / 1951-tag copy, without mutating the source repository. Private raw logs
 remain outside published source.
 
 | Resource                      | Measured bytes | Approved ceiling |
 | ----------------------------- | -------------: | ---------------: |
-| Desktop startup JS/CSS gzip   |         32,680 |           32,768 |
-| Complete desktop JS/CSS gzip  |        371,762 |          524,288 |
-| Website JS/CSS gzip           |         42,463 |           49,152 |
+| Desktop startup JS/CSS gzip   |         32,693 |           32,768 |
+| Complete desktop JS/CSS gzip  |        378,976 |          524,288 |
+| Website JS/CSS gzip           |         43,213 |           49,152 |
 | Six reviewed Demo screenshots |        514,234 |        1,048,576 |
 
 These are compressed resource sizes, not process memory measurements. Re-run the production gate
@@ -278,3 +278,50 @@ Website regressions cover Android/iPhone/unknown-system detection, disabled unav
 manual selection through the visible shared dropdown. Real browser acceptance at desktop and 390px
 width switched Windows/Linux links, found no horizontal overflow, and confirmed disc list markers
 for published Chinese update notes. This is browser-width acceptance, not an actual Android device run.
+
+## Current history and workspace regression
+
+The latest arm64 GitGT Dev bundle built at 8.59 MiB and passed complete ad-hoc signature verification.
+Actual macOS checks used an isolated Demo with 1501 invented commits, 65 local branches, 35 remote
+branches, 40 tags and 16 stashes. The first history page showed separate complete branch/tag counts
+with solid lane-colored and faint dashed neutral borders. Footer Tags/Stashes opened their existing
+browsers; copying the footer path and pasting into the search produced the expected canonical root.
+The project-tab folder action opened that same Demo directory. The terminal action was invoked, but
+the automation tool disallows inspecting Terminal, so its GUI contents are not claimed as verified.
+
+Resident sidebar navigation selected the correct commit; nonresident navigation loaded the 200–400
+page and selected its target. Switching to the linked worktree and back restored that target and
+page, and Locate current branch returned to the main tip. Linked tabs retained dashed borders and
+omitted Worktree creation. Reset All preflight displayed the current main branch; it was cancelled
+without discarding the fixture's changes. The current native gate exercised actual attached,
+detached, rebase-conflict and repair-reset outcomes, with ignored-file preservation and fresh-state
+checks. Frontend regressions cover interactive overflow selection/scroll/dismissal, exact counter
+width fallback, and one append read for same-frame bottom wheel events.
+
+Native RSS observed during these focused checks was approximately 73–80 MiB, excluding WebView
+helpers. This is a short scoped observation, not a leak or Windows speed guarantee. Windows/Linux
+interactive profiling remains unrun locally. The test application exited normally before restoring
+the original development preferences and removing the owned fixtures; the production app remained
+running throughout. The latest development bundle is retained for human acceptance.
+
+## v0.1.3 focused release regression
+
+The 2026-12-03 source gate completed on version 0.1.3 with the counts and budgets above. Five
+new frontend regressions first reproduced stale forced branch refreshes, premature status-refresh
+completion, cross-repository read invalidation, late bulk-close selection replacement and same-root
+release/reopen overlap; all passed after their targeted fixes. Repeated forced reads coalesce,
+disposal clears only its root, and unrelated tab navigation does not wait for a native close.
+
+Real disposable Git repositories exercised Reset All after post-conflict edits and during a
+multi-commit cherry-pick: pending changes/ordinary untracked files were cleared, the confirmed branch
+and completed commits remained, and the operation ended. Rebase restoration, stale confirmations,
+ignored/nested protection, worktree occupancy/deletion, ordinary surrounding conflict diff,
+per-block resolution, graph ordering/location and bounded process cleanup passed in the full gate.
+The no-op always-true shell navigation placeholder and its redundant checks were removed without
+changing navigation behavior. No runtime dependency, polling schedule or resource limit was added.
+
+The user accepted the preceding macOS UI walkthrough; this preflight adds source/native regression
+evidence, not a new installer, signed upgrade or Windows/Linux GUI run. Optional UI/copy review,
+Knip and AI checks were explicitly skipped for this release. Required source gates were preserved.
+Owned obsolete frontend/test outputs were cleaned; necessary documentation, licenses, compiler
+caches and the accepted development application were retained.

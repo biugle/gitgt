@@ -91,4 +91,10 @@ export const catalog: RepositoryCatalog = {
   工作树锁定说明: 'Ce worktree est verrouillé. Déverrouillez-le d’abord.',
   工作树失效说明: 'L’enregistrement de ce worktree est périmé. Réparez-le ou nettoyez-le d’abord.',
   更新已下载: 'Mise à jour téléchargée',
+  关闭其他: 'Fermer les autres',
+  关闭左侧: 'Fermer à gauche',
+  关闭右侧: 'Fermer à droite',
+  复制项目路径: 'Copier le chemin du projet',
+  打开项目文件夹: 'Ouvrir le dossier du projet',
+  打开终端: 'Ouvrir le terminal',
 }

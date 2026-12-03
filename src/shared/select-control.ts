@@ -12,6 +12,7 @@ export function enhanceSelects(root: HTMLElement): () => void {
   let openWrapper: HTMLElement | undefined
   let openMenu: HTMLElement | undefined
   const menus: HTMLElement[] = []
+  const observers: MutationObserver[] = []
 
   for (const select of root.querySelectorAll<HTMLSelectElement>('select')) {
     if (select.closest('.select-control')) continue
@@ -55,22 +56,26 @@ export function enhanceSelects(root: HTMLElement): () => void {
     menu.setAttribute('role', 'listbox')
     menu.setAttribute('aria-label', select.getAttribute('aria-label') || '')
     trigger.setAttribute('aria-controls', menu.id)
-    const options = Array.from(select.options, (option, index) => {
-      const item = document.createElement('div')
-      item.className = 'select-option'
-      item.id = menu.id + '-' + index
-      item.setAttribute('role', 'option')
-      item.setAttribute('aria-disabled', String(option.disabled))
-      item.title = option.textContent || ''
-      const label = document.createElement('span')
-      label.textContent = option.textContent
-      item.append(label)
-      item.insertAdjacentHTML('beforeend', icon('check', 14))
-      item.addEventListener('pointerdown', (event) => event.preventDefault(), { signal })
-      item.addEventListener('click', () => choose(index), { signal })
-      menu.append(item)
-      return item
-    })
+    let options: HTMLElement[] = []
+    function rebuild(): void {
+      close()
+      options = Array.from(select.options, (option, index) => {
+        const item = document.createElement('div')
+        item.className = 'select-option'
+        item.id = menu.id + '-' + index
+        item.setAttribute('role', 'option')
+        item.setAttribute('aria-disabled', String(option.disabled))
+        item.title = option.textContent || ''
+        const label = document.createElement('span')
+        label.textContent = option.textContent
+        item.append(label)
+        item.insertAdjacentHTML('beforeend', icon('check', 14))
+        item.dataset.index = String(index)
+        return item
+      })
+      menu.replaceChildren(...options)
+      sync()
+    }
     ;(select.closest('dialog') ?? document.body).append(menu)
     menus.push(menu)
     let active = select.selectedIndex
@@ -79,7 +84,9 @@ export function enhanceSelects(root: HTMLElement): () => void {
 
     function sync(): void {
       value.textContent = select.selectedOptions[0]?.textContent || ''
-      if (!select.title) trigger.title = value.textContent
+      trigger.title = select.title || value.textContent
+      trigger.disabled = select.matches(':disabled')
+      if (trigger.disabled) close()
       options.forEach((option, index) =>
         option.setAttribute('aria-selected', String(index === select.selectedIndex)),
       )
@@ -103,6 +110,7 @@ export function enhanceSelects(root: HTMLElement): () => void {
       if (openMenu === menu) openMenu = undefined
     }
     function open(): void {
+      if (select.matches(':disabled')) return
       closeOpen?.()
       // Safari does not focus buttons on pointer/AX activation; keyboard choices need this owner.
       trigger.focus({ preventScroll: true })
@@ -136,6 +144,15 @@ export function enhanceSelects(root: HTMLElement): () => void {
       }
     }
     trigger.addEventListener('click', () => (menu.hidden ? open() : close()), { signal })
+    menu.addEventListener('pointerdown', (event) => event.preventDefault(), { signal })
+    menu.addEventListener(
+      'click',
+      (event) => {
+        const item = (event.target as Element).closest<HTMLElement>('[data-index]')
+        if (item) choose(Number(item.dataset.index))
+      },
+      { signal },
+    )
     trigger.addEventListener(
       'keydown',
       (event) => {
@@ -182,7 +199,22 @@ export function enhanceSelects(root: HTMLElement): () => void {
       { signal },
     )
     select.addEventListener('change', sync, { signal })
-    sync()
+    rebuild()
+    const observer = new MutationObserver(rebuild)
+    observer.observe(select, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['disabled', 'selected', 'value', 'label', 'title'],
+    })
+    observers.push(observer)
+    const fieldset = select.closest('fieldset')
+    if (fieldset) {
+      const disabledObserver = new MutationObserver(sync)
+      disabledObserver.observe(fieldset, { attributes: true, attributeFilter: ['disabled'] })
+      observers.push(disabledObserver)
+    }
   }
   document.addEventListener(
     'pointerdown',
@@ -208,6 +240,7 @@ export function enhanceSelects(root: HTMLElement): () => void {
   return () => {
     closeOpen?.()
     lifecycle.abort()
+    for (const observer of observers) observer.disconnect()
     for (const menu of menus) menu.remove()
   }
 }

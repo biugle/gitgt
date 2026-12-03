@@ -9,6 +9,7 @@ beforeEach(() => {
       '../site.config.json',
     )
     return {
+      relatedProject: original.default.relatedProject,
       default: {
         ...original.default,
         screenshots: [
@@ -43,7 +44,10 @@ it('shows the product features without a screenshot wall when captures have not 
     const original = await vi.importActual<{ default: Record<string, unknown> }>(
       '../site.config.json',
     )
-    return { default: { ...original.default, screenshots: [] } }
+    return {
+      relatedProject: original.default.relatedProject,
+      default: { ...original.default, screenshots: [] },
+    }
   })
   vi.stubGlobal(
     'fetch',
@@ -334,6 +338,7 @@ it('hides image navigation for a single capture and ignores navigation while clo
       '../site.config.json',
     )
     return {
+      relatedProject: original.default.relatedProject,
       default: {
         ...original.default,
         screenshots: [

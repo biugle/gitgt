@@ -21,6 +21,8 @@ export const es: Record<string, string> = {
   'error.git.historyMessageTooLarge': 'El mensaje supera el límite del historial de {limit} KiB',
   'git.settings.projectPreferences': 'Preferencias del proyecto',
   'git.settings.projectConfig': 'Configuración del proyecto',
+  'git.settings.globalIgnore': 'Archivo global de exclusiones',
+  'git.settings.chooseFile': 'Elegir archivo',
   'git.settings.globalConfig': 'Configuración global',
   'common.close': 'Cerrar',
   'common.save': 'Guardar',
@@ -143,7 +145,7 @@ export const es: Record<string, string> = {
   'git.stashChanges': 'Guardar cambios en stash',
   'git.popStash': 'Aplicar stash',
   'git.popStashCount': 'Aplicar stash ({count})',
-  'git.resetAll': 'Restablecer todos los cambios',
+  'git.resetAll': 'Restablecer todo',
   'git.conflictsCount': '{count} conflicto | {count} conflictos',
   'git.markResolvedFirst': 'Primero marca los archivos en conflicto como resueltos',
   'git.commitPlaceholderOp': '{label}: mensaje del commit (del otro lado)',
@@ -226,6 +228,7 @@ export const es: Record<string, string> = {
   'git.graph.tags': 'Mostrar etiquetas',
   'git.graph.resizeFileDetails': 'Ajustar altura de archivos y detalles del commit',
   'git.graph.resizeColumn': 'Ajustar columna {column}',
+  'git.graph.loading': 'Cargando historial',
   'git.graph.remote': 'Mostrar ramas remotas',
   'git.graph.graph': 'Gráfico',
   'git.graph.message': 'Descripción',
@@ -296,6 +299,8 @@ export const es: Record<string, string> = {
   'git.ssh.defaultKey': 'Claves SSH y agente predeterminados',
   'git.ssh.project': 'Proyecto actual',
   'git.ssh.browse': 'Elegir archivo',
+  'git.ssh.clearKey': 'Borrar selección de clave SSH',
+  'git.ssh.clearConfig': 'Borrar selección de configuración SSH',
   'git.ssh.useDefault': 'Restaurar SSH predeterminado',
   'git.ssh.replaceCustom': 'Guardar sustituye el comando SSH personalizado de este ámbito.',
   'git.ssh.environmentOverride':
@@ -402,6 +407,8 @@ export const es: Record<string, string> = {
     'No se pudieron leer las cuentas. Vuelva a abrir la autenticación de Git.',
   'error.git.accountRecordsWriteFailed':
     'Git actualizó la credencial, pero no se guardó su cuenta: {error}',
+  'git.graph.moreBranches': 'Más ramas ({count})',
+  'git.graph.moreTags': 'Más etiquetas ({count})',
   'git.graph.moreRefs': 'Más referencias ({count})',
   'git.graph.copyRef': 'Copiar {name}',
   'git.graph.today': 'Hoy a las {time}',
@@ -412,10 +419,12 @@ export const es: Record<string, string> = {
   'git.graph.tools': 'Acciones del repositorio',
   'git.graph.openGitFolder': 'Abrir carpeta del proyecto',
   'git.graph.openGitTerminal': 'Abrir terminal Git aquí',
-  'git.graph.resetPrimary': 'Restablecer, abortar operaciones y volver',
+  'git.graph.resetPrimary': 'Restablecer todo',
   'git.graph.resetPrimaryConfirm':
-    '¿Abortar la operación actual, descartar todos los cambios del índice y del árbol de trabajo, incluidos los archivos nuevos, y cambiar a {branch}? Se conservan los archivos ignorados y los repositorios anidados.',
+    'Abortar las operaciones Git pendientes y descartar los cambios preparados, locales y archivos nuevos. Rama de trabajo: {branch}. Se conservan los archivos ignorados y repositorios anidados.',
   'git.graph.checkoutBranchConfirm': '¿Cambiar la copia de trabajo a la rama {branch}?',
+  'git.openWith': 'Abrir con',
+  'error.git.openWithTooLarge': 'Se pueden abrir archivos históricos de hasta 8 MB.',
   'git.openRemote': 'Ver remoto',
   'error.git.noReturnBranch':
     'La rama local original no está disponible. Cambia primero a una rama existente.',
@@ -517,6 +526,7 @@ export const es: Record<string, string> = {
   'git.forceCommitConfirm': '¿Confirmar y forzar el envío con protección lease?',
   'git.amendConfirm': '¿Reemplazar el último commit?',
   'git.copyRelativePath': 'Copiar ruta relativa',
+  'git.copyProjectPath': 'Copiar ruta del proyecto',
   'git.copyAbsolutePath': 'Copiar ruta absoluta',
   'git.revealFile': 'Mostrar en carpeta',
   'git.config.countUnit': 'unidades',
@@ -540,6 +550,8 @@ export const es: Record<string, string> = {
   'git.settings.refreshInterval': 'Intervalo',
   'git.settings.cloneDirectory': 'Carpeta de clonación',
   'git.preview.imageSize': 'Límite de imágenes',
+  'git.graph.locateCurrent': 'Localizar rama actual',
+  'git.graph.locateHead': 'Localizar HEAD',
   'git.graph.top': 'Volver arriba',
   'git.submodules': 'Submódulos',
   'git.subtrees': 'Subárboles',
@@ -549,7 +561,7 @@ export const es: Record<string, string> = {
   'git.config.lfsRefDays': 'Días de referencias LFS',
   'git.config.lfsCommitDays': 'Días de commits LFS',
   'git.resetAllConfirm':
-    'Se eliminarán los cambios seguidos y los archivos nuevos. Se conservarán los archivos ignorados y los repositorios anidados.',
+    'Eliminar los cambios rastreados y archivos nuevos y abortar las operaciones Git pendientes. Se conservan archivos ignorados y repositorios anidados.',
   'git.actions.copyOutput': 'Copiar salida',
   'git.graph.previousPage': 'Página anterior',
   'git.settings.configScope': 'Ámbito de configuración',
@@ -729,4 +741,7 @@ export const es: Record<string, string> = {
     'GPG no está disponible. Instala GnuPG o configura un ejecutable GPG válido.',
   'git.signing.keyUnavailable':
     'La clave ha caducado, está revocada o no puede firmar. Elige otra.',
+  'error.git.returnBranchInUse':
+    'La rama {branch} está en uso en {path}. Cierre o cambie ese worktree antes de restablecer todo.',
+  'git.settings.clearIgnore': 'Borrar selección',
 }

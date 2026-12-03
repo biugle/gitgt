@@ -10,6 +10,19 @@ export function shortenGitRef(name: string, limit = 25) {
     : `${letters.slice(0, Math.ceil((limit - 1) / 2)).join('')}…${letters.slice(-Math.floor((limit - 1) / 2)).join('')}`
 }
 export const isBranchRef = (ref: GitGraphRef) => ref.kind === 'local' || ref.kind === 'remote'
+function branchLabelWidth(
+  ref: GitGraphRef,
+  name: string,
+  compact: boolean,
+  measure: (text: string) => number,
+) {
+  return (
+    measure(name) +
+    16 +
+    (ref.ahead ? measure(` ↑ ${ref.ahead}${compact ? '' : ' ahead'}`) + 12 : 0) +
+    (ref.behind ? measure(` ↓ ${ref.behind}${compact ? '' : ' behind'}`) + 12 : 0)
+  )
+}
 export function fitGitBranchLabels(
   refs: GitGraphRef[],
   available: number,
@@ -29,20 +42,16 @@ export function fitGitBranchLabels(
     })
   const width = (names: string[], compact: boolean) =>
     names.reduce(
-      (sum, name, index) =>
-        sum +
-        measure(name) +
-        16 +
-        (refs[index].ahead
-          ? measure(` ↑ ${refs[index].ahead}${compact ? '' : ' ahead'}`) + 12
-          : 0) +
-        (refs[index].behind
-          ? measure(` ↓ ${refs[index].behind}${compact ? '' : ' behind'}`) + 12
-          : 0),
+      (sum, name, index) => sum + branchLabelWidth(refs[index], name, compact, measure),
       0,
     )
   let names = labels(25),
     compact = width(names, false) > available
+  if (compact) {
+    const smallest = labels(5)
+    const smallestWidth = width(smallest, true)
+    if (smallestWidth > available) return { names: smallest, compact: true, width: smallestWidth }
+  }
   for (let limit = 24; limit >= 5 && width(names, compact) > available; limit--)
     names = labels(limit)
   return { names, compact, width: width(names, compact) }
@@ -64,7 +73,7 @@ export function GitRefBadges({
   sources?: string[]
   lane?: number
   laneForeground?: string
-  onMore: (anchor: HTMLElement) => void
+  onMore: (anchor: HTMLElement, omitted: GitGraphRef[]) => void
 }) {
   const origin = (name: string) =>
     [...sources]
@@ -108,114 +117,176 @@ export function GitRefBadges({
   const [layout, setLayout] = useState<{
     names: Record<string, string>
     compact: boolean
+    branches: number
     tags: number
-  }>({ names: {}, compact: false, tags: 0 })
+  }>({ names: {}, compact: false, branches: visibleRefs.filter(isBranchRef).length, tags: 0 })
   useLayoutEffect(() => {
     const element = node.current,
       parent = element?.parentElement
-    if (!element || !parent) return
+    if (!element || !parent || !visibleRefs.length) return
     const context = document.createElement('canvas').getContext('2d')
     const measure = () => {
       if (context) {
         const style = getComputedStyle(element)
         context.font = `700 ${style.fontSize} ${style.fontFamily}`
       }
-      const size = (text: string) => context?.measureText(text).width ?? [...text].length * 7
+      const widths = new Map<string, number>()
+      const size = (text: string) => {
+        const known = widths.get(text)
+        if (known !== undefined) return known
+        const width = context?.measureText(text).width ?? [...text].length * 7
+        widths.set(text, width)
+        return width
+      }
       const branches = visibleRefs.filter(isBranchRef),
         tags = visibleRefs.filter((ref) => !isBranchRef(ref))
-      const available = Math.max(0, parent.clientWidth - size('0'.repeat(30)) - 12)
-      const fit = fitGitBranchLabels(branches, available - (tags.length ? 30 : 0), size)
+      const available = Math.max(0, parent.clientWidth * 0.9 - 12)
+      const counterWidth = (count: number) => (count ? size(`+${count}`) + 16 : 0)
+      const branchBudget = available - counterWidth(tags.length)
+      const fit = fitGitBranchLabels(branches, branchBudget, size)
       let used = fit.width,
+        branchCount = branches.length,
         count = 0
+      if (used > branchBudget && branches.length > 1) {
+        used = 0
+        branchCount = 0
+        const reserve = counterWidth(branches.length) + counterWidth(tags.length)
+        for (const [index, ref] of branches.entries()) {
+          const width = branchLabelWidth(ref, fit.names[index], fit.compact, size)
+          if (used + width + reserve > available && branchCount > 0) break
+          used += width
+          branchCount++
+        }
+        used += counterWidth(branches.length - branchCount)
+      }
       for (const ref of tags) {
         const width = size(label(ref)) + 16
-        if (used + width + (count + 1 < tags.length ? 30 : 0) > available) break
+        if (used + width + counterWidth(tags.length - count - 1) > available) break
         used += width
         count++
       }
-      setLayout({
+      const next = {
         names: Object.fromEntries(
-          branches.map((ref, index) => [`${ref.kind}:${ref.name}`, fit.names[index]]),
+          branches
+            .slice(0, branchCount)
+            .map((ref, index) => [`${ref.kind}:${ref.name}`, fit.names[index]]),
         ),
         compact: fit.compact,
+        branches: branchCount,
         tags: count,
-      })
+      }
+      setLayout((current) =>
+        current.compact === next.compact &&
+        current.branches === next.branches &&
+        current.tags === next.tags &&
+        Object.keys(current.names).length === Object.keys(next.names).length &&
+        Object.entries(next.names).every(([id, name]) => current.names[id] === name)
+          ? current
+          : next,
+      )
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(parent)
     return () => observer.disconnect()
   }, [visibleRefs, sources])
+  useLayoutEffect(() => {
+    const element = node.current
+    if (!element?.clientWidth || element.scrollWidth <= element.clientWidth + 1) return
+    // Actual font/border widths can differ from canvas estimates; counters stay intact.
+    setLayout((current) =>
+      current.tags > 0
+        ? { ...current, tags: current.tags - 1 }
+        : current.branches > 1
+          ? { ...current, branches: current.branches - 1 }
+          : current,
+    )
+  }, [layout, visibleRefs])
   const branchRefs = visibleRefs.filter(isBranchRef)
   const tagRefs = visibleRefs.filter((ref) => !isBranchRef(ref))
-  const omitted = tagRefs.slice(layout.tags)
+  const omittedBranches = branchRefs.slice(layout.branches)
+  const omittedTags = tagRefs.slice(layout.tags)
+  const more = (omitted: GitGraphRef[], kind: 'branch' | 'tag') =>
+    omitted.length ? (
+      <button
+        data-ref-overflow={kind}
+        className={`min-w-max shrink-0 whitespace-nowrap rounded border px-1 font-semibold tabular-nums ${kind === 'branch' ? 'git-branch-badge git-branch-local' : 'border-dashed border-fg/45 bg-panel-alt text-fg hover:border-fg/65 hover:bg-hover'}`}
+        style={
+          kind === 'branch'
+            ? ({ '--git-ref-color': gitLaneColor(lane) } as CSSProperties)
+            : undefined
+        }
+        aria-label={t(kind === 'branch' ? 'git.graph.moreBranches' : 'git.graph.moreTags', {
+          count: omitted.length,
+        })}
+        data-tip={omitted.map((ref) => ref.name).join('\n')}
+        data-tip-interactive="true"
+        onClick={(event) => {
+          event.stopPropagation()
+          onMore(event.currentTarget, omitted)
+        }}
+      >
+        +{omitted.length}
+      </button>
+    ) : null
+  const badge = (ref: GitGraphRef) => (
+    <span
+      key={`${ref.kind}:${ref.name}`}
+      title={ref.name}
+      data-ref-kind={ref.kind}
+      style={
+        isBranchRef(ref)
+          ? ({
+              '--git-ref-color': gitLaneColor(lane),
+              '--git-ref-fg': laneForeground ?? 'var(--c-accent-fg)',
+            } as CSSProperties)
+          : undefined
+      }
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1 py-px ${ref.kind === 'remote-tag' ? 'border-fg/20 bg-fg/3 text-fg/55' : ref.kind === 'tag' ? 'border-fg/30 bg-fg/5 text-fg/70' : `git-branch-badge ${head && ref.kind === 'local' && (ref.name === 'HEAD' || ref.name === branch) ? 'git-branch-current font-bold' : ref.kind === 'local' ? 'git-branch-local font-semibold' : ref.name.endsWith('/HEAD') ? 'git-branch-remote-head font-semibold' : 'git-branch-remote'}`}`}
+    >
+      {(ref.kind === 'remote' || ref.kind === 'remote-tag') &&
+      sources.length > 1 &&
+      label(ref).startsWith(`${origin(ref.name)}/`) ? (
+        <>
+          <span style={{ color: sourceColor(origin(ref.name)) }}>
+            {label(ref).slice(0, origin(ref.name).length + 1)}
+          </span>
+          {label(ref).slice(origin(ref.name).length + 1)}
+        </>
+      ) : (
+        label(ref)
+      )}
+      {ref.kind === 'local' && Boolean(ref.ahead || ref.behind) ? (
+        <span className="inline-flex items-center gap-1 pl-1">
+          {(['ahead', 'behind'] as const).map((direction) =>
+            ref[direction] ? (
+              <span
+                key={direction}
+                data-tracking={direction}
+                title={`${ref[direction]} ${direction}`}
+                aria-label={`${ref[direction]} ${direction}`}
+                className={`inline-flex items-center gap-1 rounded border px-1 font-bold tabular-nums ${head && ref.name === branch ? 'border-accent-fg/35 bg-panel text-fg' : 'border-line bg-panel-alt text-fg'}`}
+              >
+                <span aria-hidden="true">{direction === 'ahead' ? '↑' : '↓'}</span>
+                {ref[direction]}
+                {layout.compact ? '' : ` ${direction}`}
+              </span>
+            ) : null,
+          )}
+        </span>
+      ) : null}
+    </span>
+  )
   return (
     <div
       ref={node}
-      style={{ maxWidth: 'calc(100% - 30ch)' }}
-      className="git-ref-badges flex min-w-0 shrink items-center gap-1 overflow-x-auto text-2xs"
+      style={{ maxWidth: 'calc(90% - 4px)' }}
+      className="git-ref-badges flex min-w-0 shrink items-center gap-1 overflow-hidden text-2xs"
     >
-      {[...branchRefs, ...tagRefs.slice(0, layout.tags)].map((ref) => (
-        <span
-          key={`${ref.kind}:${ref.name}`}
-          title={ref.name}
-          data-ref-kind={ref.kind}
-          style={
-            isBranchRef(ref)
-              ? ({
-                  '--git-ref-color': gitLaneColor(lane),
-                  '--git-ref-fg': laneForeground ?? 'var(--c-accent-fg)',
-                } as CSSProperties)
-              : undefined
-          }
-          className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1 py-px ${ref.kind === 'remote-tag' ? 'border-fg/20 bg-fg/3 text-fg/55' : ref.kind === 'tag' ? 'border-fg/30 bg-fg/5 text-fg/70' : `git-branch-badge ${head && ref.kind === 'local' && (ref.name === 'HEAD' || ref.name === branch) ? 'git-branch-current font-bold' : ref.kind === 'local' ? 'git-branch-local font-semibold' : ref.name.endsWith('/HEAD') ? 'git-branch-remote-head font-semibold' : 'git-branch-remote'}`}`}
-        >
-          {(ref.kind === 'remote' || ref.kind === 'remote-tag') &&
-          sources.length > 1 &&
-          label(ref).startsWith(`${origin(ref.name)}/`) ? (
-            <>
-              <span style={{ color: sourceColor(origin(ref.name)) }}>
-                {label(ref).slice(0, origin(ref.name).length + 1)}
-              </span>
-              {label(ref).slice(origin(ref.name).length + 1)}
-            </>
-          ) : (
-            label(ref)
-          )}
-          {ref.kind === 'local' && Boolean(ref.ahead || ref.behind) ? (
-            <span className="inline-flex items-center gap-1 pl-1">
-              {(['ahead', 'behind'] as const).map((direction) =>
-                ref[direction] ? (
-                  <span
-                    key={direction}
-                    data-tracking={direction}
-                    title={`${ref[direction]} ${direction}`}
-                    aria-label={`${ref[direction]} ${direction}`}
-                    className={`inline-flex items-center gap-1 rounded border px-1 font-bold tabular-nums ${head && ref.name === branch ? 'border-accent-fg/35 bg-panel text-fg' : 'border-line bg-panel-alt text-fg'}`}
-                  >
-                    <span aria-hidden="true">{direction === 'ahead' ? '↑' : '↓'}</span>
-                    {ref[direction]}
-                    {layout.compact ? '' : ` ${direction}`}
-                  </span>
-                ) : null,
-              )}
-            </span>
-          ) : null}
-        </span>
-      ))}
-      {omitted.length ? (
-        <button
-          className="shrink-0 rounded bg-hover px-1 text-muted hover:text-fg"
-          aria-label={t('git.graph.moreRefs', { count: omitted.length })}
-          data-tip={omitted.map((ref) => ref.name).join('\n')}
-          onClick={(event) => {
-            event.stopPropagation()
-            onMore(event.currentTarget)
-          }}
-        >
-          +{omitted.length}
-        </button>
-      ) : null}
+      {branchRefs.slice(0, layout.branches).map(badge)}
+      {more(omittedBranches, 'branch')}
+      {tagRefs.slice(0, layout.tags).map(badge)}
+      {more(omittedTags, 'tag')}
     </div>
   )
 }

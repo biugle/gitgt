@@ -67,3 +67,138 @@ it('keeps the complete reference priority while using the commit lane hue for br
     vi.unstubAllGlobals()
   }
 })
+
+it('keeps separate counters intact when actual font widths exceed estimates and recovers on resize', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  let resize: (() => void) | undefined
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        resize = callback
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  const host = document.createElement('div')
+  document.body.append(host)
+  let width = 400
+  Object.defineProperty(host, 'clientWidth', { get: () => width })
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains('git-ref-badges') ? width * 0.9 - 4 : width
+  })
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains('git-ref-badges')
+      ? [...this.children].reduce((sum, child) => sum + child.textContent!.length * 11 + 16, 0)
+      : width
+  })
+  const renderer = createRoot(host)
+  const onMore = vi.fn()
+  const refs: GitGraphRef[] = [
+    ...Array.from({ length: 30 }, (_, index) => ({
+      name: `origin/feature-${index}`,
+      kind: 'remote' as const,
+      sha: '',
+    })),
+    { name: 'master', kind: 'local', sha: '' },
+    { name: 'main', kind: 'local', sha: '' },
+    ...Array.from({ length: 8 }, (_, index) => ({
+      name: `tag-${index}`,
+      kind: 'tag' as const,
+      sha: '',
+    })),
+  ]
+  try {
+    await act(async () =>
+      renderer.render(<GitRefBadges refs={refs} head branch="main" onMore={onMore} />),
+    )
+    const labels = [...host.querySelectorAll<HTMLElement>('[data-ref-kind]')]
+    expect(labels[0].title).toBe('main')
+    expect(labels[1].title).toBe('master')
+    const branchMore = host.querySelector<HTMLButtonElement>('[data-ref-overflow="branch"]')!
+    const tagMore = host.querySelector<HTMLButtonElement>('[data-ref-overflow="tag"]')!
+    expect(branchMore).not.toBeNull()
+    expect(tagMore).not.toBeNull()
+    const strip = host.querySelector<HTMLElement>('.git-ref-badges')!
+    expect(strip.scrollWidth).toBeLessThanOrEqual(strip.clientWidth)
+    expect(branchMore.className).not.toBe(tagMore.className)
+    await act(async () => branchMore.click())
+    const omittedBranches = onMore.mock.lastCall![1] as GitGraphRef[]
+    expect(omittedBranches.every((ref) => ref.kind === 'remote')).toBe(true)
+    expect(branchMore.textContent).toBe(`+${omittedBranches.length}`)
+    expect(branchMore.getAttribute('data-tip')).toBe(
+      omittedBranches.map((ref) => ref.name).join('\n'),
+    )
+    await act(async () => tagMore.click())
+    const omittedTags = onMore.mock.lastCall![1] as GitGraphRef[]
+    expect(omittedTags.every((ref) => ref.kind === 'tag')).toBe(true)
+    expect(tagMore.textContent).toBe(`+${omittedTags.length}`)
+    width = 10000
+    await act(async () => resize!())
+    expect(host.querySelectorAll('[data-ref-kind]')).toHaveLength(refs.length)
+    expect(host.querySelectorAll('[data-ref-overflow]')).toHaveLength(0)
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('uses available description space for tags before collecting them into overflow', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  let resize: (() => void) | undefined
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        resize = callback
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  const host = document.createElement('div')
+  document.body.append(host)
+  let width = 400
+  Object.defineProperty(host, 'clientWidth', { get: () => width })
+  const renderer = createRoot(host)
+  const refs: GitGraphRef[] = [
+    { name: 'main', kind: 'local', sha: '' },
+    ...Array.from({ length: 5 }, (_, index) => ({
+      name: `tag-${index}`,
+      kind: 'tag' as const,
+      sha: '',
+    })),
+  ]
+  try {
+    await act(async () =>
+      renderer.render(<GitRefBadges refs={refs} head branch="main" onMore={vi.fn()} />),
+    )
+    expect(host.querySelectorAll('[data-ref-kind="tag"]')).toHaveLength(5)
+    expect(host.querySelector('button')).toBeNull()
+    width = 180
+    await act(async () => resize!())
+    expect(host.querySelector('[title="main"]')?.textContent).toBe('main')
+    const shown = host.querySelectorAll('[data-ref-kind="tag"]').length
+    expect(shown).toBeLessThan(5)
+    expect(host.querySelector('button')!.textContent).toBe(`+${5 - shown}`)
+    expect(host.querySelector('button')!.getAttribute('data-tip')).not.toContain('main')
+    width = 400
+    await act(async () => resize!())
+    expect(host.querySelectorAll('[data-ref-kind="tag"]')).toHaveLength(5)
+    expect(host.querySelector('button')).toBeNull()
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})

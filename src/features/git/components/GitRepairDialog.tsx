@@ -62,6 +62,9 @@ export function GitRepairDialog({ root, onClose }: { root: string; onClose: () =
   }, [running, onClose])
   const apply = async () => {
     if (!data || running || reading) return
+    const target = reset ? data.resetPreview?.branch : data.target
+    const targetHead = reset ? data.resetPreview?.target : data.targetHead
+    if (!target || !targetHead) return
     const names = data.locks
       .filter((lock) => selected.has(lock.fingerprint))
       .map((lock) => lock.path)
@@ -70,7 +73,7 @@ export function GitRepairDialog({ root, onClose }: { root: string; onClose: () =
         title: t('git.repair.apply'),
         message: [
           t(reset ? 'git.repair.resetConfirm' : 'git.repair.safeConfirm', {
-            branch: data.target,
+            branch: target,
           }),
           ...names,
         ].join('\n'),
@@ -85,8 +88,8 @@ export function GitRepairDialog({ root, onClose }: { root: string; onClose: () =
       async () => {
         await api.gitRepairApply(root, {
           expectedHead: data.head,
-          target: data.target,
-          expectedTargetHead: data.targetHead,
+          target,
+          expectedTargetHead: targetHead,
           locks: data.locks.filter((lock) => selected.has(lock.fingerprint)),
           syncRemotes: sync,
           resetChanges: reset,
@@ -131,8 +134,11 @@ export function GitRepairDialog({ root, onClose }: { root: string; onClose: () =
             <>
               <p className="flex items-center justify-between gap-3">
                 <span className="text-muted">{t('git.repair.returnBranch')}</span>
-                <strong className="text-warning" title={data.target}>
-                  {data.target}
+                <strong
+                  className="text-warning"
+                  title={reset ? data.resetPreview?.branch : data.target}
+                >
+                  {reset ? data.resetPreview?.branch : data.target}
                 </strong>
               </p>
               {data.operation ? (

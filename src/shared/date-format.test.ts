@@ -4,6 +4,9 @@ afterEach(() => {
   delete document.documentElement.dataset.dateFormat
 })
 const date = new Date(2026, 11, 3, 13, 4, 5)
+it('uses the full default timestamp before a manual format is applied', () => {
+  expect(formatTimestamp(date.getTime(), 'en')).toBe('2026-12-03 13:04:05')
+})
 it('formats common date orders and clocks consistently in local time', () => {
   expect(formatTimestamp(date.getTime(), 'en', 'iso')).toBe('2026-12-03 13:04:05')
   expect(formatTimestamp(date.getTime(), 'en', 'ymd')).toBe('2026/12/03 13:04:05')

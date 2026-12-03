@@ -3,7 +3,7 @@ import { Checkbox } from './Checkbox'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, errorCode, type GitFile, type GitStashEntry } from '../lib/ipc'
 import { budget } from '../lib/memoryBudget'
-import { branchMutation, useGit } from '../store/git'
+import { useGit } from '../store/git'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
 import { reportGitError } from '../lib/gitErrors'
@@ -13,6 +13,7 @@ import { GitGraphFiles } from './GitGraphFiles'
 import { GitPatchPreview } from './GitPatchPreview'
 import { Icon } from './Icon'
 import { settingsButton } from './SettingsControls'
+import { performStashAction } from '../lib/gitStashActions'
 
 import { isImagePath } from '../lib/gitImages'
 const GitImagePreview = lazy(() => import('./GitImagePreview'))
@@ -182,15 +183,6 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
   }, [locked, onClose])
   const action = async (entry: GitStashEntry, kind: 'apply' | 'delete' | 'pop') => {
     if (locked) return
-    if (
-      kind === 'delete' &&
-      !(await useUi.getState().confirm({
-        title: t('git.stash.delete'),
-        message: `${entry.selector}\n${entry.message}`,
-        danger: true,
-      }))
-    )
-      return
     setRunning(true)
     try {
       if (kind === 'pop') {
@@ -198,13 +190,7 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
           onClose()
           return
         }
-      } else
-        await branchMutation(
-          root,
-          t(kind === 'apply' ? 'git.stash.apply' : 'git.stash.delete'),
-          () => api.gitStashAction(root, entry.sha, kind),
-          kind === 'apply',
-        )
+      } else if (!(await performStashAction(root, entry, kind))) return
       setReload((value) => value + 1)
     } finally {
       setRunning(false)

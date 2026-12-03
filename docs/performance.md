@@ -133,3 +133,46 @@ Windows memory leak or measured latency; target profiling still needs that Windo
 
 The Actions runner also skips Windows tree termination after a confirmed normal exit. Explicit
 stop still terminates a running script, and Unix descendant cleanup remains unchanged.
+
+## History navigation and tab-return cost
+
+No-search history location streams SHA-only revisions in the same Git date order and filters;
+page reads let Git skip old revisions before formatting commit metadata. Locate and page share
+their initial ref snapshot; the final ref/source digest still rejects concurrent changes. Search
+keeps its complete metadata/body/tag matching. Source names travel with each graph page, avoiding
+separate URL lookups. Early-stop rechecks child exit before Windows process-tree termination.
+
+Resident jumps cancel unrelated pending page reads and scroll immediately. Conditional all-scope
+fallback reuses its located page. Manual filter edits cancel old jump intent. Tab return retains
+only viewport page offset, anchor SHA and pixel remainder, reads that page fresh and locates the
+anchor only if it moved. Close/reclaim releases full pages. Already-granted canonical tabs avoid
+redundant native open, and post-save navigation does not mount the same activation twice. The first
+branch snapshot does not restart an independently fresh graph; later changed refs/tag-only fetches
+still invalidate it. Existing page/ref/process ceilings, cancellations and Git writes remain intact.
+
+Branchless non-HEAD history rows do not mount decoration measuring controls. Empty badge sets skip canvases/observers; unchanged source/ref arrays retain identity. Width checks cache repeated strings only within the measurement, immediately choose the minimum legal labels when even those cannot fit, and avoid redundant layout-state updates. No permanent measurement cache is added. Sidebar virtual lists share one outer scroll viewport and dispose their scroll/resize listeners on unmount. Batch tab closing persists once and avoids intermediate repository mounts.
+
+Tab/group drop placement loads on the explicit drop action; native drag ghosts and placeholders stay synchronous. The shared drop calculation excludes the moved item before choosing its successor, uses the target half for before/after insertion, and preserves pinned strips. Dense reference overflow measures only visible rows, keeps separate branch/tag counters, and uses the existing bounded/virtualized context menu for omitted names. No history cache, background listener or polling is added.
+
+Explicit history jumps use native smooth scrolling with no JavaScript frame loop. Virtualization updates at row boundaries while retaining the actual pixel remainder in compact navigation state. Programmatic scroll does not request more pages; wheel/pointer/touch/keyboard interaction restores ordinary paging. Native reduced-motion detection is read only on the explicit action, with no new preference/visibility listener. Page restoration remains instant and nonresident location reads only its destination page.
+
+At the loaded page's bottom, a downward wheel action can request the next page even when the viewport is already clamped. A synchronous in-flight guard serializes append reads, including multiple scroll events before React renders the loading state; cancelled generations cannot clear the newer read's guard.
+
+Interactive reference hover content reuses the single delegated tooltip layer, with one delayed-close timer only while leaving it. No row listener, polling or background view is introduced. Long content scrolls within the viewport-bound popup; explicit dismissal/disposal removes the node and all pending timers.
+
+Reset All on an attached branch resolves symbolic HEAD directly instead of listing every local branch. Detached state uses bounded operation metadata/reflog and branch inventory only on explicit preflight. Project folder/terminal/copy menu tools load with the menu and do not mount another Git renderer.
+
+Status, branch, identity and project-preference reads use per-repository lifecycle tokens. Disposing one
+repository cannot invalidate another repository's read; reopening the same root cannot revive an old
+reply. Status/branch forced refreshes coalesce behind the pending read and await its fresh successor.
+Superseded snapshots do not publish or bump the graph. Each root retains at most one queued reread
+flag per read type, removed on completion/disposal; this adds no cache, timer or idle work.
+
+Tab releases deduplicate only the same root's in-flight native close. Reopening that root waits for
+release before acquiring its grant; other tab selections remain immediate. Bulk-close completion
+checks the open-request generation and disposal before restoring selection or saving, so a newer
+selection cannot be replaced by a late close. Close promises are removed on settlement.
+
+Confirmed Reset All with ordinary untracked removal skips the target-tree collision inventory needed
+only by the keep-untracked variant. It drains mutation output under the existing cap, preserves
+ignored/nested files and confirmed completed commits, and avoids switching an already attached target.

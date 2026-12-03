@@ -6,10 +6,12 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
   let target: HTMLElement | null = null
   let bubble: HTMLDivElement | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
+  let closeTimer: ReturnType<typeof setTimeout> | undefined
   let savedTitle: string | null = null
   let describedBy: string | null = null
   const hide = () => {
     clearTimeout(timer)
+    clearTimeout(closeTimer)
     bubble?.remove()
     bubble = null
     if (target) {
@@ -20,6 +22,22 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
     target = null
     savedTitle = null
     describedBy = null
+  }
+  const insideBubble = (node: EventTarget | null) =>
+    bubble?.dataset.interactive === 'true' && node instanceof Node && bubble.contains(node)
+  const selectedBubble = () => {
+    const selection = window.getSelection()
+    return Boolean(
+      selection &&
+      !selection.isCollapsed &&
+      (insideBubble(selection.anchorNode) || insideBubble(selection.focusNode)),
+    )
+  }
+  const leave = () => {
+    clearTimeout(closeTimer)
+    if (selectedBubble()) return
+    if (bubble?.dataset.interactive === 'true') closeTimer = setTimeout(hide, 200)
+    else hide()
   }
   const candidate = (node: EventTarget | null) => {
     for (
@@ -50,8 +68,11 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
     return null
   }
   const enter = (event: Event) => {
+    clearTimeout(closeTimer)
+    if (insideBubble(event.target) || selectedBubble()) return
     const item = candidate(event.target)
     if (item?.el === target) return
+    if (!item && bubble?.dataset.interactive === 'true') return leave()
     hide()
     if (!item) return
     target = item.el
@@ -64,6 +85,10 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
       bubble.className = 'hover-tooltip'
       bubble.id = 'gitgt-hover-tooltip'
       bubble.setAttribute('role', 'tooltip')
+      if (target.dataset.tipInteractive === 'true') {
+        bubble.dataset.interactive = 'true'
+        bubble.tabIndex = 0
+      }
       bubble.textContent = item.text
       ;(target.closest('dialog[open]') ?? document.body).append(bubble)
       target.setAttribute('aria-describedby', [describedBy, bubble.id].filter(Boolean).join(' '))
@@ -75,13 +100,37 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
   document.addEventListener(
     'pointerout',
     (event) => {
-      if (target && !(event.relatedTarget instanceof Node && target.contains(event.relatedTarget)))
-        hide()
+      if (
+        target &&
+        !insideBubble(event.relatedTarget) &&
+        !(event.relatedTarget instanceof Node && target.contains(event.relatedTarget))
+      )
+        leave()
     },
     { signal },
   )
   for (const type of ['pointerdown', 'keydown', 'focusout', 'scroll'])
-    document.addEventListener(type, hide, { capture: true, signal })
+    document.addEventListener(
+      type,
+      (event) => {
+        if (event instanceof FocusEvent && event.type === 'focusout') {
+          if (
+            insideBubble(event.relatedTarget) ||
+            (event.relatedTarget instanceof Node && target?.contains(event.relatedTarget))
+          )
+            return
+          hide()
+          return
+        }
+        if (
+          insideBubble(event.target) &&
+          !(event instanceof KeyboardEvent && event.key === 'Escape')
+        )
+          return
+        hide()
+      },
+      { capture: true, signal },
+    )
   window.addEventListener('resize', hide, { signal })
   window.addEventListener('blur', hide, { signal })
   signal.addEventListener('abort', hide, { once: true })

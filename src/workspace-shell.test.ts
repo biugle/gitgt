@@ -54,12 +54,16 @@ const element = (selector: string) => {
   expect(found).not.toBeNull()
   return found!
 }
-function drag(from: HTMLElement, to: HTMLElement) {
+function drag(from: HTMLElement, to: HTMLElement, clientX?: number) {
   const event = new Event('dragstart', { bubbles: true })
   Object.defineProperty(event, 'dataTransfer', { value: { setData: vi.fn(), effectAllowed: '' } })
   from.dispatchEvent(event)
   to.dispatchEvent(new Event('dragover', { bubbles: true, cancelable: true }))
-  to.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }))
+  to.dispatchEvent(
+    clientX === undefined
+      ? new Event('drop', { bubbles: true, cancelable: true })
+      : new MouseEvent('drop', { bubbles: true, cancelable: true, clientX }),
+  )
 }
 beforeEach(() => {
   document.body.replaceChildren()
@@ -82,6 +86,7 @@ beforeEach(() => {
     if (command === 'git_open_repository')
       return { root: args?.path, name: 'Native name', isWorktree: false }
     if (command === 'git_close_repository' || command === 'git_cancel_clone') return
+    if (command === 'project_open_directory' || command === 'git_open_terminal') return
     throw new Error(`Unexpected native call ${command}`)
   })
   shell = new WorkspaceShell({
@@ -109,6 +114,58 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 describe('repository shell interactions', () => {
+  it('closes tabs to the left in visual pinned order with one state save and retains other groups and recent paths', async () => {
+    const tabs = [
+      repo('/a'),
+      repo('/pin', 'default', { pinned: true, isWorktree: true }),
+      repo('/keep'),
+      repo('/right'),
+      repo('/separate', 'work'),
+    ]
+    shell.initialize(state(tabs))
+    render()
+    await shell.open(tabs[2])
+    saves = []
+    element('[data-tab="/keep"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    await vi.waitFor(() =>
+      expect(
+        [...document.querySelectorAll('[data-menu]')].some(
+          (button) => button.textContent === 'Close to the left',
+        ),
+      ).toBe(true),
+    )
+    ;[...document.querySelectorAll<HTMLButtonElement>('[data-menu]')]
+      .find((button) => button.textContent === 'Close to the left')!
+      .click()
+    await vi.waitFor(() =>
+      expect(shell.state.tabs.map((tab) => tab.root)).toEqual(['/keep', '/right', '/separate']),
+    )
+    await vi.waitFor(() => expect(saves).toHaveLength(1))
+    expect(shell.state.recent.map((tab) => tab.root)).toEqual(
+      expect.arrayContaining(['/a', '/pin']),
+    )
+    expect(shell.activeRoot).toBe('/keep')
+    expect(
+      boundary.call.mock.calls.filter(([command]) => command === 'git_close_repository'),
+    ).toHaveLength(2)
+    expect(boundary.call.mock.calls.some(([command]) => command === 'git_worktree_remove')).toBe(
+      false,
+    )
+  })
+  it('reuses an open canonical grant on tab return and identifies only linked tabs as worktrees', async () => {
+    shell.initialize(
+      state([repo('/a'), repo('/linked', 'default', { isWorktree: true, parentRoot: '/a' })]),
+    )
+    render()
+    expect(element('[data-tab="/linked"]').dataset.worktree).toBe('true')
+    expect(element('[data-tab="/a"]').dataset.worktree).toBe('false')
+    await shell.open(repo('/a'))
+    await shell.open(repo('/linked', 'default', { isWorktree: true, parentRoot: '/a' }))
+    await shell.open(repo('/a'))
+    expect(
+      boundary.call.mock.calls.filter(([command]) => command === 'git_open_repository'),
+    ).toHaveLength(2)
+  })
   it('pins tabs and groups on the left, persists them and opens a whole group in one window', async () => {
     shell.initialize(state([repo('/a'), repo('/b')]))
     render()
@@ -122,6 +179,13 @@ describe('repository shell interactions', () => {
     await shell.open(repo('/b'))
     expect(shell.state.tabs.find((r) => r.root === '/b')?.pinned).toBe(true)
     element('[data-group="work"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    await vi.waitFor(() =>
+      expect(
+        [...document.querySelectorAll('[data-menu]')].some(
+          (el) => el.textContent === 'Pin to left',
+        ),
+      ).toBe(true),
+    )
     Array.from(document.querySelectorAll<HTMLButtonElement>('[data-menu]'))
       .find((el) => el.textContent === 'Pin to left')!
       .click()
@@ -131,10 +195,54 @@ describe('repository shell interactions', () => {
     expect(element('.repository-groups .pinned-strip [data-group]').dataset.group).toBe('work')
     boundary.call.mockResolvedValue(undefined)
     element('[data-group="work"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    await vi.waitFor(() =>
+      expect(
+        [...document.querySelectorAll('[data-menu]')].some(
+          (el) => el.textContent === 'Open in new window',
+        ),
+      ).toBe(true),
+    )
     Array.from(document.querySelectorAll<HTMLButtonElement>('[data-menu]'))
       .find((el) => el.textContent === 'Open in new window')!
       .click()
     expect(boundary.call).toHaveBeenCalledWith('shell_new_window', { groupId: 'work' })
+  })
+  it('copies and opens the context tab project path without switching or reopening repositories', async () => {
+    shell.initialize(state([repo('/a spaces'), repo('/b')]))
+    shell.activeRoot = '/b'
+    render()
+    const copy = vi
+      .spyOn(await import('./lib/clipboard'), 'writeClipboard')
+      .mockResolvedValue(undefined)
+    const menu = async () => {
+      element('[data-tab="/a spaces"]').dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true }),
+      )
+      await vi.waitFor(() =>
+        expect(
+          [...document.querySelectorAll('[data-menu]')].some(
+            (node) => node.textContent === 'Copy project path',
+          ),
+        ).toBe(true),
+      )
+    }
+    const click = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[data-menu]')]
+        .find((node) => node.textContent === label)!
+        .click()
+    await menu()
+    click('Copy project path')
+    expect(copy).toHaveBeenCalledWith('/a spaces')
+    await menu()
+    click('Open project folder')
+    expect(boundary.call).toHaveBeenCalledWith('project_open_directory', { root: '/a spaces' })
+    await menu()
+    click('Open terminal')
+    expect(boundary.call).toHaveBeenCalledWith('git_open_terminal', { root: '/a spaces' })
+    expect(boundary.call.mock.calls.some(([command]) => command === 'git_open_repository')).toBe(
+      false,
+    )
+    expect(shell.activeRoot).toBe('/b')
   })
   it('shows a dashed source placeholder and removes it on cancelled drag', () => {
     shell.initialize(state([repo('/a')]))
@@ -167,6 +275,41 @@ describe('repository shell interactions', () => {
     await vi.waitFor(() => expect(saves).toHaveLength(2))
     expect(shell.state.groups.map((group) => group.id)).toEqual(['default', 'other', 'work'])
     expect(shell.state.activeGroupId).toBe('default')
+  })
+  it('inserts tabs and groups on either side of the drop target without changing pinning or other groups', async () => {
+    shell.initialize(
+      state([
+        repo('/p', 'default', { pinned: true }),
+        repo('/a'),
+        repo('/b'),
+        repo('/c'),
+        repo('/elsewhere', 'work'),
+      ]),
+    )
+    render()
+    const bounds = { left: 100, width: 100 } as DOMRect
+    vi.spyOn(element('[data-tab="/c"]'), 'getBoundingClientRect').mockReturnValue(bounds)
+    drag(element('[data-tab="/a"]'), element('[data-tab="/c"]'), 175)
+    await vi.waitFor(() => expect(saves).toHaveLength(1))
+    expect(
+      shell.state.tabs.filter((tab) => tab.groupId === 'default').map((tab) => tab.id),
+    ).toEqual(['/p', '/b', '/c', '/a'])
+    expect(shell.state.tabs.find((tab) => tab.id === '/p')?.pinned).toBe(true)
+    expect(shell.state.tabs.find((tab) => tab.id === '/elsewhere')?.groupId).toBe('work')
+    vi.spyOn(element('[data-tab="/b"]'), 'getBoundingClientRect').mockReturnValue(bounds)
+    drag(element('[data-tab="/a"]'), element('[data-tab="/b"]'), 125)
+    await vi.waitFor(() => expect(saves).toHaveLength(2))
+    expect(
+      shell.state.tabs.filter((tab) => tab.groupId === 'default').map((tab) => tab.id),
+    ).toEqual(['/p', '/a', '/b', '/c'])
+    vi.spyOn(element('[data-group="other"]'), 'getBoundingClientRect').mockReturnValue(bounds)
+    drag(element('[data-group="work"]'), element('[data-group="other"]'), 175)
+    await vi.waitFor(() => expect(saves).toHaveLength(3))
+    expect(shell.state.groups.map((group) => group.id)).toEqual(['default', 'other', 'work'])
+    vi.spyOn(element('[data-group="other"]'), 'getBoundingClientRect').mockReturnValue(bounds)
+    drag(element('[data-group="work"]'), element('[data-group="other"]'), 125)
+    await vi.waitFor(() => expect(saves).toHaveLength(4))
+    expect(shell.state.groups.map((group) => group.id)).toEqual(['default', 'work', 'other'])
   })
   it('keeps a group in place when dropped onto itself', async () => {
     shell.initialize(state([repo('/a')]))
@@ -274,6 +417,52 @@ describe('repository shell interactions', () => {
     expect(shell.state.tabs.map((item) => item.root)).toEqual(['/second'])
     expect(navigate.mock.calls).toEqual([['repository']])
     expect(boundary.call).toHaveBeenCalledWith('git_close_repository', { root: '/first' })
+  })
+  it('keeps a newer tab selection while closing other tabs finishes asynchronously', async () => {
+    const close = deferred<void>()
+    shell.initialize(state([repo('/keep'), repo('/closing'), repo('/third', 'work')]))
+    shell.activeRoot = '/closing'
+    render()
+    boundary.call.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+      if (command === 'git_close_repository' && args?.root === '/closing') return close.promise
+      if (command === 'git_open_repository')
+        return { root: args?.path, name: 'Third', isWorktree: false }
+    })
+    element('[data-tab="/keep"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[data-menu]'))
+      .find((button) => button.textContent === 'Close others')!
+      .click()
+    await vi.waitFor(() =>
+      expect(boundary.call).toHaveBeenCalledWith('git_close_repository', { root: '/closing' }),
+    )
+    await shell.open({ root: '/third', groupId: 'work' })
+    close.resolve()
+    await vi.waitFor(() => expect(saves.length).toBeGreaterThan(1))
+    expect(shell.activeRoot).toBe('/third')
+  })
+  it('waits only for a same-root tab release before reopening its native grant', async () => {
+    const close = deferred<void>()
+    shell.initialize(state([repo('/closing'), repo('/other')]))
+    shell.activeRoot = '/other'
+    boundary.call.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+      if (command === 'git_close_repository') return close.promise
+      if (command === 'git_open_repository')
+        return { root: args?.path, name: 'Repo', isWorktree: false }
+    })
+    const released = shell.closeTab('/closing')
+    await vi.waitFor(() =>
+      expect(boundary.call).toHaveBeenCalledWith('git_close_repository', { root: '/closing' }),
+    )
+    const reopened = shell.open({ root: '/closing', groupId: 'default' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(boundary.call.mock.calls.some(([command]) => command === 'git_open_repository')).toBe(
+      false,
+    )
+    close.resolve()
+    await Promise.all([released, reopened])
+    expect(shell.activeRoot).toBe('/closing')
+    expect(boundary.call).toHaveBeenCalledWith('git_open_repository', { path: '/closing' })
   })
   it('reopens a closed worktree from its parent list with its custom name and group', async () => {
     const parent = repo('/parent'),

@@ -121,7 +121,7 @@ it('switches available update notes by interface language without checking or do
 })
 
 it('only checks on request and shows the available release notes as text without installing', async () => {
-  const update = nextUpdate('<img src="x" onerror="run()">')
+  const update = { ...nextUpdate('<img src="x" onerror="run()">'), date: '2026-12-03T05:04:05Z' }
   check.mockResolvedValue(update)
   await boot()
   about()
@@ -132,6 +132,11 @@ it('only checks on request and shows the available release notes as text without
   expect(check).toHaveBeenCalledWith({ timeout: 15_000 })
   expect(document.querySelector('.release-notes')?.textContent).toContain(update.body)
   expect(document.querySelector('.release-notes img')).toBeNull()
+  const notesCard = document.querySelector('.release-notes')!.closest('.settings-card')!
+  expect(notesCard.querySelector('[data-update]')).toBeNull()
+  expect(notesCard.querySelector('.release-notes-meta')?.textContent).toContain(update.version)
+  expect(notesCard.querySelector('time')?.getAttribute('datetime')).toBe(update.date)
+  expect(notesCard.previousElementSibling?.querySelector('[data-update]')).not.toBeNull()
   expect(update.download).not.toHaveBeenCalled()
   expect(restart).not.toHaveBeenCalled()
 })

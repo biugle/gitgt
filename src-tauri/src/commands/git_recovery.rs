@@ -5,7 +5,7 @@ use crate::{
     state::AppState,
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, path::Path, sync::atomic::AtomicBool};
+use std::{collections::BTreeMap, io::Read, path::Path, sync::atomic::AtomicBool};
 use tauri::{State, Window};
 #[derive(Clone)]
 struct Tag {
@@ -197,25 +197,79 @@ fn report(
             .collect(),
     })
 }
-fn target_branch(root: &str) -> AppResult<(String, String)> {
+fn local_branches(root: &str) -> AppResult<Vec<(String, String)>> {
     let bytes = git_graph::bounded(
         root,
         &git_graph::strings(&[
             "for-each-ref",
             "--sort=-committerdate",
-            "--format=%(refname:short)%00%(objectname)",
+            "--format=%(refname:lstrip=2)%00%(objectname)",
             "refs/heads",
         ]),
         git_graph::limits().structured_bytes,
         None,
     )?;
-    let branches: Vec<(String, String)> = String::from_utf8_lossy(&bytes)
+    Ok(String::from_utf8_lossy(&bytes)
         .lines()
         .filter_map(|line| {
             line.split_once('\0')
                 .map(|(name, sha)| (name.into(), sha.into()))
         })
-        .collect();
+        .collect())
+}
+pub(super) fn reset_target_branch(root: &str) -> AppResult<String> {
+    if let Ok(reference) = probe(root, &["symbolic-ref", "--quiet", "HEAD"]) {
+        if let Some(name) = reference.strip_prefix("refs/heads/") {
+            return Ok(name.into());
+        }
+    }
+    let branches = local_branches(root)?;
+    // Rebase detaches HEAD internally; its original branch outranks checkout history.
+    let gitdir = probe(root, &["rev-parse", "--absolute-git-dir"])?;
+    for directory in ["rebase-merge", "rebase-apply"] {
+        let path = Path::new(&gitdir).join(directory).join("head-name");
+        let Ok(file) = std::fs::File::open(path) else {
+            continue;
+        };
+        let mut bytes = Vec::new();
+        file.take(4097)
+            .read_to_end(&mut bytes)
+            .map_err(|error| AppError::new(error.to_string()))?;
+        if bytes.len() > 4096 {
+            return Err(AppError::c("git.invalidQuery"));
+        }
+        if let Some(name) = String::from_utf8_lossy(&bytes)
+            .trim()
+            .strip_prefix("refs/heads/")
+        {
+            return branches
+                .iter()
+                .find(|(branch, _)| branch == name)
+                .map(|(branch, _)| branch.clone())
+                .ok_or_else(|| AppError::c("git.noReturnBranch"));
+        }
+    }
+    let recent = probe(root, &["reflog", "-32", "--format=%gs"]).unwrap_or_default();
+    for line in recent.lines() {
+        if let Some((from, to)) = line
+            .strip_prefix("checkout: moving from ")
+            .and_then(|line| line.split_once(" to "))
+        {
+            for name in [to, from] {
+                if branches.iter().any(|(branch, _)| branch == name) {
+                    return Ok(name.into());
+                }
+            }
+        }
+    }
+    branches
+        .into_iter()
+        .next()
+        .map(|(name, _)| name)
+        .ok_or_else(|| AppError::c("git.noReturnBranch"))
+}
+pub(super) fn target_branch(root: &str) -> AppResult<(String, String)> {
+    let branches = local_branches(root)?;
     // Reflog reflects the last checked-out local branch, including a detached checkout.
     let recent = probe(root, &["reflog", "-32", "--format=%gs"]).unwrap_or_default();
     let previous = recent.lines().filter_map(|line| {
@@ -264,7 +318,7 @@ fn preview(root: &str, cancel: Option<&AtomicBool>) -> AppResult<RepairPreview> 
             }
         }
     }
-    let reset_preview = git_graph_actions::return_preview(root, Some(&target)).ok();
+    let reset_preview = git_graph_actions::return_preview(root, None).ok();
     Ok(RepairPreview {
         locks,
         head,
@@ -531,13 +585,17 @@ mod tests {
         repo.git(&["branch", "master"]);
         let plan = preview(repo.path(), None).unwrap();
         assert_eq!(plan.target, "master");
+        let reset = plan.reset_preview.as_ref().unwrap();
+        assert_eq!(reset.branch, "main");
+        let target = reset.branch.clone();
+        let target_head = reset.target.clone();
         repo.write("file", "new changes");
         let result = apply(
             repo.path(),
             RepairRequest {
                 expected_head: plan.head,
-                target: plan.target,
-                expected_target_head: plan.target_head,
+                target,
+                expected_target_head: target_head,
                 locks: vec![],
                 sync_remotes: false,
                 reset_changes: true,
@@ -550,5 +608,40 @@ mod tests {
             std::fs::read_to_string(repo.root.join("file")).unwrap(),
             "new changes"
         );
+    }
+    #[test]
+    fn recovery_reset_option_uses_reset_all_target_instead_of_safe_recovery_default() {
+        let repo = TestRepo::new();
+        repo.write("file", "base");
+        repo.commit("base");
+        repo.git(&["branch", "master"]);
+        repo.git(&["switch", "-c", "topic"]);
+        repo.write("file", "dirty");
+        repo.write("new", "discard");
+        let plan = preview(repo.path(), None).unwrap();
+        assert_eq!(plan.target, "master");
+        let reset = plan.reset_preview.unwrap();
+        assert_eq!(reset.branch, "topic");
+        let result = apply(
+            repo.path(),
+            RepairRequest {
+                expected_head: plan.head,
+                target: reset.branch.clone(),
+                expected_target_head: reset.target.clone(),
+                locks: vec![],
+                sync_remotes: false,
+                reset_changes: true,
+                confirmed: true,
+                reset_preview: Some(reset),
+            },
+        )
+        .unwrap();
+        assert_eq!(result.target, "topic");
+        assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "topic");
+        assert_eq!(
+            std::fs::read_to_string(repo.root.join("file")).unwrap(),
+            "base"
+        );
+        assert!(!repo.root.join("new").exists());
     }
 }

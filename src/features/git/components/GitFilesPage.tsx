@@ -1,5 +1,6 @@
 import { useRepositoryView } from '../lib/repositoryView'
 import { gitFileMenu } from '../lib/gitFileMenu'
+import { useGitFilePresence } from '../lib/useGitFilePresence'
 import {
   gitFilesNavigation,
   saveGitFilesNavigation,
@@ -140,6 +141,7 @@ export function GitFilesPage({ root }: { root: string }) {
     container = useRef<HTMLDivElement>(null),
     textarea = useRef<HTMLTextAreaElement>(null),
     filesPanel = useRef<HTMLDivElement>(null)
+  const exists = useGitFilePresence(root, menu?.file.path ?? null)
   const scrollPosition = useRef({
     staged: saved?.stagedScroll ?? 0,
     changes: saved?.changesScroll ?? 0,
@@ -519,7 +521,7 @@ export function GitFilesPage({ root }: { root: string }) {
               },
             ]),
         { type: 'separator' },
-        ...gitFileMenu(root, menu.file.path, null, menu.staged),
+        ...gitFileMenu(root, menu.file.path, null, menu.staged, exists),
       ]
     : []
   const operation = status?.operation,
@@ -951,7 +953,7 @@ export function GitFilesPage({ root }: { root: string }) {
         </div>
         <textarea
           ref={textarea}
-          className={`${settingsInput} h-[74px] resize-y py-2 font-mono text-xs`}
+          className={`${settingsInput} h-[74px] resize-none py-2 font-mono text-xs`}
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           aria-label={t('git.commitPlaceholder')}
@@ -975,7 +977,9 @@ export function GitFilesPage({ root }: { root: string }) {
               {upstream ? (
                 <>
                   {pushTemplate[0]}
-                  <strong className="font-semibold">{upstream}</strong>
+                  <strong className={`font-semibold ${forcePush ? 'text-danger' : 'text-accent'}`}>
+                    {upstream}
+                  </strong>
                   {pushTemplate.slice(1).join('{branch}')}
                 </>
               ) : (

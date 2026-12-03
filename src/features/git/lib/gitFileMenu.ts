@@ -10,20 +10,23 @@ export function gitFileMenu(
   rel: string,
   revision: string | null = null,
   staged = false,
+  exists = true,
 ): MenuItem[] {
-  const open = (action: 'history' | 'quick-look') =>
+  const open = (action: 'history' | 'quick-look' | 'open-with') =>
     window.dispatchEvent(
       new CustomEvent('gitgt:file-tool', { detail: { root, rel, revision, staged, action } }),
     )
   return [
     { label: t('文件历史'), onClick: () => open('history') },
+    { label: t('git.openWith'), disabled: !exists, onClick: () => open('open-with') },
     ...(navigator.platform.includes('Mac')
-      ? [{ label: t('快速查看'), onClick: () => open('quick-look') }]
+      ? [{ label: t('快速查看'), disabled: !exists, onClick: () => open('quick-look') }]
       : []),
     { label: t('git.copyRelativePath'), onClick: () => void copyText(rel) },
     { label: t('git.copyAbsolutePath'), onClick: () => void copyText(absoluteGitPath(root, rel)) },
     {
       label: t('git.revealFile'),
+      disabled: !exists,
       onClick: () =>
         void api.gitRevealFile(root, rel).catch((error) => reportGitError(error, root)),
     },

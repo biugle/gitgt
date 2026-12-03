@@ -90,16 +90,17 @@ with the current branch pinned, ten recent entries per group and up to 200 searc
 requests checkout; right-click exposes checkout-as, copy, rename, merge, rebase, fetch and confirmed
 deletion. Mutations keep native validation, confirmation and actual-status refresh.
 
-History filters belong exclusively to their controls. Sidebar/parent/commit jump actions preserve scope,
-branch, order, remote/tag choice and search. Legacy branch-list IDs remain abbreviated for compatibility; branch-tip navigation resolves the full
+Sidebar/parent/commit jump actions preserve branch, order, remote/tag choice and search. They widen
+scope to all branches only when the current scope excludes an otherwise reachable target; missing
+targets or exclusions from the other filters do not change scope. Legacy branch-list IDs remain abbreviated for compatibility; branch-tip navigation resolves the full
 commit ID through a cancellable validated local-ref read. A cancellable native streaming locator uses that exact
-query and order to load the target page without retaining older pages. If the target is excluded by
-filters, the page explains this and shows its details without changing filters or checking out a branch.
+query and order to load the target page without retaining older pages. Remaining filter exclusions
+may still show commit details without changing those filters or checking out a branch.
 History search includes a one-click clear action and a common-search menu with search/add/edit/delete.
 Saved searches are separate from commit messages and bounded to 20 unique, single-line entries of
 512 UTF-8 bytes each; typing does not continually write search history.
 
-“View remote” uses a repository glyph and the existing validated native remote-opening action.
+“Remote” uses a repository glyph and the existing validated native remote-opening action.
 Git hosting services are not guessed from a generic external-link icon or fetched artwork.
 
 Popup placement uses measured viewport geometry and the actual trigger. Menus open below or flip above
@@ -174,7 +175,7 @@ refresh is disabled; switching projects or branches refreshes immediately. With 
 remotes and tags. Filter and independent staging/change list-tree choices persist as bounded per-repository
 scalars; external navigation never edits filters. Current local HEAD uses a solid accent badge without
 changing normal commit or badge ordering. Branch labels truncate in the middle beyond 25 characters;
-tags beyond 10. Short local branches stay whole, while commit subjects reserve roughly 30 characters.
+tags beyond 10. Short local branches stay whole. Commit subjects may shrink to 10% of the Description column, with a complete tooltip, so references can use the remaining width before tags enter +N.
 Overflow refs are used only when space is exhausted and expose newline-separated complete names.
 
 Skip hooks is second in commit options and appears after Amend below the editor. Normal commit is direct;
@@ -323,7 +324,7 @@ Remote branches use warm emphasis above neutral local/source tags. Multiple sour
 
 Branch/commit navigation first locates within the active filters. Only when the target is absent from the current scope but present under All Branches with the same remaining filters does navigation change scope to All Branches and locate the row. Missing commits or exclusions by other filters do not rewrite scope. No excluded-target banner is shown.
 
-History overflow counters contain tags only. Every branch/HEAD decoration is retained. Current branch/HEAD badges lead local branches, then remote HEAD and other remote branches, then local/source tags. Names use adaptive middle ellipsis inside the existing column; short local names are protected and every full name is available on hover. Tags alone may enter +N. Columns never expand because of decorations; extreme density can scroll inside the bounded badge strip.
+Current branch/HEAD badges lead local branches, then remote HEAD and other remote branches, then local/source tags. Names use adaptive middle ellipsis inside the existing column; short local names are protected and every full name is available on hover. First compress names to keep every branch visible. Only when even the smallest legal labels cannot fit may the lower-priority branches enter a separate branch +N counter; retain the leading HEAD/current badge. Tags have their own neutral +N counter, while branch overflow uses the branch lane hue. Hover and click expose only that counter's complete omitted names. References never expand the column or add an internal horizontal scroll strip.
 
 Cherry-pick closes its option dialog immediately after execution is requested; repository mutation and refresh continue, and errors/conflicts use the shared error surface. Conflict previews compare HEAD with the current working file using normal unified hunks, displaying both sides inside conflict markers instead of unsupported combined hunks. Partial staging remains unavailable until conflicts are resolved.
 
@@ -399,3 +400,35 @@ conditional scope expansion. This changes read cost, not checkout or mutation se
 Trailing input actions reserve their complete width plus a text gap for both placeholders and values.
 Search/history and password controls share this geometry; overflowing history search exposes its
 complete value or placeholder on hover. Clone validation retains its independent icon gutter.
+
+## Navigation and file interaction refinements
+
+Linked worktree projects hide the toolbar Worktree action. Their tab frame is dashed; project-name
+text remains ordinary. Worktree management stays with the main project. Creation selectors fill the
+row: existing mode offers local branches and keeps their original tip; new mode offers HEAD,
+local/remote branch start points and explicit SHA. Async candidate loading updates the visual control.
+
+History location/page reads preserve the exact Git revision selection and date order. Resident targets
+select immediately and start native smooth positioning, even during another page read. Nonresident no-search location streams IDs and
+formats only the destination page. Tab return rereads the viewport page and restores its anchor,
+without retaining full hidden history. Scope expands to all only when that scope condition excludes
+an otherwise reachable target; manual filter changes cancel pending jump intent. Actual Git status,
+external ref changes, operation confirmations and write serialization remain authoritative.
+
+Branch labels are compressed first; extreme overflow may collect trailing branches separately from tags. Each counter's hover lists complete
+omitted names on separate lines. The counter has a distinct bordered surface and semibold foreground
+number. Branch priority, adaptive middle ellipsis, full-name tooltips and bounded columns remain.
+Added/deleted/renamed file-name text uses the existing status palette; modified names remain normal,
+conflicts keep their warning indicator. Push-after-commit target text is semibold/accent, or danger
+for one-shot force push. The commit message editor has fixed dimensions and no resize handle.
+
+Shared file menus include Open with in working/index/history/stash/file-history views. The OS chooser
+opens the selected version: real working paths, or read-only owned temporary index/historical copies
+capped at 8 MiB. At most eight copies remain on disk per application session. Cancel/failure removes
+its copy; application exit cleans retained copies. Git is unchanged and external apps stay user-owned.
+Paths/app selections stay native argument data. Config Edit uses the OS default text editor.
+Reset All is one confirmed workflow: end unfinished Git operations, reset tracked changes, remove ordinary untracked files, and remain on the current local branch. Merge/pick/revert/am use quit so post-conflict edits do not block cleanup and successfully completed commits remain; rebase discards confirmed edits before aborting back to its original branch. Detached HEAD returns to the most recently checked-out local branch; an in-progress rebase uses its original branch. No master/main preference applies to Reset All. It uses a streaming confirmation fingerprint and rechecks HEAD/target/content before writes. The target must not be checked out in another worktree. Ignored files and nested repositories remain protected. Sidebar stash context menus share SHA-validated Apply/Delete with the browser; Delete confirms, Apply retains the entry.
+
+Local file actions (Open with, Quick Look and Reveal in folder) are disabled until a current filesystem check succeeds, including historical views. Missing local files keep File history and path copying available. These menu reads are cancellable and spawn no Git process; native actions recheck existence and repository boundaries before opening.
+
+Reset All target selection reads full symbolic HEAD first, without scanning all branches when attached. Detached rebase reads its bounded original head-name; other detached states consult the worktree HEAD reflog, then the most recently updated local branch only if checkout history is unavailable. All Reset All entries, including the repair reset option, use this target. The confirmation fingerprint, target-in-other-worktree refusal, ignored/nested protection and stale-state checks remain.

@@ -284,13 +284,6 @@ html[data-scheme='dark'] .git-workspace {
   --git-source-lightness: 72%;
 }
 
-.git-ref-badges {
-  scrollbar-width: none;
-}
-.git-ref-badges::-webkit-scrollbar {
-  display: none;
-}
-
 /* Source tints identify conflict sides; normal context keeps the ordinary addition/deletion colors. */
 .conflict-side {
   min-width: 0;

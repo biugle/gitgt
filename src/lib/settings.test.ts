@@ -17,6 +17,12 @@ it('recommends update checking while retaining an explicit opt-out', () => {
   expect(DEFAULT_PREFERENCES.checkUpdatesOnLaunch).toBe(true)
   expect(normalizePreferences({ checkUpdatesOnLaunch: false }).checkUpdatesOnLaunch).toBe(false)
 })
+it('defaults to a complete ISO-style timestamp while preserving manual and future choices', () => {
+  expect(normalizePreferences({}).dateFormat).toBe('iso')
+  expect(normalizePreferences({ dateFormat: null }).dateFormat).toBe('iso')
+  for (const dateFormat of ['system', 'dmy', 'future'])
+    expect(normalizePreferences({ dateFormat }).dateFormat).toBe(dateFormat)
+})
 it('escapes external names and release notes instead of executing markup', () => {
   expect(escapeHtml('<img src="x" onerror="run()">')).toBe(
     '&lt;img src=&quot;x&quot; onerror=&quot;run()&quot;&gt;',

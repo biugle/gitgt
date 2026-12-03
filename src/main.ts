@@ -200,11 +200,13 @@ function syncNativeMenu(force = false) {
   })
 }
 
+let renderedRepository: string | null = null
 function navigate(next: Page) {
-  if (!repositoryShell.guardNavigation()) return
+  const sameRepository =
+    page === 'repository' && next === page && renderedRepository === repositoryShell.activeRoot
   page = next
   location.hash = `/${next}${next === 'settings' ? '/' + settingsPage : ''}`
-  render()
+  if (!sameRepository) render()
   document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
 }
 
@@ -316,6 +318,7 @@ function windowButtons(): string {
 function render() {
   if (lifecycle.signal.aborted) return
   renderingDeferred = false
+  renderedRepository = page === 'repository' ? repositoryShell.activeRoot : null
   syncNativeMenu()
   const settingsScroll =
     renderedSettingsSection === settingsPage && page === 'settings'
@@ -362,7 +365,7 @@ function render() {
   root.innerHTML = `<a class="skip-link" href="#main-content">${h(t('跳到内容'))}</a>
     <header class="titlebar ${info.platform === 'macos' ? 'mac' : ''}" data-tauri-drag-region><button class="window-title" data-title title="${h(repositoryText(preferences.locale, '标题操作'))}">${name}</button><span class="titlebar-page" data-tauri-drag-region>${h(t(PAGE_LABELS[page]))}</span><span class="operation-title" role="status" aria-live="polite"></span><div class="titlebar-actions"><button class="icon-button" data-home aria-label="${h(t('欢迎'))}" title="${h(t('欢迎'))}">${icon('home', 15)}</button><button class="icon-button" data-restart aria-label="${h(repositoryText(preferences.locale, '重启应用'))}" title="${h(native ? repositoryText(preferences.locale, '重启应用') : t('仅桌面可用'))}" ${native ? '' : 'disabled'}>${icon('refresh', 15)}</button><button class="icon-button" data-shell-settings aria-label="${h(t('设置'))}" title="${h(t('设置'))}">${icon('settings', 15)}</button></div>${info.platform !== 'macos' ? `<div class="window-controls">${windowButtons()}</div>` : ''}</header>
     ${repositoryShell.chrome(page)}
-    <div class="workspace"><main id="main-content" tabindex="-1" class="${page === 'repository' ? 'repository-main' : ''}">${page === 'welcome' ? repositoryShell.welcome() : page === 'repository' ? '<div id="git-host"></div>' : settingsRenderer ? settingsRenderer({ preferences, info, section: settingsPage, loadFailed, updateState, updateVersion, updateNotes: updater?.notes(preferences.locale) ?? '', updateProgress, transferBusy, transferMessage, configurationUrl }) : `<div class="git-loading" role="status">${h(repositoryText(preferences.locale, '加载中'))}</div>`}</main></div>
+    <div class="workspace"><main id="main-content" tabindex="-1" class="${page === 'repository' ? 'repository-main' : ''}">${page === 'welcome' ? repositoryShell.welcome() : page === 'repository' ? '<div id="git-host"></div>' : settingsRenderer ? settingsRenderer({ preferences, info, section: settingsPage, loadFailed, updateState, updateVersion, updateDate: updater?.date() ?? '', updateNotes: updater?.notes(preferences.locale) ?? '', updateProgress, transferBusy, transferMessage, configurationUrl }) : `<div class="git-loading" role="status">${h(repositoryText(preferences.locale, '加载中'))}</div>`}</main></div>
     <footer class="statusbar"><div class="statusbar-left"><div id="save-status" role="status" aria-live="polite"></div><button class="button primary" data-install-update ${updateState === 'downloaded' ? '' : 'hidden'}>${h(repositoryText(preferences.locale, '安装更新'))}</button></div><div class="statusbar-right"><span>${info.platform === 'macos' ? 'macOS' : info.platform === 'windows' ? 'Windows' : info.platform === 'linux' ? 'Linux' : 'Web'}</span><span data-memory></span></div></footer>${configurationDialog()}`
   renderedSettingsSection = page === 'settings' ? settingsPage : null
   const restoreScroll = () => {
@@ -629,7 +632,7 @@ async function exportSettings() {
 }
 
 async function restartApplication() {
-  if (!native || closing || !repositoryShell.guardNavigation()) return
+  if (!native || closing) return
   if (
     !(await repositoryShell.confirm(
       repositoryText(preferences.locale, '重启应用'),

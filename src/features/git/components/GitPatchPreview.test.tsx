@@ -135,7 +135,8 @@ it('shows ahead and behind together and uses source colors only for multiple rem
   expect(host.querySelector('[title="gitlab/v1"]')?.textContent).toBe('gitlab/v1')
 })
 
-it('never collapses branches into tag overflow and preserves full multi-branch names', async () => {
+it('keeps branches visible while their compressed labels fit before tag overflow', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
   const names = [
     'main',
     'origin/a-very-long-branch-name-that-must-remain-complete',
@@ -160,8 +161,10 @@ it('never collapses branches into tag overflow and preserves full multi-branch n
   expect(host.querySelector('.git-ref-badges > span')?.getAttribute('title')).toBe('main')
   expect(host.querySelector(`[title="${names[1]}"]`)?.textContent).toContain('…')
   const more = host.querySelector('button')!
-  expect(more.textContent).toBe('+3')
-  expect(more.getAttribute('data-tip')).toBe('tag-4\ntag-5\ntag-6')
+  expect(more.textContent).toBe('+7')
+  expect(more.getAttribute('data-tip')).toBe(
+    Array.from({ length: 7 }, (_, index) => `tag-${index}`).join('\n'),
+  )
 })
 
 it('compresses branch names within the available width while protecting short local names', () => {
@@ -192,4 +195,20 @@ it('keeps the remote HEAD token legible when branch names are compressed', () =>
   expect(fitted.names[0]).toBe('main')
   expect(fitted.names[1]).toBe('origin/HEAD')
   expect(fitted.names[2]).toContain('…')
+})
+it('retains every dense branch while skipping futile intermediate width measurements', () => {
+  const refs = Array.from({ length: 500 }, (_, index) => ({
+    name: `origin/feature-long-${index}`,
+    kind: 'remote' as const,
+    sha: 'a',
+  }))
+  let measurements = 0
+  const fitted = fitGitBranchLabels(refs, 160, (text) => {
+    measurements++
+    return text.length * 7
+  })
+  expect(fitted.names).toHaveLength(500)
+  expect(fitted.compact).toBe(true)
+  expect(fitted.names.every((name) => name.includes('…'))).toBe(true)
+  expect(measurements).toBeLessThan(2000)
 })

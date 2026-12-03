@@ -43,3 +43,48 @@ it('closes outside, honors disabled fieldsets, and removes listeners on disposal
   trigger.click()
   expect(trigger.getAttribute('aria-expanded')).toBe('false')
 })
+it('updates async options and disabled state without replacing the focused trigger', async () => {
+  const root = document.querySelector<HTMLElement>('#controls')!
+  const select = root.querySelector('select')!
+  select.replaceChildren()
+  select.disabled = true
+  dispose = enhanceSelects(root)
+  const trigger = root.querySelector<HTMLButtonElement>('.select-trigger')!
+  expect(trigger.disabled).toBe(true)
+  select.innerHTML = '<option value="main">main</option><option value="topic">topic</option>'
+  select.disabled = false
+  await Promise.resolve()
+  expect(trigger.disabled).toBe(false)
+  expect(trigger.textContent).toContain('main')
+  trigger.click()
+  const option = [...document.querySelectorAll<HTMLElement>('.select-option')].find(
+    (item) => item.title === 'topic',
+  )!
+  option.querySelector('span')!.click()
+  expect(select.value).toBe('topic')
+  expect(document.activeElement).toBe(trigger)
+  select.disabled = true
+  await Promise.resolve()
+  expect(trigger.disabled).toBe(true)
+  dispose()
+  select.innerHTML = '<option>late</option>'
+  select.disabled = false
+  await Promise.resolve()
+  expect(trigger.disabled).toBe(true)
+  expect(trigger.textContent).toContain('topic')
+})
+it('tracks fieldset availability and retains native programmatic changes', async () => {
+  const root = document.querySelector<HTMLElement>('#controls')!
+  root.innerHTML =
+    '<fieldset disabled><select><option value="a">A</option><option value="b">B</option></select></fieldset>'
+  dispose = enhanceSelects(root)
+  const fieldset = root.querySelector('fieldset')!,
+    select = root.querySelector('select')!,
+    trigger = root.querySelector<HTMLButtonElement>('.select-trigger')!
+  fieldset.disabled = false
+  await Promise.resolve()
+  expect(trigger.disabled).toBe(false)
+  select.value = 'b'
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+  expect(trigger.textContent).toContain('B')
+})

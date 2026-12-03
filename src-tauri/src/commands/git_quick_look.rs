@@ -6,15 +6,12 @@ use crate::{
 #[cfg(target_os = "macos")]
 use parking_lot::Mutex;
 #[cfg(target_os = "macos")]
+use std::sync::{atomic::Ordering, Arc};
 use std::{
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
+    sync::atomic::AtomicBool,
 };
 use tauri::{State, Window};
-#[cfg(target_os = "macos")]
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 #[derive(Default)]
 pub struct Viewer {
@@ -54,8 +51,7 @@ impl Viewer {
         }
     }
 }
-#[cfg(target_os = "macos")]
-fn prepare(
+pub(super) fn prepare(
     root: &Path,
     rel: &str,
     revision: Option<&str>,
@@ -140,6 +136,7 @@ pub fn git_quick_look(
         use std::os::unix::process::CommandExt;
         let guard =
             super::git_graph::read_job(&state, &window, &root.to_string_lossy(), &request_id)?;
+        super::project_tools::existing_file(&root, &rel)?;
         let (path, temporary) = prepare(
             &root,
             &rel,

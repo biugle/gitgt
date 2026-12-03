@@ -20,6 +20,51 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 let host: HTMLDivElement, renderer: Root
 const root = '/test/interaction',
   head = 'a'.repeat(40)
+it('hides worktree creation on linked projects while keeping normal repository tools', async () => {
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace
+        root={root}
+        name="Worktree"
+        isWorktree
+        onWorktree={() => {}}
+        onSettings={() => {}}
+      />,
+    ),
+  )
+  expect(host.querySelector('[data-git-action="worktree"]')).toBeNull()
+  expect(host.querySelector('[data-git-action="branch"]')).not.toBeNull()
+})
+it('passes the selected historical/index file to the native application chooser without changing Git', async () => {
+  const open = vi.spyOn(api, 'gitOpenWith').mockResolvedValue(undefined)
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Demo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  await act(async () =>
+    window.dispatchEvent(
+      new CustomEvent('gitgt:file-tool', {
+        detail: {
+          root,
+          rel: 'folder/file.txt',
+          revision: head,
+          staged: false,
+          action: 'open-with',
+        },
+      }),
+    ),
+  )
+  expect(open).toHaveBeenCalledWith(
+    root,
+    'folder/file.txt',
+    head,
+    false,
+    expect.stringContaining('file-tool:'),
+    expect.any(String),
+  )
+  expect(api.gitCheckout).not.toHaveBeenCalled()
+})
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   host = document.createElement('div')

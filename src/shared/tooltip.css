@@ -15,4 +15,13 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   pointer-events: none;
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+}
+.hover-tooltip[data-interactive='true'] {
+  pointer-events: auto;
+  user-select: text;
+  cursor: text;
+  overflow: auto;
+  overscroll-behavior: contain;
 }

@@ -167,6 +167,7 @@ export type GitGraphQuery = {
   light: boolean
 }
 export type GitGraphPage = {
+  sources?: string[]
   commits: GitGraphCommit[]
   refs: GitGraphRef[]
   head: string
@@ -560,6 +561,16 @@ export const api = {
     }>('git_image_comparison', { root, requestId, rel, sha, parent, staged, limit }),
   chooseFile: (title: string) => invoke<string | null>('git_choose_file', { title }),
   openConfig: (path: string) => invoke<void>('git_open_config', { path }),
+  gitFileExists: (root: string, rel: string, requestId: string) =>
+    invoke<boolean>('git_file_exists', { root, rel, requestId }),
+  gitOpenWith: (
+    root: string,
+    rel: string,
+    revision: string | null,
+    staged: boolean,
+    requestId: string,
+    title: string,
+  ) => invoke<void>('git_open_with', { root, rel, revision, staged, requestId, title }),
   gitGlobalConfiguration: (requestId: string) =>
     invoke<GitGlobalConfiguration>('git_global_configuration', { requestId }),
   gitEditGlobalEntry: (key: string, value: string, remove = false) =>
@@ -813,7 +824,11 @@ export const api = {
   gitSetIdentity: (root: string | null, useGlobal: boolean, identity: GitIdentity | null) =>
     invoke<void>('git_set_identity', { root, useGlobal, identity }),
   gitOpenRemote: (root: string, name?: string) => invoke<void>('git_open_remote', { root, name }),
-  gitPrepareConfig: (root: string | null, scope: 'global' | 'local' | 'ignore') =>
+  gitGlobalIgnore: () => invoke<string>('git_global_ignore'),
+  gitClearGlobalIgnore: () => invoke<string>('git_clear_global_ignore'),
+  gitChooseGlobalIgnore: (title: string) =>
+    invoke<string | null>('git_choose_global_ignore', { title }),
+  gitPrepareConfig: (root: string | null, scope: 'global' | 'local' | 'ignore' | 'global-ignore') =>
     invoke<string>('git_prepare_config', { root, scope }),
   gitStashList: (root: string, offset = 0) =>
     invoke<GitStashPage>('git_stash_list', { root, offset }),

@@ -3,8 +3,12 @@ import { Worktrees } from './workspace-worktrees'
 import { nativeCall } from './lib/api'
 import { emptyWorkspace } from './lib/workspace'
 import { repositoryText } from './repository-copy'
+import { enhanceSelects } from './shared/select-control'
+let dispose: (() => void) | undefined
 vi.mock('./lib/api', () => ({ nativeCall: vi.fn() }))
 afterEach(() => {
+  dispose?.()
+  dispose = undefined
   document.body.replaceChildren()
   vi.resetAllMocks()
 })
@@ -37,6 +41,7 @@ async function setup() {
       form = document.createElement('form')
       form.innerHTML = body
       document.body.append(form)
+      dispose = enhanceSelects(form)
       submit = callback
       return form
     },
@@ -77,6 +82,19 @@ it('shows only local branches for existing mode and does not send a misleading s
   const existing = form.elements.namedItem('existing') as HTMLSelectElement
   mode.value = 'existing'
   mode.dispatchEvent(new Event('change'))
+  await Promise.resolve()
+  const trigger = existing
+    .closest('.select-control')!
+    .querySelector<HTMLButtonElement>('.select-trigger')!
+  expect(trigger.disabled).toBe(false)
+  trigger.click()
+  const option = [...document.querySelectorAll<HTMLElement>('.select-option')].find(
+    (item) =>
+      item.title === 'feature' &&
+      item.closest('.select-menu')?.id === trigger.getAttribute('aria-controls'),
+  )!
+  option.click()
+  expect(existing.value).toBe('feature')
   expect(form.querySelector<HTMLElement>('[data-base]')?.hidden).toBe(true)
   expect(form.querySelector<HTMLElement>('[data-new]')?.hidden).toBe(true)
   expect([...existing.options].map((option) => option.value)).toEqual(['main', 'feature'])
@@ -95,5 +113,15 @@ it('shows only local branches for existing mode and does not send a misleading s
   )
   mode.value = 'new'
   mode.dispatchEvent(new Event('change'))
+  await Promise.resolve()
   expect(form.querySelector<HTMLElement>('[data-base]')?.hidden).toBe(false)
+  expect(trigger.disabled).toBe(true)
+  const base = form.elements.namedItem('base') as HTMLSelectElement
+  expect([...base.options].map((option) => option.value)).toEqual([
+    'HEAD',
+    'refs/heads/main',
+    'refs/heads/feature',
+    'refs/remotes/origin/main',
+    '__commit',
+  ])
 })

@@ -1,12 +1,106 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { api, type GitBranches } from './ipc'
+import { api, type GitBranches, type GitStatus } from './ipc'
 import { useGit } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
+import { useUi } from '../store/ui'
 const root = '/test/ref-refresh'
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((finish) => {
+    resolve = finish
+  })
+  return { promise, resolve }
+}
 afterEach(() => {
   useGit.getState().forget(root)
+  useGit.getState().forget(`${root}/other`)
   vi.restoreAllMocks()
+})
+
+it('coalesces forced branch refreshes behind an older read and awaits the fresh snapshot', async () => {
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Refresh', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.getState().forget(root)
+  const old: GitBranches = { current: 'old', detached: false, branches: [] }
+  const fresh: GitBranches = { ...old, current: 'main' }
+  const pending = deferred<GitBranches>()
+  const read = vi
+    .spyOn(api, 'gitBranches')
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue(fresh)
+  const original = useGit.getState().loadBranches(root, true)
+  const forced = useGit.getState().loadBranches(root, true)
+  const repeated = useGit.getState().loadBranches(root, true)
+  pending.resolve(old)
+  await Promise.all([original, forced, repeated])
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(useGit.getState().branches[root]).toBe(fresh)
+  expect(useGit.getState().branchesLoading[root]).toBeUndefined()
+})
+
+it('releasing another repository does not cancel or strand this repository branch read', async () => {
+  const other = `${root}/other`
+  useWorkspace.setState({
+    roots: [root, other].map((id) => ({ id, name: 'Refresh', isGitRepo: true })),
+    activeRootId: root,
+  })
+  useGit.getState().forget(root)
+  const fresh: GitBranches = { current: 'main', detached: false, branches: [] }
+  const pending = deferred<GitBranches>()
+  vi.spyOn(api, 'gitBranches').mockReturnValueOnce(pending.promise)
+  const read = useGit.getState().loadBranches(root, true)
+  useGit.getState().forget(other)
+  pending.resolve(fresh)
+  await read
+  expect(useGit.getState().branches[root]).toBe(fresh)
+  expect(useGit.getState().branchesLoading[root]).toBeUndefined()
+})
+
+it('awaits the post-mutation status read when a forced refresh overlaps an older read', async () => {
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Refresh', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.getState().forget(root)
+  const old: GitStatus = {
+    isRepo: true,
+    branch: 'main',
+    head: 'a'.repeat(40),
+    ahead: 0,
+    behind: 0,
+    staged: [],
+    changes: [],
+    untracked: [],
+    conflicts: [],
+    operation: null,
+    pendingMessage: '',
+    error: null,
+  }
+  const fresh = { ...old, head: 'b'.repeat(40) }
+  const first = deferred<GitStatus>(),
+    second = deferred<GitStatus>()
+  const read = vi
+    .spyOn(api, 'gitStatus')
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+  const original = useGit.getState().refresh(root, true)
+  let finished = false
+  const forced = useGit
+    .getState()
+    .refresh(root, true)
+    .then(() => {
+      finished = true
+    })
+  first.resolve(old)
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+  expect(finished).toBe(false)
+  second.resolve(fresh)
+  await Promise.all([original, forced])
+  expect(useGit.getState().statuses[root]).toBe(fresh)
+  expect(useGit.getState().loading[root]).toBeUndefined()
 })
 it('invalidates history only when actual branch tips or tracking counts change', async () => {
   useWorkspace.setState({
@@ -32,12 +126,12 @@ it('invalidates history only when actual branch tips or tracking counts change',
   const read = vi.spyOn(api, 'gitBranches').mockResolvedValue(state)
   const bump = vi.spyOn(useTabs.getState(), 'bump')
   await useGit.getState().loadBranches(root, true)
-  expect(bump).toHaveBeenCalledTimes(1)
+  expect(bump).not.toHaveBeenCalled()
   await useGit.getState().loadBranches(root, true)
-  expect(bump).toHaveBeenCalledTimes(1)
+  expect(bump).not.toHaveBeenCalled()
   read.mockResolvedValue({ ...state, branches: [{ ...state.branches[0], sha: 'b'.repeat(40) }] })
   await useGit.getState().loadBranches(root, true)
-  expect(bump).toHaveBeenCalledTimes(2)
+  expect(bump).toHaveBeenCalledTimes(1)
   expect(useGit.getState().branches[root]?.branches[0].sha).toBe('b'.repeat(40))
 })
 
@@ -87,4 +181,28 @@ it('reloads history after background fetch even when only tag metadata changed',
   expect(bump).toHaveBeenCalledWith(root)
   expect(useGit.getState().branches[root]).toBe(branches)
   expect(useGit.getState().busy).toBeNull()
+})
+it('uses one confirmed reset-and-return flow for Reset All and includes untracked files', async () => {
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Demo', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, indexPending: {} })
+  const preview = {
+    branch: 'main',
+    head: 'a'.repeat(40),
+    target: 'b'.repeat(40),
+    fingerprint: 'fresh',
+  }
+  vi.spyOn(api, 'gitReturnPreview').mockResolvedValue(preview)
+  const reset = vi.spyOn(api, 'gitResetReturn').mockResolvedValue('')
+  const oldReset = vi.spyOn(api, 'gitResetAll').mockResolvedValue(undefined)
+  const confirm = vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+  vi.spyOn(useGit.getState(), 'refresh').mockResolvedValue(undefined)
+  vi.spyOn(useGit.getState(), 'loadBranches').mockResolvedValue(undefined)
+  await useGit.getState().resetAll(root)
+  expect(api.gitReturnPreview).toHaveBeenCalledWith(root, null)
+  expect(confirm).toHaveBeenCalledOnce()
+  expect(reset).toHaveBeenCalledWith(root, preview, true)
+  expect(oldReset).not.toHaveBeenCalled()
 })

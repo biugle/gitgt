@@ -206,7 +206,7 @@ Deletion prompts use secondary text with spaces around the brighter, bold target
 
 Remote branches use warm emphasis above neutral local/source tags. Multiple source prefixes use subtly tinted blue/violet tones. Ahead and behind occupy separate contrasting bordered badges with direction arrows and spacing, including on the current branch.
 
-History overflow counters contain tags only. Every branch/HEAD decoration is retained. Current branch/HEAD badges lead local branches, then remote HEAD and other remote branches, then local/source tags. Names use adaptive middle ellipsis inside the existing column; short local names are protected and every full name is available on hover. Tags alone may enter +N. Columns never expand because of decorations; extreme density can scroll inside the bounded badge strip.
+Current branch/HEAD badges lead local branches, then remote HEAD and other remote branches, then local/source tags. Names use adaptive middle ellipsis inside the existing column; short local names are protected and every full name is available on hover. First compress names to keep every branch visible. Only when even the smallest legal labels cannot fit may the lower-priority branches enter a separate branch +N counter; retain the leading HEAD/current badge. Tags have their own neutral +N counter, while branch overflow uses the branch lane hue. Hover and click expose only that counter's complete omitted names. References never expand the column or add an internal horizontal scroll strip.
 
 Conflict resolution is named separately from ordinary unified diff. It keeps the complete working
 file context and normal HEAD-relative additions/deletions around conflict blocks. Each remaining
@@ -254,3 +254,31 @@ and options remain in their normal form and keep their draft while files appear/
 layout change does not introduce submission rules or change Git actions. Default history/rebase
 date tracks reserve 26ch for common configured formats; manual narrow columns retain ellipsis and
 complete time tooltips. Branch chooser rows prioritize complete timestamps before commit subjects.
+
+## Current interaction details
+
+Typed input/textarea values use the theme foreground independently of secondary parent labels;
+placeholders remain secondary. Commit message textareas have fixed dimensions and no native resize
+handle. Push-after-commit target text is semibold/accent, or danger for one-shot force push.
+Linked worktree tabs have dashed frames and unchanged project-name text; their toolbar omits Worktree.
+Worktree creation selects fill their field row. Searches retain focus through loading.
+
+Overflow counters use semibold digits and distinct bordered surfaces: branch overflow follows the branch lane color and tag overflow uses a neutral surface. Both remain visible beside the commit message without changing reference priority.
+File-name status emphasis uses the existing theme colors for additions, deletions and renames.
+Single-file history reserves nonshrinking path rows and a bounded list/diff area; long paths expose
+full tooltips and never collapse into the preview. Offered update notes use an independent card below
+controls, with real release version/publication time, using the shared time format.
+
+Prefer one scrolling owner in the same direction, especially sidebar lists. Virtualized descendants use the sidebar viewport and do not add nested vertical scrollbars. Independent list/diff panels may each scroll inside their own fixed area; single-file history fixes its path rows and list track, with the remaining height for diff and no outer modal scroll. Batch tab close actions follow the visible pinned/group order and leave all directories untouched.
+
+History descriptions reserve at least 10% of their column for the ellipsized commit subject; references use the remaining space first. This replaces the earlier fixed 30-character reservation. Keep HEAD/local/remote/tag priority, collect tags and extreme branch overflow into separate +N controls, and never expand the column. Empty history searches show only saved-search access; Clear appears after input, with reserved input padding updated to the actual number of buttons.
+
+Tab/group drops use the hovered target's left/right half to insert before/after it. Left-to-right movement must reach the position after the target, including the final tab; exclude the dragged item when finding the successor. Preserve pin state and the pinned/unpinned strips, group membership, current view, native ghost and dashed placeholder.
+
+History toolbar places Locate current branch (Locate HEAD when detached) immediately before Back to top. Explicit jumps/top use browser-native smooth scrolling, while system/application reduced motion and viewport restoration use instant movement. Select the destination immediately, retain virtual rows, avoid loading intermediate pages for animation, and suppress paging caused by programmatic scroll until scroll end or actual user scrolling. Complete branch/tag +N text is reserved before labels; if actual font/border widths still overflow, hide another trailing label rather than clip a counter.
+
+Reference overflow hover text opts into the shared interactive tooltip layer. It allows pointer entry, native text selection/copy and internal scrolling, stays within the viewport, and retains selected text until dismissal. Other tooltips remain noninteractive. Leaving uses one short delayed close; outside interaction, Escape, blur, resize and disposal remove it and clear timers. Tag counters retain neutral normal/hover colors, distinct from the branch lane hue.
+
+Tag +N uses a faint dashed neutral border in normal and hover states; branch +N keeps a solid lane-colored border. Both counters remain distinguishable from the adjacent commit subject.
+
+Footer adds Tags and Stashes icon shortcuts after branch sync, opening the same sidebar browsers. A Copy project path icon follows the displayed root. Project tab menus include Copy project path, Open project folder and Open terminal, using explicit OS tools for the authorized project.

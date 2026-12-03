@@ -144,6 +144,10 @@
       inset 0 0 0 1px var(--c-tab-active-border),
       var(--elev-tab);
   }
+  .repository-tab[data-worktree='true'] {
+    border: 1px dashed var(--c-tab-active-border);
+    box-shadow: var(--elev-tab);
+  }
   .repository-tab-open {
     display: flex;
     align-items: center;
@@ -410,9 +414,6 @@
     border-radius: var(--r-control);
     background: var(--c-bg);
     color: var(--c-fg);
-  }
-  .repository-dialog-body .select-control {
-    width: 100%;
   }
   .repository-dialog-body label.checkbox-label {
     display: flex;

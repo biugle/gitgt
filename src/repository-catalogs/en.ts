@@ -91,4 +91,10 @@ export const catalog: RepositoryCatalog = {
   工作树锁定说明: 'This worktree is locked. Unlock it first.',
   工作树失效说明: 'This worktree registration is stale. Repair or prune its registration first.',
   更新已下载: 'Update downloaded',
+  关闭其他: 'Close others',
+  关闭左侧: 'Close to the left',
+  关闭右侧: 'Close to the right',
+  复制项目路径: 'Copy project path',
+  打开项目文件夹: 'Open project folder',
+  打开终端: 'Open terminal',
 }

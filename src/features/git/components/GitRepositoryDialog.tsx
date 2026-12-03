@@ -334,7 +334,7 @@ export function GitRepositoryDialog({
             />
           </div>
         ) : null}
-        {loading ? (
+        {loading && (mode === 'push' || tab === 'create') ? (
           <p className="p-4 text-xs text-muted">{t('diff.loading')}</p>
         ) : mode === 'branches' && tab === 'create' ? (
           <div className="flex-1 space-y-4 overflow-auto p-4 text-sm">

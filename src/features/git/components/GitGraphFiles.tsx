@@ -1,5 +1,6 @@
 import { ContextMenu } from './ContextMenu'
 import { gitFileMenu } from '../lib/gitFileMenu'
+import { useGitFilePresence } from '../lib/useGitFilePresence'
 import { useWorkspace } from '../store/workspace'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GitFile } from '../lib/ipc'
@@ -23,6 +24,7 @@ export function GitGraphFiles({
 }) {
   const root = useWorkspace((state) => state.activeRootId) ?? ''
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null)
+  const exists = useGitFilePresence(root, menu?.path ?? null)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set()),
     [viewport, setViewport] = useState({ top: 0, height: 240 })
   const container = useRef<HTMLDivElement>(null),
@@ -118,7 +120,7 @@ export function GitGraphFiles({
       {menu ? (
         <ContextMenu
           {...menu}
-          items={gitFileMenu(root, menu.path, revision)}
+          items={gitFileMenu(root, menu.path, revision, false, exists)}
           onClose={() => setMenu(null)}
         />
       ) : null}

@@ -7,9 +7,47 @@ const boot = () => {
   vi.useFakeTimers()
 }
 afterEach(() => {
+  window.getSelection()?.removeAllRanges()
   controller?.abort()
   vi.useRealTimers()
   document.body.replaceChildren()
+})
+
+it('keeps reference overflow hover content selectable, scrollable and bounded until dismissal', () => {
+  document.body.innerHTML = '<button data-tip-interactive="true">+200</button>'
+  const button = document.querySelector('button')!
+  button.dataset.tip = Array.from({ length: 200 }, (_, i) => `origin/feature-${i}`).join('\n')
+  boot()
+  button.dispatchEvent(new Event('pointerover', { bubbles: true }))
+  vi.advanceTimersByTime(400)
+  const bubble = document.querySelector<HTMLElement>('[role="tooltip"]')!
+  expect(bubble.dataset.interactive).toBe('true')
+  expect(parseFloat(bubble.style.maxHeight)).toBeLessThanOrEqual(window.innerHeight - 16)
+  button.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: bubble }))
+  bubble.dispatchEvent(new Event('pointerover', { bubbles: true }))
+  bubble.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+  bubble.dispatchEvent(new Event('scroll'))
+  vi.advanceTimersByTime(400)
+  expect(document.querySelector('[role="tooltip"]')).toBe(bubble)
+  const range = document.createRange()
+  range.selectNodeContents(bubble)
+  window.getSelection()!.addRange(range)
+  bubble.dispatchEvent(
+    new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body }),
+  )
+  document.body.dispatchEvent(new Event('pointerover', { bubbles: true }))
+  bubble.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', metaKey: true, bubbles: true }))
+  vi.advanceTimersByTime(400)
+  expect(window.getSelection()!.toString()).toBe(button.dataset.tip)
+  expect(document.querySelector('[role="tooltip"]')).toBe(bubble)
+  bubble.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  expect(button.hasAttribute('aria-describedby')).toBe(false)
+  button.dispatchEvent(new Event('pointerover', { bubbles: true }))
+  vi.advanceTimersByTime(400)
+  controller.abort()
+  expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  expect(vi.getTimerCount()).toBe(0)
 })
 it('shows a disabled icon tooltip inside its modal, restores titles and releases on dismissal', () => {
   document.body.innerHTML =

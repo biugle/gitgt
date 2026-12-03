@@ -31,6 +31,10 @@ export class ShellUpdates {
       locale,
     )
   }
+  date(): string {
+    const value = this.update?.date ?? this.update?.rawJson?.pub_date
+    return typeof value === 'string' ? value : ''
+  }
   async check() {
     if (
       this.disposed ||

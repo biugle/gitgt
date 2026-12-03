@@ -59,6 +59,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
   const [name, setName] = useState(''),
     [email, setEmail] = useState('')
   const [remotes, setRemotes] = useState<GitRemote[]>([])
+  const [globalIgnore, setGlobalIgnore] = useState('')
   const [oldRemote, setOldRemote] = useState<string | null>(null)
   const [remoteName, setRemoteName] = useState(''),
     [url, setUrl] = useState('')
@@ -70,6 +71,9 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
     let disposed = false
     const git = useGit.getState()
     void Promise.all([
+      api.gitGlobalIgnore().then((path) => {
+        if (!disposed) setGlobalIgnore(path)
+      }),
       git.loadPreferences(true),
       root ? git.loadProjectPreferences(root, true) : Promise.resolve(),
       root
@@ -146,7 +150,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
   useEffect(() => {
     if (!preferenceDraft && projectPreferences) setPreferenceDraft(projectPreferences)
   }, [projectPreferences, preferenceDraft])
-  const editConfig = (target: 'global' | 'local' | 'ignore') =>
+  const editConfig = (target: 'global' | 'local' | 'ignore' | 'global-ignore') =>
     void run(async () => {
       const path = await api.gitPrepareConfig(root, target)
       await useTabs.getState().openExternalFile(path)
@@ -326,6 +330,67 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                         {t('common.edit')}
                       </span>
                     </button>
+                  </Row>
+                  <Row
+                    label={
+                      <div className="min-w-0">
+                        <GitSettingLabel messageKey="git.settings.globalIgnore" />
+                        {globalIgnore ? (
+                          <p className="mt-1 truncate text-xs text-muted" title={globalIgnore}>
+                            {globalIgnore}
+                          </p>
+                        ) : null}
+                      </div>
+                    }
+                  >
+                    <div className="flex gap-2">
+                      <button
+                        className={settingsButton}
+                        disabled={savingSection || running || gitBusy || !loaded}
+                        onClick={() =>
+                          void run(async () => {
+                            const path = await api.gitChooseGlobalIgnore(
+                              t('git.settings.globalIgnore'),
+                            )
+                            if (path !== null) {
+                              setGlobalIgnore(path)
+                              if (root) await useGit.getState().refresh(root, true)
+                            }
+                          })
+                        }
+                      >
+                        <span className="min-w-0 truncate" title={t('git.settings.chooseFile')}>
+                          {t('git.settings.chooseFile')}
+                        </span>
+                      </button>
+                      {globalIgnore ? (
+                        <button
+                          className={settingsButton}
+                          disabled={savingSection || running || gitBusy}
+                          onClick={() => editConfig('global-ignore')}
+                        >
+                          <span className="min-w-0 truncate" title={t('common.edit')}>
+                            {t('common.edit')}
+                          </span>
+                        </button>
+                      ) : null}
+                      {globalIgnore ? (
+                        <button
+                          className={`${settingsButton.replace('px-3', 'px-0')} w-7`}
+                          disabled={savingSection || running || gitBusy}
+                          title={t('git.settings.clearIgnore')}
+                          aria-label={t('git.settings.clearIgnore')}
+                          onClick={() =>
+                            void run(async () => {
+                              setGlobalIgnore(await api.gitClearGlobalIgnore())
+                              if (root) await useGit.getState().refresh(root, true)
+                            })
+                          }
+                        >
+                          <Icon name="close" size={14} />
+                        </button>
+                      ) : null}
+                    </div>
                   </Row>
                 </Card>
                 <Card title={t('git.settings.projectConfig')}>

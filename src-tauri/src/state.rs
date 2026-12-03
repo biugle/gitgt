@@ -5,7 +5,7 @@ use crate::{
 };
 use parking_lot::{Mutex, MutexGuard};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     path::{Component, Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -40,10 +40,29 @@ pub struct AppState {
     grants: Mutex<RootGrants>,
     logical_tabs: Mutex<HashMap<String, HashSet<PathBuf>>>,
     config_files: Mutex<HashSet<PathBuf>>,
+    external_files: Mutex<VecDeque<PathBuf>>,
     pub tasks: Mutex<HashMap<String, Arc<crate::commands::tasks::TaskProcess>>>,
     pub git_reads: Mutex<HashMap<String, Arc<crate::commands::git_graph::GitReadJob>>>,
 }
 impl AppState {
+    pub fn retain_external_file(&self, directory: PathBuf) {
+        let mut files = self.external_files.lock();
+        files.push_back(directory);
+        while files.len() > 8 {
+            if let Some(directory) = files.pop_front() {
+                let _ = crate::commands::git_file_open::remove_temporary(&directory);
+            }
+        }
+    }
+    pub fn cleanup_external_files(&self) {
+        for directory in self.external_files.lock().drain(..) {
+            let _ = crate::commands::git_file_open::remove_temporary(&directory);
+        }
+    }
+    pub fn release_external_file(&self, directory: &Path) {
+        self.external_files.lock().retain(|path| path != directory);
+        let _ = crate::commands::git_file_open::remove_temporary(directory);
+    }
     pub fn forget_repository(&self, root: &Path) {
         for roots in self.logical_tabs.lock().values_mut() {
             roots.remove(root);

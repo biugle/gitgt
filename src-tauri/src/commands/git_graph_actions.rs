@@ -275,29 +275,11 @@ pub struct ResetReturnPreview {
 }
 pub(super) fn return_preview(root: &str, preferred: Option<&str>) -> AppResult<ResetReturnPreview> {
     let current = head(root)?;
-    let gitdir = bounded(
-        root,
-        &strings(&["rev-parse", "--absolute-git-dir"]),
-        16 * 1024,
-        None,
-    )?;
-    let gitdir = std::path::PathBuf::from(String::from_utf8_lossy(&gitdir).trim());
-    let mut operation_branch = None;
-    for rel in ["rebase-merge/head-name", "rebase-apply/head-name"] {
-        if let Ok(file) = std::fs::File::open(gitdir.join(rel)) {
-            use std::io::Read;
-            let mut text = String::new();
-            file.take(16 * 1024).read_to_string(&mut text)?;
-            if let Some(name) = text.trim().strip_prefix("refs/heads/") {
-                operation_branch = Some(name.to_owned());
-                break;
-            }
-        }
-    }
-    let name = operation_branch
-        .or_else(|| preferred.filter(|name| !name.is_empty()).map(String::from))
-        .or_else(|| branch(root).ok());
-    let name = name.ok_or_else(|| AppError::c("git.noReturnBranch"))?;
+    let name = if let Some(name) = preferred.filter(|name| !name.is_empty()) {
+        name.to_owned()
+    } else {
+        super::git_recovery::reset_target_branch(root)?
+    };
     bounded(
         root,
         &strings(&["check-ref-format", "--branch", &name]),
@@ -367,38 +349,51 @@ pub(super) fn execute_return_reset_with_untracked(
     remove_untracked: bool,
 ) -> AppResult<String> {
     git::ensure_reset_paths_are_not_nested_repositories(Path::new(root))?;
+    let canonical = crate::paths::canon(Path::new(root))?;
+    for worktree in super::git_repositories::worktree_list(root)? {
+        if worktree.branch == preview.branch
+            && crate::paths::canon(Path::new(&worktree.path)).ok().as_ref() != Some(&canonical)
+        {
+            return Err(AppError::p(
+                "git.returnBranchInUse",
+                [("branch", preview.branch.clone()), ("path", worktree.path)],
+            ));
+        }
+    }
     if return_preview(root, Some(&preview.branch))? != *preview {
         return Err(AppError::c("git.graphChanged"));
     }
-    // Preflight untracked collisions before abort/reset; normal switch also protects newly appearing files.
-    let untracked = bounded(
-        root,
-        &strings(&["ls-files", "--others", "--exclude-standard", "-z"]),
-        limits().structured_bytes,
-        None,
-    )?;
-    let target_files = bounded(
-        root,
-        &strings(&["ls-tree", "-r", "--name-only", "-z", &preview.target]),
-        limits().structured_bytes,
-        None,
-    )?;
-    let tracked: std::collections::HashSet<&[u8]> = target_files
-        .split(|byte| *byte == 0)
-        .filter(|path| !path.is_empty())
-        .collect();
-    for path in untracked
-        .split(|byte| *byte == 0)
-        .filter(|path| !path.is_empty())
-    {
-        if !remove_untracked
-            && (tracked.contains(path)
+    // Only the keep-untracked variant needs collision inventory. Confirmed Reset All cleans
+    // ordinary new files; do not enumerate the entire target tree just to discard that data.
+    if !remove_untracked {
+        let untracked = bounded(
+            root,
+            &strings(&["ls-files", "--others", "--exclude-standard", "-z"]),
+            limits().structured_bytes,
+            None,
+        )?;
+        let target_files = bounded(
+            root,
+            &strings(&["ls-tree", "-r", "--name-only", "-z", &preview.target]),
+            limits().structured_bytes,
+            None,
+        )?;
+        let tracked: std::collections::HashSet<&[u8]> = target_files
+            .split(|byte| *byte == 0)
+            .filter(|path| !path.is_empty())
+            .collect();
+        for path in untracked
+            .split(|byte| *byte == 0)
+            .filter(|path| !path.is_empty())
+        {
+            if tracked.contains(path)
                 || tracked.iter().any(|file| {
                     file.starts_with(path) && file.get(path.len()) == Some(&b'/')
                         || path.starts_with(file) && path.get(file.len()) == Some(&b'/')
-                }))
-        {
-            return Err(AppError::c("git.branchDirty"));
+                })
+            {
+                return Err(AppError::c("git.branchDirty"));
+            }
         }
     }
     if branch(root).is_ok() {
@@ -417,7 +412,19 @@ pub(super) fn execute_return_reset_with_untracked(
         .into_owned())
     };
     if let Some(operation) = git::read_status(Path::new(root))?.operation {
-        execute(strings(&[&operation.kind, "--abort"]))?;
+        if operation.kind == "rebase" {
+            // Rebase owns an original branch tip. Discard confirmed edits before aborting so
+            // locally modified merge results cannot block returning to that original branch.
+            execute(strings(&["reset", "--hard", "HEAD", "--"]))?;
+            if remove_untracked {
+                execute(strings(&["clean", "-fd", "--"]))?;
+            }
+            execute(strings(&["rebase", "--abort"]))?;
+        } else {
+            // Quit preserves already completed pick/revert/am commits and accepts edits made
+            // after a conflict. The confirmed hard reset below discards their pending changes.
+            execute(strings(&[&operation.kind, "--quit"]))?;
+        }
     }
     let gitdir = bounded(
         root,
@@ -445,12 +452,16 @@ pub(super) fn execute_return_reset_with_untracked(
     if remove_untracked {
         execute(strings(&["clean", "-fd", "--"]))?;
     }
-    execute(strings(&[
-        "switch",
-        "--no-overwrite-ignore",
-        "--",
-        &preview.branch,
-    ]))
+    if branch(root).ok().as_deref() == Some(&preview.branch) {
+        Ok(String::new())
+    } else {
+        execute(strings(&[
+            "switch",
+            "--no-overwrite-ignore",
+            "--",
+            &preview.branch,
+        ]))
+    }
 }
 #[tauri::command(async)]
 pub fn git_reset_return(
@@ -1492,6 +1503,94 @@ mod tests {
         execute_return_reset_with_untracked(repo.path(), &preview, true).unwrap();
         assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "main");
         assert!(!repo.root.join("new").exists());
+    }
+    #[test]
+    fn reset_all_keeps_current_or_recent_branch_and_aborts_rebase() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("file", "base\n");
+        let base = repo.commit("base");
+        repo.git(&["branch", "master"]);
+        repo.git(&["switch", "-c", "topic"]);
+        repo.write("file", "topic\n");
+        let topic = repo.commit("topic");
+        repo.git(&["tag", "topic"]);
+        repo.write(".git/info/exclude", "ignored\n");
+        repo.write("ignored", "keep");
+        repo.write("file", "dirty");
+        repo.write("new", "discard");
+        let preview = return_preview(repo.path(), None).unwrap();
+        assert_eq!(preview.branch, "topic");
+        execute_return_reset_with_untracked(repo.path(), &preview, true).unwrap();
+        assert_eq!(
+            repo.git(&["symbolic-ref", "HEAD"]).trim(),
+            "refs/heads/topic"
+        );
+        assert_eq!(head(repo.path()).unwrap(), topic);
+        assert!(!repo.root.join("new").exists());
+        repo.git(&["switch", "--detach", &base]);
+        let preview = return_preview(repo.path(), None).unwrap();
+        assert_eq!(preview.branch, "topic");
+        execute_return_reset_with_untracked(repo.path(), &preview, true).unwrap();
+        assert_eq!(head(repo.path()).unwrap(), topic);
+        repo.git(&["switch", "main"]);
+        repo.write("file", "main\n");
+        repo.commit("main");
+        repo.git(&["switch", "topic"]);
+        assert!(!git::run_text(repo.path(), &["rebase", "main"]).unwrap().0);
+        assert!(git::read_status(&repo.root).unwrap().operation.is_some());
+        let preview = return_preview(repo.path(), None).unwrap();
+        assert_eq!(preview.branch, "topic");
+        execute_return_reset_with_untracked(repo.path(), &preview, true).unwrap();
+        assert_eq!(head(repo.path()).unwrap(), topic);
+        assert_eq!(
+            repo.git(&["symbolic-ref", "HEAD"]).trim(),
+            "refs/heads/topic"
+        );
+        let status = git::read_status(&repo.root).unwrap();
+        assert!(status.operation.is_none());
+        assert!(
+            status.changes.is_empty() && status.staged.is_empty() && status.conflicts.is_empty()
+        );
+        assert!(repo.root.join("ignored").exists());
+    }
+    #[test]
+    fn reset_all_clears_post_conflict_edits_and_keeps_completed_pick_commits() {
+        for operation in ["merge", "cherry-pick"] {
+            let repo = super::super::git_test_repo::TestRepo::new();
+            repo.write("conflict", "base\n");
+            repo.write("normal", "base\n");
+            repo.commit("base");
+            repo.git(&["switch", "-c", "topic"]);
+            repo.write("normal", "topic\n");
+            let first = repo.commit("first change");
+            repo.write("conflict", "topic\n");
+            let second = repo.commit("conflicting change");
+            repo.git(&["switch", "main"]);
+            repo.write("conflict", "main\n");
+            repo.commit("main");
+            let args = if operation == "merge" {
+                vec!["merge", "topic"]
+            } else {
+                vec!["cherry-pick", &first, &second]
+            };
+            assert!(!git::run_text(repo.path(), &args).unwrap().0);
+            assert!(!git::read_status(&repo.root).unwrap().conflicts.is_empty());
+            repo.write("normal", "edited after conflict\n");
+            repo.write("untracked", "discard\n");
+            let confirmed_head = head(repo.path()).unwrap();
+            let preview = return_preview(repo.path(), None).unwrap();
+            execute_return_reset_with_untracked(repo.path(), &preview, true).unwrap();
+            assert_eq!(head(repo.path()).unwrap(), confirmed_head);
+            assert_eq!(branch(repo.path()).unwrap(), "main");
+            let status = git::read_status(&repo.root).unwrap();
+            assert!(status.operation.is_none());
+            assert!(
+                status.staged.is_empty()
+                    && status.changes.is_empty()
+                    && status.conflicts.is_empty()
+                    && status.untracked.is_empty()
+            );
+        }
     }
     #[test]
     fn reset_confirmation_streams_large_diffs_and_still_rejects_changes() {

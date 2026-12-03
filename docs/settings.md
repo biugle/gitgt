@@ -161,3 +161,27 @@ algorithm and validity metadata. No private material is read or exported. Expire
 keys are unavailable; manual fingerprints and SSH signing remain supported. Default GPG resolution
 checks executable PATH/common installation locations, without writing Git configuration or creating
 a missing user keyring. Per-commit signing remains explicit and failures never fall back to unsigned.
+
+## Current input, ignore and update rules
+
+Fresh/missing date formats use `iso` (`yyyy-MM-dd HH:mm:ss`, local time); explicit saved choices,
+including `system`, remain authoritative. Typed input/textarea content uses the theme foreground,
+independently of a secondary-color parent label; placeholders may use secondary color. Search inputs
+stay mounted through asynchronous loading, retaining focus and caret. The shared select tracks
+asynchronous options and disabled state through disposable local observers, without polling.
+Worktree dialog selectors fill their row and retain their native form/change behavior.
+
+Global ignore is an explicit native file choice backed by global `core.excludesFile`. An unset value
+shows only Choose file; a configured value also exposes a full-path tooltip and Edit. Cancellation
+writes nothing. A selected existing regular file is validated, then its path is saved under the native
+write lock/Git's config lock. It never creates a default ignore file or alters project `.gitignore`.
+This machine-local path is excluded from portable exports. Every configuration Edit uses the OS
+default text editor, including extensionless config/ignore files; no editor is hardcoded.
+
+Offered notes occupy a separate card below update controls, with the offered version and feed's actual
+publication time in the selected date format. Missing/invalid times are omitted; no time is invented.
+Only the offered version's bilingual notes render, without extra feed requests or old release history.
+
+Global ignore exposes a tooltip-labeled Clear selection icon after choosing a file. It saves an empty global `core.excludesFile` value, keeps the selected file intact, returns to Choose file only, and explicitly refreshes the current project status. Git local/URL/include precedence remains authoritative.
+
+SSH key and configuration file choices each expose their own Clear selection action. Clearing edits only the draft until the page Save action; clearing one keeps the other. Saving both empty restores default SSH resolution without deleting either file. Existing custom-command confirmation, environment overrides and stale-command validation remain in effect.

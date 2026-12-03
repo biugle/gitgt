@@ -119,6 +119,7 @@ beforeEach(() => {
     truncated: false,
   })
   vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  vi.spyOn(api, 'gitFileExists').mockResolvedValue(true)
   vi.spyOn(api, 'gitSigningConfig').mockResolvedValue({
     format: 'ssh',
     key: '',

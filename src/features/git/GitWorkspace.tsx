@@ -5,7 +5,17 @@ import { useSettings } from './store/settings'
 import { useTabs } from './store/tabs'
 import { orderedGitActions, runGitAction } from './lib/gitActions'
 import { jumpToGitCommit } from './lib/gitGraphState'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { performStashAction } from './lib/gitStashActions'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { api, errorCode, type GitBranch, type GitStashEntry, type GitActions } from './lib/ipc'
 import { useGit, branchMutation } from './store/git'
@@ -32,6 +42,7 @@ import { Splitter } from './components/Splitter'
 export type GitWorkspaceOptions = {
   root: string
   name: string
+  isWorktree?: boolean
   locale?: string
   onWorktree: (anchor?: HTMLElement) => void
   onSettings: () => void
@@ -66,6 +77,7 @@ const sidebarNavigation = new Map<
     sections: { branches: boolean; stashes: boolean; submodules: boolean; subtrees: boolean }
     branchScroll: number
     stashScroll: number
+    scroll?: number
   }
 >()
 export function forgetRepositoryNavigation(root: string) {
@@ -73,8 +85,15 @@ export function forgetRepositoryNavigation(root: string) {
   sidebarNavigation.delete(root)
   recentFetch.delete(root)
 }
-export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspaceOptions) {
+export function GitWorkspace({
+  root,
+  name,
+  isWorktree = false,
+  onWorktree,
+  onSettings,
+}: GitWorkspaceOptions) {
   const savedSidebar = sidebarNavigation.get(root)
+  const sidebarScroll = useRef<HTMLDivElement>(null)
   const locale = useLocale()
   const t = useT(),
     [page, setPage] = useState<'files' | 'history'>(pageNavigation.get(root) ?? 'history'),
@@ -101,6 +120,7 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
     sections,
     branchScroll: savedSidebar?.branchScroll ?? 0,
     stashScroll: savedSidebar?.stashScroll ?? 0,
+    scroll: savedSidebar?.scroll ?? 0,
   })
   sidebarState.current.width = sidebarWidth
   sidebarState.current.sections = sections
@@ -121,13 +141,25 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
   const [branchPicker, setBranchPicker] = useState<'all' | 'remote' | null>(null)
   const [stashes, setStashes] = useState<GitStashEntry[]>([]),
     [repositoryDialog, setRepositoryDialog] = useState<'branches' | 'push' | null>(null)
+  const [stashRevision, setStashRevision] = useState(0),
+    [stashMenu, setStashMenu] = useState<{ x: number; y: number; entry: GitStashEntry } | null>(
+      null,
+    )
   const [pullDialog, setPullDialog] = useState(false)
+  const sidebarRestored = useRef(false)
+  useLayoutEffect(() => {
+    const node = sidebarScroll.current
+    if (!node || sidebarRestored.current) return
+    const top = savedSidebar?.scroll ?? 0
+    node.scrollTop = top
+    if (node.scrollTop >= top || !top) sidebarRestored.current = true
+  }, [localBranches.length, stashes.length])
   const [fetchDialog, setFetchDialog] = useState(false)
   const [tool, setTool] = useState<'flow' | 'lfs' | null>(null)
   const [fileHistory, setFileHistory] = useState<{ rel: string; revision: string | null } | null>(
     null,
   )
-  const quickLookRequest = useRef('')
+  const fileToolRequest = useRef('')
   useEffect(() => {
     const event = (event: Event) => {
       const detail = (
@@ -144,26 +176,29 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
         setFileHistory({ rel: detail.rel, revision: detail.revision })
         return
       }
-      if (quickLookRequest.current) void api.gitCancelRead(quickLookRequest.current).catch(() => {})
-      const id = `quick-look:${crypto.randomUUID()}`
-      quickLookRequest.current = id
-      void api
-        .gitQuickLook(root, detail.rel, detail.revision, detail.staged, id)
+      if (fileToolRequest.current) void api.gitCancelRead(fileToolRequest.current).catch(() => {})
+      const id = `file-tool:${crypto.randomUUID()}`
+      fileToolRequest.current = id
+      const operation =
+        detail.action === 'open-with'
+          ? api.gitOpenWith(root, detail.rel, detail.revision, detail.staged, id, t('git.openWith'))
+          : api.gitQuickLook(root, detail.rel, detail.revision, detail.staged, id)
+      void operation
         .catch((error) => {
-          if (quickLookRequest.current === id && errorCode(error) !== 'git.readCancelled')
+          if (fileToolRequest.current === id && errorCode(error) !== 'git.readCancelled')
             reportGitError(error, root)
         })
         .finally(() => {
-          if (quickLookRequest.current === id) quickLookRequest.current = ''
+          if (fileToolRequest.current === id) fileToolRequest.current = ''
         })
     }
     window.addEventListener('gitgt:file-tool', event)
     return () => {
       window.removeEventListener('gitgt:file-tool', event)
-      if (quickLookRequest.current) void api.gitCancelRead(quickLookRequest.current).catch(() => {})
-      quickLookRequest.current = ''
+      if (fileToolRequest.current) void api.gitCancelRead(fileToolRequest.current).catch(() => {})
+      fileToolRequest.current = ''
     }
-  }, [root])
+  }, [root, t])
   const [workflow, setWorkflow] = useState<GitDialog | null>(null),
     [settings, setSettings] = useState(false),
     [tags, setTags] = useState<'manage' | 'browse' | null>(null),
@@ -315,30 +350,9 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
     return () => {
       alive = false
     }
-  }, [root, sections.stashes, status?.head])
+  }, [root, sections.stashes, status?.head, stashRevision])
   const resetPrimary = async () => {
-    try {
-      const preview = await api.gitReturnPreview(root, null)
-      if (
-        !(await useUi.getState().confirm({
-          title: t('git.graph.resetPrimary'),
-          message:
-            t('git.graph.resetPrimaryConfirm', { branch: preview.branch }) +
-            '\n' +
-            t('git.resetAllConfirm'),
-          danger: true,
-        }))
-      )
-        return
-      await branchMutation(
-        root,
-        'reset-primary',
-        () => api.gitResetReturn(root, preview, true),
-        true,
-      )
-    } catch (error) {
-      reportGitError(error, root)
-    }
+    await useGit.getState().resetAll(root)
   }
   const [refreshing, setRefreshing] = useState(false)
   const refreshRunning = useRef(false),
@@ -820,38 +834,40 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
         role="toolbar"
         aria-label={name}
       >
-        {toolbar.map((item, index) => (
-          <button
-            key={item.action}
-            data-git-action={item.action}
-            className={`git-toolbar-action ${index === 1 || index === 4 || index === 9 ? 'ml-3' : ''} ${item.action === 'commit' && page === 'files' ? 'bg-row-selected text-accent' : ''}`}
-            title={item.label}
-            aria-label={item.label}
-            aria-pressed={item.action === 'commit' ? page === 'files' : undefined}
-            disabled={item.disabled}
-            onClick={(event) => {
-              if (item.action === 'reset') {
-                const rect = event.currentTarget.getBoundingClientRect()
-                setResetMenu({ x: rect.left, y: rect.bottom + 4, anchor: event.currentTarget })
-              } else run(item.action, event.currentTarget)
-            }}
-          >
-            <Icon
-              name={item.icon}
-              size={20}
-              className={item.action === 'refresh' && refreshing ? 'animate-spin' : ''}
-            />
-            <span>{item.label}</span>
-            {item.action === 'commit' && changed ? (
-              <span className="git-toolbar-badge absolute right-1 top-0 min-w-4 rounded bg-accent px-1 text-center text-2xs text-accent-fg">
-                {(status?.changes.length ?? 0) +
-                  (status?.untracked.length ?? 0) +
-                  (status?.staged.length ?? 0) +
-                  (status?.conflicts.length ?? 0)}
-              </span>
-            ) : null}
-          </button>
-        ))}
+        {toolbar
+          .filter((item) => !isWorktree || item.action !== 'worktree')
+          .map((item, index) => (
+            <button
+              key={item.action}
+              data-git-action={item.action}
+              className={`git-toolbar-action ${index === 1 || index === 4 || index === 9 ? 'ml-3' : ''} ${item.action === 'commit' && page === 'files' ? 'bg-row-selected text-accent' : ''}`}
+              title={item.label}
+              aria-label={item.label}
+              aria-pressed={item.action === 'commit' ? page === 'files' : undefined}
+              disabled={item.disabled}
+              onClick={(event) => {
+                if (item.action === 'reset') {
+                  const rect = event.currentTarget.getBoundingClientRect()
+                  setResetMenu({ x: rect.left, y: rect.bottom + 4, anchor: event.currentTarget })
+                } else run(item.action, event.currentTarget)
+              }}
+            >
+              <Icon
+                name={item.icon}
+                size={20}
+                className={item.action === 'refresh' && refreshing ? 'animate-spin' : ''}
+              />
+              <span>{item.label}</span>
+              {item.action === 'commit' && changed ? (
+                <span className="git-toolbar-badge absolute right-1 top-0 min-w-4 rounded bg-accent px-1 text-center text-2xs text-accent-fg">
+                  {(status?.changes.length ?? 0) +
+                    (status?.untracked.length ?? 0) +
+                    (status?.staged.length ?? 0) +
+                    (status?.conflicts.length ?? 0)}
+                </span>
+              ) : null}
+            </button>
+          ))}
         <div className="ml-auto flex shrink-0 items-center gap-1 pl-6">
           <button
             className="git-toolbar-action"
@@ -916,7 +932,13 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
           style={{ width: sidebarWidth }}
           aria-label={name}
         >
-          <div className="min-h-0 flex-1 overflow-auto pb-3">
+          <div
+            ref={sidebarScroll}
+            className="min-h-0 flex-1 overflow-auto pb-3"
+            onScroll={(event) => {
+              sidebarState.current.scroll = event.currentTarget.scrollTop
+            }}
+          >
             <div className="flex h-10 items-center gap-2 px-3 text-xs font-semibold text-muted">
               <Icon name="monitor" size={16} />
               {t('git.workspace')}
@@ -955,7 +977,7 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
             {sections.branches ? (
               <VirtualList
                 count={localBranches.length}
-                initialScrollTop={savedSidebar?.branchScroll}
+                scrollParent={sidebarScroll}
                 onScroll={(top) => {
                   sidebarState.current.branchScroll = top
                 }}
@@ -1024,7 +1046,7 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
             {sections.stashes ? (
               <VirtualList
                 count={stashes.length}
-                initialScrollTop={savedSidebar?.stashScroll}
+                scrollParent={sidebarScroll}
                 onScroll={(top) => {
                   sidebarState.current.stashScroll = top
                 }}
@@ -1039,6 +1061,10 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
                       className="flex h-7 w-full items-center gap-2 px-5 text-left text-xs text-muted hover:bg-hover"
                       title={stash.message}
                       onClick={() => setStashBrowser(true)}
+                      onContextMenu={(event) => {
+                        event.preventDefault()
+                        setStashMenu({ x: event.clientX, y: event.clientY, entry: stash })
+                      }}
                     >
                       <span className="min-w-0 flex-1 truncate">{stash.message}</span>
                     </button>
@@ -1049,13 +1075,13 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
             {section('submodules', 'submodule', t('git.submodules'))}
             {sections.submodules ? (
               <Suspense fallback={null}>
-                <GitNestedPanel root={root} kind="submodule" />
+                <GitNestedPanel root={root} kind="submodule" scrollParent={sidebarScroll} />
               </Suspense>
             ) : null}
             {section('subtrees', 'subtree', t('git.subtrees'))}
             {sections.subtrees ? (
               <Suspense fallback={null}>
-                <GitNestedPanel root={root} kind="subtree" />
+                <GitNestedPanel root={root} kind="subtree" scrollParent={sidebarScroll} />
               </Suspense>
             ) : null}
           </div>
@@ -1100,6 +1126,22 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
         >
           <Icon name="refresh" size={12} className={busy === 'fetch' ? 'animate-spin' : ''} />
         </button>
+        <button
+          aria-label={t('git.tags.title')}
+          data-tip={t('git.tags.title')}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover hover:text-fg"
+          onClick={() => setTags('browse')}
+        >
+          <Icon name="git-tag" size={12} />
+        </button>
+        <button
+          aria-label={t('git.stashes')}
+          data-tip={t('git.stashes')}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover hover:text-fg"
+          onClick={() => setStashBrowser(true)}
+        >
+          <Icon name="git-stash" size={12} />
+        </button>
         <span
           className="ml-auto cursor-text select-text truncate"
           title={root}
@@ -1107,6 +1149,14 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
         >
           {root}
         </span>
+        <button
+          aria-label={t('git.copyProjectPath')}
+          data-tip={t('git.copyProjectPath')}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover hover:text-fg"
+          onClick={() => void copyText(root)}
+        >
+          <Icon name="copy" size={12} />
+        </button>
       </div>
       {branchPicker ? (
         <BranchMenu
@@ -1123,6 +1173,23 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
           onClose={() => setBranchMenu(null)}
         />
       ) : null}
+      {stashMenu ? (
+        <ContextMenu
+          x={stashMenu.x}
+          y={stashMenu.y}
+          items={(['apply', 'delete'] as const).map((action) => ({
+            label: t(action === 'apply' ? 'git.stash.apply' : 'git.stash.delete'),
+            danger: action === 'delete',
+            disabled: Boolean(busy || status?.operation),
+            onClick: () => {
+              void performStashAction(root, stashMenu.entry, action).then((ok) => {
+                if (ok) setStashRevision((value) => value + 1)
+              })
+            },
+          }))}
+          onClose={() => setStashMenu(null)}
+        />
+      ) : null}
       {resetMenu ? (
         <ContextMenu
           {...resetMenu}
@@ -1135,11 +1202,6 @@ export function GitWorkspace({ root, name, onWorktree, onSettings }: GitWorkspac
               label: t('git.resetAll'),
               danger: true,
               onClick: () => void useGit.getState().resetAll(root),
-            },
-            {
-              label: t('git.graph.resetPrimary'),
-              danger: true,
-              onClick: () => void resetPrimary(),
             },
           ]}
           onClose={() => setResetMenu(null)}

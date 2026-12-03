@@ -192,7 +192,11 @@ export function GitStatusFiles({
                     </span>
                   </>
                 )}
-                <span className="git-file-name min-w-0 flex-1 truncate">{row.name}</span>
+                <span
+                  className={`git-file-name min-w-0 flex-1 truncate ${file && !conflict && (file.status === 'A' || file.status === '?' || file.status === 'D' || file.status.startsWith('R')) ? fileStatusClass(file.status) : ''}`}
+                >
+                  {row.name}
+                </span>
                 {file && conflict ? (
                   <span className="shrink-0 text-2xs text-conflict">
                     {t('git.pendingConflict')}

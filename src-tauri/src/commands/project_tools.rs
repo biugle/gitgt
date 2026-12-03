@@ -6,6 +6,41 @@ use crate::{
 use reqwest::Url;
 use std::path::{Path, PathBuf};
 use tauri::State;
+pub(super) fn existing_file(root: &Path, rel: &str) -> AppResult<PathBuf> {
+    if rel.is_empty() || rel.len() > 4096 || rel.contains('\0') {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let path = crate::state::resolve_in_root(root, rel)?;
+    crate::state::assert_inside(root, &path)?;
+    let metadata = std::fs::symlink_metadata(&path).map_err(|error| AppError::io(&path, error))?;
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return Err(AppError::c("fs.symlinkUnsupported"));
+    }
+    Ok(path)
+}
+#[tauri::command(async)]
+pub fn git_file_exists(
+    state: State<'_, AppState>,
+    window: tauri::Window,
+    root: String,
+    rel: String,
+    request_id: String,
+) -> AppResult<bool> {
+    let root = state.authorize_window(window.label(), &root)?;
+    let guard =
+        super::git_graph::register_read_job(&state, &window, &root.to_string_lossy(), &request_id)?;
+    let result = match existing_file(&root, &rel) {
+        Ok(_) => Ok(true),
+        Err(error) if error.code == "io.notFound" || error.code == "fs.symlinkUnsupported" => {
+            Ok(false)
+        }
+        Err(error) => Err(error),
+    };
+    if guard.job.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(AppError::c("git.readCancelled"));
+    }
+    result
+}
 
 #[tauri::command(async)]
 pub fn project_open_directory(state: State<'_, AppState>, root: String) -> AppResult<()> {
@@ -15,8 +50,7 @@ pub fn project_open_directory(state: State<'_, AppState>, root: String) -> AppRe
 #[tauri::command(async)]
 pub fn git_reveal_file(state: State<'_, AppState>, root: String, rel: String) -> AppResult<()> {
     let root = state.authorize(&root)?;
-    let path = crate::state::resolve_in_root(&root, &rel)?;
-    crate::state::assert_inside(&root, &path)?;
+    let path = existing_file(&root, &rel)?;
     if path.is_file() {
         #[cfg(target_os = "macos")]
         {
@@ -242,6 +276,8 @@ pub fn git_prepare_config(
 ) -> AppResult<String> {
     let path = if scope == "global" {
         super::git_config::global_path()?
+    } else if scope == "global-ignore" {
+        super::git_ignore_config::configured_path()?
     } else {
         let root = root.ok_or_else(|| AppError::c("git.configUnavailable"))?;
         let root = state.authorize(&root)?;
@@ -293,23 +329,25 @@ pub fn git_open_config(state: State<'_, AppState>, path: String) -> AppResult<()
     if !state.is_granted_config(&canonical) || !canonical.is_file() {
         return Err(AppError::c("workspace.notAuthorized"));
     }
-    #[cfg(target_os = "macos")]
-    let status = proc::command("open")
-        .args(["-t", "--"])
-        .arg(&canonical)
-        .status()?;
-    #[cfg(windows)]
-    let status = proc::command("notepad.exe").arg(&canonical).status()?;
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let status = proc::command("xdg-open").arg(&canonical).status()?;
-    if !status.success() {
-        return Err(AppError::c("fs.revealStatus"));
-    }
-    Ok(())
+    super::git_file_open::open_text(&canonical)
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn local_file_actions_reject_missing_files_and_outside_paths() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("file.txt", "local");
+        assert!(super::existing_file(&repo.root, "file.txt").is_ok());
+        std::fs::remove_file(repo.root.join("file.txt")).unwrap();
+        assert_eq!(
+            super::existing_file(&repo.root, "file.txt")
+                .unwrap_err()
+                .code,
+            "io.notFound"
+        );
+        assert!(super::existing_file(&repo.root, "../outside").is_err());
+    }
     #[test]
     fn git_folder_resolves_linked_worktrees() {
         let repo = super::super::git_test_repo::TestRepo::new();

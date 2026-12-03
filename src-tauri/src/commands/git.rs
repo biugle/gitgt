@@ -2003,7 +2003,7 @@ pub fn git_undo_commit(state: State<'_, AppState>, root: String) -> AppResult<Gi
 }
 
 /// Reject history / worktree rewrites while merge, rebase, cherry-pick, revert or `git am` is running.
-/// Shared by undo-last-commit and reset-all so both fail with the same localized operation error.
+/// Undo/history rewrites retain this guard; explicit reset-all has its own confirmed cleanup path.
 fn ensure_no_operation(root_str: &str) -> AppResult<()> {
     match repo_paths(root_str)? {
         Some(paths) => {
@@ -2259,7 +2259,14 @@ pub fn git_reset_all(
 ) -> AppResult<()> {
     let _write = crate::state::begin_git_write()?;
     let root_path = state.authorize(&root)?;
-    reset_all_with_untracked(&root_path, remove_untracked.unwrap_or(false))
+    let root = root_path.to_string_lossy();
+    let preview = super::git_graph_actions::return_preview(&root, None)?;
+    super::git_graph_actions::execute_return_reset_with_untracked(
+        &root,
+        &preview,
+        remove_untracked.unwrap_or(false),
+    )?;
+    Ok(())
 }
 
 /// `git reset --hard HEAD`: clears staged and unstaged tracked changes, keeps untracked files.
@@ -2267,14 +2274,34 @@ pub fn git_reset_all(
 pub(super) fn reset_all(root: &Path) -> AppResult<()> {
     reset_all_with_untracked(root, false)
 }
+#[cfg(test)]
 pub(super) fn reset_all_with_untracked(root: &Path, remove_untracked: bool) -> AppResult<()> {
     let root_str = root.to_string_lossy().to_string();
-    ensure_no_operation(&root_str)?;
     ensure_reset_paths_are_not_nested_repositories(root)?;
 
     let (head_ok, _) = run_text(&root_str, &["rev-parse", "--verify", "HEAD"])?;
     if !head_ok {
         return Err(AppError::c("git.noCommitToReset"));
+    }
+
+    // Explicit reset-all discards conflicted changes at the current HEAD. Quit instead of abort
+    // so a partially completed rebase/pick cannot move back to an earlier branch/commit.
+    if let Some(paths) = repo_paths(&root_str)? {
+        let kind = detect_operation(&paths.gitdir)
+            .map(|operation| operation.kind)
+            .or_else(|| {
+                paths
+                    .gitdir
+                    .join("sequencer")
+                    .is_dir()
+                    .then(|| "cherry-pick".to_owned())
+            });
+        if let Some(kind) = kind {
+            let (ok, text) = mutation_text(&root_str, &[&kind, "--quit"])?;
+            if !ok {
+                return Err(AppError::new(text));
+            }
+        }
     }
 
     let (ok, text) = mutation_text(&root_str, &["reset", "--hard", "HEAD"])?;
@@ -2291,7 +2318,12 @@ pub(super) fn reset_all_with_untracked(root: &Path, remove_untracked: bool) -> A
 }
 pub(super) fn ensure_reset_paths_are_not_nested_repositories(root: &Path) -> AppResult<()> {
     let status = read_status(root)?;
-    for file in status.changes.iter().chain(status.staged.iter()) {
+    for file in status
+        .changes
+        .iter()
+        .chain(status.staged.iter())
+        .chain(status.conflicts.iter())
+    {
         let target = crate::state::resolve_in_root(root, &file.path)?;
         for path in target.ancestors().take_while(|path| *path != root) {
             if path.is_dir() && path.join(".git").exists() {
@@ -4004,14 +4036,49 @@ mod tests {
     }
 
     #[test]
-    fn reset_all_rejects_during_an_operation() {
+    fn explicit_reset_all_clears_merge_state_at_the_current_head() {
         let repo = TestRepo::new();
         repo.write("a.txt", "head\n");
         repo.commit();
         std::fs::write(repo.root.join(".git/MERGE_HEAD"), "deadbeef\n").unwrap();
 
-        let error = reset_all(&repo.root).unwrap_err();
-        assert_eq!(error.code, "git.mergeInProgress");
+        let head = repo.git(&["rev-parse", "HEAD"]);
+        reset_all(&repo.root).unwrap();
+        assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+        assert!(!repo.root.join(".git/MERGE_HEAD").exists());
+    }
+    #[test]
+    fn explicit_reset_all_resolves_merge_pick_and_rebase_conflicts_without_moving_head() {
+        for kind in ["merge", "cherry-pick", "rebase"] {
+            let repo = super::super::git_test_repo::TestRepo::new();
+            repo.write("conflict.txt", "base\n");
+            repo.commit("base");
+            repo.git(&["checkout", "-qb", "topic"]);
+            repo.write("conflict.txt", "incoming\n");
+            let topic = repo.commit("incoming");
+            repo.git(&["checkout", "-q", "main"]);
+            repo.write("conflict.txt", "current\n");
+            repo.commit("current");
+            let target = if kind == "cherry-pick" {
+                &topic
+            } else {
+                "topic"
+            };
+            assert!(!super::run_text(repo.path(), &[kind, target]).unwrap().0);
+            assert!(!super::read_status(&repo.root).unwrap().conflicts.is_empty());
+            let head = repo.git(&["rev-parse", "HEAD"]);
+            repo.write("new.txt", "discard\n");
+            super::reset_all_with_untracked(&repo.root, true).unwrap();
+            assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+            let status = super::read_status(&repo.root).unwrap();
+            assert!(
+                status.conflicts.is_empty()
+                    && status.staged.is_empty()
+                    && status.changes.is_empty()
+                    && status.untracked.is_empty()
+            );
+            assert!(status.operation.is_none());
+        }
     }
 
     #[test]

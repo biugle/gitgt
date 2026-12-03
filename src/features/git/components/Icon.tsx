@@ -76,8 +76,16 @@ export type IconName =
   | 'agent'
   | 'send'
   | 'stop'
+  | 'locate'
 
 const shapes: Record<IconName, ReactNode> = {
+  locate: (
+    <>
+      <circle cx="12" cy="12" r="6" />
+      <circle cx="12" cy="12" r="2" />
+      <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+    </>
+  ),
   submodule: (
     <>
       <rect x="3" y="3" width="12" height="12" rx="2" />

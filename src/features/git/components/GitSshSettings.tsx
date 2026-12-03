@@ -5,6 +5,7 @@ import { useT } from '../i18n'
 import { useUi } from '../store/ui'
 import { Card, settingsButton, settingsInput } from './SettingsControls'
 import { reportGitError } from '../lib/gitErrors'
+import { Icon } from './Icon'
 
 export function GitSshSettings({
   root,
@@ -82,6 +83,18 @@ export function GitSshSettings({
               >
                 {t('git.ssh.browse')}
               </button>
+              {keyPath ? (
+                <button
+                  type="button"
+                  className={`${settingsButton.replace('px-3', 'px-0')} w-7 shrink-0`}
+                  disabled={unavailable}
+                  title={t('git.ssh.clearKey')}
+                  aria-label={t('git.ssh.clearKey')}
+                  onClick={() => setKeyPath('')}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              ) : null}
             </div>
           </label>
           <label className="block text-xs text-muted">
@@ -103,6 +116,18 @@ export function GitSshSettings({
               >
                 {t('git.ssh.browse')}
               </button>
+              {configPath ? (
+                <button
+                  type="button"
+                  className={`${settingsButton.replace('px-3', 'px-0')} w-7 shrink-0`}
+                  disabled={unavailable}
+                  title={t('git.ssh.clearConfig')}
+                  aria-label={t('git.ssh.clearConfig')}
+                  onClick={() => setConfigPath('')}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              ) : null}
             </div>
           </label>
           {current.paths === null ? (

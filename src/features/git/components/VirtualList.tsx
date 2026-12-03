@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 export function virtualRange(
   count: number,
@@ -31,6 +31,7 @@ export function VirtualList({
   onScroll,
   label,
   children,
+  scrollParent,
 }: {
   count: number
   rowHeight: number
@@ -47,6 +48,7 @@ export function VirtualList({
   onScroll?: (top: number) => void
   label?: string
   children: (index: number) => ReactNode
+  scrollParent?: RefObject<HTMLDivElement | null>
 }) {
   const container = useRef<HTMLDivElement>(null),
     pendingFocus = useRef<number | null>(null)
@@ -58,25 +60,47 @@ export function VirtualList({
   const previousPrepended = useRef(prependedRows)
   const [viewport, setViewport] = useState({ top: 0, height: maxHeight })
   const { start, end } = virtualRange(count, viewport.top, viewport.height, rowHeight)
+  const topOf = (node: HTMLDivElement) =>
+    scrollParent?.current
+      ? scrollParent.current.getBoundingClientRect().top - node.getBoundingClientRect().top
+      : node.scrollTop
+  const heightOf = (node: HTMLDivElement) =>
+    scrollParent?.current?.clientHeight || node.clientHeight || maxHeight
+  const scrollTo = (node: HTMLDivElement, top: number) => {
+    const parent = scrollParent?.current
+    if (parent) parent.scrollTop += top - topOf(node)
+    else node.scrollTop = top
+  }
   const update = (node: HTMLDivElement) =>
     setViewport((previous) =>
-      Math.floor(previous.top / rowHeight) === Math.floor(node.scrollTop / rowHeight) &&
-      previous.height === node.clientHeight
+      Math.floor(previous.top / rowHeight) === Math.floor(topOf(node) / rowHeight) &&
+      previous.height === heightOf(node)
         ? previous
-        : { top: node.scrollTop, height: node.clientHeight || maxHeight },
+        : { top: topOf(node), height: heightOf(node) },
     )
   useEffect(() => {
     const node = container.current
     if (!node) return
+    const parent = scrollParent?.current
+    const scrolled = () => update(node)
+    parent?.addEventListener('scroll', scrolled, { passive: true })
+    update(node)
     if (typeof ResizeObserver === 'undefined') {
       const resize = () => update(node)
       window.addEventListener('resize', resize)
-      return () => window.removeEventListener('resize', resize)
+      return () => {
+        window.removeEventListener('resize', resize)
+        parent?.removeEventListener('scroll', scrolled)
+      }
     }
     const observer = new ResizeObserver(() => update(node))
     observer.observe(node)
-    return () => observer.disconnect()
-  }, [rowHeight, maxHeight])
+    if (parent) observer.observe(parent)
+    return () => {
+      observer.disconnect()
+      parent?.removeEventListener('scroll', scrolled)
+    }
+  }, [rowHeight, maxHeight, scrollParent])
   useLayoutEffect(() => {
     const count = removedRows - previousRemoved.current
     const added = prependedRows - previousPrepended.current
@@ -84,6 +108,10 @@ export function VirtualList({
     previousPrepended.current = prependedRows
     const node = container.current
     if (!node) return
+    if (scrollParent) {
+      update(node)
+      return
+    }
     const oldKeys = previousKeys.current
     previousKeys.current = rowKeys
     const oldIndex = Math.floor(node.scrollTop / rowHeight)
@@ -94,7 +122,7 @@ export function VirtualList({
     else if (count < 0) node.scrollTop = 0
     previousTop.current = node.scrollTop
     update(node)
-  }, [removedRows, prependedRows, rowHeight, rowKeys])
+  }, [removedRows, prependedRows, rowHeight, rowKeys, scrollParent, count])
   useEffect(() => {
     const node = container.current
     if (!node || !count || restored.current || initialScrollTop === undefined) return
@@ -105,17 +133,14 @@ export function VirtualList({
   useEffect(() => {
     const node = container.current
     if (!node || selectedIndex < 0 || selectedIndex >= count) return
-    if (firstSelection.current && initialScrollTop !== undefined) {
+    if (firstSelection.current && (initialScrollTop !== undefined || scrollParent)) {
       firstSelection.current = false
       return
     }
     firstSelection.current = false
     const top = selectedIndex * rowHeight
-    if (
-      top < node.scrollTop ||
-      top + rowHeight > node.scrollTop + (node.clientHeight || maxHeight)
-    ) {
-      node.scrollTop = Math.max(0, top - (node.clientHeight || maxHeight) / 2)
+    if (top < topOf(node) || top + rowHeight > topOf(node) + heightOf(node)) {
+      scrollTo(node, Math.max(0, top - heightOf(node) / 2))
       update(node)
     }
   }, [selectionKey ?? selectedIndex, rowHeight])
@@ -134,9 +159,13 @@ export function VirtualList({
       ref={container}
       role="list"
       aria-label={label}
-      className={`min-h-0 overflow-auto ${fill ? 'flex-1' : ''}`}
+      className={`min-h-0 ${scrollParent ? 'overflow-hidden' : 'overflow-auto'} ${fill ? 'flex-1' : ''}`}
       style={
-        fill ? { height: '100%' } : { height: Math.min(count * rowHeight, maxHeight), maxHeight }
+        scrollParent
+          ? { height: count * rowHeight }
+          : fill
+            ? { height: '100%' }
+            : { height: Math.min(count * rowHeight, maxHeight), maxHeight }
       }
       onScroll={(event) => {
         const node = event.currentTarget
@@ -170,7 +199,7 @@ export function VirtualList({
         if (target) target.focus({ preventScroll: true })
         else {
           pendingFocus.current = next
-          event.currentTarget.scrollTop = next * rowHeight
+          scrollTo(event.currentTarget, next * rowHeight)
           update(event.currentTarget)
         }
       }}
