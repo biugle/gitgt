@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.5
+
+- Delay clone directory creation until the explicit Clone action, including missing parent paths.
+- Save all edited configuration groups together, preserve drafts, skip unchanged settings and show success/failure toasts.
+- Keep ordinary branch checkout independent of a stale history HEAD; refresh changed history reads asynchronously while preserving destructive-operation guards.
+- Shorten the interactive rebase Edit heading and tighten its columns while retaining full tooltips.
+- Refine both README layouts with a centered logo/title, slogan, language navigation, feature overview, screenshots and getting-started guidance.
+
+- Synchronize branch and tag checkout with actual HEAD navigation, confirm sidebar/footer checkout, and retain history while replacing filters. Avoid redundant graph-node and search-layout rendering.
+- Fix the retained-history regression to validate visible virtual rows during an explicitly pending filter read, independent of platform scroll position.
+- Clear obsolete automatic merge/rebase messages after abort/reset while preserving user drafts, including restored tabs; make checkout regression fixtures independent of global branch defaults.
+- Make clone regression content checks independent of inherited Windows autocrlf using repository-owned attributes; keep user line-ending preferences unchanged.
+
+- test: isolate clone fixture line endings across platforms (a8010da)
+- fix: stabilize reset drafts and portable checkout regression (f0a97be)
+- release: fix virtual-history CI regression for v0.1.5 (f49e054)
+
 ## 0.1.3
 
 - Share GitGT AI development, UI-copy and release workflows through project-local Skillshare skills; add optional local Knip reports and skill consistency checks without changing runtime behavior or CI gates.
