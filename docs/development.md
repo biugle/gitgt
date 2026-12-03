@@ -78,6 +78,10 @@ Vercel 导入 `biugle/gitgt`，使用 Git 集成，并设置：
 
 ## 开发原则
 
+AI 工具的共享入口、可选 UI 评审、本地 Knip 报告和发布 skills 见
+[AI 开发工作流](ai-workflow.md)。这些工具按用户触发在本地执行，不增加 Actions 时长。
+维护 skills 后运行 `rtk proxy pnpm skills:sync` 和 `rtk proxy pnpm skills:check`。
+
 [架构](architecture.md) · [Git 行为](git.md) · [设计规范](../DESIGN.md) · [性能边界](performance.md) · [配置](settings.md) · [代码规范](code-standards.md)
 
 按需读取、取消过期请求、限制历史/差异/进程输出；只在活动且前台的项目按配置刷新，默认间隔 180 秒。回收不会取消写操作。关闭标签不删除工作树，破坏性操作明确确认。没有应用快捷键、遥测、远程字体或隐藏 WebView 服务；保留系统编辑和选择操作。

@@ -1,0 +1,6 @@
+interface:
+  display_name: 'GitGT UI 评审'
+  short_description: 'Review a scoped GitGT surface or polish agreed UI'
+  default_prompt: 'Use $gitgt-ui-review for the current GitGT task.'
+policy:
+  allow_implicit_invocation: false

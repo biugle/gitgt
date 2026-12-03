@@ -162,6 +162,14 @@ the desktop runtime bundle; only the offered update metadata is retained by the 
 
 ## Verification before publishing
 
+For an explicitly requested local AI release preflight, follow
+[gitgt-release-check](../.skillshare/skills/gitgt-release-check/SKILL.md): run local `pnpm check:ai`
+and the existing source gate once. Knip reports candidates without deleting code. Release intent
+alone prompts a scoped optional UI review and runs no checks; accepted UI work follows the owning
+design record. AI checks/reports/reviews do not run in Actions or the CI-used `check`/`verify` scripts.
+The [release skill](../.skillshare/skills/gitgt-release/SKILL.md) uses the existing preparation script,
+stages only the authorized tested scope and leaves packaging/publication to the selected workflow.
+
 Run `pnpm verify`, review [changes/unreleased.md](../changes/unreleased.md), check branding/key setup,
 and test installation/update between two signed versions on each target OS. Local checks here do not prove
 Windows/Linux packaging or real signed upgrades; those need their CI/OS test environments.

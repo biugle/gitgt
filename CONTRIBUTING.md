@@ -3,6 +3,10 @@
 Read [AGENTS.md](AGENTS.md), [code standards](docs/code-standards.md) and the domain doc before changing
 code. Keep the application lightweight, portable and independent of your development checkout.
 
+AI tools use the same policy and project skills; see [AI workflow](docs/ai-workflow.md).
+Edit only the canonical `.skillshare/skills/` source and synchronize/review Codex copies after changes.
+UI review and unused-code analysis are local user-triggered workflows, outside CI.
+
 1. Install Node.js 22.12+, pnpm 10, Rust 1.90+ and the OS-specific Tauri prerequisites in README.md.
 2. Run `pnpm install --frozen-lockfile`, then `pnpm app:dev` or `pnpm site:dev`.
 3. Implement one coherent change, update meaningful tests, its owning docs and `changes/unreleased.md`.

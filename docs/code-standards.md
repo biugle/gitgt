@@ -54,6 +54,12 @@ smallest coherent implementation that fulfills the requested behavior.
 
 ## Tests and delivery
 
+Project AI workflows share the root policy and owning domain documents. Author skills in
+`.skillshare/skills/` and synchronize their checked-in Codex copies; see [AI workflow](ai-workflow.md).
+Full UI/copy polish requires user acceptance. Local opt-in Knip findings require caller evidence
+before deletion; do not add blanket ignores or remove stable contracts to satisfy a report.
+AI consistency/unused-code checks stay outside Actions and the CI-used source gate.
+
 - Test user behavior, malformed inputs, schema compatibility, limits, races and release integrity. Avoid
   tests that simply restate the implementation. Keep type, formatting, runtime budget and script gates.
 - Run checks in sequence. User-requested `pnpm verify` covers the complete source gate and both frontend

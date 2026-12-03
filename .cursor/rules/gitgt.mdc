@@ -1,0 +1,8 @@
+---
+description: Shared GitGT development policy
+alwaysApply: true
+---
+
+Read and follow `AGENTS.md` at the repository root before working on GitGT.
+Read the architecture and only the domain documents needed for the current task.
+Project skills are authored in `.skillshare/skills/`; see `docs/ai-workflow.md`.

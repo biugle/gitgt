@@ -3,6 +3,29 @@
 Follow the user's RTK command policy: prefix shell commands with `rtk`; use `rtk proxy` when no specialized adapter exists.
 Read [architecture](docs/architecture.md) first and only the touched domain: UI → [DESIGN.md](DESIGN.md), Git → [Git behavior](docs/git.md), resources → [performance](docs/performance.md), release → [releases](docs/releases.md), website → [website](docs/website.md), settings → [settings](docs/settings.md). All changes follow [code standards](docs/code-standards.md).
 
+## Shared AI workflows
+
+Read [AI workflow](docs/ai-workflow.md) when using or maintaining project skills. Edit skills only in
+`.skillshare/skills/`; `.agents/skills/` is the checked-in Codex copy. Skillshare synchronizes local
+Claude/Cursor copies. Every agent uses this policy and the same owning documents; skills do not grant
+extra scope or override product contracts.
+
+- Ordinary work follows the existing UI/code standards. A full UI review/copy polish is opt-in:
+  offer the named surface when the user shows release intent or asks about UI quality, and run
+  [UI review](.skillshare/skills/gitgt-ui-review/SKILL.md) or
+  [copy review](.skillshare/skills/gitgt-ui-copy/SKILL.md) only after acceptance. Preserve an accepted
+  or declined decision in the session; the optional pass does not block technical release readiness.
+- Explicit verification → [verify](.skillshare/skills/gitgt-verify/SKILL.md); explicit release preflight →
+  [release check](.skillshare/skills/gitgt-release-check/SKILL.md); explicit release →
+  [release](.skillshare/skills/gitgt-release/SKILL.md). Future release intent alone starts no checks,
+  version changes, commits or publication.
+- Code simplification → [code cleanup](.skillshare/skills/gitgt-code-cleanup/SKILL.md). Knip findings
+  are candidates; no automatic removal, blanket ignores or contract deletion to make a report green.
+- Skill consistency and Knip run locally on explicit requests or within an explicitly requested
+  local release flow. Keep them out of Actions and the CI-used `pnpm check`/`pnpm verify` commands.
+
+## Product and delivery rules
+
 - Keep the native platform shell independent of the Git rendering domain. Load Git on demand, cancel abandoned reads, bound graph/diff/process data and release inactive views. No idle polling outside the explicitly enabled active-project refresh schedule, bundled browser, hidden WebView, editor/AI service, remote fonts or telemetry.
 - Product identity, version, window, update feed and budgets belong to `app.config.json`; preferences have one schema/default source. Preserve future preference fields and default missing fields independently. Ask before exceeding approved budgets.
 - Shell i18n uses readable Chinese semantic keys and synchronized catalogs/placeholders. Preserve stable migrated Git IPC and JSON contracts. Translate at UI boundaries, escape external content and never execute remote rendering code.

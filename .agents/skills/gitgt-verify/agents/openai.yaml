@@ -1,0 +1,4 @@
+interface:
+  display_name: 'GitGT 源码验证'
+  short_description: 'Complete the sequential source gate and report scope'
+  default_prompt: 'Use $gitgt-verify for the current GitGT task.'

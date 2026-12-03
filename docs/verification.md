@@ -235,6 +235,24 @@ The empty file state now retains the lower commit form; this presentation change
 new submission constraints. Rebase/history timestamp tracks were widened to show common full
 formats by default, preserving manual narrow columns and complete time tooltips.
 
+## Shared AI workflow validation
+
+On 2026-12-03 the complete source gate passed on an isolated proposed-change source snapshot with
+the counts and budgets above. No product source, dependency versions, lockfile or Actions gate was
+changed by the AI workflow setup. This adds no native GUI, installer or signed-upgrade acceptance.
+
+All six project skills passed metadata validation. Skillshare 0.20.20 synchronized local Codex,
+Claude and Cursor targets; a fresh snapshot without a sync manifest retained the identical checked-in
+Codex copies and created the other targets successfully. A portable copy manifest lets the wrapper
+adopt and update those copies without forcing local edits. The consistency checker accepted matching
+copies and rejected changed contents, missing/external links, invalid names and extra target files.
+An isolated sync test updated a changed canonical skill from a fresh checkout, then verified that
+a local target edit was preserved and rejected before another source update could overwrite it.
+
+Pinned on-demand Knip completed without configuration hints and reported 42 existing candidates:
+one file, 25 exports, 15 exported types and one duplicate export. No candidate was removed. These
+local opt-in checks and the optional UI review remain outside Actions and `pnpm check`/`pnpm verify`.
+
 ## v0.1.2 macOS walkthrough
 
 The current optimized arm64 GitGT Dev 0.1.2 application built as an 8.56-MiB bundle and its complete

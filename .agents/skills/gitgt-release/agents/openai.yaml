@@ -1,0 +1,4 @@
+interface:
+  display_name: 'GitGT 发布'
+  short_description: 'Prepare and push a tested GitGT release through CI'
+  default_prompt: 'Use $gitgt-release for the current GitGT task.'

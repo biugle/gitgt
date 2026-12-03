@@ -15,3 +15,12 @@ oblique resource with its native slanted glyphs. Consolas and system font files 
 Interface icons are original geometric SVG. File-type artwork includes Material Icon Theme 5.40.0 under MIT; its notice is retained in `public/licenses/MaterialIconTheme-MIT.txt`. Desktop and website screenshots are captures of GitGT's actual UI,
 when configured; no reference application images are presented as GitGT screenshots. Runtime packages
 retain their respective package licenses. Developer skills are not shipped in the application.
+
+Project developer workflows adapt Tide's UI-copy and release skills from snapshot
+`4a176088a498da05714e81bd75831644765f9a68`, with GitGT-specific commands and scope rules.
+The `gitgt-ui-review` design reference adapts Paul Bakaus's
+[Impeccable](https://github.com/pbakaus/impeccable), snapshot
+`69b9fe284c5f6566bb6766bb6c87e6ee12ea0ce5`, under Apache-2.0. Its source record and full license
+are retained beside the skill in `.skillshare/skills/gitgt-ui-review/` and synchronized Codex copies.
+No upstream engine, hooks or telemetry is included. Skillshare is optional developer tooling;
+Knip runs locally on demand at a pinned version. Neither ships with the application.

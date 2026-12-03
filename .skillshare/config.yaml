@@ -1,0 +1,16 @@
+# Project-local skills only. No global skills, hooks, MCP or agent settings are synced.
+targets:
+  - name: codex
+    skills:
+      path: .agents/skills
+      mode: copy
+  - name: claude
+    skills:
+      path: .claude/skills
+      mode: copy
+  - name: cursor
+    skills:
+      path: .cursor/skills
+      mode: copy
+audit:
+  block_threshold: CRITICAL

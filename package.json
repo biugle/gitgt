@@ -27,6 +27,11 @@
     "site:build": "node scripts/site-prepare.mjs --build && vite build --config site/vite.config.ts && node scripts/site-budget.mjs",
     "site:preview": "vite preview --config site/vite.config.ts",
     "release:prepare": "node scripts/prepare-release.mjs",
+    "skills:sync": "node scripts/sync-skills.mjs",
+    "skills:check": "node scripts/check-skills.mjs",
+    "check:ai": "pnpm skills:check && pnpm report:unused",
+    "report:unused": "pnpm dlx knip@6.50.0 --no-progress --no-exit-code",
+    "check:unused": "pnpm dlx knip@6.50.0 --no-progress",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "app:build:dev": "node scripts/native.mjs build --development"

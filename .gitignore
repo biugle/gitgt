@@ -29,3 +29,13 @@ published-downloads/
 
 # Private user reference screenshots are retained locally, outside published source.
 design/logo/references/
+
+# Skillshare source and Codex copies are tracked; other local target copies are generated.
+.claude/skills/
+.cursor/skills/
+.skillshare/*.log
+.skillshare/.audit*
+.skillshare/.cache/
+.agents/skills/**/.skillshare-meta.json
+.agents/skills/.skillshare-manifest.json
+.impeccable/

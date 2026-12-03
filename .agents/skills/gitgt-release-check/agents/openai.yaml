@@ -1,0 +1,4 @@
+interface:
+  display_name: 'GitGT 发布前检查'
+  short_description: 'Check version, notes and technical release readiness'
+  default_prompt: 'Use $gitgt-release-check for the current GitGT task.'

@@ -1,0 +1,4 @@
+interface:
+  display_name: 'GitGT 代码精简'
+  short_description: 'Inspect unused code and remove proven dead paths'
+  default_prompt: 'Use $gitgt-code-cleanup for the current GitGT task.'

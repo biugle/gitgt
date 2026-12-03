@@ -1,0 +1,6 @@
+interface:
+  display_name: 'GitGT 文案精简'
+  short_description: 'Simplify scoped UI copy while preserving recovery'
+  default_prompt: 'Use $gitgt-ui-copy for the current GitGT task.'
+policy:
+  allow_implicit_invocation: false
