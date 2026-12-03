@@ -1332,6 +1332,7 @@ mod tests {
     #[test]
     fn clone_planning_and_cancelled_or_invalid_requests_do_not_create_directories() {
         let source = super::super::git_test_repo::TestRepo::new();
+        source.write(".gitattributes", "*.md text eol=lf\n");
         source.write("README.md", "clone demo\n");
         source.commit("initial");
         let destination = source.root.join("clone-default/team/project");

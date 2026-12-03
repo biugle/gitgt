@@ -454,3 +454,7 @@ Automatic merge/rebase messages carry a window-only origin marker in the bounded
 When the operation ends or Reset All aborts it, an untouched automatic message clears; a user-edited
 or explicitly selected message survives. Restoring a closed view applies the same rule to fresh Git
 status. Typing or clearing does not reinsert an automatic default.
+
+Clone does not override the user's line-ending settings. Fixture repositories needing exact LF
+content commit their own `.gitattributes`, so Windows autocrlf behavior cannot invalidate the test's
+byte-for-byte expectation or lead to a product-side configuration workaround.

@@ -387,3 +387,10 @@ The user explicitly requested completion as 0.1.5 after its failed draft. Recove
 publication state and the exact remote tag object, updates only that unissued tag with a scoped lease,
 and keeps main fast-forward and every published version immutable. The existing tag workflow owns
 draft cleanup, three-platform verification, signing and publication.
+
+The Windows target also exposed the clone fixture's dependence on inherited autocrlf. The fixture
+now commits an explicit Markdown LF attribute before cloning; exact content assertions remain intact.
+Production clone honors each repository's attributes and the user's Git line-ending configuration.
+This fixture correction does not force line-ending settings in the application.
+The corrected clone test also passed under explicit `core.autocrlf=true`; the complete native suite
+was rerun without changing production code or skipping target gates.
