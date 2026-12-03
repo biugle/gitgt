@@ -211,11 +211,18 @@ fn ds_web_graph_pages_filters_and_real_tags() {
         git_graph::read_graph_page(&job.root, graph_query("current", 0, None), &job).unwrap();
     assert_eq!(current.commits[0].sha, head(&fixture.root));
     let mut query = graph_query("branch", 0, None);
-    query.branch = Some("master".into());
-    let master = git_graph::read_graph_page(&job.root, query, &job).unwrap();
+    let branch_name = command(&fixture.root, &["branch", "--show-current"])
+        .trim()
+        .to_owned();
+    query.branch = Some(branch_name.clone());
+    let branch_page = git_graph::read_graph_page(&job.root, query, &job).unwrap();
     assert_eq!(
-        master.commits[0].sha,
-        command(&fixture.root, &["rev-parse", "refs/heads/master"]).trim()
+        branch_page.commits[0].sha,
+        command(
+            &fixture.root,
+            &["rev-parse", &format!("refs/heads/{branch_name}")]
+        )
+        .trim()
     );
     let mut query = graph_query("current", 0, None);
     query.light = true;
@@ -238,7 +245,7 @@ fn ds_web_graph_pages_filters_and_real_tags() {
     let tag_page = serde_json::to_value(tag_page).unwrap();
     assert_eq!(tag_page["tags"].as_array().unwrap().len(), 200);
     assert_eq!(tag_page["hasMore"], true);
-    fixture.report(json!({"realRefs":refs.lines().count(),"realTags":tags.lines().count(),"normalPageSizes":page_sizes,"uniqueCommits":commits.len(),"currentHead":current.commits[0].sha,"branchFilter":"master","lightPageSize":100,"shaSearch":true,"tagPageSize":200}));
+    fixture.report(json!({"realRefs":refs.lines().count(),"realTags":tags.lines().count(),"normalPageSizes":page_sizes,"uniqueCommits":commits.len(),"currentHead":current.commits[0].sha,"branchFilter":branch_name,"lightPageSize":100,"shaSearch":true,"tagPageSize":200}));
 }
 
 #[test]
@@ -440,8 +447,9 @@ fn ds_web_status_lines_commit_stash_tags_and_branches() {
 fn ds_web_rebase_and_reset_recovery() {
     let fixture = Fixture::new("recovery");
     fixture.clean();
-    let base = head(&fixture.root);
-    let local_file = "apps/ds/.umirc.imile_wy.ts";
+    let local_file = "gitgt-acceptance-baseline.txt";
+    fixture.write(local_file, "controlled baseline\n");
+    let base = fixture.commit(local_file, "Controlled recovery baseline");
     let original_contents = std::fs::read_to_string(fixture.root.join(local_file)).unwrap();
     let original = command(&fixture.root, &["branch", "--show-current"])
         .trim()
@@ -609,6 +617,9 @@ fn ds_web_conflict_strategies_and_rebase_sides() {
 fn ds_web_native_worktree_lifecycle_and_guards() {
     let fixture = Fixture::new("worktrees");
     fixture.clean();
+    let local_file = "gitgt-acceptance-baseline.txt";
+    fixture.write(local_file, "controlled baseline\n");
+    fixture.commit(local_file, "Controlled worktree baseline");
     let state = AppState::default();
     state
         .register_root("acceptance-main", &fixture.root)
@@ -680,7 +691,7 @@ fn ds_web_native_worktree_lifecycle_and_guards() {
     )
     .is_err());
     state.release_window("acceptance-window-2");
-    let dirty = Path::new(&default.path).join("apps/ds/.umirc.imile_wy.ts");
+    let dirty = Path::new(&default.path).join(local_file);
     let mut text = std::fs::read_to_string(&dirty).unwrap();
     text.push_str("\n// isolated worktree acceptance\n");
     std::fs::write(&dirty, text).unwrap();

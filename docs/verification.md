@@ -12,8 +12,9 @@ sequentially. Do not run Rust and TypeScript gates concurrently.
 
 The latest completed local gate on 2026-12-03 passed 75 frontend suites / 270 cases, 31 script cases
 and 171 native cases. Five explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain ignored in the ordinary
-gate. Earlier runs exercised them in an isolated authorized large-history copy; they are not counted
-as part of the latest 171 passing cases. The first-release regression also reran all five successfully
+gate. The 0.1.5 acceptance separately passed all five on a synthetic 1000-commit / 5002-ref / 2001-tag
+fixture and passed OpenPGP signing in an isolated temporary keyring. These six extra cases are not
+counted as part of the latest 171 passing cases. The first-release regression also reran all five successfully
 against an isolated 7438-ref / 1951-tag copy, without mutating the source repository. Private raw logs
 remain outside published source.
 
@@ -394,3 +395,37 @@ Production clone honors each repository's attributes and the user's Git line-end
 This fixture correction does not force line-ending settings in the application.
 The corrected clone test also passed under explicit `core.autocrlf=true`; the complete native suite
 was rerun without changing production code or skipping target gates.
+
+## Version 0.1.5 additional isolated regression
+
+All five opt-in large-history cases passed on a completely synthetic fixture with 1000 commits,
+5002 references and 2001 tags. They exercised graph/page/search limits, selected-line staging,
+commit/stash/tag/branch mutations, conflict strategies, rebase/reset recovery, worktree lifecycle
+and guards. Recovery and worktree fixtures now commit their own baseline text file; branch filtering
+uses the actual prepared branch and passed with `main`. This removes test-only dependencies on a
+particular source project without weakening the assertions or changing production binaries.
+
+The explicit OpenPGP case generated, signed, verified and inspected key metadata using a temporary
+independent keyring. No user keys or Git configuration were changed. The extra five large-history
+cases and one signing case are recorded separately from the ordinary source gate. Their owned
+repositories, result files and temporary keyring were removed after acceptance.
+
+## Version 0.1.5 published delivery
+
+The [complete release run](https://github.com/biugle/gitgt/actions/runs/47142190609) succeeded and
+published [v0.1.5](https://github.com/biugle/gitgt/releases/tag/v0.1.5) from commit `a8010da`.
+macOS Universal, Windows x64 and Linux x64 each passed their native gates and packaging. Publication
+verified updater signatures, public artifacts/checksums and bilingual notes before the bot archived
+history and the website snapshot to main. The published tag remains pinned to that production commit.
+
+An independent public-endpoint check confirmed that the stable feed exactly matches 0.1.5 metadata,
+manual downloads contain one Universal DMG, one x64 EXE and one x64 AppImage, and both Apple
+architectures share the Universal update archive. The Chinese/English note files match the update
+and download manifests, decode as valid UTF-8 and select correctly for all eight supported locales.
+The completed publish job is the checksum/signature evidence; this endpoint check does not claim
+another full installer download or an installation/upgrade run.
+
+The actual macOS operation walkthrough above establishes only its exercised environment.
+Windows/Linux GUI speed, installation and signed two-version upgrades, Intel macOS interaction and
+Developer ID/notarization still require their real target environments. Source and package success
+does not certify zero leaks or a fixed latency on every machine.

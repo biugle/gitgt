@@ -23,6 +23,12 @@ Use an authorized repository or a synthetic fixture that meets those conditions.
 exercise bounded history/tag pages, staging/selected lines, commits and stash, branch/tag mutations,
 rebase/recovery, conflicts, worktrees, cancellation and resource limits.
 
+The branch-filter case reads the prepared fixture's actual current branch. Recovery and worktree
+cases commit their own small baseline text file inside each disposable copy; they require no
+source-project filename or initial branch name. A synthetic 1000-commit / 5002-ref / 2001-tag fixture
+passed all five cases with its prepared branch named `main`. These explicitly enabled cases remain
+separate from the ordinary native gate and do not change production Git behavior.
+
 Record the exact test counts, Git state and environment. Private source paths, branch names, file lists,
 object fingerprints and original desktop captures belong in ignored local acceptance artifacts;
 publish only Demo images and non-sensitive aggregate results. Never reset the source to an old baseline
