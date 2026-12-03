@@ -341,6 +341,17 @@ export function GitGraphView({
     selected,
     offset: pages[0]?.offset ?? saved?.offset ?? 0,
   }
+  const querySignature = JSON.stringify([
+    root,
+    scope,
+    branch,
+    remoteSource,
+    remote,
+    ascending,
+    search,
+  ])
+  const loadedQuery = useRef('')
+  const readPending = useRef(false)
   const load = useCallback(
     async (offset: number, append = false, anchor?: { sha: string; offset: number }) => {
       if (suspended) return
@@ -348,6 +359,7 @@ export function GitGraphView({
       if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
       const id = `graph:${crypto.randomUUID()}`
       queryId.current = id
+      readPending.current = true
       setLoading(true)
       setError('')
       try {
@@ -391,6 +403,7 @@ export function GitGraphView({
         }
         if (!page) return
         if (version !== generation.current) return
+        loadedQuery.current = querySignature
         if (!append) setInfo({ ...page, commits: [], refs: [] })
         setPages((current) => trimGitGraphPages(append ? [...current, page] : [page]))
         setSelected(
@@ -418,7 +431,10 @@ export function GitGraphView({
         if (version === generation.current && errorCode(error) !== 'git.readCancelled')
           setError(errorText(error))
       } finally {
-        if (version === generation.current) setLoading(false)
+        if (version === generation.current) {
+          readPending.current = false
+          setLoading(false)
+        }
       }
     },
     [
@@ -433,6 +449,7 @@ export function GitGraphView({
       pages,
       info,
       suspended,
+      querySignature,
     ],
   )
   useLayoutEffect(() => {
@@ -447,6 +464,7 @@ export function GitGraphView({
   const priorQuery = useRef<{ signature: string; epoch: number; reload: number } | null>(null)
   useEffect(() => {
     if (suspended) return
+    loadedQuery.current = ''
     const signature = JSON.stringify([root, scope, branch, remoteSource, remote, ascending, search])
     const preserve =
       priorQuery.current?.signature === signature &&
@@ -490,11 +508,22 @@ export function GitGraphView({
       if (target.root !== root) return
       setSelected(target.sha)
       stateRef.current.selected = target.sha
+      if (
+        !loading &&
+        !readPending.current &&
+        !suspended &&
+        loadedQuery.current === querySignature &&
+        pages.some((page) => page.commits.some((commit) => commit.sha === target.sha))
+      ) {
+        gitGraphJumpTargets.delete(root)
+        setScrollTarget(target.sha)
+        return
+      }
       setReload((value) => value + 1)
     }
     window.addEventListener('git:graph-jump', jump)
     return () => window.removeEventListener('git:graph-jump', jump)
-  }, [root])
+  }, [root, pages, loading, suspended, querySignature])
   useEffect(() => {
     const release = onMemoryReclaim(() => {
       generation.current++
@@ -965,7 +994,7 @@ export function GitGraphView({
         </div>
       )}
       <div className="flex h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line-soft bg-panel px-1">
-        <div className="relative w-[280px] shrink-0">
+        <div className="git-input-with-actions git-input-with-actions-two w-[280px] shrink-0">
           <input
             ref={searchInput}
             value={search}
@@ -976,9 +1005,10 @@ export function GitGraphView({
             }}
             placeholder={t('git.graph.search')}
             aria-label={t('git.graph.search')}
-            className={`${control} pr-14`}
+            className={control}
+            title={search || t('git.graph.search')}
           />
-          <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-1">
+          <div className="git-input-actions">
             <button
               type="button"
               className={iconButton}

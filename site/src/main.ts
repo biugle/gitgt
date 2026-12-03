@@ -376,8 +376,17 @@ async function loadDownloads(): Promise<void> {
   try {
     const result = await withTimeout(async (signal) => {
       const snapshot = readManifest(await jsonRequest(image('downloads.json'), signal), repository)
-      return publishedDownloads(snapshot, repository, () =>
-        jsonRequest(`https://api.github.com/repos/${repository}/releases/latest`, signal),
+      // Keep verified downloads usable while the live release request is pending.
+      if (request === requestId && snapshot.version && snapshot.assets.length) {
+        manifest = snapshot
+        downloadState = 'ready'
+        render()
+      }
+      return publishedDownloads(
+        snapshot,
+        repository,
+        () => jsonRequest(`https://api.github.com/repos/${repository}/releases/latest`, signal),
+        () => jsonRequest(image('/api/github-release'), signal),
       )
     })
     if (request !== requestId) return

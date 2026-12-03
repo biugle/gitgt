@@ -29,7 +29,7 @@ Git history is paged with a retained-page ceiling, and changed-file/diff/process
 
 ## Website isolation
 
-Website CSS, screenshots, downloadable packages and docs never enter the desktop frontend. Screenshot wall animation exists only for configured actual captures and runs while visible/unattended. Hover, keyboard focus, hidden/offscreen state, detail mode and reduced motion pause it. Observers and CSS transforms replace frame timers. Optional GitHub Stars uses one credential-free 64 KiB/10-second request and one compact session cache.
+Website CSS, screenshots, downloadable packages and docs never enter the desktop frontend. Screenshot wall animation exists only for configured actual captures and runs while visible/unattended. Hover, keyboard focus, hidden/offscreen state, detail mode and reduced motion pause it. Observers and CSS transforms replace frame timers. GitHub Stars refreshes on foreground events with bounded requests and one-minute deduplication; no idle polling is added.
 
 ## Measurements
 
@@ -117,3 +117,16 @@ parent exits, its owned process group is reaped before joining output readers. A
 inherited stdout/stderr can no longer keep those threads blocked. Regression uses an isolated Git
 alias that starts a background helper and proves successful output is retained without waiting for
 the helper's sleep. Windows process-tree termination still requires actual target-OS acceptance.
+
+## Windows review and navigation
+
+The streaming Git runner no longer starts taskkill after an already-exited Windows child.
+Cancellation, timeout and early-stop still terminate live process trees; Unix helper cleanup remains.
+History queries read remote names without spawning get-url for every source. A jump to an exact SHA
+in the current fully loaded query scrolls resident rows directly; changed queries and nonresident
+commits keep cancellable native location and the same filter fallback. No history cache or memory
+budget is enlarged. This source review identifies redundant process launches, not proof of a
+Windows memory leak or measured latency; target profiling still needs that Windows machine.
+
+The Actions runner also skips Windows tree termination after a confirmed normal exit. Explicit
+stop still terminates a running script, and Unix descendant cleanup remains unchanged.

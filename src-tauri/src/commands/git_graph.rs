@@ -249,7 +249,9 @@ pub(super) fn stream<T: Send + 'static>(
             }
         }
     };
-    // A helper must not hold a pipe after its parent exits.
+    // Unix helpers can retain inherited pipes. On Windows the parent has already
+    // exited here; taskkill cannot recover its tree and adds a process per read.
+    #[cfg(unix)]
     kill_group(&mut child);
     let output = out.join().map_err(|_| AppError::c("git.readFailed"))??;
     let error = err.join().map_err(|_| AppError::c("git.readFailed"))??;
@@ -409,6 +411,18 @@ pub struct GraphQuery {
     #[serde(default)]
     pub remote_source: Option<String>,
 }
+fn remote_names(root: &str, cancel: &AtomicBool) -> AppResult<Vec<String>> {
+    let names = bounded(
+        root,
+        &strings(&["remote"]),
+        limits().structured_bytes,
+        Some(cancel),
+    )?;
+    Ok(String::from_utf8_lossy(&names)
+        .lines()
+        .map(str::to_owned)
+        .collect())
+}
 fn read_refs(
     root: &str,
     query: &GraphQuery,
@@ -432,10 +446,8 @@ fn read_refs(
         .remote_source
         .clone()
         .filter(|source| !source.is_empty());
-    let known_sources: Vec<String> = super::git_config::remotes(root)?
-        .into_iter()
-        .map(|remote| remote.name)
-        .collect();
+    // Graph filtering needs names only, never remote URLs or credential probes.
+    let known_sources = remote_names(root, cancel)?;
     let collect_branches = query.snapshot.is_none() && commit_shas.is_none();
     let search = query.search.to_lowercase();
     let (refs, branches, digest) = stream(
@@ -841,14 +853,14 @@ fn graph_log_args(
         if query.scope == "all" {
             args.push("--tags".into());
             if query.remote {
-                for source in super::git_config::remotes(root)? {
+                for source in remote_names(root, cancel)? {
                     if query
                         .remote_source
                         .as_ref()
                         .filter(|value| !value.is_empty())
-                        .is_none_or(|selected| selected == &source.name)
+                        .is_none_or(|selected| selected == &source)
                     {
-                        args.push(format!("--glob=refs/gitgt/remote-tags/{}/*", source.name));
+                        args.push(format!("--glob=refs/gitgt/remote-tags/{source}/*"));
                     }
                 }
                 args.push(

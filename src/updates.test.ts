@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import config from '../app.config.json'
 import { DEFAULT_PREFERENCES } from './lib/settings'
 import { translate, loadShellCatalog } from './i18n'
+import { bilingualReleaseBody } from './shared/release-notes.mjs'
 
 let dispose: (() => void) | undefined
 const check = vi.fn()
@@ -133,6 +134,16 @@ it('only checks on request and shows the available release notes as text without
   expect(document.querySelector('.release-notes img')).toBeNull()
   expect(update.download).not.toHaveBeenCalled()
   expect(restart).not.toHaveBeenCalled()
+})
+
+it('retains Chinese notes with a body-only updater response', async () => {
+  check.mockResolvedValue(nextUpdate(bilingualReleaseBody({ en: 'English body', zh: '中文正文' })))
+  await boot()
+  about()
+  clickUpdate()
+  await available()
+  expect(document.querySelector('.release-notes')?.textContent).toContain('中文正文')
+  expect(document.querySelector('.release-notes')?.textContent).not.toContain('English body')
 })
 
 it('does not restart after updater failure and releases the old update before retrying a current feed', async () => {

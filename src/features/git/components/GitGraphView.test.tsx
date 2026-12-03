@@ -112,43 +112,51 @@ it('keeps history position after detached checkout and omits the return-branch b
       ),
     ).toBe(false)
     expect(host.querySelector('[title="HEAD"]')).not.toBeNull()
-    vi.mocked(api.gitGraphLocate).mockImplementation(async (_root, _id, query, sha) =>
-      sha === commits[4].sha || (sha === commits[5].sha && query.scope !== 'all') ? null : page,
-    )
+    const reads = vi.mocked(api.gitGraphLocate).mock.calls.length
     await act(async () => jumpToGitCommit(root, commits[4].sha))
+    expect(vi.mocked(api.gitGraphLocate).mock.calls.length).toBe(reads)
+    const missing = 'a'.repeat(40),
+      excluded = 'b'.repeat(40)
+    vi.mocked(api.gitGraphLocate).mockImplementation(async (_root, _id, query, sha) => {
+      if (sha === missing || (sha === excluded && query.scope !== 'all')) return null
+      // A successful location returns a page containing the located commit.
+      return sha === excluded
+        ? { ...page, commits: [...page.commits, { ...commits[5], sha: excluded }], total: 33 }
+        : page
+    })
+    await act(async () => jumpToGitCommit(root, missing))
     await act(async () =>
       vi.waitFor(() =>
         expect(api.gitGraphLocate).toHaveBeenLastCalledWith(
           root,
           expect.any(String),
           expect.objectContaining({ scope: 'all', search: '' }),
-          commits[4].sha,
+          missing,
         ),
       ),
     )
-    await act(async () => jumpToGitCommit(root, commits[5].sha))
+    await act(async () => jumpToGitCommit(root, excluded))
     await act(async () =>
       vi.waitFor(() =>
         expect(api.gitGraphLocate).toHaveBeenLastCalledWith(
           root,
           expect.any(String),
           expect.objectContaining({ scope: 'all', search: '' }),
-          commits[5].sha,
+          excluded,
         ),
       ),
     )
     expect(
       vi
         .mocked(api.gitGraphLocate)
-        .mock.calls.some((call) => call[2].scope === 'current' && call[3] === commits[5].sha),
+        .mock.calls.some((call) => call[2].scope === 'current' && call[3] === excluded),
     ).toBe(true)
     await act(async () =>
       vi.waitFor(() =>
         expect(
           vi
             .mocked(api.gitGraphLocate)
-            .mock.calls.filter((call) => call[2].scope === 'all' && call[3] === commits[5].sha)
-            .length,
+            .mock.calls.filter((call) => call[2].scope === 'all' && call[3] === excluded).length,
         ).toBeGreaterThanOrEqual(2),
       ),
     )

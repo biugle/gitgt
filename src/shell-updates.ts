@@ -26,7 +26,10 @@ export class ShellUpdates {
     if (!this.disposed) this.host.changed(this.state, this.update?.version ?? '', this.progress)
   }
   notes(locale: string): string {
-    return selectReleaseNotes({ ...this.update?.rawJson, notes: this.update?.body ?? '' }, locale)
+    return selectReleaseNotes(
+      { ...this.update?.rawJson, notes: this.update?.body ?? this.update?.rawJson?.notes ?? '' },
+      locale,
+    )
   }
   async check() {
     if (

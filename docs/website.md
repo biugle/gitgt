@@ -67,13 +67,18 @@ optional Git LFS requirements, on-demand architecture, icons, updates, preferenc
 window management. README.md and README.en.md are product introductions with one light and one dark
 capture each; setup, build, Vercel and release instructions belong in docs/development.md.
 
-The checked-in site/published-release.json records only verified public release metadata and
-reviewed bilingual notes, scoped to its repository. Normal builds validate it as a fallback
-snapshot; forks with another repository ignore it. SITE_DOWNLOADS_FILE still takes precedence,
-and local acceptance never uses this snapshot. Each visit attempts the live release once and
-uses the recorded downloads/notes if GitHub's anonymous API is limited or unavailable. Refresh
-this snapshot from actual published downloads when archiving a later release; it never marks
-unpublished source as released or modifies an existing tag.
+Website visits first read `/api/github-release`, which fetches the current published `downloads.json`
+through GitHub's public release-asset URL without an API token. This avoids anonymous REST API quota
+limits and retains checksums and both languages. The response has a 60-second CDN cache, an eight-
+second deadline and 512-KiB cap; disconnected reads cancel. There is no release polling. Static hosts
+or temporary failures fall back to the GitHub release API and then the validated build snapshot.
+
+On Vercel, `pnpm site:build` automatically obtains the same public manifest for the generated snapshot.
+`SITE_FETCH_RELEASE=true` enables this for other production builders. Offline local/source checks
+remain deterministic. `SITE_DOWNLOADS_FILE` takes precedence and local acceptance stays isolated.
+The checked-in `site/published-release.json` is a bootstrap fallback only, scoped to its repository;
+the release bot refreshes the source fallback automatically; no manual per-release edit, Vercel token or deployment hook is required. Newly published
+versions appear through the live endpoint even before the next main deployment.
 
 GitHub Stars reads the repository on each visit with browser caching disabled. Returning to the
 foreground can refresh it after a 60-second request-deduplication interval. No interval or idle
@@ -89,3 +94,6 @@ can fall back to the public GitHub API when this endpoint is unavailable. Local 
 the same handler. No runtime dependency, desktop API, idle timer or user credential is added.
 Optional `GITHUB_API_TOKEN` can be configured in the Vercel server environment to avoid GitHub
 anonymous rate limits; never prefix it with `VITE_` or put it in the repository/client bundle.
+
+Existing verified downloads remain usable while the live metadata request is pending. A cached
+older release cannot replace a newer verified snapshot.

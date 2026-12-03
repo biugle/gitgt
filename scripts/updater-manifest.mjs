@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { validVersion } from './versions.mjs'
+import { bilingualReleaseBody } from '../src/shared/release-notes.mjs'
 export function makeManifest({ files, signature, repository, version, notes, notesByLanguage }) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository) || !validVersion(version))
     throw new Error('Invalid release identity')
@@ -21,7 +22,8 @@ export function makeManifest({ files, signature, repository, version, notes, not
     linux = find(/\.AppImage$/)
   return {
     version,
-    notes,
+    // Body-only updater clients retain both variants as well as rawJson clients.
+    notes: notesByLanguage ? bilingualReleaseBody(notesByLanguage) : notes,
     ...(notesByLanguage ? { notesByLanguage } : {}),
     pub_date: new Date().toISOString(),
     platforms: {

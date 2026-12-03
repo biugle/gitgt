@@ -5,26 +5,26 @@ The shell remains framework-free TypeScript/Vite and controls settings, appearan
 update/restart, native chrome and application lifetime. The Git feature is loaded only when a
 repository is active; switching away disposes its view and heavy data.
 
-| Owner                          | Responsibility                                                              |
-| ------------------------------ | --------------------------------------------------------------------------- |
-| `app.config.json`              | Product identity, version, window, updates, resource budgets                |
-| `scripts/configure.mjs`        | Validate configuration and generate platform metadata                       |
-| `src/main.ts`                  | Welcome/settings, grouped tabs, active Git mounting and shell lifetime      |
-| `src/lib/api.ts`               | Typed native shell boundary and browser fallbacks                           |
-| `src/lib/settings.ts`          | One preference schema/default source; preserve unknown fields               |
-| `src/theme/`                   | Shared palette registry, local UI colors and palette loading                |
-| `src/lib/appearance.ts`        | Apply shared palette and independent UI/code typography; first-paint cache  |
-| `public/theme-boot.js`         | Restore safe optional appearance colors before the application loads        |
-| `src/font-faces.css`           | Declare locally packaged code/diff fonts and installed-family fallbacks     |
-| `src/features/git/`            | Migrated Git toolbar, sidebar, file-state, diff, history, dialogs and state |
-| `src-tauri/src/commands/`      | Native Git operations; explicit arguments and bounded process output        |
-| `src-tauri/src/main.rs`        | IPC registration, window/single-instance handling, updater and restart      |
-| `src-tauri/src/preferences.rs` | Bounded, serialized atomic settings writes                                  |
-| `src-tauri/src/native_menu.rs` | Application, input, window and real Git/workspace menu actions              |
-| `site/`                        | Independent product website; bounded public Stars API, no native bridge     |
-| `.github/workflows/`           | Selected tag-only three-platform release                                    |
-| `vercel.json`                  | Main-only Vercel website build/deployment configuration                     |
-| `templates/github/`            | Inactive three-platform check/release/deployment examples                   |
+| Owner                          | Responsibility                                                                   |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| `app.config.json`              | Product identity, version, window, updates, resource budgets                     |
+| `scripts/configure.mjs`        | Validate configuration and generate platform metadata                            |
+| `src/main.ts`                  | Welcome/settings, grouped tabs, active Git mounting and shell lifetime           |
+| `src/lib/api.ts`               | Typed native shell boundary and browser fallbacks                                |
+| `src/lib/settings.ts`          | One preference schema/default source; preserve unknown fields                    |
+| `src/theme/`                   | Shared palette registry, local UI colors and palette loading                     |
+| `src/lib/appearance.ts`        | Apply shared palette and independent UI/code typography; first-paint cache       |
+| `public/theme-boot.js`         | Restore safe optional appearance colors before the application loads             |
+| `src/font-faces.css`           | Declare locally packaged code/diff fonts and installed-family fallbacks          |
+| `src/features/git/`            | Migrated Git toolbar, sidebar, file-state, diff, history, dialogs and state      |
+| `src-tauri/src/commands/`      | Native Git operations; explicit arguments and bounded process output             |
+| `src-tauri/src/main.rs`        | IPC registration, window/single-instance handling, updater and restart           |
+| `src-tauri/src/preferences.rs` | Bounded, serialized atomic settings writes                                       |
+| `src-tauri/src/native_menu.rs` | Application, input, window and real Git/workspace menu actions                   |
+| `site/`                        | Independent product website; bounded public release/Stars APIs, no native bridge |
+| `.github/workflows/`           | Selected tag-only three-platform release                                         |
+| `vercel.json`                  | Main-only Vercel website build/deployment configuration                          |
+| `templates/github/`            | Inactive three-platform check/release/deployment examples                        |
 
 ## Domain boundary
 

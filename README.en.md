@@ -8,7 +8,7 @@ GitGT · Git Turbo — manage everything Git in one window
 
 GitGT is a lightweight Git desktop client for macOS, Windows and Linux. A clear workspace brings repositories, branches, commits, diffs and worktrees together for everyday Git work.
 
-[Download the latest release](https://github.com/biugle/gitgt/releases/latest) · [Changelog](CHANGELOG.en.md) · [Report an issue](https://github.com/biugle/gitgt/issues)
+[Download the latest release](https://github.com/biugle/gitgt/releases/latest) · [Changelog](https://github.com/biugle/gitgt/releases/latest/download/CHANGELOG.en.md) · [Report an issue](https://github.com/biugle/gitgt/issues)
 
 ## Why GitGT
 

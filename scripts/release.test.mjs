@@ -5,6 +5,7 @@ import { makeManifest } from './updater-manifest.mjs'
 import { consumeSummary, mergeRecords } from './archive-release.mjs'
 import { compareVersions, validVersion } from './versions.mjs'
 import { shouldMakeLatest } from './select-release-latest.mjs'
+import { selectReleaseNotes } from '../src/shared/release-notes.mjs'
 
 test('latest selection handles the first release and cannot promote a slower older version', () => {
   assert(shouldMakeLatest('0.1.0', []))
@@ -34,6 +35,13 @@ test('updates are versioned and signed for every supported desktop architecture'
   assert.match(manifest.platforms['windows-x86_64'].url, /releases\/download\/v1\.0\.0\//)
   assert.throws(() => makeManifest({ ...args, signature: () => '' }))
   assert.throws(() => makeManifest({ ...args, files: args.files.slice(1) }))
+  const bilingual = makeManifest({
+    ...args,
+    notesByLanguage: { en: 'English notes', zh: '中文日志' },
+  })
+  assert.equal(selectReleaseNotes({ notes: bilingual.notes }, 'zh-CN'), '中文日志')
+  assert.equal(selectReleaseNotes({ notes: bilingual.notes }, 'zh-TW'), '中文日志')
+  assert.equal(selectReleaseNotes({ notes: bilingual.notes }, 'ja'), 'English notes')
 })
 test('archival preserves concurrently published versions and fresh unreleased notes', () => {
   const newer = { version: '0.2.0', notes: 'newer' },
@@ -46,7 +54,7 @@ test('archival preserves concurrently published versions and fresh unreleased no
   ])
   assert.equal(
     consumeSummary('# Unreleased\n\n- released\n\n- future\n', '# Unreleased\n\n- released\n'),
-    '# Unreleased\n\n\n\n- future\n',
+    '# Unreleased\n\n- future\n',
   )
 })
 test('semantic versions order stable and numeric prereleases without treating build metadata as an update', () => {

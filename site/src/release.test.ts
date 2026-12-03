@@ -28,3 +28,30 @@ it('shows the honest unpublished state for a repository without releases', async
     }),
   ).toEqual(EMPTY_DOWNLOADS)
 })
+it('uses live published metadata without querying GitHub again and does not regress a newer snapshot', async () => {
+  const request = vi.fn()
+  const published = {
+    version: '1.2.0',
+    notesByLanguage: { en: 'English', zh: '中文' },
+    assets: [
+      {
+        name: 'GitGT_1.2.0_x64-setup.exe',
+        size: 100,
+        url: 'https://github.com/owner/repo/releases/download/v1.2.0/GitGT_1.2.0_x64-setup.exe',
+      },
+    ],
+  }
+  const live = await publishedDownloads(
+    EMPTY_DOWNLOADS,
+    'owner/repo',
+    request,
+    async () => published,
+  )
+  expect(live.version).toBe('1.2.0')
+  expect(live.notesByLanguage?.zh).toBe('中文')
+  expect(request).not.toHaveBeenCalled()
+  const newer = { ...live, version: '1.3.0' }
+  expect(await publishedDownloads(newer, 'owner/repo', request, async () => published)).toEqual(
+    newer,
+  )
+})

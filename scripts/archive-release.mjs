@@ -19,9 +19,11 @@ export function mergeRecords(existing, incoming) {
 }
 export function consumeSummary(current, fragment) {
   const consumed = fragment.replace(/^#.*\n/, '').trim()
-  return consumed && current.includes(consumed)
-    ? current.replace(consumed, '').trimEnd() + '\n'
-    : current
+  const index = consumed ? current.indexOf(consumed) : -1
+  if (index < 0) return current
+  const before = current.slice(0, index).trimEnd()
+  const after = current.slice(index + consumed.length).replace(/^\n+/, '')
+  return before + (after ? '\n\n' + after.trimEnd() : '') + '\n'
 }
 if (process.argv[1]?.endsWith('archive-release.mjs')) {
   const current = readFileSync('changes/unreleased.md', 'utf8')

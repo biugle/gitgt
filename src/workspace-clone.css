@@ -6,6 +6,7 @@
 .clone-source-field input {
   width: 100%;
   padding-right: 36px;
+  text-overflow: ellipsis;
 }
 .clone-source-state {
   position: absolute;

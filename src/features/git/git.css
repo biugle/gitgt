@@ -123,6 +123,27 @@
 .git-workspace textarea {
   box-sizing: border-box;
 }
+.git-input-with-actions {
+  --git-input-action-width: 28px;
+  position: relative;
+}
+.git-input-with-actions-two {
+  --git-input-action-width: 60px;
+}
+.git-input-with-actions > input {
+  padding-inline-end: calc(var(--git-input-action-width) + 12px);
+  text-overflow: ellipsis;
+}
+.git-input-actions {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: var(--git-input-action-width);
+}
 .git-workspace button:disabled {
   cursor: not-allowed;
 }

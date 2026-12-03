@@ -76,17 +76,28 @@ or push. Review `changes/unreleased.md`, run `pnpm verify`, then commit/push mai
 
 1. Validate the version/key configuration, collect real notes and create a draft release.
 2. Build macOS Universal (Intel + Apple Silicon), Windows x64 NSIS, Linux x64 AppImage.
-   Each target runs the full source gate sequentially and embeds this release's generated notes/history.
+   A shared job runs TypeScript/script checks and the website build once. Each target keeps its
+   Rust format/check/tests and builds its desktop frontend before packaging; no native gate is skipped.
+   macOS CI uses four compiler jobs, Windows/Linux use two; reusable crate caches survive failed builds.
+   Local compiler limits and release size/LTO settings remain unchanged.
 3. Wait for every target. Verify every updater archive's minisign signature against the configured
    public key. Generate one `latest.json`, `downloads.json` and `SHA256SUMS.txt` from actual artifacts.
 4. Upload metadata, `releases.json`, `CHANGELOG.md` and `release-fragment.md`, then publish the draft.
    Stable releases use semantic latest selection. Prereleases remain outside the stable updater feed.
 
-A failed run leaves a draft; fix the cause and rerun the failed workflow. Already published tags cannot
-be reused or moved. There is no automatic commit back to main. To preserve cumulative source history
-before the next release, download the previous release's `releases.json` and `release-fragment.md`, then
-run `rtk proxy node scripts/archive-release.mjs /path/to/release-fragment.md /path/to/releases.json`.
-Review and include those changes in the next normal commit; the script preserves new unreleased notes.
+A failed build leaves a draft; fix the cause and rerun. Published tags cannot be reused or moved.
+After publication the same run checks public installer/update URLs, exact generated metadata,
+checksums, both note files and the stable feed when promoted. A post-publication verification failure
+reports failure without deleting or republishing the already public version.
+
+Preparation automatically downloads the previous stable release history and both fragments, merges
+records and removes only the exact previously published summary from the runner checkout. New
+unreleased notes survive. Generated cumulative changelogs/history ship as release assets. After public verification,
+`github-actions[bot]` archives both changelogs, history, consumed summaries and the stable website
+snapshot back to main through non-forced Git Data API updates. Concurrent main changes are
+reread and merged; newer snapshots and unpublished notes survive. No manual archive commit is
+required. The bot never changes versions or tags. Main pushes still follow the Vercel integration;
+the website live endpoint also works independently of deployment timing.
 
 An initial repository push sends main before the release tag so GitHub can register its workflow.
 Text files check out with LF on every OS; icons, fonts and screenshots retain binary attributes.
@@ -137,7 +148,7 @@ all other locales display English. Changing the interface language selects the r
 without another network check. Old English-only records remain readable; the 0.1.0 source history
 has been backfilled with authored Chinese notes.
 
-Archive both release fragments with
+The workflow archives both release fragments automatically. For optional local history recovery use
 `rtk proxy node scripts/archive-release.mjs /path/release-fragment.md /path/releases.json /path/release-fragment.zh.md`.
 The optional third argument keeps older English-only archival commands compatible. English
 `CHANGELOG.md` remains a compatibility alias. These Markdown files and full histories stay outside
@@ -211,3 +222,7 @@ Chinese/English notes and one installer per platform. The downloaded macOS updat
 reports the production identifier/version, contains both arm64 and x86_64, and passes strict
 local code-signature validation. These checks do not establish Windows/Linux GUI installation,
 macOS notarization or a new signed two-version GUI upgrade.
+
+Updater manifests retain `notesByLanguage` and also carry marked bilingual sections in `notes`.
+This supports clients exposing only the update body. The UI extracts Chinese for Simplified/Traditional
+Chinese and English for other locales; raw manifest notes remain available when the plugin omits body.

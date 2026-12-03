@@ -390,3 +390,11 @@ validation, confirmation or repository locking.
 A clean repository replaces only the upper file/diff area with Nothing to commit and folder/terminal
 actions. The lower commit form and options remain visible and editable, preserving the same form
 and draft as file changes appear. This is presentation only; existing commit validation is unchanged.
+
+History jumps reuse an already resident commit only when its query is current and no history load is
+in flight. Otherwise they retain native SHA resolution/location, filters, order, cancellation and
+conditional scope expansion. This changes read cost, not checkout or mutation semantics.
+
+Trailing input actions reserve their complete width plus a text gap for both placeholders and values.
+Search/history and password controls share this geometry; overflowing history search exposes its
+complete value or placeholder on hover. Clone validation retains its independent icon gutter.

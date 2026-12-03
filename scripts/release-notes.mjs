@@ -7,6 +7,7 @@ export function composeNotes(summary, commits) {
   const lines = summary.replace(/^#.*\n/, '').trim()
   return [lines, commits.length ? commits.map((commit) => `- ${commit}`).join('\n') : '']
     .filter(Boolean)
+    .filter((commit) => !commit.startsWith('docs(release): archive '))
     .join('\n\n')
 }
 export function releaseNotes(version, output = 'release-notes.md') {
@@ -33,6 +34,8 @@ export function releaseNotes(version, output = 'release-notes.md') {
     .filter(Boolean)
   const notes = composeNotes(summary, commits)
   if (!notes) throw new Error('Release notes are empty')
+  if (notes.length > 16000 || chineseNotes.length > 16000)
+    throw new Error('Keep each language release summary within 16000 characters')
   const releases = existsSync('changes/releases.json')
     ? JSON.parse(readFileSync('changes/releases.json', 'utf8'))
     : []

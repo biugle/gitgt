@@ -239,7 +239,7 @@ export function GitEnvironmentSettings({
                 {t(`git.auth.${status}`)}
               </span>
             </div>
-            <div className="relative mt-1">
+            <div className="git-input-with-actions mt-1">
               <input
                 id="git-credential-password"
                 aria-label={t('git.settings.password')}
@@ -248,7 +248,7 @@ export function GitEnvironmentSettings({
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
                 placeholder={selected?.stored ? t('git.auth.replacePassword') : undefined}
-                className={`${input} pr-9`}
+                className={input}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
@@ -258,7 +258,7 @@ export function GitEnvironmentSettings({
                 data-tip={t(showPassword ? 'git.auth.hidePassword' : 'git.auth.showPassword')}
                 aria-pressed={showPassword}
                 disabled={locked || !password}
-                className="absolute inset-y-0 right-1 flex w-7 items-center justify-center rounded-[var(--r-control)] text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                className="git-input-actions flex h-7 w-7 items-center justify-center rounded-[var(--r-control)] text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
                 onClick={() => setShowPassword((value) => !value)}
               >
                 <Icon name="eye" size={14} />

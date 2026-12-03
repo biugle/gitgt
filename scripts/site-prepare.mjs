@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { EMPTY_DOWNLOADS, classifyAsset, readManifest } from '../site/src/downloads.mjs'
 import { releaseNotesLanguages } from '../src/shared/release-notes.mjs'
+import { publicDownloads } from './public-release.mjs'
 const root = resolve(import.meta.dirname, '..')
 const app = JSON.parse(readFileSync(resolve(root, 'app.config.json'), 'utf8'))
 const site = JSON.parse(readFileSync(resolve(root, 'site/site.config.json'), 'utf8'))
@@ -27,6 +28,23 @@ if (process.env.SITE_DOWNLOADS_FILE) {
 } else if (!process.argv.includes('--local') && existsSync(recordedRelease)) {
   const recorded = JSON.parse(readFileSync(recordedRelease, 'utf8'))
   if (recorded.repository === repository) manifest = readManifest(recorded, repository)
+}
+// Vercel snapshots come from the published release, not a manually edited source file.
+if (
+  !process.argv.includes('--local') &&
+  !process.env.SITE_DOWNLOADS_FILE &&
+  repository &&
+  (process.env.VERCEL === '1' || process.env.SITE_FETCH_RELEASE === 'true')
+) {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 8000)
+  try {
+    manifest = await publicDownloads(repository, controller.signal)
+  } catch {
+    console.warn('Published downloads unavailable; keeping the validated fallback snapshot')
+  } finally {
+    clearTimeout(timeout)
+  }
 }
 if (process.argv.includes('--local')) {
   if (process.platform !== 'darwin')

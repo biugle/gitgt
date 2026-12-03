@@ -38,7 +38,28 @@ export function checkWorkflowTriggers(release, website) {
   )
     throw new Error('Stable publication must serialize semantic latest selection explicitly')
   if (release.includes('git push'))
-    throw new Error('Release must not push automatic source commits')
+    throw new Error('Release history must use non-forced bot API updates')
+  const shared = release.match(/^  source:\n([\s\S]*?)(?=^  build:)/m)?.[1] ?? ''
+  if (
+    !release.includes('needs: [prepare, source]') ||
+    !release.includes('      - run: pnpm check:rust') ||
+    !release.includes('      - run: pnpm test:rust') ||
+    !shared.includes('      - run: pnpm check\n') ||
+    !shared.includes('      - run: pnpm site:build')
+  )
+    throw new Error('Release requires shared source checks and every target native gate')
+  if (
+    !release.includes('node scripts/verify-public-release.mjs') ||
+    !release.includes('name: Restore published history')
+  )
+    throw new Error('Publication must restore authoritative history and verify public metadata')
+  if (
+    !release.includes('actions/github-script@v7') ||
+    !release.includes('archive-release-bot.cjs') ||
+    release.indexOf('Archive release metadata with bot') <
+      release.indexOf('node scripts/verify-public-release.mjs')
+  )
+    throw new Error('The archive bot must run after public release verification')
 }
 export function checkWorkflows() {
   checkWorkflowTriggers(

@@ -37,6 +37,12 @@ impl TaskProcess {
         if self.stopped.swap(true, Ordering::AcqRel) {
             return;
         }
+        // An exited Windows PID no longer owns a discoverable process tree.
+        // Keep explicit cancellation of live scripts, without launching taskkill on completion.
+        #[cfg(windows)]
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return;
+        }
         // The waiter uses try_wait and never holds this lock across a running process's lifetime.
         kill_tree(&mut child);
         let _ = child.wait();

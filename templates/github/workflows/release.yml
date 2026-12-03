@@ -22,6 +22,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Restore published history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if previous=$(gh release view --json tagName --jq .tagName 2>/dev/null); then
+            gh release download "${previous}" --dir previous-release --pattern releases.json --pattern release-fragment.md --pattern release-fragment.zh.md
+            node scripts/archive-release.mjs previous-release/release-fragment.md previous-release/releases.json previous-release/release-fragment.zh.md
+          else
+            count=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq '[.[] | select(.draft == false and .prerelease == false)] | length')
+            [[ "${count}" = 0 ]] || { echo "::error::Could not restore the latest published history"; exit 1; }
+          fi
       - id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,10 +75,23 @@ jobs:
             CHANGELOG.zh.md
           if-no-files-found: error
           retention-days: 14
+  source:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm site:build
   build:
     permissions:
       contents: write
-    needs: prepare
+    needs: [prepare, source]
     strategy:
       fail-fast: false
       matrix:
@@ -75,18 +101,23 @@ jobs:
             target: universal-apple-darwin
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
             bundles: app,dmg
+            build_jobs: 4
           - name: Windows x64
             os: windows-latest
             target: x86_64-pc-windows-msvc
             rust_targets: x86_64-pc-windows-msvc
             bundles: nsis
+            build_jobs: 2
           - name: Linux x64
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             rust_targets: x86_64-unknown-linux-gnu
             bundles: appimage
+            build_jobs: 2
     name: Build ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    env:
+      CARGO_BUILD_JOBS: ${{ matrix.build_jobs }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -115,12 +146,15 @@ jobs:
         with:
           workspaces: src-tauri
           key: ${{ matrix.target }}
+          cache-workspace-crates: true
+          cache-on-failure: true
       - env:
           VERSION: ${{ needs.prepare.outputs.version }}
           PUBLIC_KEY: ${{ secrets.GITGT_UPDATER_PUBLIC_KEY }}
         shell: bash
         run: pnpm configure --version "${VERSION}" --repository "${GITHUB_REPOSITORY}" --updater-key "${PUBLIC_KEY}" --updates
-      - run: pnpm verify
+      - run: pnpm check:rust
+      - run: pnpm test:rust
       - uses: actions/download-artifact@v4
         with:
           name: release-history
@@ -193,6 +227,7 @@ jobs:
           node scripts/verify-updater-assets.mjs release-assets
           node scripts/make-downloads.mjs release-assets
           gh release upload "v${VERSION}" latest.json downloads.json SHA256SUMS.txt changes/releases.json CHANGELOG.md CHANGELOG.en.md CHANGELOG.zh.md release-notes.en.md release-notes.zh.md release-fragment.md release-fragment.zh.md --clobber
+          latest=false
           if [[ "${VERSION}" = *-* ]]; then
             gh release edit "v${VERSION}" --draft=false --prerelease --notes-file release-notes.md
           else
@@ -202,3 +237,12 @@ jobs:
             latest=$(node scripts/select-release-latest.mjs "${VERSION}" stable-release-tags.txt)
             gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${release_id}" -F draft=false -F prerelease=false -f make_latest="${latest}" -F body=@release-notes.md
           fi
+          VERIFY_LATEST="${latest}" node scripts/verify-public-release.mjs
+      - name: Archive release metadata with bot
+        uses: actions/github-script@v7
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        with:
+          script: |
+            const archive = require('./scripts/archive-release-bot.cjs')
+            await archive({ github, context, core, version: process.env.VERSION })

@@ -46,12 +46,13 @@ macOS Universal 需要 `aarch64-apple-darwin` 和 `x86_64-apple-darwin` Rust tar
 
 ## 版本发布与更新
 
-只有推送 `vX.Y.Z` 标签触发三端打包和发版；分支、PR、定时或手动执行不发包。推送 main 通过 Vercel Git 集成部署官网，没有自动版本回写提交。
+只有推送 `vX.Y.Z` 标签触发三端打包和发版；分支、PR、定时或手动执行不发包。推送 main 通过 Vercel Git 集成部署官网，bot 只回写已发布日志和快照，不改版本或标签。
 
 1. 维护 `changes/unreleased.md`，运行 `rtk proxy pnpm release:prepare X.Y.Z` 同步版本与发布说明。
 2. 运行 `rtk proxy pnpm verify`，审阅后提交并推送 main。
 3. 推送已审阅的 `vX.Y.Z` 标签。
-4. Actions 构建 macOS Universal、Windows x64 NSIS、Linux x64 AppImage；三端齐全且更新签名验证成功后，才公开 Release。
+4. Actions 共用前端与脚本检查，三端保留 Rust 检查并分别构建 macOS Universal、Windows x64 NSIS、Linux x64 AppImage；三端齐全且更新签名验证成功后，才公开 Release。
+5. 同一任务自动核验公开下载、更新清单、校验和及中英文日志。GitHub Actions bot 自动回写日志与官网快照，下次发布自动恢复已有公开历史，无需手动提交归档。
 
 更新密钥在项目外生成并安全备份。`GITGT_UPDATER_PUBLIC_KEY` 是公钥，`TAURI_SIGNING_PRIVATE_KEY` 是私钥，可选密码使用 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；后两者只能放入 Actions Secrets。更新签名与 Apple Developer ID、Windows Authenticode 证书是两套独立配置。当前生产配置已接入公钥；开发版不初始化更新器。
 
@@ -73,7 +74,7 @@ Vercel 导入 `biugle/gitgt`，使用 Git 集成，并设置：
 
 `vercel.json` 已配置命令和仅 main 部署规则。域名在 Vercel 中绑定；确定后把完整 HTTPS 地址写入 `site/site.config.json.url`，再推送 main 生成 sitemap/robots。无需 Vercel Token 或 GitHub Pages。
 
-官网访问时读取最新正式 Release，发布标签后无需另行部署；网络异常时使用已有可信下载快照。尚无 Release 时显示未发布状态，不编造下载地址。截图浅色、深色分上下两行，交互、后台或减少动态效果时暂停运动。详见 [官网文档](website.md)。
+官网通过公开下载清单读取最新正式版，发布标签后无需另行部署或提交快照；Vercel 构建自动生成可信兜底快照，网络异常时保留兜底。尚无 Release 时显示未发布状态，不编造下载地址。截图浅色、深色分上下两行，交互、后台或减少动态效果时暂停运动。详见 [官网文档](website.md)。
 
 ## 开发原则
 

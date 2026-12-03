@@ -8,7 +8,7 @@ GitGT · Git Turbo 在一个窗口中管理 Git 的一切
 
 GitGT 是适用于 macOS、Windows 和 Linux 的轻量 Git 图形客户端。它把仓库、分支、提交、差异与工作树集中在清晰的工作区里，帮助你完成日常 Git 操作。
 
-[下载最新版本](https://github.com/biugle/gitgt/releases/latest) · [更新日志](CHANGELOG.zh.md) · [问题反馈](https://github.com/biugle/gitgt/issues)
+[下载最新版本](https://github.com/biugle/gitgt/releases/latest) · [更新日志](https://github.com/biugle/gitgt/releases/latest/download/CHANGELOG.zh.md) · [问题反馈](https://github.com/biugle/gitgt/issues)
 
 ## 为什么选择 GitGT
 
