@@ -203,3 +203,11 @@ automatic restart and preference retention passed. The initial package did not g
 artifacts; its runtime retained the real feed and public key. Production files and tags were kept
 unchanged, and the temporary test copies were removed. This does not establish Windows/Linux or Intel
 GUI upgrade acceptance; see [verification](verification.md).
+
+Version 0.1.1 was published by the tag workflow after macOS Universal, Windows x64 and Linux x64
+source/build gates succeeded. Publication verified every updater signature before exposing the
+stable feed. Public `latest.json` and download metadata were checked at version 0.1.1 with
+Chinese/English notes and one installer per platform. The downloaded macOS update application
+reports the production identifier/version, contains both arm64 and x86_64, and passes strict
+local code-signature validation. These checks do not establish Windows/Linux GUI installation,
+macOS notarization or a new signed two-version GUI upgrade.
