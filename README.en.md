@@ -1,14 +1,10 @@
-# GitGT
+<p align="center"><img src="assets/icon.svg" width="96" height="96" alt="GitGT logo"></p>
+<h1 align="center">GitGT</h1>
+<p align="center"><strong>Every repository, elegantly in its place!</strong><br>GitGT · Git Turbo — manage everything Git in one window</p>
+<p align="center"><strong>English</strong> · <a href="README.md">简体中文</a></p>
+<p align="center"><a href="https://github.com/biugle/gitgt/releases/latest">Download</a> · <a href="https://github.com/biugle/gitgt/releases/latest/download/CHANGELOG.en.md">Changelog</a> · <a href="https://github.com/biugle/gitgt/issues">Report an issue</a></p>
 
-English · [简体中文](README.md)
-
-**Every repository, elegantly in its place!**
-
-GitGT · Git Turbo — manage everything Git in one window
-
-GitGT is a lightweight Git desktop client for macOS, Windows and Linux. A clear workspace brings repositories, branches, commits, diffs and worktrees together for everyday Git work.
-
-[Download the latest release](https://github.com/biugle/gitgt/releases/latest) · [Changelog](https://github.com/biugle/gitgt/releases/latest/download/CHANGELOG.en.md) · [Report an issue](https://github.com/biugle/gitgt/issues)
+GitGT is a lightweight Git desktop client for macOS, Windows and Linux. Manage repositories, branches, commits, diffs and worktrees in a clear workspace for everyday Git work.
 
 ## Why GitGT
 
@@ -42,6 +38,6 @@ Open an existing repository, clone one or create a repository, then organize pro
 
 ## Learn more
 
-[Development and builds](docs/development.md) · [Releases](docs/releases.md) · [Website deployment](docs/website.md) · [Architecture](docs/architecture.md)
+[Product specification](docs/spec.md) · [Development and builds](docs/development.md) · [Releases](docs/releases.md) · [Website deployment](docs/website.md) · [Architecture](docs/architecture.md)
 
 GitGT is licensed under [MIT](LICENSE). Third-party sources and required notices are in [NOTICE.md](NOTICE.md).

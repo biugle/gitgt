@@ -91,10 +91,19 @@ canonical locations so Git's slash-separated Windows output remains equivalent t
 App settings and Git settings are separate files; a later application-settings write failure is
 reported and is not an atomic cross-file transaction.
 
-Each top-level Git configuration group edits drafts and shares a fixed Save/Close footer. Saving is serialized and keeps errors visible. Current-project status refresh is a
+The Git configuration window has one fixed Save/Close footer. Its Save applies all edited, visited
+groups, preserves drafts while navigating groups, and skips unchanged settings. Visited forms remain
+mounted only for the dialog lifetime; unvisited groups do not mount or fetch configuration data. Save snapshots the registered
+actions and serializes them; complete success shows a success toast, while a failed or incomplete
+save shows an error toast and retains unsaved drafts for retry. Persistence remains atomic per file,
+not an all-or-nothing transaction across application preferences and Git files. Current-project status refresh is a
 single explicit option (on by default) with a 5–3600-second interval. Default clone directory and a
 2-MiB image-preview limit share the preference schema. Clone validates the address before enabling OK
 and proposes default directory plus repository name; user-entered names/paths are preserved.
+Clone address validation, directory selection and destination suggestions do not create directories.
+Only clicking Clone validates the final arguments/cancellation and creates missing destination parents,
+then starts Git; invalid/cancelled preflight leaves no directory behind. A failed or cancelled clone
+after it starts retains partial output for inspection, as before.
 
 The footer shows version, not persistence-success text. Double-click opens About; a single click
 shows a short heart when no update exists. An available update adds a yellow dot and single-click

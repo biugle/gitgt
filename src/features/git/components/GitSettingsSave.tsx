@@ -3,12 +3,23 @@ export type SettingsSaveAction = () => Promise<unknown>
 export const GitSettingsSaveContext = createContext<
   ((id: string, action: SettingsSaveAction) => () => void) | null
 >(null)
-/** A top-level configuration tab owns one fixed Save/Close footer. Cards only edit drafts. */
-export function SettingsSave({ action }: { action: SettingsSaveAction }) {
+/** The configuration window saves all edited, visited sections through one footer. */
+export function SettingsSave({ action, draft }: { action: SettingsSaveAction; draft?: string }) {
   const register = useContext(GitSettingsSaveContext),
     id = useId(),
-    current = useRef(action)
-  current.current = action
-  useEffect(() => register?.(id, () => current.current()), [register, id])
+    current = useRef({ action, draft }),
+    saved = useRef(draft)
+  current.current = { action, draft }
+  useEffect(
+    () =>
+      register?.(id, async () => {
+        const value = current.current
+        if (value.draft !== undefined && value.draft === saved.current) return true
+        const result = await value.action()
+        if (result !== false) saved.current = value.draft
+        return result
+      }),
+    [register, id],
+  )
   return null
 }

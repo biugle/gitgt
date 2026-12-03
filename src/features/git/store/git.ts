@@ -19,7 +19,7 @@ import { useUi } from './ui'
 import { useTabs } from './tabs'
 import { t } from '../i18n'
 import defaults from '../lib/gitPreferenceDefaults.json'
-import { forgetGitGraph } from '../lib/gitGraphState'
+import { forgetGitGraph, jumpToGitCommit } from '../lib/gitGraphState'
 import { reportGitError } from '../lib/gitErrors'
 import type { GitLineSelection } from '../lib/gitLineSelection'
 export const DEFAULT_GIT_PREFERENCES: GitPreferences = defaults
@@ -150,7 +150,7 @@ type State = {
   loadPreferences: (force?: boolean) => Promise<void>
   setPreferences: (patch: Partial<GitPreferences>) => Promise<void>
   loadProjectPreferences: (root: string, force?: boolean) => Promise<void>
-  setProjectPreferences: (root: string, patch: Partial<GitPreferences>) => Promise<void>
+  setProjectPreferences: (root: string, patch: Partial<GitPreferences>) => Promise<boolean>
   forget: (root: string) => void
   isIndexPending: (root: string) => boolean
   scheduleRefresh: (root?: string) => void
@@ -239,6 +239,13 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
             try {
               const status = await residentRead(target, 'status', (id) => api.gitStatus(target, id))
               if (open(target) && epoch === readEpochs.get(target) && !refreshAgain.has(target)) {
+                const previous = get().statuses[target]
+                const switched =
+                  previous?.isRepo &&
+                  status.isRepo &&
+                  status.head &&
+                  (previous.branch !== status.branch ||
+                    (status.branch === '(detached)' && previous.head !== status.head))
                 useWorkspace.getState().setGitRepo(target, status.isRepo)
                 set((state) => ({
                   ...(sameGitStatus(state.statuses[target], status)
@@ -246,6 +253,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
                     : { statuses: { ...state.statuses, [target]: status } }),
                   lastRefresh: Date.now(),
                 }))
+                if (switched) jumpToGitCommit(target, status.head, true)
               }
             } catch (error) {
               if (
@@ -380,8 +388,10 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       const value = await api.gitSetProjectPreferences(root, patch)
       if (open(root))
         set((state) => ({ projectPreferences: { ...state.projectPreferences, [root]: value } }))
+      return true
     } catch (error) {
       reportGitError(error, root)
+      return false
     }
   },
   forget: (root) => {

@@ -138,7 +138,7 @@ Git-flow 使用普通 Git 命令和仓库内配置，遇到冲突保留有界待
 
 首次使用跟随系统明暗与语言，默认 Default Light/Default Dark；系统字体，界面 14px、差异 12px，字重 400，不启用斜体。用户保存的有效选择优先，缺失字段逐项补默认值，未来字段保留。日期格式统一应用，历史仍显示今天/昨天并提供完整时间 tooltip。
 
-配置分组使用独立的保存/关闭底栏；开关集中、下拉集中。修改同页内容保留滚动与焦点。程序或键盘聚焦默认到文本末尾，鼠标明确定位和已恢复选区优先。搜索框不放装饰放大镜，输入框保留系统右键复制粘贴。
+Git 配置窗口仅有一组保存/关闭底栏，一次保存所有已修改分组；切换分组保留草稿，未修改项不重写，完整成功或未完成保存分别显示 toast，失败草稿可重试。开关集中、下拉集中。修改同页内容保留滚动与焦点。程序或键盘聚焦默认到文本末尾，鼠标明确定位和已恢复选区优先。搜索框不放装饰放大镜，输入框保留系统右键复制粘贴。
 
 导出包含应用偏好与默认勾选的安全通用 Git 偏好，导入预览可取消 Git 部分。支持文件与有界 HTTPS 链接，保留无关 Git 配置和未知应用字段；身份、SSH、凭据、签名密钥、可执行 alias、URL 重写及削弱安全性的覆盖不在可迁移白名单中。应用设置与 Git 配置不是跨文件原子事务，部分失败必须报告。
 
@@ -308,3 +308,20 @@ tag +N 使用浅色中性虚线边框，分支 +N 保持图线同色系实线边
 - 关闭 Tab 时仅合并同一路径的原生释放；立即重开该路径先等待释放，其他项目仍可切换。批量关闭完成后校验当前打开请求和窗口状态，不能覆盖用户后选的 Tab 或在销毁后保存旧状态。
 - Reset All 清空的是未完成操作和未提交内容，保留已成功完成的 pick/revert/am 提交。merge/pick/revert/am 使用 quit 后清理，rebase 先丢弃已确认改动再 abort 返回原分支；当前分支不重复 switch，游离状态仍按最近本地分支规则返回。忽略文件、嵌套仓库、过期确认和其他 worktree 的分支占用继续受保护。
   重置目标以 Git 状态为准：在本地分支上保持当前分支；游离时使用最近 checkout 的本地分支，rebase 中使用原分支。没有 checkout 记录时才回退到最近提交的可用本地分支，确认时显示实际目标；不优先 master/main。修复菜单勾选重置时使用同一策略，普通保留改动的修复策略保持独立。
+
+Clone 的源地址校验、目录选择和路径预填不创建目录；仅点击 Clone 后，参数和取消状态校验完成才准备缺失父目录并执行 Git。取消或非法参数的预检不留空目录；已实际启动后失败或取消的部分目录保留供用户检查。
+
+## Checkout synchronization
+
+All branch checkout entries, including the footer, sidebar double-click and branch picker, require
+one explicit confirmation before execution. Tag checkout retains its confirmation. Successful actual
+status reads follow a changed attached branch or moved detached HEAD in history, including changes
+from other views. Ordinary commits on the same attached branch do not move the user's history selection.
+The follow intent retains only one SHA per open repository and is removed on disposal. If filters
+exclude the checked-out target, history expands to all branches and clears a blocking search; filters
+that already include it remain unchanged. Missing targets do not arbitrarily change filters.
+
+Checkout validates current operation state and the selected reference's actual commit. An unrelated
+old history HEAD does not block ordinary checkout; moved target references and history rewrites retain
+their guards. Commit files always come from actual Git status: a clean checkout stays clean, while
+Git-preserved uncommitted/untracked changes remain visible. Checkout never implicitly discards them.

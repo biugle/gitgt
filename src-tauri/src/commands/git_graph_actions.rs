@@ -32,10 +32,12 @@ fn branch(root: &str) -> AppResult<String> {
     }
     Ok(value.trim().into())
 }
-fn guard(root: &Path, expected_head: &str, require_clean: bool) -> AppResult<()> {
+fn guard(root: &Path, expected_head: Option<&str>, require_clean: bool) -> AppResult<()> {
     git::require_work_repo(&root.to_string_lossy())?;
-    if head(&root.to_string_lossy())? != expected_head {
-        return Err(AppError::c("git.graphChanged"));
+    if let Some(expected_head) = expected_head {
+        if head(&root.to_string_lossy())? != expected_head {
+            return Err(AppError::c("git.graphChanged"));
+        }
     }
     let status = git::read_status(root)?;
     if status.operation.is_some() {
@@ -49,7 +51,7 @@ fn guard(root: &Path, expected_head: &str, require_clean: bool) -> AppResult<()>
     Ok(())
 }
 fn clean(root: &Path, expected_head: &str) -> AppResult<()> {
-    guard(root, expected_head, true)
+    guard(root, Some(expected_head), true)
 }
 fn recovery_ref(root: &str) -> AppResult<String> {
     Ok(format!(
@@ -493,7 +495,13 @@ pub(super) fn execute_history_action(path: &Path, request: HistoryAction) -> App
     valid_sha(&request.expected_head)?;
     let require_clean = !matches!(request.action.as_str(), "tag" | "reset")
         && !(request.action == "branch" && !request.checkout.unwrap_or(false));
-    guard(&path, &request.expected_head, require_clean)?;
+    // Checkout resolves the confirmed target against current Git state; an unrelated HEAD
+    // change while the graph refreshes cannot invalidate it. History rewrites keep their guard.
+    guard(
+        &path,
+        (request.action != "checkout").then_some(request.expected_head.as_str()),
+        require_clean,
+    )?;
     let parents = bounded(
         &root,
         &strings(&["show", "-s", "--format=%P", &request.sha, "--"]),
@@ -676,7 +684,7 @@ pub fn git_rebase_plan(
         return Err(AppError::c("git.invalidQuery"));
     }
     let current = head(&root)?;
-    guard(&path, &current, false)?;
+    guard(&path, Some(&current), false)?;
     if !git::run_text_with_timeout(&root, &["merge-base", "--is-ancestor", &sha, "HEAD"])?.0 {
         return Err(AppError::c("git.rebasePlanChanged"));
     }
@@ -1239,6 +1247,45 @@ mod tests {
         repo.git(&["update-ref", "refs/remotes/origin/review", &later]);
         assert!(remote_checkout_args(repo.path(), &sha, "another-review", &source).is_err());
     }
+    #[test]
+    fn checkout_ignores_unrelated_old_head_but_preserves_target_and_rewrite_guards() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        let base = repo.commit("base");
+        repo.git(&["branch", "review"]);
+        repo.write("a", "later");
+        let later = repo.commit("later");
+        let request = |action: &str, sha: &str, expected: &str| HistoryAction {
+            action: action.into(),
+            sha: sha.into(),
+            expected_head: expected.into(),
+            name: Some("review".into()),
+            mode: Some("hard".into()),
+            mainline: None,
+            identity: None,
+            checkout: None,
+            source: None,
+            no_commit: None,
+            include_source: None,
+        };
+        execute_history_action(&repo.root, request("checkout", &base, &base)).unwrap();
+        assert_eq!(branch(repo.path()).unwrap(), "review");
+        assert_eq!(
+            execute_history_action(&repo.root, request("reset", &later, &later))
+                .unwrap_err()
+                .code,
+            "git.graphChanged"
+        );
+        repo.git(&["switch", "main"]);
+        repo.git(&["update-ref", "refs/heads/review", &later]);
+        assert_eq!(
+            execute_history_action(&repo.root, request("checkout", &base, &later))
+                .unwrap_err()
+                .code,
+            "git.graphChanged"
+        );
+    }
+
     #[test]
     fn checkout_prefers_the_confirmed_local_branch_and_rejects_moved_refs() {
         let repo = super::super::git_test_repo::TestRepo::new();

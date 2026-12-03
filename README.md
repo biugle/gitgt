@@ -1,14 +1,10 @@
-# GitGT
+<p align="center"><img src="assets/icon.svg" width="96" height="96" alt="GitGT logo"></p>
+<h1 align="center">GitGT</h1>
+<p align="center"><strong>让每个仓库，优雅地各就其位！</strong><br>GitGT · Git Turbo 在一个窗口中管理 Git 的一切</p>
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+<p align="center"><a href="https://github.com/biugle/gitgt/releases/latest">下载</a> · <a href="https://github.com/biugle/gitgt/releases/latest/download/CHANGELOG.zh.md">更新日志</a> · <a href="https://github.com/biugle/gitgt/issues">问题反馈</a></p>
 
-[English](README.en.md) · 简体中文
-
-**让每个仓库，优雅地各就其位！**
-
-GitGT · Git Turbo 在一个窗口中管理 Git 的一切
-
-GitGT 是适用于 macOS、Windows 和 Linux 的轻量 Git 图形客户端。它把仓库、分支、提交、差异与工作树集中在清晰的工作区里，帮助你完成日常 Git 操作。
-
-[下载最新版本](https://github.com/biugle/gitgt/releases/latest) · [更新日志](https://github.com/biugle/gitgt/releases/latest/download/CHANGELOG.zh.md) · [问题反馈](https://github.com/biugle/gitgt/issues)
+GitGT 是适用于 macOS、Windows 和 Linux 的轻量 Git 图形客户端。在清晰的工作区里管理仓库、分支、提交、差异与工作树，完成日常 Git 操作。
 
 ## 为什么选择 GitGT
 
@@ -42,6 +38,6 @@ GitGT 是适用于 macOS、Windows 和 Linux 的轻量 Git 图形客户端。它
 
 ## 更多信息
 
-[开发与构建](docs/development.md) · [发布流程](docs/releases.md) · [官网部署](docs/website.md) · [架构](docs/architecture.md)
+[功能与行为规范](docs/spec.md) · [开发与构建](docs/development.md) · [发布流程](docs/releases.md) · [官网部署](docs/website.md) · [架构](docs/architecture.md)
 
 GitGT 使用 [MIT](LICENSE) 许可。第三方来源及必要版权记录见 [NOTICE.md](NOTICE.md)。

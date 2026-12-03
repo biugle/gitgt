@@ -71,7 +71,7 @@ export function GitSigningSettings({ root }: { root: string | null }) {
       key.fingerprint.toUpperCase().endsWith(config.key.replace(/^0x/i, '').toUpperCase()),
   )
   const save = async (inherit = false) => {
-    if (!config || saving || gitBusy) return false
+    if (!config || saving || useGit.getState().busy) return false
     if (!inherit && selectedKey && !selectedKey.usable) {
       setError(t('git.signing.keyUnavailable'))
       return false
@@ -194,7 +194,11 @@ export function GitSigningSettings({ root }: { root: string | null }) {
                 {t('git.signing.useGlobal')}
               </button>
             ) : null}
-            <SettingsSave action={() => save()} />
+            <SettingsSave
+              key={target}
+              action={() => save()}
+              draft={JSON.stringify([config.format, config.key.trim(), config.program.trim()])}
+            />
           </div>
         </fieldset>
       ) : !error ? (

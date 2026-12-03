@@ -3078,6 +3078,10 @@ pub fn git_checkout(
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy().to_string();
     super::git_config::load_project(&root_str)?;
+    checkout_branch(&root_str, &branch, &kind)
+}
+
+fn checkout_branch(root_str: &str, branch: &str, kind: &str) -> AppResult<String> {
     let name = branch.trim();
     if name.is_empty() {
         return Err(AppError::c("git.emptyBranch"));
@@ -3300,6 +3304,41 @@ mod tests {
         assert!(ok);
         assert!(String::from_utf8_lossy(&stdout).contains("complete"));
         assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn branch_checkout_reports_clean_divergent_trees_and_preserves_user_changes() {
+        let repo = TestRepo::new();
+        repo.write("shared.txt", "base\n");
+        repo.write("old.txt", "old\n");
+        repo.commit();
+        repo.git(&["switch", "-c", "feature"]);
+        repo.git(&["mv", "old.txt", "renamed.txt"]);
+        repo.write("added.txt", "added\n");
+        repo.commit();
+        for name in ["main", "feature", "main"] {
+            super::checkout_branch(repo.path(), name, "local").unwrap();
+            let status = read_status(&repo.root).unwrap();
+            assert_eq!(status.branch, name);
+            assert!(
+                status.changes.is_empty()
+                    && status.staged.is_empty()
+                    && status.conflicts.is_empty()
+                    && status.untracked.is_empty()
+            );
+        }
+        repo.write("shared.txt", "user draft\n");
+        super::checkout_branch(repo.path(), "feature", "local").unwrap();
+        let status = read_status(&repo.root).unwrap();
+        assert_eq!(status.changes.len(), 1);
+        assert_eq!(status.changes[0].path, "shared.txt");
+        assert_eq!(
+            std::fs::read_to_string(repo.root.join("shared.txt")).unwrap(),
+            "user draft\n"
+        );
+        repo.write("renamed.txt", "uncommitted\n");
+        assert!(super::checkout_branch(repo.path(), "main", "local").is_err());
+        assert_eq!(read_status(&repo.root).unwrap().branch, "feature");
     }
 
     #[test]

@@ -148,7 +148,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
-it('double-clicks a local branch directly without changing history filters or confirming', async () => {
+it('confirms branch checkout once and preserves cancellation before executing', async () => {
   await act(async () =>
     renderer.render(
       <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
@@ -159,6 +159,12 @@ it('double-clicks a local branch directly without changing history filters or co
     branch.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     branch.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
   })
+  expect(api.gitCheckout).not.toHaveBeenCalled()
+  expect(useUi.getState().confirmReq?.message).toBe('feature')
+  await act(async () => useUi.getState().answerConfirm(false))
+  expect(api.gitCheckout).not.toHaveBeenCalled()
+  await act(async () => branch.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+  await act(async () => useUi.getState().answerConfirm(true))
   expect(api.gitCheckout).toHaveBeenCalledWith(root, 'feature', 'local')
   expect(useUi.getState().confirmReq).toBeNull()
 })

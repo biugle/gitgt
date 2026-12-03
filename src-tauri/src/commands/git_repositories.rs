@@ -115,8 +115,11 @@ fn valid_name(name: &str) -> AppResult<()> {
     Ok(())
 }
 fn new_destination(raw: &str) -> AppResult<PathBuf> {
+    plan_destination(raw, false)
+}
+fn plan_destination(raw: &str, allow_missing_parent: bool) -> AppResult<PathBuf> {
     let path = Path::new(raw);
-    if !path.is_absolute() {
+    if !path.is_absolute() || raw.len() > 4096 || raw.contains(['\0', '\r', '\n']) {
         return Err(AppError::c("path.invalidEmpty"));
     }
     valid_name(
@@ -124,10 +127,45 @@ fn new_destination(raw: &str) -> AppResult<PathBuf> {
             .and_then(|value| value.to_str())
             .ok_or_else(|| AppError::c("path.invalidEmpty"))?,
     )?;
-    let parent = paths::canon(
-        path.parent()
-            .ok_or_else(|| AppError::c("path.invalidEmpty"))?,
-    )?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| AppError::c("path.invalidEmpty"))?;
+    let parent = if allow_missing_parent {
+        if path
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir))
+        {
+            return Err(AppError::c("git.invalidQuery"));
+        }
+        let mut existing = parent;
+        let mut missing = Vec::new();
+        while !existing.exists() {
+            if missing.len() >= 32 {
+                return Err(AppError::c("git.invalidQuery"));
+            }
+            let name = existing
+                .file_name()
+                .ok_or_else(|| AppError::c("path.invalidEmpty"))?;
+            valid_name(
+                name.to_str()
+                    .ok_or_else(|| AppError::c("git.invalidQuery"))?,
+            )?;
+            missing.push(name.to_owned());
+            existing = existing
+                .parent()
+                .ok_or_else(|| AppError::c("path.invalidEmpty"))?;
+        }
+        let mut canonical = paths::canon(existing)?;
+        if !canonical.is_dir() {
+            return Err(AppError::c("fs.notAFolder"));
+        }
+        for name in missing.iter().rev() {
+            canonical.push(name);
+        }
+        canonical
+    } else {
+        paths::canon(parent)?
+    };
     let target = parent.join(path.file_name().unwrap_or_default());
     if std::fs::symlink_metadata(&target).is_ok() {
         return Err(AppError::new(
@@ -210,12 +248,27 @@ pub fn git_clone_repository(
 ) -> AppResult<RepositoryInfo> {
     let job = super::git_graph::read_job(&state, &window, "", &request_id)?;
     let _write = crate::state::begin_git_write()?;
-    if job.job.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+    clone_repository(
+        &url,
+        &destination,
+        branch,
+        recurse_submodules.unwrap_or(false),
+        &job.job.cancel,
+    )
+}
+fn clone_repository(
+    url: &str,
+    destination: &str,
+    branch: Option<String>,
+    recurse_submodules: bool,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> AppResult<RepositoryInfo> {
+    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
         return Err(AppError::c("git.readCancelled"));
     }
     let url = url.trim();
     validate_clone_url(url)?;
-    let target = new_destination(&destination)?;
+    let target = plan_destination(destination, true)?;
     let parent = target
         .parent()
         .ok_or_else(|| AppError::c("path.invalidEmpty"))?;
@@ -226,7 +279,7 @@ pub fn git_clone_repository(
         }
         args.extend(["--branch".into(), branch]);
     }
-    if recurse_submodules.unwrap_or(false) {
+    if recurse_submodules {
         args.push("--recurse-submodules".into());
     }
     args.extend([
@@ -234,13 +287,22 @@ pub fn git_clone_repository(
         url.into(),
         target.to_string_lossy().into_owned(),
     ]);
+    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(AppError::c("git.readCancelled"));
+    }
+    // Planning and source validation never create folders. Only an explicit Clone request
+    // reaches this step, after validating every argument and checking cancellation again.
+    std::fs::create_dir_all(parent)?;
+    if new_destination(&target.to_string_lossy())? != target {
+        return Err(AppError::c("git.graphChanged"));
+    }
     let mut command = git::git_cmd(&parent.to_string_lossy());
     command.args(&args);
     super::git_graph::run_mutation_timeout(
         &mut command,
         &parent.to_string_lossy(),
         &args,
-        Some(&job.job.cancel),
+        Some(cancel),
         180,
     )?;
     repository_info(&target)
@@ -1265,5 +1327,73 @@ mod tests {
         assert!(validate_clone_url("--upload-pack=bad").is_err());
         assert!(valid_name("../bad").is_err());
         assert!(valid_name("ok-name").is_ok());
+    }
+
+    #[test]
+    fn clone_planning_and_cancelled_or_invalid_requests_do_not_create_directories() {
+        let source = super::super::git_test_repo::TestRepo::new();
+        source.write("README.md", "clone demo\n");
+        source.commit("initial");
+        let destination = source.root.join("clone-default/team/project");
+        let parent = destination.parent().unwrap();
+        let planned = plan_destination(destination.to_str().unwrap(), true).unwrap();
+        assert!(!parent.exists());
+        let cancelled = std::sync::atomic::AtomicBool::new(true);
+        assert_eq!(
+            clone_repository(
+                source.path(),
+                destination.to_str().unwrap(),
+                None,
+                false,
+                &cancelled
+            )
+            .err()
+            .unwrap()
+            .code,
+            "git.readCancelled"
+        );
+        let active = std::sync::atomic::AtomicBool::new(false);
+        assert!(clone_repository(
+            "ext::invalid",
+            destination.to_str().unwrap(),
+            None,
+            false,
+            &active
+        )
+        .is_err());
+        assert!(clone_repository(
+            source.path(),
+            destination.to_str().unwrap(),
+            Some("--invalid".into()),
+            false,
+            &active
+        )
+        .is_err());
+        assert!(!parent.exists());
+        let result = clone_repository(
+            source.path(),
+            destination.to_str().unwrap(),
+            None,
+            false,
+            &active,
+        )
+        .unwrap();
+        assert_eq!(result.root, planned.to_string_lossy());
+        assert_eq!(
+            std::fs::read_to_string(planned.join("README.md")).unwrap(),
+            "clone demo\n"
+        );
+        assert!(clone_repository(
+            source.path(),
+            destination.to_str().unwrap(),
+            None,
+            false,
+            &active
+        )
+        .is_err());
+        assert_eq!(
+            std::fs::read_to_string(planned.join("README.md")).unwrap(),
+            "clone demo\n"
+        );
     }
 }

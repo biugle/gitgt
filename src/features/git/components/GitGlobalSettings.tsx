@@ -65,14 +65,14 @@ export function GitGlobalSettings({ root }: { root: string | null }) {
     }
   }, [refresh])
   const run = async (operation: () => Promise<unknown>, warning?: string) => {
-    if (running || busy) return false
+    if (running || useGit.getState().busy) return false
     if (
       warning &&
       !(await useUi
         .getState()
         .confirm({ title: t('git.config.confirm'), message: warning, danger: true }))
     )
-      return
+      return false
     setRunning(true)
     useGit.getState().setBusy('settings')
     try {
@@ -134,6 +134,12 @@ export function GitGlobalSettings({ root }: { root: string | null }) {
   }
   const saveAll = async () => {
     const entries = Object.entries(draft)
+    if (
+      Boolean(alias.trim()) !== Boolean(command.trim()) ||
+      Boolean(base.trim()) !== Boolean(prefix.trim())
+    )
+      throw new Error(t('git.settings.saveIncomplete'))
+    if (!entries.length && !alias.trim() && !base.trim()) return true
     const warning = entries.some(
       ([key, value]) => value === 'false' && key.startsWith('http.sslVerify|'),
     )

@@ -337,7 +337,7 @@ html[data-scheme='dark'] .git-workspace {
 }
 .rebase-plan-row {
   display: grid;
-  grid-template-columns: 90px 80px minmax(120px, 1fr) 26ch;
+  grid-template-columns: 90px 56px minmax(120px, 1fr) 22ch;
   min-width: 580px;
 }
 @media (max-width: 680px) {

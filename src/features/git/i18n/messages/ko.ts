@@ -66,6 +66,10 @@ export const ko: Record<string, string> = {
   'git.skipHooksOption': '커밋 훅 건너뛰기',
   'git.commitOptions': '커밋 옵션',
   'git.settings.title': '구성',
+  'git.settings.saved': '구성을 저장했습니다',
+  'git.settings.saveFailed':
+    '일부 변경 사항을 저장하지 못했습니다. 오류를 확인한 후 다시 시도하세요.',
+  'git.settings.saveIncomplete': '수정한 그룹의 필수 항목을 입력하세요.',
   'git.settings.general': '일반',
   'git.settings.remotes': '원격 저장소',
   'git.settings.globalHint': '전역 · 모든 프로젝트에 적용',
@@ -258,7 +262,7 @@ export const ko: Record<string, string> = {
   'git.rebase.message': '메시지 편집',
   'git.rebase.squash': '이전 커밋과 합치기',
   'git.rebase.drop': '커밋 제외',
-  'git.rebase.editColumn': '내용 편집',
+  'git.rebase.editColumn': '편집',
   'git.rebase.amend': '내용 편집을 위해 일시 중지',
   'git.rebase.execute': '리베이스 실행',
   'git.rebase.warning':

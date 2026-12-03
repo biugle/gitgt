@@ -25,10 +25,14 @@ export const gitGraphNavigation = new Map<string, GitGraphNavigation>()
 export function forgetGitGraph(root: string) {
   gitGraphNavigation.delete(root)
   gitGraphJumpTargets.delete(root)
+  gitGraphFollowTargets.delete(root)
 }
 
 export const gitGraphJumpTargets = new Map<string, string>()
-export function jumpToGitCommit(root: string, sha: string) {
+export const gitGraphFollowTargets = new Map<string, string>()
+export function jumpToGitCommit(root: string, sha: string, follow = false) {
+  if (follow) gitGraphFollowTargets.set(root, sha)
+  else gitGraphFollowTargets.delete(root)
   gitGraphJumpTargets.set(root, sha)
   window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root, sha } }))
 }

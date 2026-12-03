@@ -72,6 +72,10 @@ export const fr: Record<string, string> = {
   'git.skipHooksOption': 'Ignorer les hooks de commit',
   'git.commitOptions': 'Options de commit',
   'git.settings.title': 'Configuration',
+  'git.settings.saved': 'Configuration enregistrée',
+  'git.settings.saveFailed':
+    'Certaines modifications n’ont pas été enregistrées. Vérifiez les erreurs et réessayez.',
+  'git.settings.saveIncomplete': 'Renseignez les champs obligatoires des sections modifiées.',
   'git.settings.general': 'Général',
   'git.settings.remotes': 'Dépôts distants',
   'git.settings.globalHint': 'Global · tous les projets',

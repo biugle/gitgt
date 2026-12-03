@@ -432,3 +432,20 @@ Reset All is one confirmed workflow: end unfinished Git operations, reset tracke
 Local file actions (Open with, Quick Look and Reveal in folder) are disabled until a current filesystem check succeeds, including historical views. Missing local files keep File history and path copying available. These menu reads are cancellable and spawn no Git process; native actions recheck existence and repository boundaries before opening.
 
 Reset All target selection reads full symbolic HEAD first, without scanning all branches when attached. Detached rebase reads its bounded original head-name; other detached states consult the worktree HEAD reflog, then the most recently updated local branch only if checkout history is unavailable. All Reset All entries, including the repair reset option, use this target. The confirmation fingerprint, target-in-other-worktree refusal, ignored/nested protection and stale-state checks remain.
+
+Clone planning is read-only: address discovery, choosing a directory and prefilled paths never create the destination. The explicit clone request validates all arguments and cancellation before creating missing parents and starting Git. Invalid/cancelled preflight creates no folder; an already-started failed clone retains its partial directory for user inspection.
+
+## Checkout synchronization
+
+All branch checkout entries, including the footer, sidebar double-click and branch picker, require
+one explicit confirmation before execution. Tag checkout retains its confirmation. Successful actual
+status reads follow a changed attached branch or moved detached HEAD in history, including changes
+from other views. Ordinary commits on the same attached branch do not move the user's history selection.
+The follow intent retains only one SHA per open repository and is removed on disposal. If filters
+exclude the checked-out target, history expands to all branches and clears a blocking search; filters
+that already include it remain unchanged. Missing targets do not arbitrarily change filters.
+
+Checkout validates current operation state and the selected reference's actual commit. An unrelated
+old history HEAD does not block ordinary checkout; moved target references and history rewrites retain
+their guards. Commit files always come from actual Git status: a clean checkout stays clean, while
+Git-preserved uncommitted/untracked changes remain visible. Checkout never implicitly discards them.

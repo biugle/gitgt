@@ -582,6 +582,13 @@ export function GitWorkspace({
   }
   const checkout = async (branch: GitBranch) => {
     if (branch.current || busy) return
+    if (
+      !(await useUi.getState().confirm({
+        title: t('git.checkoutBranch'),
+        message: branch.name,
+      }))
+    )
+      return
     await branchMutation(
       root,
       'checkout',

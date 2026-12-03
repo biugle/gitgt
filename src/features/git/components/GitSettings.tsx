@@ -66,7 +66,14 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
   const [running, setRunning] = useState(false),
     [loaded, setLoaded] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const identityTouched = useRef(false)
+  const identityDrafts = useRef(
+    new Map<'global' | 'local', { name: string; email: string; useGlobal: boolean }>(),
+  )
+  const preferenceTouched = useRef(false),
+    remoteTouched = useRef(false)
+  const [visited, setVisited] = useState(new Set(['general']))
+  const editIdentity = (patch: Partial<{ name: string; email: string; useGlobal: boolean }>) =>
+    identityDrafts.current.set(scope, { name, email, useGlobal, ...patch })
   useEffect(() => {
     let disposed = false
     const git = useGit.getState()
@@ -97,7 +104,13 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
     }
   }, [root])
   useEffect(() => {
-    if (identityTouched.current) return
+    const draft = identityDrafts.current.get(scope)
+    if (draft) {
+      setName(draft.name)
+      setEmail(draft.email)
+      setUseGlobal(draft.useGlobal)
+      return
+    }
     const identity = scope === 'global' ? (info?.global ?? globalIdentity) : info?.effective
     setName(identity?.name ?? '')
     setEmail(identity?.email ?? '')
@@ -117,16 +130,17 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
           'button:not(:disabled), input:not(:disabled)',
         ) ?? []),
       ]
-      if (!controls.length) {
+      const visibleControls = controls.filter((control) => !control.closest('[hidden]'))
+      if (!visibleControls.length) {
         event.preventDefault()
         return
       }
-      if (event.shiftKey && document.activeElement === controls[0]) {
+      if (event.shiftKey && document.activeElement === visibleControls[0]) {
         event.preventDefault()
-        controls.at(-1)?.focus()
-      } else if (!event.shiftKey && document.activeElement === controls.at(-1)) {
+        visibleControls.at(-1)?.focus()
+      } else if (!event.shiftKey && document.activeElement === visibleControls.at(-1)) {
         event.preventDefault()
-        controls[0]?.focus()
+        visibleControls[0]?.focus()
       }
     }
     window.addEventListener('keydown', keydown, true)
@@ -134,22 +148,23 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
   }, [onClose, running, gitBusy, savingSection])
   const run = async (operation: () => Promise<unknown>) => {
     const git = useGit.getState()
-    if (running || git.busy) return
+    if (running || git.busy) return false
     git.setBusy('settings')
     setRunning(true)
     try {
       if (root) await waitForIndexQueue(root)
-      await operation()
+      return (await operation()) !== false
     } catch (error) {
       reportGitError(error, root ?? '', t('git.settings.title'))
+      return false
     } finally {
       git.setBusy(null)
       setRunning(false)
     }
   }
   useEffect(() => {
-    if (!preferenceDraft && projectPreferences) setPreferenceDraft(projectPreferences)
-  }, [projectPreferences, preferenceDraft])
+    if (!preferenceTouched.current && projectPreferences) setPreferenceDraft(projectPreferences)
+  }, [projectPreferences])
   const editConfig = (target: 'global' | 'local' | 'ignore' | 'global-ignore') =>
     void run(async () => {
       const path = await api.gitPrepareConfig(root, target)
@@ -164,6 +179,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
       setOldRemote(null)
       setRemoteName('')
       setUrl('')
+      remoteTouched.current = false
       useGit.getState().invalidateBranches(root)
       await useGit.getState().loadBranches(root, true)
     })
@@ -171,30 +187,59 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
     if (savingSectionRef.current || running || gitBusy || !loaded) return
     savingSectionRef.current = true
     setSavingSection(true)
+    const failed = () => useUi.getState().toast(t('git.settings.saveFailed'), 'error')
     try {
-      for (const action of saveActions.current.values()) if ((await action()) === false) return
-      if (section === 'general') {
-        if (root && preferenceDraft)
-          await run(() =>
+      for (const action of [...saveActions.current.values()])
+        if ((await action()) === false) {
+          failed()
+          return
+        }
+      if (root && preferenceDraft && preferenceTouched.current) {
+        if (
+          !(await run(() =>
             useGit
               .getState()
               .setProjectPreferences(
                 root,
                 Object.fromEntries(fields.map(([key]) => [key, preferenceDraft[key]])),
               ),
-          )
-      } else if (section === 'identity') {
-        await run(async () => {
-          await api.gitSetIdentity(
-            scope === 'local' ? root : null,
-            scope === 'local' && useGlobal,
-            scope === 'local' && useGlobal ? null : { name: name.trim(), email: email.trim() },
-          )
-          if (root) await useGit.getState().loadIdentity(root, true)
-        })
-      } else if (section === 'remotes' && remoteName.trim() && url.trim()) await saveRemote()
+          ))
+        ) {
+          failed()
+          return
+        }
+        preferenceTouched.current = false
+      }
+      const identities = [...identityDrafts.current]
+      for (const [targetScope, draft] of identities) {
+        if (
+          !(await run(async () => {
+            await api.gitSetIdentity(
+              targetScope === 'local' ? root : null,
+              targetScope === 'local' && draft.useGlobal,
+              targetScope === 'local' && draft.useGlobal
+                ? null
+                : { name: draft.name.trim(), email: draft.email.trim() },
+            )
+          }))
+        ) {
+          failed()
+          return
+        }
+        identityDrafts.current.delete(targetScope)
+      }
+      if (identities.length) {
+        if (root) await useGit.getState().loadIdentity(root, true)
+        else setGlobalIdentity(await api.gitGlobalIdentity())
+      }
+      if (remoteTouched.current && !(await saveRemote())) {
+        failed()
+        return
+      }
+      useUi.getState().toast(t('git.settings.saved'), 'success')
     } catch (error) {
       reportGitError(error, root ?? '', t('git.settings.title'))
+      failed()
     } finally {
       savingSectionRef.current = false
       setSavingSection(false)
@@ -236,7 +281,10 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
             <SettingsChoices
               value={section}
               className="git-settings-nav"
-              onChange={setSection}
+              onChange={(value) => {
+                setSection(value)
+                setVisited((current) => new Set([...current, value]))
+              }}
               disabled={savingSection || running || gitBusy}
               label={t('git.settings.title')}
               options={[
@@ -283,142 +331,157 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
             disabled={savingSection}
             className="m-0 min-h-0 min-w-0 flex-1 overflow-y-auto border-0 p-4"
           >
-            {section === 'signing' ? <GitSigningSettings root={root} /> : null}
-            {section === 'preview' ? <GitPreviewSettings /> : null}
-            {section === 'global' ? <GitGlobalSettings root={root} /> : null}
-            {section === 'authentication' || section === 'ssh' ? (
-              <GitEnvironmentSettings root={root} section={section} onClose={onClose} />
+            {visited.has('signing') ? (
+              <div hidden={section !== 'signing'}>
+                <GitSigningSettings root={root} />
+              </div>
             ) : null}
-            {section === 'general' ? (
-              <>
-                <GitApplicationSettings />
-                <Card title={t('git.settings.projectPreferences')}>
-                  {fields.map(([key, label]) => (
-                    <Row key={key} label={<GitSettingLabel messageKey={label} />}>
-                      <Toggle
-                        role="switch"
-                        ariaLabel={t(label)}
-                        value={
-                          key === 'disableSubmoduleRecursion' ? !preferences[key] : preferences[key]
-                        }
-                        disabled={
-                          savingSection ||
-                          running ||
-                          gitBusy ||
-                          !loaded ||
-                          !root ||
-                          !projectPreferences
-                        }
-                        onChange={(value) =>
-                          setPreferenceDraft({
-                            ...preferences,
-                            [key]: key === 'disableSubmoduleRecursion' ? !value : value,
-                          })
-                        }
-                      />
-                    </Row>
-                  ))}
-                </Card>
-                <Card title={t('git.settings.globalConfig')}>
-                  <Row label={<GitSettingLabel messageKey="git.settings.editGlobal" />}>
+            {visited.has('preview') ? (
+              <div hidden={section !== 'preview'}>
+                <GitPreviewSettings />
+              </div>
+            ) : null}
+            {visited.has('global') ? (
+              <div hidden={section !== 'global'}>
+                <GitGlobalSettings root={root} />
+              </div>
+            ) : null}
+            {(['authentication', 'ssh'] as const).map((value) =>
+              visited.has(value) ? (
+                <div key={value} hidden={section !== value}>
+                  <GitEnvironmentSettings root={root} section={value} onClose={onClose} />
+                </div>
+              ) : null,
+            )}
+            <div hidden={section !== 'general'}>
+              <GitApplicationSettings />
+              <Card title={t('git.settings.projectPreferences')}>
+                {fields.map(([key, label]) => (
+                  <Row key={key} label={<GitSettingLabel messageKey={label} />}>
+                    <Toggle
+                      role="switch"
+                      ariaLabel={t(label)}
+                      value={
+                        key === 'disableSubmoduleRecursion' ? !preferences[key] : preferences[key]
+                      }
+                      disabled={
+                        savingSection ||
+                        running ||
+                        gitBusy ||
+                        !loaded ||
+                        !root ||
+                        !projectPreferences
+                      }
+                      onChange={(value) => {
+                        preferenceTouched.current = true
+                        setPreferenceDraft({
+                          ...preferences,
+                          [key]: key === 'disableSubmoduleRecursion' ? !value : value,
+                        })
+                      }}
+                    />
+                  </Row>
+                ))}
+              </Card>
+              <Card title={t('git.settings.globalConfig')}>
+                <Row label={<GitSettingLabel messageKey="git.settings.editGlobal" />}>
+                  <button
+                    className={settingsButton}
+                    disabled={savingSection || running || gitBusy}
+                    onClick={() => editConfig('global')}
+                  >
+                    <span className="min-w-0 truncate" title={t('common.edit')}>
+                      {t('common.edit')}
+                    </span>
+                  </button>
+                </Row>
+                <Row
+                  label={
+                    <div className="min-w-0">
+                      <GitSettingLabel messageKey="git.settings.globalIgnore" />
+                      {globalIgnore ? (
+                        <p className="mt-1 truncate text-xs text-muted" title={globalIgnore}>
+                          {globalIgnore}
+                        </p>
+                      ) : null}
+                    </div>
+                  }
+                >
+                  <div className="flex gap-2">
                     <button
                       className={settingsButton}
-                      disabled={savingSection || running || gitBusy}
-                      onClick={() => editConfig('global')}
+                      disabled={savingSection || running || gitBusy || !loaded}
+                      onClick={() =>
+                        void run(async () => {
+                          const path = await api.gitChooseGlobalIgnore(
+                            t('git.settings.globalIgnore'),
+                          )
+                          if (path !== null) {
+                            setGlobalIgnore(path)
+                            if (root) await useGit.getState().refresh(root, true)
+                          }
+                        })
+                      }
                     >
-                      <span className="min-w-0 truncate" title={t('common.edit')}>
-                        {t('common.edit')}
+                      <span className="min-w-0 truncate" title={t('git.settings.chooseFile')}>
+                        {t('git.settings.chooseFile')}
                       </span>
                     </button>
-                  </Row>
-                  <Row
-                    label={
-                      <div className="min-w-0">
-                        <GitSettingLabel messageKey="git.settings.globalIgnore" />
-                        {globalIgnore ? (
-                          <p className="mt-1 truncate text-xs text-muted" title={globalIgnore}>
-                            {globalIgnore}
-                          </p>
-                        ) : null}
-                      </div>
-                    }
-                  >
-                    <div className="flex gap-2">
+                    {globalIgnore ? (
                       <button
                         className={settingsButton}
-                        disabled={savingSection || running || gitBusy || !loaded}
+                        disabled={savingSection || running || gitBusy}
+                        onClick={() => editConfig('global-ignore')}
+                      >
+                        <span className="min-w-0 truncate" title={t('common.edit')}>
+                          {t('common.edit')}
+                        </span>
+                      </button>
+                    ) : null}
+                    {globalIgnore ? (
+                      <button
+                        className={`${settingsButton.replace('px-3', 'px-0')} w-7`}
+                        disabled={savingSection || running || gitBusy}
+                        title={t('git.settings.clearIgnore')}
+                        aria-label={t('git.settings.clearIgnore')}
                         onClick={() =>
                           void run(async () => {
-                            const path = await api.gitChooseGlobalIgnore(
-                              t('git.settings.globalIgnore'),
-                            )
-                            if (path !== null) {
-                              setGlobalIgnore(path)
-                              if (root) await useGit.getState().refresh(root, true)
-                            }
+                            setGlobalIgnore(await api.gitClearGlobalIgnore())
+                            if (root) await useGit.getState().refresh(root, true)
                           })
                         }
                       >
-                        <span className="min-w-0 truncate" title={t('git.settings.chooseFile')}>
-                          {t('git.settings.chooseFile')}
-                        </span>
+                        <Icon name="close" size={14} />
                       </button>
-                      {globalIgnore ? (
-                        <button
-                          className={settingsButton}
-                          disabled={savingSection || running || gitBusy}
-                          onClick={() => editConfig('global-ignore')}
-                        >
-                          <span className="min-w-0 truncate" title={t('common.edit')}>
-                            {t('common.edit')}
-                          </span>
-                        </button>
-                      ) : null}
-                      {globalIgnore ? (
-                        <button
-                          className={`${settingsButton.replace('px-3', 'px-0')} w-7`}
-                          disabled={savingSection || running || gitBusy}
-                          title={t('git.settings.clearIgnore')}
-                          aria-label={t('git.settings.clearIgnore')}
-                          onClick={() =>
-                            void run(async () => {
-                              setGlobalIgnore(await api.gitClearGlobalIgnore())
-                              if (root) await useGit.getState().refresh(root, true)
-                            })
-                          }
-                        >
-                          <Icon name="close" size={14} />
-                        </button>
-                      ) : null}
-                    </div>
-                  </Row>
-                </Card>
-                <Card title={t('git.settings.projectConfig')}>
-                  <Row label={<GitSettingLabel messageKey="git.settings.editLocal" />}>
-                    <button
-                      className={settingsButton}
-                      disabled={savingSection || running || gitBusy || !loaded || !root}
-                      onClick={() => editConfig('local')}
-                    >
-                      <span className="min-w-0 truncate" title={t('common.edit')}>
-                        {t('common.edit')}
-                      </span>
-                    </button>
-                  </Row>
-                  <Row label={<GitSettingLabel messageKey="git.settings.editIgnore" />}>
-                    <button
-                      className={settingsButton}
-                      disabled={savingSection || running || gitBusy || !loaded || !root}
-                      onClick={() => editConfig('ignore')}
-                    >
-                      <span className="min-w-0 truncate" title={t('common.edit')}>
-                        {t('common.edit')}
-                      </span>
-                    </button>
-                  </Row>
-                </Card>
-              </>
-            ) : null}
+                    ) : null}
+                  </div>
+                </Row>
+              </Card>
+              <Card title={t('git.settings.projectConfig')}>
+                <Row label={<GitSettingLabel messageKey="git.settings.editLocal" />}>
+                  <button
+                    className={settingsButton}
+                    disabled={savingSection || running || gitBusy || !loaded || !root}
+                    onClick={() => editConfig('local')}
+                  >
+                    <span className="min-w-0 truncate" title={t('common.edit')}>
+                      {t('common.edit')}
+                    </span>
+                  </button>
+                </Row>
+                <Row label={<GitSettingLabel messageKey="git.settings.editIgnore" />}>
+                  <button
+                    className={settingsButton}
+                    disabled={savingSection || running || gitBusy || !loaded || !root}
+                    onClick={() => editConfig('ignore')}
+                  >
+                    <span className="min-w-0 truncate" title={t('common.edit')}>
+                      {t('common.edit')}
+                    </span>
+                  </button>
+                </Row>
+              </Card>
+            </div>
             {section === 'identity' ? (
               <Card>
                 <Row label={<GitSettingLabel messageKey="git.identityMode" />}>
@@ -426,7 +489,6 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                     label={t('git.identityMode')}
                     value={scope}
                     onChange={(value) => {
-                      identityTouched.current = false
                       setScope(value)
                     }}
                     disabled={savingSection || running || gitBusy || !loaded || !root}
@@ -444,7 +506,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       value={useGlobal}
                       disabled={savingSection || running || gitBusy || !loaded}
                       onChange={(value) => {
-                        identityTouched.current = true
+                        editIdentity({ useGlobal: value })
                         setUseGlobal(value)
                       }}
                     />
@@ -466,7 +528,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                         (scope === 'local' && useGlobal)
                       }
                       onChange={(event) => {
-                        identityTouched.current = true
+                        editIdentity({ name: event.target.value })
                         setName(event.target.value)
                       }}
                     />
@@ -487,7 +549,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                         (scope === 'local' && useGlobal)
                       }
                       onChange={(event) => {
-                        identityTouched.current = true
+                        editIdentity({ email: event.target.value })
                         setEmail(event.target.value)
                       }}
                     />
@@ -550,7 +612,10 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       className={`${inputStyle} mt-1`}
                       value={remoteName}
                       disabled={savingSection || running || gitBusy || !loaded || !root}
-                      onChange={(event) => setRemoteName(event.target.value)}
+                      onChange={(event) => {
+                        remoteTouched.current = true
+                        setRemoteName(event.target.value)
+                      }}
                     />
                   </label>
                   <label className="block text-xs text-muted">
@@ -560,7 +625,10 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       className={`${inputStyle} mt-1`}
                       value={url}
                       disabled={savingSection || running || gitBusy || !loaded || !root}
-                      onChange={(event) => setUrl(event.target.value)}
+                      onChange={(event) => {
+                        remoteTouched.current = true
+                        setUrl(event.target.value)
+                      }}
                     />
                   </label>
                 </div>
@@ -636,7 +704,9 @@ export function GitHeaderSettings() {
       >
         <Icon name="settings" size={14} />
       </button>
-      {open ? <GitSettings root={root?.id ?? null} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <GitSettings key={root?.id} root={root?.id ?? null} onClose={() => setOpen(false)} />
+      ) : null}
     </>
   )
 }

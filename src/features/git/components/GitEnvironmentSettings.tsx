@@ -95,7 +95,7 @@ export function GitEnvironmentSettings({
     }
   }, [root, section, refresh])
   const run = async (operation: () => Promise<unknown>) => {
-    if (running || busy) return false
+    if (running || useGit.getState().busy) return false
     setRunning(true)
     useGit.getState().setBusy('settings')
     try {
@@ -164,7 +164,7 @@ export function GitEnvironmentSettings({
         danger: true,
       }))
     )
-      return
+      return false
     return await run(async () => {
       await api.gitSaveCredential(null, {
         url,
@@ -314,7 +314,11 @@ export function GitEnvironmentSettings({
             </button>
             <SettingsSave
               action={async () => {
-                if (url && username && !locked) return await save()
+                if (!password && !newAccount && selected) return true
+                if (!url && !username && !password && !newAccount) return true
+                if (!url || !username) throw new Error(t('git.settings.saveIncomplete'))
+                if (running || useGit.getState().busy) return false
+                return await save()
               }}
             />
           </div>

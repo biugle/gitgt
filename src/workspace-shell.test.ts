@@ -681,6 +681,12 @@ describe('repository shell interactions', () => {
     await vi.waitFor(() => expect(index).toBe(1))
     reads[0].resolve(['main'])
     await vi.waitFor(() => expect(state()).toBe('valid'))
+    expect((form.elements.namedItem('destination') as HTMLInputElement).value).toBe(
+      '/home/test/valid',
+    )
+    expect(boundary.call.mock.calls.some(([command]) => command === 'git_clone_repository')).toBe(
+      false,
+    )
     url.value = 'invalid address'
     url.dispatchEvent(new Event('input'))
     expect(state()).toBe('invalid')

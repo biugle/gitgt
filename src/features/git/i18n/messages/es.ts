@@ -69,6 +69,10 @@ export const es: Record<string, string> = {
   'git.skipHooksOption': 'Omitir hooks de commit',
   'git.commitOptions': 'Opciones del commit',
   'git.settings.title': 'Configuración',
+  'git.settings.saved': 'Configuración guardada',
+  'git.settings.saveFailed':
+    'No se guardaron algunos cambios. Revisa los errores e inténtalo de nuevo.',
+  'git.settings.saveIncomplete': 'Completa los campos obligatorios de las secciones modificadas.',
   'git.settings.general': 'General',
   'git.settings.remotes': 'Remotos',
   'git.settings.globalHint': 'Global · todos los proyectos',
@@ -262,7 +266,7 @@ export const es: Record<string, string> = {
   'git.rebase.message': 'Editar mensaje',
   'git.rebase.squash': 'Combinar con el anterior',
   'git.rebase.drop': 'Excluir commit',
-  'git.rebase.editColumn': 'Editar contenido',
+  'git.rebase.editColumn': 'Editar',
   'git.rebase.amend': 'Pausar para editar contenido',
   'git.rebase.execute': 'Ejecutar rebase',
   'git.rebase.warning':

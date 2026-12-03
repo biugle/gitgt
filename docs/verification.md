@@ -10,17 +10,17 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
-The latest completed local gate on 2026-12-03 passed 74 frontend suites / 263 cases, 31 script cases
-and 168 native cases. Five explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain ignored in the ordinary
+The latest completed local gate on 2026-12-03 passed 75 frontend suites / 267 cases, 31 script cases
+and 171 native cases. Five explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain ignored in the ordinary
 gate. Earlier runs exercised them in an isolated authorized large-history copy; they are not counted
-as part of the latest 168 passing cases. The first-release regression also reran all five successfully
+as part of the latest 171 passing cases. The first-release regression also reran all five successfully
 against an isolated 7438-ref / 1951-tag copy, without mutating the source repository. Private raw logs
 remain outside published source.
 
 | Resource                      | Measured bytes | Approved ceiling |
 | ----------------------------- | -------------: | ---------------: |
-| Desktop startup JS/CSS gzip   |         32,693 |           32,768 |
-| Complete desktop JS/CSS gzip  |        378,976 |          524,288 |
+| Desktop startup JS/CSS gzip   |         32,691 |           32,768 |
+| Complete desktop JS/CSS gzip  |        380,333 |          524,288 |
 | Website JS/CSS gzip           |         43,213 |           49,152 |
 | Six reviewed Demo screenshots |        514,234 |        1,048,576 |
 
@@ -325,3 +325,29 @@ evidence, not a new installer, signed upgrade or Windows/Linux GUI run. Optional
 Knip and AI checks were explicitly skipped for this release. Required source gates were preserved.
 Owned obsolete frontend/test outputs were cleaned; necessary documentation, licenses, compiler
 caches and the accepted development application were retained.
+
+## Clone and configuration save regression
+
+The current source gate passed with the counts and budgets above. A real disposable clone fixture
+verified that pure destination planning, cancelled requests and invalid arguments create no parent
+directory; the explicit clone then created missing parents and copied the committed file. Existing
+destinations remained protected. Frontend regression confirms source validation only fills the
+destination and does not start clone. Configuration regressions verified a single Save across edited
+visited groups, retained drafts after navigation, skipped unchanged values, failed application/Git
+persistence without a success toast, and successful retry. Unvisited groups do not fetch configuration
+data; visited forms and their listeners/reads are released with the dialog. This adds source/native
+evidence, not new target-OS GUI or installer acceptance.
+
+## Version 0.1.4 source acceptance
+
+The complete sequential source gate passed on the prepared 0.1.4 sources. Newly added regression
+coverage exercises clean checkout across added/renamed/deleted branch trees, preservation of actual
+user changes, refusal to overwrite them, stale unrelated history HEAD checkout, moved-ref/rewrite
+guards, branch confirmation/cancellation, detached HEAD follow, filter fallback and retained graph
+content during query replacement. Clone planning/invalid/cancelled requests create no destination;
+explicit clone creates it. Configuration saves edited visited sections together, skips unchanged
+values and reports failed writes with retryable drafts.
+
+The run corrected test-fixture issues before all stages passed. Six existing opt-in native cases
+remain ignored. No new Windows/Linux GUI timings, installer acceptance or signed upgrade was run.
+Knip, AI consistency and optional UI/copy review were skipped at the user's explicit request.

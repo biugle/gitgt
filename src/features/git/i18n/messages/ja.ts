@@ -67,6 +67,10 @@ export const ja: Record<string, string> = {
   'git.skipHooksOption': 'コミットフックをスキップ',
   'git.commitOptions': 'コミットオプション',
   'git.settings.title': '構成',
+  'git.settings.saved': '設定を保存しました',
+  'git.settings.saveFailed':
+    '一部の設定を保存できませんでした。エラーを確認して再試行してください。',
+  'git.settings.saveIncomplete': '変更したセクションの必須項目を入力してください。',
   'git.settings.general': '一般',
   'git.settings.remotes': 'リモート',
   'git.settings.globalHint': 'グローバル · 全プロジェクトに適用',
@@ -261,7 +265,7 @@ export const ja: Record<string, string> = {
   'git.rebase.message': 'メッセージを編集',
   'git.rebase.squash': '前のコミットとまとめる',
   'git.rebase.drop': 'コミットを除外',
-  'git.rebase.editColumn': '内容を編集',
+  'git.rebase.editColumn': '編集',
   'git.rebase.amend': '内容の編集で停止',
   'git.rebase.execute': 'リベースを実行',
   'git.rebase.warning':

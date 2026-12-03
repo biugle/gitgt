@@ -282,3 +282,5 @@ Reference overflow hover text opts into the shared interactive tooltip layer. It
 Tag +N uses a faint dashed neutral border in normal and hover states; branch +N keeps a solid lane-colored border. Both counters remain distinguishable from the adjacent commit subject.
 
 Footer adds Tags and Stashes icon shortcuts after branch sync, opening the same sidebar browsers. A Copy project path icon follows the displayed root. Project tab menus include Copy project path, Open project folder and Open terminal, using explicit OS tools for the authorized project.
+
+The Git configuration dialog uses one Save/Close footer for all edited groups. Group changes retain drafts; unchanged values are skipped. A complete save displays a success toast, and incomplete/failed saves display an error toast with unsaved drafts retained. Hidden visited groups cannot receive keyboard focus; unvisited groups do not mount.

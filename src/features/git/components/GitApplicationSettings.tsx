@@ -104,7 +104,10 @@ export function GitApplicationSettings() {
           </button>
         </div>
       </Row>
-      <SettingsSave action={save} />
+      <SettingsSave
+        action={save}
+        draft={JSON.stringify([enabled, interval, directory, language])}
+      />
     </Card>
   )
 }

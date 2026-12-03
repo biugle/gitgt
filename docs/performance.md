@@ -176,3 +176,10 @@ selection cannot be replaced by a late close. Close promises are removed on sett
 Confirmed Reset All with ordinary untracked removal skips the target-tree collision inventory needed
 only by the keep-untracked variant. It drains mutation output under the existing cap, preserves
 ignored/nested files and confirmed completed commits, and avoids switching an already attached target.
+
+Filter replacement retains the last valid graph until a current-generation page arrives, avoiding
+empty redraws. Search edits only rebuild lane layout when search presence changes or valid data
+arrives; pure SVG graph nodes memoize stable row inputs. Snapshot races retry once with the visible
+anchor, then defer a busy-operation retry until completion. Persistent failures remain visible.
+Checkout follow uses resident rows when possible and otherwise cancellable location reads; no new
+background polling or enlarged cache is introduced. Windows GUI latency still needs target profiling.

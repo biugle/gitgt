@@ -69,6 +69,10 @@ export const ru: Record<string, string> = {
   'git.skipHooksOption': 'Пропустить хуки коммита',
   'git.commitOptions': 'Параметры коммита',
   'git.settings.title': 'Конфигурация',
+  'git.settings.saved': 'Настройки сохранены',
+  'git.settings.saveFailed':
+    'Некоторые изменения не сохранены. Проверьте ошибки и повторите попытку.',
+  'git.settings.saveIncomplete': 'Заполните обязательные поля в изменённых разделах.',
   'git.settings.general': 'Общие',
   'git.settings.remotes': 'Удалённые репозитории',
   'git.settings.globalHint': 'Глобально · для всех проектов',
@@ -261,7 +265,7 @@ export const ru: Record<string, string> = {
   'git.rebase.message': 'Изменить сообщение',
   'git.rebase.squash': 'Объединить с предыдущим коммитом',
   'git.rebase.drop': 'Удалить коммит из истории',
-  'git.rebase.editColumn': 'Править',
+  'git.rebase.editColumn': 'Правка',
   'git.rebase.amend': 'Приостановить для изменения содержимого',
   'git.rebase.execute': 'Выполнить перебазирование',
   'git.rebase.warning':

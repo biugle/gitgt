@@ -3,7 +3,9 @@ import { api, type GitBranches, type GitStatus } from './ipc'
 import { useGit } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
+import { gitGraphJumpTargets, gitGraphFollowTargets } from './gitGraphState'
 import { useUi } from '../store/ui'
+const actualRefresh = useGit.getState().refresh
 const root = '/test/ref-refresh'
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -205,4 +207,37 @@ it('uses one confirmed reset-and-return flow for Reset All and includes untracke
   expect(confirm).toHaveBeenCalledOnce()
   expect(reset).toHaveBeenCalledWith(root, preview, true)
   expect(oldReset).not.toHaveBeenCalled()
+})
+
+it('follows actual branch and detached HEAD switches without treating ordinary commits as checkout', async () => {
+  useWorkspace.setState({ roots: [{ id: root, name: 'Refresh', isGitRepo: true }] })
+  useGit.setState({ refresh: actualRefresh })
+  useGit.getState().forget(root)
+  const status: GitStatus = {
+    isRepo: true,
+    branch: 'main',
+    head: 'a'.repeat(40),
+    ahead: 0,
+    behind: 0,
+    staged: [],
+    changes: [],
+    untracked: [],
+    conflicts: [],
+    operation: null,
+    pendingMessage: '',
+    error: null,
+  }
+  const read = vi.spyOn(api, 'gitStatus').mockResolvedValue(status)
+  await useGit.getState().refresh(root, true)
+  expect(gitGraphJumpTargets.has(root)).toBe(false)
+  read.mockResolvedValue({ ...status, head: 'b'.repeat(40) })
+  await useGit.getState().refresh(root, true)
+  expect(gitGraphJumpTargets.has(root)).toBe(false)
+  read.mockResolvedValue({ ...status, branch: 'feature', head: 'c'.repeat(40) })
+  await useGit.getState().refresh(root, true)
+  expect(gitGraphFollowTargets.get(root)).toBe('c'.repeat(40))
+  read.mockResolvedValue({ ...status, branch: '(detached)', head: 'd'.repeat(40) })
+  await useGit.getState().refresh(root, true)
+  expect(gitGraphJumpTargets.get(root)).toBe('d'.repeat(40))
+  expect(useGit.getState().statuses[root].changes).toEqual([])
 })

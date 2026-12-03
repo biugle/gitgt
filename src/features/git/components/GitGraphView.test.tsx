@@ -73,7 +73,7 @@ it('keeps history position after detached checkout and omits the return-branch b
   vi.spyOn(api, 'gitGraphPage').mockImplementation(async () => page)
   vi.spyOn(api, 'gitGraphLocate').mockImplementation(async () => page)
   vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => ({
-    ...commits.find((c) => c.sha === sha)!,
+    ...(commits.find((c) => c.sha === sha) ?? { ...commits[0], sha }),
     body: '',
     authorTime: 1000,
   }))
@@ -180,6 +180,25 @@ it('keeps history position after detached checkout and omits the return-branch b
         ),
       ),
     )
+    expect(host.textContent).toContain('subject-0')
+    const followed = 'e'.repeat(40)
+    vi.mocked(api.gitGraphLocate).mockImplementation(async (_root, _id, query) =>
+      query.search
+        ? null
+        : { ...page, commits: [...page.commits, { ...commits[8], sha: followed }] },
+    )
+    await act(async () => jumpToGitCommit(root, followed, true))
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(api.gitGraphLocate).toHaveBeenLastCalledWith(
+          root,
+          expect.any(String),
+          expect.objectContaining({ scope: 'all', search: '' }),
+          followed,
+        ),
+      ),
+    )
+    expect(input.value).toBe('')
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

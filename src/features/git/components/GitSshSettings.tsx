@@ -50,7 +50,7 @@ export function GitSshSettings({
         .getState()
         .confirm({ title: t('git.config.confirm'), message: t('git.ssh.replaceCustom') }))
     )
-      return
+      return false
     return await run(() =>
       api.gitSetSshPaths(
         { keyPath: reset ? '' : keyPath, configPath: reset ? '' : configPath },
@@ -146,7 +146,9 @@ export function GitSshSettings({
             </button>
             <SettingsSave
               action={async () => {
-                if (changed && !unavailable) return await save()
+                if (!changed) return true
+                if (choosing) return false
+                return await save()
               }}
             />
           </div>

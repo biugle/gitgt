@@ -90,6 +90,7 @@ export function GitPreviewSettings() {
         </label>
       </Row>
       <SettingsSave
+        draft={JSON.stringify([bytes, lines, images])}
         action={() =>
           settings.patch({
             gitDiffPreviewBytes: bytes,
