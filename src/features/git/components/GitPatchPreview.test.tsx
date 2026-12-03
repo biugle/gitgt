@@ -132,7 +132,7 @@ it('shows ahead and behind together and uses source colors only for multiple rem
       />,
     ),
   )
-  expect(host.querySelector('[title="gitlab/v1"]')?.textContent).toBe('v1')
+  expect(host.querySelector('[title="gitlab/v1"]')?.textContent).toBe('gitlab/v1')
 })
 
 it('never collapses branches into tag overflow and preserves full multi-branch names', async () => {

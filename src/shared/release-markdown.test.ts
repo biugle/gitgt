@@ -31,4 +31,9 @@ describe('release note presentation', () => {
     expect(renderReleaseNotes('x'.repeat(30000)).length).toBe(16007)
     expect(renderReleaseNotes('```\nunfinished')).toBe('<pre><code>unfinished</code></pre>')
   })
+  it('renders copied tab/NBSP bullets as list items without retaining their markers', () => {
+    expect(
+      renderReleaseNotes('-\t中文条目\n-\u00a0Wrapped English\n  continuation\n• 第三条'),
+    ).toBe('<ul><li>中文条目</li><li>Wrapped English continuation</li><li>第三条</li></ul>')
+  })
 })

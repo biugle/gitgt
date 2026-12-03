@@ -146,6 +146,34 @@ it('retains Chinese notes with a body-only updater response', async () => {
   expect(document.querySelector('.release-notes')?.textContent).not.toContain('English body')
 })
 
+it('keeps checks short, gives downloads their own deadline and coalesces rapid progress', async () => {
+  const update = nextUpdate()
+  update.download.mockImplementation(async (progress) => {
+    progress({ event: 'Started', data: { contentLength: 1000 } })
+    for (let i = 0; i < 1000; i++) progress({ event: 'Progress', data: { chunkLength: 1 } })
+  })
+  check.mockResolvedValue(update)
+  const { ShellUpdates } = await import('./shell-updates')
+  const changed = vi.fn()
+  const controller = new ShellUpdates({
+    ready: () => true,
+    changed,
+    flush: async () => {},
+    wait: async () => {},
+  })
+  try {
+    await controller.check()
+    changed.mockClear()
+    await controller.download()
+    expect(check).toHaveBeenCalledWith({ timeout: 15000 })
+    expect(update.download).toHaveBeenCalledWith(expect.any(Function), { timeout: 300000 })
+    expect(changed.mock.calls.length).toBeLessThan(10)
+    expect(changed).toHaveBeenLastCalledWith('downloaded', update.version, '100%')
+  } finally {
+    controller.dispose()
+  }
+})
+
 it('does not restart after updater failure and releases the old update before retrying a current feed', async () => {
   const update = nextUpdate()
   update.download.mockRejectedValueOnce(new Error('verification failed'))

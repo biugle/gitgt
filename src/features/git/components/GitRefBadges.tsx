@@ -76,7 +76,7 @@ export function GitRefBadges({
       const source = origin(ref.name)
       const hasSource = ref.name.startsWith(`${source}/`)
       const tag = hasSource ? ref.name.slice(source.length + 1) : ref.name
-      return `${hasSource && (ref.kind === 'remote' || sources.length > 1) ? `${source}/` : ''}${shortenGitRef(tag, ref.kind === 'remote-tag' ? 10 : 25)}`
+      return `${hasSource ? `${source}/` : ''}${shortenGitRef(tag, ref.kind === 'remote-tag' ? 10 : 25)}`
     }
     return shortenGitRef(ref.name, ref.kind === 'tag' ? 10 : 25)
   }

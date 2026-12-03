@@ -97,3 +97,8 @@ anonymous rate limits; never prefix it with `VITE_` or put it in the repository/
 
 Existing verified downloads remain usable while the live metadata request is pending. A cached
 older release cannot replace a newer verified snapshot.
+
+Android, iOS and unknown systems start without an automatic desktop selection. The platform selector
+remains available for manual macOS/Windows/Linux choice. Without a verified package, the main download
+control is a disabled button with an explanatory tooltip and no fallback URL; choosing a platform
+with an available asset restores its real download link. Selecting platforms does not refetch metadata.

@@ -53,15 +53,15 @@ export function renderReleaseNotes(value: string): string {
     }
     if (/^\s*<!--\s*\/?gitgt-notes:/.test(line)) continue
     const heading = /^\s*#{1,6}\s+(.+?)\s*#*\s*$/.exec(line)
-    const item = /^\s*(?:[-*+] |\d+[.)] )(.+)$/.exec(line)
+    const item = /^\s*(?:([-*+•])[ \t\u00a0]+|(\d+)[.)][ \t\u00a0]+)(.+)$/.exec(line)
     if (heading) {
       flush()
       html += `<h3>${inline(heading[1])}</h3>`
     } else if (item) {
-      const nextKind = /^\s*\d/.test(line) ? 'ol' : 'ul'
+      const nextKind = item[2] ? 'ol' : 'ul'
       if (paragraph.length || (items.length && kind !== nextKind)) flush()
       kind = nextKind
-      items.push(item[1])
+      items.push(item[3])
     } else if (!line.trim()) flush()
     else if (items.length && /^\s+/.test(line)) items[items.length - 1] += ` ${line.trim()}`
     else {

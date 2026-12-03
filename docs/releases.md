@@ -123,6 +123,9 @@ The feed belongs to the configured repository, never this template's source. Run
 off when repository/key setup is absent. Debug builds never check. A manual check only checks. The
 footer version downloads an available update explicitly; after signature verification, “Install update”
 appears next to the footer version and installs/restarts on selection. Settings save before restart.
+Checks time out after 15 seconds. Explicit downloads use a separate five-minute deadline rather than
+inheriting that short check timeout. Progress feedback is deduplicated and throttled to 100 ms, with
+completion retained; disposed windows release resources without attaching late update controls.
 
 About displays the offered update notes and bounded local published release records. Full history stays in the repository
 and release assets. No generated `latest.json`, private keys, installers or historical archives enter the
@@ -147,6 +150,9 @@ download metadata and release records retain English `notes` for compatibility a
 all other locales display English. Changing the interface language selects the retained metadata
 without another network check. Old English-only records remain readable; the 0.1.0 source history
 has been backfilled with authored Chinese notes.
+The bounded Markdown renderer converts hyphen, asterisk, plus and copied bullet markers into actual
+lists, including tab/NBSP separators and wrapped lines. Explicit list markers survive CSS resets in
+both desktop and website; external HTML remains escaped.
 
 The workflow archives both release fragments automatically. For optional local history recovery use
 `rtk proxy node scripts/archive-release.mjs /path/release-fragment.md /path/releases.json /path/release-fragment.zh.md`.

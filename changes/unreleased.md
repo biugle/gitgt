@@ -7,3 +7,8 @@
 - Read current published website downloads through a bounded public endpoint and generate Vercel snapshots automatically, with non-forced GitHub Actions bot archival instead of manual release commits.
 - Preserve Chinese/English notes for body-only updater clients and retain raw notes when the plugin omits the body.
 - Reserve full trailing-action gutters in history and password inputs, prevent placeholder overlap, and keep complete search text available on hover.
+- Always show remote-tag source prefixes, including a single remote, while keeping local tags unprefixed and preserving reference priority.
+- Render copied Markdown bullets as actual update-note lists in desktop and website, with visible list markers after CSS resets.
+- Give update downloads a separate five-minute deadline and coalesce progress feedback while preserving completion and resource cleanup.
+- Deduplicate confirmed repository path aliases without losing tab groups, pinning or linked worktree metadata.
+- Disable unavailable website downloads while retaining manual desktop-platform selection on Android, iOS and unknown systems.

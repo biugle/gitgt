@@ -200,7 +200,8 @@ preference path aligns right; its blue repository link includes an external-navi
 
 Reference emphasis follows current HEAD/branch > other locals > remote HEAD > remote branches >
 local tags > remote tags. Multi-source prefixes have distinct theme-adapted colors; a single source
-keeps uniform remote text and omits tag prefixes. Both ahead/behind metrics appear beside local refs.
+keeps uniform remote text. Remote tags always retain their source prefix so they remain distinguishable
+from local tags, including with one source. Both ahead/behind metrics appear beside local refs.
 Deletion prompts use secondary text with spaces around the brighter, bold target name.
 
 Remote branches use warm emphasis above neutral local/source tags. Multiple source prefixes use subtly tinted blue/violet tones. Ahead and behind occupy separate contrasting bordered badges with direction arrows and spacing, including on the current branch.

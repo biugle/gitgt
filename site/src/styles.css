@@ -249,7 +249,7 @@ main {
   background: var(--accent);
   color: var(--accent-fg);
 }
-.primary:hover {
+.primary:hover:not(:disabled) {
   background: var(--accent-hover);
 }
 .secondary {
@@ -878,6 +878,7 @@ body.dialog-fallback-active::before {
   margin: 12px 0;
 }
 .release-content ul {
+  list-style: disc outside;
   padding-left: 20px;
   margin: 12px 0;
 }
@@ -989,6 +990,7 @@ summary:focus-visible {
   overflow-wrap: anywhere;
 }
 .release-content ol {
+  list-style: decimal outside;
   padding-left: 20px;
 }
 .release-content pre {

@@ -289,7 +289,8 @@ authentication and unsafe lock states are reported rather than force-cleared.
 
 Fetch updates `refs/remotes/<source>/*` and replaceable `refs/gitgt/remote-tags/<source>/*` caches,
 including remote HEAD. It never force-updates user local tags. History distinguishes local and remote
-tags; the single-source remote tag omits its prefix, while multiple-source prefixes use distinct colors.
+tags; remote tags always retain their source prefix, including with one source. Multiple-source prefixes
+use subtly distinct colors. Local tags remain unprefixed; the tag-name limit and middle ellipsis remain.
 The visual hierarchy is current HEAD/branch, other local branches, remote HEAD, remote branches,
 local tags, then remote tags. Ahead and behind are both displayed with stronger current-branch contrast.
 Source selection now follows the date-order control.

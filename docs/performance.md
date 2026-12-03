@@ -18,6 +18,9 @@ Git history is paged with a retained-page ceiling, and changed-file/diff/process
 ## Shell resources
 
 - Official window/updater bridges load on demand. Updates register only when configured for releases; the automatic-check preference defaults on for configured releases and checks run at most once per startup/day, never on an interval.
+- Update checks have a 15-second deadline; explicit downloads override it with five minutes. Download
+  feedback coalesces repeated values and throttles intermediate changes to 100 ms, preserving completion.
+  Disposal releases the updater resource and ignores late feedback without introducing a polling timer.
 - Preferences are capped by `preferences.maxBytes` (128 KiB). Native writes serialize and atomically replace flushed temporary files.
 - Native dialogs open on request. Settings HTTPS import reuses the updater TLS stack and reads timed, bounded JSON.
 - Closing the last window ends the app. No invisible tray service remains.

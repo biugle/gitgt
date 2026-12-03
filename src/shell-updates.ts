@@ -60,21 +60,36 @@ export class ShellUpdates {
   }
   async download() {
     if (!this.update || this.state !== 'available' || this.disposed) return
+    const update = this.update
     this.state = 'downloading'
     this.progress = ''
     this.changed()
     let downloaded = 0,
-      total = 0
+      total = 0,
+      lastFeedback = -Infinity
     const progress = (event: DownloadEvent) => {
       if (event.event === 'Started') total = event.data.contentLength ?? 0
       if (event.event === 'Progress') downloaded += event.data.chunkLength
-      this.progress = total
+      const next = total
         ? `${Math.min(100, Math.round((downloaded / total) * 100))}%`
         : `${Math.round(downloaded / 1024)} KB`
+      const now = performance.now()
+      if (
+        next === this.progress ||
+        (event.event !== 'Finished' && next !== '100%' && now - lastFeedback < 100)
+      )
+        return
+      this.progress = next
+      lastFeedback = now
       this.changed()
     }
     try {
-      await this.update.download(progress)
+      // The check deadline is inherited by the SDK unless the download overrides it.
+      await update.download(progress, { timeout: 300000 })
+      if (this.disposed) {
+        await update.close().catch(() => {})
+        return
+      }
       this.state = 'downloaded'
     } catch {
       this.state = 'error'
@@ -98,6 +113,6 @@ export class ShellUpdates {
   }
   dispose() {
     this.disposed = true
-    if (this.update) void this.update.close()
+    if (this.update) void this.update.close().catch(() => {})
   }
 }

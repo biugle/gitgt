@@ -89,8 +89,64 @@ it('uses real platform downloads and retains the selected OS when the wall is in
   const select = document.querySelector<HTMLSelectElement>('[data-platform]')!
   select.value = 'windows'
   select.dispatchEvent(new Event('change', { bubbles: true }))
-  expect(document.querySelector('[data-primary-download]')?.getAttribute('href')).toBe('#download')
+  expect(document.querySelector<HTMLButtonElement>('[data-primary-download]')?.disabled).toBe(true)
+  expect(document.querySelector('[data-primary-download]')?.hasAttribute('href')).toBe(false)
 })
+it.each([
+  'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile',
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
+  'Unknown operating system',
+])(
+  'lets unsupported systems choose a desktop download through the visible selector: %s',
+  async (userAgent) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(
+        async () =>
+          new Response(
+            JSON.stringify({
+              version: '0.1.0',
+              local: true,
+              assets: [
+                { name: 'GitGT_x64-setup.exe', url: 'downloads/GitGT_x64-setup.exe', size: 1000 },
+              ],
+            }),
+          ),
+      ),
+    )
+    dispose = (await import('./main')).disposeWebsite
+    await vi.waitFor(() =>
+      expect(document.querySelector('#download .download-link')).not.toBeNull(),
+    )
+    expect(document.querySelector<HTMLButtonElement>('[data-primary-download]')!.disabled).toBe(
+      true,
+    )
+    expect(document.querySelector('[data-primary-download]')?.hasAttribute('href')).toBe(false)
+    const trigger = document.querySelector<HTMLButtonElement>('button[data-platform]')!
+    expect(trigger.disabled).toBe(false)
+    trigger.click()
+    const option = Array.from(
+      document.querySelectorAll<HTMLElement>('.select-menu [role="option"]'),
+    ).find((item) => item.textContent === 'Windows')!
+    option.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }))
+    option.click()
+    expect(document.querySelector<HTMLSelectElement>('select[data-platform]')!.value).toBe(
+      'windows',
+    )
+    expect(document.querySelector('[data-primary-download]')?.getAttribute('href')).toBe(
+      'downloads/GitGT_x64-setup.exe',
+    )
+    expect(document.querySelector('.platform[data-current-platform] h3')?.textContent).toBe(
+      'Windows',
+    )
+    expect(
+      document
+        .querySelector<HTMLButtonElement>('button[data-platform]')
+        ?.getAttribute('aria-expanded'),
+    ).toBe('false')
+  },
+)
 it('keeps website Chinese keys and language placeholders aligned', async () => {
   await Promise.all(LOCALES.map((locale) => loadCatalog(locale.id)))
   const keys = Object.keys(catalogs['zh-CN']!) as Key[]

@@ -32,6 +32,10 @@ Migration copies Git behavior from the source project without its code editor, A
 
 Git actions refresh affected status/references after completion. A tab stores compact identity/view preferences; hidden views do not retain full diff or history pages. Window disposal cancels feature reads and releases resources. Multiple worktree tabs represent separate working directories even when they share Git objects.
 
+Native repository open results establish canonical path identity. Confirmed path aliases are remapped
+and deduplicated in tabs/recents while retaining group, pinning and linked worktree metadata. The alias
+helper loads only when native open returns a different root; path spelling alone never proves identity.
+
 ## Shell and settings
 
 Product configuration is one source. Native settings live under the OS application config directory scoped by identifier. Missing known preference fields use defaults independently; unknown fields survive import/export. Native read failures block saving defaults over unread data. Writes are serialized and bounded, with a latest-write frontend state and close-before-destroy saving.

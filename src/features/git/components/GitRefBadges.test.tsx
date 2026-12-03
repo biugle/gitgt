@@ -57,6 +57,8 @@ it('keeps the complete reference priority while using the commit lane hue for br
     expect(labels[2].className).toContain('git-branch-remote-head')
     expect(labels[3].className).toContain('git-branch-remote')
     expect(labels[4].style.getPropertyValue('--git-ref-color')).toBe('')
+    expect(labels[4].textContent).toBe('v1')
+    expect(labels[5].textContent).toBe('origin/v1')
     expect(labels[0].querySelectorAll('[data-tracking]')).toHaveLength(2)
   } finally {
     await act(async () => renderer.unmount())

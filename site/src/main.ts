@@ -120,7 +120,7 @@ function downloadAction(): string {
           `<option value="${value}" ${platform === value ? 'selected' : ''}>${label}</option>`,
       )
       .join('')}</select>
-    <a class="button primary" data-primary-download href="${asset ? h(asset.url) : '#download'}" ${asset && manifest.local ? 'download' : ''}>${h(t(asset ? '下载平台' : '查看下载', { platform: platform ? platformLabels[platform] : '' }))}${icon('arrow', 18)}</a>
+    ${asset ? `<a class="button primary" data-primary-download href="${h(asset.url)}" ${manifest.local ? 'download' : ''}>${h(t('下载平台', { platform: platformLabels[platform!] }))}${icon('arrow', 18)}</a>` : `<button type="button" class="button primary" data-primary-download disabled data-tip="${h(t(hint, { version: manifest.version ?? '' }))}">${h(platform ? t('下载平台', { platform: platformLabels[platform] }) : t('下载'))}${icon('arrow', 18)}</button>`}
     <p>${h(t(hint, { version: manifest.version ?? '' }))}</p>
   </div>`
 }

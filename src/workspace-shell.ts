@@ -428,14 +428,16 @@ export class WorkspaceShell {
       const info = await nativeCall<RepositoryInfo>('git_open_repository', { path: candidate.root })
       acquired = info.root
       this.grants.add(info.root)
+      const aliases =
+        candidate.root !== info.root ? await import('./lib/workspace-alias') : undefined
       if (this.disposed || epoch !== this.openEpoch) {
-        if (!this.state.tabs.some((t) => t.root === info.root)) {
+        if (!this.state.tabs.some((t) => t.root === info.root || t.root === candidate.root)) {
           this.grants.delete(info.root)
           await nativeCall('git_close_repository', { root: info.root }).catch(() => {})
         }
         return
       }
-      this.grants.add(info.root)
+      if (aliases) this.state = aliases.resolveWorkspaceAlias(this.state, candidate.root, info.root)
       const existing = this.state.tabs.find((r) => r.root === info.root)
       const repo: Repository = {
         id: existing?.id || candidate.id || this.newId(),

@@ -386,6 +386,12 @@
   .release-notes .release-content :is(ul, ol) {
     padding-left: 20px;
   }
+  .release-notes .release-content ul {
+    list-style: disc outside;
+  }
+  .release-notes .release-content ol {
+    list-style: decimal outside;
+  }
   .release-notes .release-content li + li {
     margin-top: 4px;
   }

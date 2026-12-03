@@ -10,7 +10,7 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
-The latest completed local gate on 2026-12-03 passed 67 frontend suites / 221 cases, 28 script cases
+The latest completed local gate on 2026-12-03 passed 70 frontend suites / 237 cases, 31 script cases
 and 160 native cases. Five explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain ignored in the ordinary
 gate. Earlier runs exercised them in an isolated authorized large-history copy; they are not counted
 as part of the latest 160 passing cases. The first-release regression also reran all five successfully
@@ -19,9 +19,9 @@ remain outside published source.
 
 | Resource                      | Measured bytes | Approved ceiling |
 | ----------------------------- | -------------: | ---------------: |
-| Desktop startup JS/CSS gzip   |         32,604 |           32,768 |
-| Complete desktop JS/CSS gzip  |        371,146 |          524,288 |
-| Website JS/CSS gzip           |         42,856 |           49,152 |
+| Desktop startup JS/CSS gzip   |         32,680 |           32,768 |
+| Complete desktop JS/CSS gzip  |        371,762 |          524,288 |
+| Website JS/CSS gzip           |         42,463 |           49,152 |
 | Six reviewed Demo screenshots |        514,234 |        1,048,576 |
 
 These are compressed resource sizes, not process memory measurements. Re-run the production gate
@@ -234,3 +234,29 @@ WebView helpers; it is a scoped observation rather than proof of no leak in ever
 The empty file state now retains the lower commit form; this presentation change introduces no
 new submission constraints. Rebase/history timestamp tracks were widened to show common full
 formats by default, preserving manual narrow columns and complete time tooltips.
+
+## v0.1.2 macOS walkthrough
+
+The current optimized arm64 GitGT Dev 0.1.2 application built as an 8.56-MiB bundle and its complete
+ad-hoc signature verified. Actual macOS acceptance used a disposable repository with 450 invented
+commits, 82 initial local branches, 40 tags and one local bare remote. It exercised canonical-path
+tab deduplication, nonresident branch-tip navigation, staging two files, successful local commit,
+clean upper file state with the lower commit form retained, branch checkout without a redundant
+prompt, worktree creation, tab close retaining the worktree, reopening, and confirmed full restart.
+English Default Dark/Light, search alignment and local/source tag distinction were inspected.
+
+Observed native-process RSS during this walkthrough was approximately 44–71 MiB. Valid native UI
+actions returned without a confirmed freeze; one nonresident navigation measurement was 886 ms,
+including automation/accessibility overhead. These are scoped observations, not full WebView memory
+or a cross-platform latency/leak guarantee. Windows/Linux GUI profiling and Intel macOS interaction
+remain target-environment checks. Source review confirmed normal Windows reads do not launch taskkill;
+timeouts/cancellation still terminate live children, and Unix pipe-helper cleanup remains.
+
+The process exited normally, the original development preferences were restored byte-for-byte, and
+the global Git configuration file hash matched its pre-walkthrough value. The owned Demo repository
+and worktrees were removed; production preferences and user repositories were not used for mutations.
+
+Website regressions cover Android/iPhone/unknown-system detection, disabled unavailable downloads and
+manual selection through the visible shared dropdown. Real browser acceptance at desktop and 390px
+width switched Windows/Linux links, found no horizontal overflow, and confirmed disc list markers
+for published Chinese update notes. This is browser-width acceptance, not an actual Android device run.
