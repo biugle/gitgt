@@ -3,7 +3,7 @@
 `src/lib/settings.ts` owns schema version 2, defaults and independent normalization. Font choices,
 typography bounds and file size come from `app.config.json`. The settings renderer and CSS load on demand
 from `src/views/settings.ts` to render compact groups; `appearance.ts` applies the shared palette and typography properties to shell and Git
-views. Appbox owns platform persistence and window integration rather than the desktop visual design.
+views. The native shell owns platform persistence and window integration rather than the desktop visual design.
 
 Appearance mode (`appearance`) is independent from day/night palette IDs (`themeLight`, `themeDark`).
 the shared 21 palettes are recorded in `src/theme/registry.json`, with local UI data under
@@ -70,7 +70,7 @@ clamps to the viewport, and closes on outside interaction, scroll, resize or key
 explicitly focuses its trigger when opened. Safari/WKWebView does not always focus
 buttons on pointer or accessibility activation, so keyboard selection must not rely on browser defaults.
 
-Git-domain preferences keep the shared stable field contracts (preview limits, lightweight mode, Git language, commit templates and graph density) and save through the same shell preference boundary. Its catalogs live in `src/features/git/i18n/`; non-English Git catalogs load on demand. Migrated Git message keys remain compatible with their source rather than renaming IPC/JSON identifiers. The system settings language selector is the only language entry point. Git pages, actions, dialogs, errors, dates and numbers all follow application `locale`; legacy `gitLocale` data is inert and cannot override it. Each complete Git catalog lives in its own `src/features/git/i18n/messages/<locale>.ts` and loads only when selected. There is no eager multi-language extras table or partial French/Russian overlay.
+Git-domain preferences keep the shared stable field contracts (preview limits, Git language, commit templates and graph density) and save through the same shell preference boundary. Its catalogs live in `src/features/git/i18n/`; non-English Git catalogs load on demand. Migrated Git message keys remain compatible with their source rather than renaming IPC/JSON identifiers. System settings controls the shell language. Git Configuration separately controls `gitLocale`, defaulting to `system` (follow application language). Git pages, actions, dialogs, errors, dates and numbers use that override when supported; the Git root owns its `lang` attribute and never changes the shell document language. Unknown future Git locale values remain preserved and fall back to application language. Each complete Git catalog lives in its own `src/features/git/i18n/messages/<locale>.ts` and loads only when selected. There is no eager multi-language extras table or partial French/Russian overlay.
 
 Same-section preference changes preserve the content scroll and focused control; section navigation
 starts at the top. Global/project Git signing lives in Git's configuration, not the app preference JSON.
@@ -114,6 +114,8 @@ until a folder is selected; foreground startup/focus checks its due time without
 bounded and atomic, use only the configured existing folder and refuse a symlink output file. Failures are
 visible. About uses the canonical logo, actual version, complete preference path, configured project link,
 update controls and only the currently offered update notes. Installation appears immediately to the right of the footer version.
+Offered release notes use Chinese for both Chinese interface locales and English for every other
+locale. A language switch selects the retained bilingual metadata without rechecking the update feed.
 Default Light/Default Dark are the displayed names; existing palette IDs remain compatible with saved data.
 
 Global Git preference controls use Switches. Existing numeric/extended Git modes remain unchanged
@@ -140,3 +142,22 @@ repository is configured; it never activates publication or updater feeds.
 Development has separate preference/cache paths from production. Explicit settings import/export is a
 user action; neither channel automatically reads or copies the other's preferences. Legacy default-light
 palette choices migrate to the current identity without changing other manual/future preferences.
+
+Update notes render the same safe Markdown subset as the website instead of displaying raw Markdown. Language selection happens before rendering; no rendering dependency or extra update request is added.
+
+The lightweight-mode setting is no longer exposed. Legacy values remain in exported preferences for compatibility but do not reduce the Git view limits; automatic paging, cancellation and inactive-view reclamation remain enabled. Reduced motion remains available.
+
+## Date display and text focus
+
+System settings owns one date-format preference: system, ISO, year/month/day, day/month/year,
+month/day/year with 12-hour time, or dotted day/month/year. Full dates across the shell and Git
+use that format and their owning locale. History retains Today/Yesterday with a full timestamp
+tooltip. Unknown future formats remain saved and render using the system fallback.
+Keyboard/programmatic text focus places the caret at the end; explicit pointer placement and
+restored selection ranges remain authoritative.
+
+OpenPGP configuration can search installed signing keys and display public fingerprint, identity,
+algorithm and validity metadata. No private material is read or exported. Expired/revoked/non-signing
+keys are unavailable; manual fingerprints and SSH signing remain supported. Default GPG resolution
+checks executable PATH/common installation locations, without writing Git configuration or creating
+a missing user keyring. Per-commit signing remains explicit and failures never fall back to unsigned.

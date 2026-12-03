@@ -106,12 +106,18 @@ export default function GitFetchDialog({ root, onClose }: { root: string; onClos
       <div
         ref={dialog}
         role="dialog"
+        data-git-dialog
         aria-modal="true"
         aria-label={t('git.fetchBranch')}
         className="max-h-[calc(100vh-32px)] w-[640px] max-w-full overflow-auto rounded-dialog border border-line bg-bg shadow-dialog"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <h2 className="px-4 py-3 text-md font-semibold">{t('git.fetchBranch')}</h2>
+        <h2
+          className="px-4 py-3 text-md font-semibold min-w-0 truncate"
+          title={t('git.fetchBranch')}
+        >
+          {t('git.fetchBranch')}
+        </h2>
         <fieldset className="m-0 space-y-1 border-0 px-4 py-2" disabled={busy || !options}>
           {(
             [
@@ -148,14 +154,18 @@ export default function GitFetchDialog({ root, onClose }: { root: string; onClos
         ) : null}
         <div className="flex justify-end gap-2 px-4 py-3">
           <button className={settingsButton} disabled={busy} onClick={onClose}>
-            {t('common.cancel')}
+            <span className="min-w-0 truncate" title={t('common.cancel')}>
+              {t('common.cancel')}
+            </span>
           </button>
           <button
             className={`${settingsButton} git-button-primary`}
             disabled={busy || !options || !remote}
             onClick={() => void submit()}
           >
-            {t('common.ok')}
+            <span className="min-w-0 truncate" title={t('common.ok')}>
+              {t('common.ok')}
+            </span>
           </button>
         </div>
       </div>

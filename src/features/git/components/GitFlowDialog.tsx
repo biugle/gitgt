@@ -116,7 +116,7 @@ export default function GitFlowDialog({ root, onClose }: { root: string; onClose
   }
   const row = (label: string, control: React.ReactNode) => (
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] items-center gap-4">
-      <span className="min-w-0" title={label}>
+      <span className="git-label-two min-w-0" title={label}>
         {label}
       </span>
       {control}
@@ -135,7 +135,9 @@ export default function GitFlowDialog({ root, onClose }: { root: string; onClose
               className={settingsButton}
               onClick={() => void execute('clear')}
             >
-              {t('清除待完成流程')}
+              <span className="min-w-0 truncate" title={t('清除待完成流程')}>
+                {t('清除待完成流程')}
+              </span>
             </button>
           ) : null}
           <button
@@ -150,15 +152,28 @@ export default function GitFlowDialog({ root, onClose }: { root: string; onClose
             className={settingsButton}
             onClick={() => void execute(!info?.configured ? 'initialize' : tab)}
           >
-            {t(
-              !info?.configured
-                ? '初始化 Git-flow'
-                : tab === 'start'
-                  ? '开始 Git-flow'
-                  : info.pending
-                    ? '继续 Git-flow'
-                    : '完成 Git-flow',
-            )}
+            <span
+              className="min-w-0 truncate"
+              title={t(
+                !info?.configured
+                  ? '初始化 Git-flow'
+                  : tab === 'start'
+                    ? '开始 Git-flow'
+                    : info.pending
+                      ? '继续 Git-flow'
+                      : '完成 Git-flow',
+              )}
+            >
+              {t(
+                !info?.configured
+                  ? '初始化 Git-flow'
+                  : tab === 'start'
+                    ? '开始 Git-flow'
+                    : info.pending
+                      ? '继续 Git-flow'
+                      : '完成 Git-flow',
+              )}
+            </span>
           </button>
         </>
       }

@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
-import { BranchMenu, searchBranches, selectRecentBranches } from './BranchMenu'
+import { BranchMenu } from './BranchMenu'
 import { GitWorkspace } from '../GitWorkspace'
 import { useGit } from '../store/git'
 import { api, type GitBranch } from '../lib/ipc'
@@ -58,6 +58,19 @@ beforeEach(() => {
     loadPreferences: vi.fn(async () => {}),
     loadProjectPreferences: vi.fn(async () => {}),
   })
+  vi.spyOn(api, 'gitBranchPage').mockImplementation(
+    async (_root, _request, _cursor, _search, remoteOnly) => ({
+      ...useGit.getState().branches[root]!,
+      head: 'a'.repeat(40),
+      remotes: [],
+      hasMore: false,
+      nextCursor: '',
+      branches: useGit
+        .getState()
+        .branches[root]!.branches.filter((branch) => !remoteOnly || branch.kind === 'remote'),
+    }),
+  )
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
 })
 afterEach(async () => {
   await act(async () => renderer.unmount())
@@ -65,15 +78,6 @@ afterEach(async () => {
   useGit.setState(initial, true)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-})
-it('pins an old current branch and searches beyond the bounded recent group', () => {
-  const all = [
-    branch('main', 'local', true, 0),
-    ...Array.from({ length: 40 }, (_, i) => branch(`feature/${i}`, 'local', false, i + 1)),
-  ]
-  expect(selectRecentBranches(all)).toHaveLength(10)
-  expect(selectRecentBranches(all)[0].name).toBe('main')
-  expect(searchBranches(all, 'feature/1').map((b) => b.name)).toContain('feature/1')
 })
 it('opens remote-only search, does not offer local creation and preserves click/context actions', async () => {
   const close = vi.fn(),
@@ -183,4 +187,53 @@ it('resolves abbreviated branch IDs, ignores stale replies and leaves history fi
   expect(gitGraphNavigation.get(root)).toBe(previous)
   gitGraphJumpTargets.delete(root)
   gitGraphNavigation.delete(root)
+})
+
+it('does not read ahead without scrolling and never transfers an evicted highlight to another ref', async () => {
+  const pick = vi.fn()
+  vi.mocked(api.gitBranchPage).mockImplementation(async (_root, _token, cursor) => {
+    const page = cursor ? Number(cursor) : 0
+    return {
+      head: 'a'.repeat(40),
+      current: '',
+      detached: false,
+      remotes: [],
+      branches: Array.from({ length: 100 }, (_, at) => branch(`branch-${page * 100 + at}`)),
+      hasMore: page < 4,
+      nextCursor: String(page + 1),
+    }
+  })
+  await act(async () =>
+    renderer.render(<BranchMenu root={root} onClose={() => {}} onPick={pick} actions={() => []} />),
+  )
+  expect(api.gitBranchPage).toHaveBeenCalledOnce()
+  const first = host.querySelector<HTMLButtonElement>('button[title="branch-0"]')!
+  await act(async () => first.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
+  const list = host.querySelector<HTMLDivElement>('[role="list"]')!
+  Object.defineProperties(list, {
+    clientHeight: { value: 300 },
+    scrollHeight: {
+      get: () => Number((list.firstElementChild as HTMLElement).style.height.replace('px', '')),
+    },
+  })
+  for (let index = 0; index < 3; index++) {
+    await act(async () => {
+      list.scrollTop = list.scrollHeight - 300
+      list.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+  }
+  expect(api.gitBranchPage).toHaveBeenCalledTimes(4)
+  expect(host.querySelector('[data-active="true"]')).toBeNull()
+  const input = host.querySelector<HTMLInputElement>('input')!
+  await act(async () =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+  )
+  expect(pick).not.toHaveBeenCalled()
+  await act(async () =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+  )
+  await act(async () =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+  )
+  expect(pick).toHaveBeenCalledWith(expect.objectContaining({ name: 'branch-100' }))
 })

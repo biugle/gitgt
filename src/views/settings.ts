@@ -1,4 +1,6 @@
 import './settings.css'
+import { renderReleaseNotes } from '../shared/release-markdown'
+import { DATE_FORMATS } from '../shared/date-format'
 import type { UpdateState } from '../shell-updates'
 import {
   appearance as productAppearance,
@@ -61,7 +63,7 @@ function updatesView(context: Context) {
         : updateState === 'available'
           ? t('发现新版本', { version: updateVersion })
           : ''
-  return `<div class="about-update-controls">${updateState === 'downloaded' ? `<span role="status">${h(repositoryText(preferences.locale, '更新已下载'))}</span>` : `<button class="button secondary" data-update title="${h(hint)}" ${!info.updatesReady || busy ? 'disabled' : ''}>${icon('refresh', 15)}${h(updateState === 'available' ? label : t(label as Key, { progress: updateProgress }))}</button>`}${hint ? `<p class="update-state" ${updateState === 'error' ? 'role="alert"' : 'role="status"'}>${h(hint)}</p>` : ''}</div>${['available', 'downloading', 'downloaded', 'installing'].includes(updateState) && updateNotes ? `<div class="release-notes"><h3>${h(t('本次更新'))} · v${h(updateVersion)}</h3><p>${h(updateNotes)}</p></div>` : ''}`
+  return `<div class="about-update-controls">${updateState === 'downloaded' ? `<span role="status">${h(repositoryText(preferences.locale, '更新已下载'))}</span>` : `<button class="button secondary" data-update title="${h(hint)}" ${!info.updatesReady || busy ? 'disabled' : ''}>${icon('refresh', 15)}${h(updateState === 'available' ? label : t(label as Key, { progress: updateProgress }))}</button>`}${hint ? `<p class="update-state" ${updateState === 'error' ? 'role="alert"' : 'role="status"'}>${h(hint)}</p>` : ''}</div>${['available', 'downloading', 'downloaded', 'installing'].includes(updateState) && updateNotes ? `<div class="release-notes"><h3>${h(t('本次更新'))} · v${h(updateVersion)}</h3><div class="release-content">${renderReleaseNotes(updateNotes)}</div></div>` : ''}`
 }
 
 export function renderSettings(context: Context): string {
@@ -176,12 +178,7 @@ export function renderSettings(context: Context): string {
     )
     content += card('', row(h(t('减少动态效果')), toggle('reduceMotion', '减少动态效果')))
   } else if (section === 'general') {
-    content = `<div class="settings-group">${row(h(t('语言')), `<select data-language aria-label="${h(t('语言'))}">${LOCALES.map((locale) => `<option value="${locale.id}" ${p.locale === locale.id ? 'selected' : ''}>${locale.label}</option>`).join('')}</select>`)}${row(h(t('启动时检查更新')), toggle('checkUpdatesOnLaunch', '启动时检查更新', !info.updatesReady || loadFailed))}</div>`
-    const lightLabel = repositoryText(p.locale, '轻量模式')
-    content += row(
-      h(lightLabel),
-      `<button class="switch" role="switch" aria-label="${h(lightLabel)}" aria-checked="${p.lightweightMode}" data-switch="lightweightMode" ${loadFailed ? 'disabled' : ''}><span></span></button>`,
-    )
+    content = `<div class="settings-group">${row(h(t('语言')), `<select data-language aria-label="${h(t('语言'))}">${LOCALES.map((locale) => `<option value="${locale.id}" ${p.locale === locale.id ? 'selected' : ''}>${locale.label}</option>`).join('')}</select>`)}${row(h(t('日期格式')), `<select data-date-format aria-label="${h(t('日期格式'))}">${DATE_FORMATS.map((format) => `<option value="${format.id}" ${p.dateFormat === format.id ? 'selected' : ''}>${h(format.id === 'system' ? t('跟随系统') : format.label)}</option>`).join('')}</select>`)}${row(h(t('启动时检查更新')), toggle('checkUpdatesOnLaunch', '启动时检查更新', !info.updatesReady || loadFailed))}</div>`
   } else if (section === 'configuration') {
     const exportDisabled = context.transferBusy || loadFailed ? 'disabled' : ''
     const disabled = context.transferBusy ? 'disabled' : ''

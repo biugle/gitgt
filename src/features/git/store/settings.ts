@@ -9,6 +9,7 @@ import { normalizeCommitTemplates } from '../lib/commitMessages'
 import { useUi } from './ui'
 export type GraphDensity = 'compact' | 'default' | 'comfortable'
 type Settings = {
+  gitLocale: string
   gitRepositoryViews: Record<string, RepositoryView>
   gitAutoRefresh: boolean
   gitRefreshIntervalSeconds: number
@@ -25,6 +26,7 @@ type Settings = {
   patch: (patch: Partial<Omit<Settings, 'patch'>>) => Promise<boolean>
 }
 const defaults = {
+  gitLocale: DEFAULT_PREFERENCES.gitLocale,
   gitRepositoryViews: DEFAULT_PREFERENCES.gitRepositoryViews,
   gitAutoRefresh: DEFAULT_PREFERENCES.gitAutoRefresh,
   gitRefreshIntervalSeconds: DEFAULT_PREFERENCES.gitRefreshIntervalSeconds,
@@ -42,6 +44,7 @@ const defaults = {
 function normalize(raw: Record<string, unknown>) {
   const shared = normalizePreferences(raw)
   return {
+    gitLocale: shared.gitLocale,
     gitRepositoryViews: shared.gitRepositoryViews,
     gitAutoRefresh: shared.gitAutoRefresh,
     gitRefreshIntervalSeconds: shared.gitRefreshIntervalSeconds,
@@ -56,7 +59,7 @@ function normalize(raw: Record<string, unknown>) {
       typeof raw.gitDiffPreviewLines === 'number'
         ? Math.max(preview.lines.min, Math.min(preview.lines.max, raw.gitDiffPreviewLines))
         : defaults.gitDiffPreviewLines,
-    lightweightMode: typeof raw.lightweightMode === 'boolean' ? raw.lightweightMode : false,
+    lightweightMode: false,
     commitMessageTemplates: normalizeCommitTemplates(raw.commitMessageTemplates),
     gitSearchTemplates: normalizeSavedSearches(raw.gitSearchTemplates),
     sidebarVisible: true,
@@ -73,7 +76,10 @@ export const useSettings = create<Settings>((set) => ({
     delete persistent.sidebarVisible
     return shellApi
       .patchPreferences(persistent)
-      .then(() => true)
+      .then((saved) => {
+        receiveGitSettings(saved)
+        return true
+      })
       .catch((error) => {
         useUi.getState().toast(error instanceof Error ? error.message : String(error), 'error')
         return false
@@ -85,7 +91,7 @@ export async function loadGitSettings(
   active: () => boolean = () => true,
 ) {
   const raw = await shellApi.loadPreferences()
-  const effective = isLocale(locale) ? locale : 'en'
+  const effective = resolveGitLocale(raw, locale)
   if (!active()) return effective
   useSettings.setState(normalize(raw))
   applyLocale(effective)
@@ -93,11 +99,18 @@ export async function loadGitSettings(
 }
 export function receiveGitSettings(raw: Record<string, unknown>) {
   useSettings.setState(normalize(raw))
-  applyLocale(
-    isLocale(raw.locale)
+  applyLocale(resolveGitLocale(raw))
+}
+
+export function resolveGitLocale(
+  raw: Record<string, unknown>,
+  fallback = document.documentElement.lang,
+) {
+  return isLocale(raw.gitLocale)
+    ? raw.gitLocale
+    : isLocale(raw.locale)
       ? raw.locale
-      : isLocale(document.documentElement.lang)
-        ? document.documentElement.lang
-        : 'en',
-  )
+      : isLocale(fallback)
+        ? fallback
+        : 'en'
 }

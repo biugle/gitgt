@@ -118,8 +118,8 @@ export async function configure(args = []) {
   await write(
     'index.html',
     readFileSync(resolve(root, 'index.html'), 'utf8').replace(
-      /<meta name="appbox-id" content="[^"]*"\s*\/>/,
-      `<meta name="appbox-id" content="${config.identifier}" />`,
+      /<meta name="gitgt-id" content="[^"]*"\s*\/>/,
+      `<meta name="gitgt-id" content="${config.identifier}" />`,
     ),
   )
   const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
@@ -181,7 +181,7 @@ export async function configure(args = []) {
     },
     bundle: {
       active: true,
-      targets: 'all',
+      targets: mac ? ['app', 'dmg'] : process.platform === 'win32' ? ['nsis'] : ['appimage'],
       createUpdaterArtifacts: config.updates.enabled,
       icon: [
         'icons/32x32.png',

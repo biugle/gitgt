@@ -105,18 +105,22 @@ export function GitRepairDialog({ root, onClose }: { root: string; onClose: () =
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5">
       <div
         role="dialog"
+        data-git-dialog
         aria-modal="true"
         aria-label={t('git.repair.title')}
         className="flex max-h-[85vh] w-[760px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
       >
-        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-          <h2 className="flex-1 font-semibold">{t('git.repair.title')}</h2>
+        <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
+          <h2 className="flex-1 font-semibold min-w-0 truncate" title={t('git.repair.title')}>
+            {t('git.repair.title')}
+          </h2>
           <button
             autoFocus
             disabled={running}
             onClick={onClose}
-            className="rounded p-1 hover:bg-hover"
+            className="shrink-0 rounded p-1 hover:bg-hover"
             aria-label={t('common.close')}
+            title={t('common.close')}
           >
             <Icon name="close" size={14} />
           </button>
@@ -208,13 +212,15 @@ export function GitRepairDialog({ root, onClose }: { root: string; onClose: () =
             {t('git.graph.resetPrimary')}
           </label>
         </div>
-        <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
           <button
             disabled={running || reading}
             className={settingsButton}
             onClick={() => void scan()}
           >
-            {t('git.repair.scan')}
+            <span className="min-w-0 truncate" title={t('git.repair.scan')}>
+              {t('git.repair.scan')}
+            </span>
           </button>
           <button
             disabled={
@@ -227,10 +233,14 @@ export function GitRepairDialog({ root, onClose }: { root: string; onClose: () =
             className={`${settingsButton} git-button-primary`}
             onClick={() => void apply()}
           >
-            {t('git.repair.apply')}
+            <span className="min-w-0 truncate" title={t('git.repair.apply')}>
+              {t('git.repair.apply')}
+            </span>
           </button>
           <button disabled={running} className={settingsButton} onClick={onClose}>
-            {t('common.close')}
+            <span className="min-w-0 truncate" title={t('common.close')}>
+              {t('common.close')}
+            </span>
           </button>
         </div>
       </div>

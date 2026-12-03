@@ -313,6 +313,34 @@ html[data-scheme='dark'] .git-workspace {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+[data-git-dialog] {
+  min-width: 0;
+}
+[data-git-dialog] .git-settings-button {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.rebase-plan-row {
+  display: grid;
+  grid-template-columns: 90px 80px minmax(120px, 1fr) 26ch;
+  min-width: 580px;
+}
+@media (max-width: 680px) {
+  .git-dialog-preview {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .git-dialog-preview-sidebar {
+    width: 100%;
+    max-height: 160px;
+    border-right: 0;
+    border-bottom: 1px solid var(--c-line-soft);
+  }
+  .git-actions-sidebar {
+    width: 34%;
+  }
+}
 .git-settings-button:not(.git-button-primary):not(.git-button-danger):hover:not(:disabled) {
   background: var(--c-row-hover-solid);
 }

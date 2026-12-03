@@ -92,7 +92,9 @@ export default function GitFileHistoryDialog({
       footer={
         more ? (
           <button disabled={loading} className={settingsButton} onClick={() => void load(true)}>
-            {t('common.loadMore')}
+            <span className="min-w-0 truncate" title={t('common.loadMore')}>
+              {t('common.loadMore')}
+            </span>
           </button>
         ) : null
       }

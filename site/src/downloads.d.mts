@@ -11,6 +11,7 @@ export type DownloadAsset = {
 export type DownloadManifest = {
   version: string | null
   notes: string
+  notesByLanguage?: { en: string; zh: string }
   date: string
   assets: DownloadAsset[]
   local: boolean

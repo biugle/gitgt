@@ -19,7 +19,14 @@ export function VirtualList({
   count,
   rowHeight,
   maxHeight = 336,
+  fill = false,
+  onEnd,
+  onStart,
+  removedRows = 0,
+  prependedRows = 0,
   selectedIndex = -1,
+  selectionKey,
+  rowKeys,
   initialScrollTop,
   onScroll,
   label,
@@ -28,7 +35,14 @@ export function VirtualList({
   count: number
   rowHeight: number
   maxHeight?: number
+  fill?: boolean
+  onEnd?: () => void
+  onStart?: () => void
+  removedRows?: number
+  prependedRows?: number
   selectedIndex?: number
+  selectionKey?: string
+  rowKeys?: string[]
   initialScrollTop?: number
   onScroll?: (top: number) => void
   label?: string
@@ -38,6 +52,10 @@ export function VirtualList({
     pendingFocus = useRef<number | null>(null)
   const restored = useRef(false),
     firstSelection = useRef(true)
+  const previousKeys = useRef(rowKeys)
+  const previousTop = useRef(0)
+  const previousRemoved = useRef(removedRows)
+  const previousPrepended = useRef(prependedRows)
   const [viewport, setViewport] = useState({ top: 0, height: maxHeight })
   const { start, end } = virtualRange(count, viewport.top, viewport.height, rowHeight)
   const update = (node: HTMLDivElement) =>
@@ -59,6 +77,24 @@ export function VirtualList({
     observer.observe(node)
     return () => observer.disconnect()
   }, [rowHeight, maxHeight])
+  useLayoutEffect(() => {
+    const count = removedRows - previousRemoved.current
+    const added = prependedRows - previousPrepended.current
+    previousRemoved.current = removedRows
+    previousPrepended.current = prependedRows
+    const node = container.current
+    if (!node) return
+    const oldKeys = previousKeys.current
+    previousKeys.current = rowKeys
+    const oldIndex = Math.floor(node.scrollTop / rowHeight)
+    const anchored = oldKeys && rowKeys ? rowKeys.indexOf(oldKeys[oldIndex]) : -1
+    if (anchored >= 0) node.scrollTop = anchored * rowHeight + (node.scrollTop % rowHeight)
+    else if (count > 0) node.scrollTop = Math.max(0, node.scrollTop - count * rowHeight)
+    if (anchored < 0 && added > 0) node.scrollTop += added * rowHeight
+    else if (count < 0) node.scrollTop = 0
+    previousTop.current = node.scrollTop
+    update(node)
+  }, [removedRows, prependedRows, rowHeight, rowKeys])
   useEffect(() => {
     const node = container.current
     if (!node || !count || restored.current || initialScrollTop === undefined) return
@@ -82,7 +118,7 @@ export function VirtualList({
       node.scrollTop = Math.max(0, top - (node.clientHeight || maxHeight) / 2)
       update(node)
     }
-  }, [selectedIndex, rowHeight])
+  }, [selectionKey ?? selectedIndex, rowHeight])
   useLayoutEffect(() => {
     const index = pendingFocus.current
     if (index === null || index < start || index >= end) return
@@ -98,11 +134,19 @@ export function VirtualList({
       ref={container}
       role="list"
       aria-label={label}
-      className="min-h-0 overflow-auto"
-      style={{ height: Math.min(count * rowHeight, maxHeight), maxHeight }}
+      className={`min-h-0 overflow-auto ${fill ? 'flex-1' : ''}`}
+      style={
+        fill ? { height: '100%' } : { height: Math.min(count * rowHeight, maxHeight), maxHeight }
+      }
       onScroll={(event) => {
-        update(event.currentTarget)
+        const node = event.currentTarget
+        const downward = node.scrollTop > previousTop.current
+        const upward = node.scrollTop < previousTop.current
+        previousTop.current = node.scrollTop
+        update(node)
         onScroll?.(event.currentTarget.scrollTop)
+        if (downward && node.scrollTop + node.clientHeight >= node.scrollHeight - 1) onEnd?.()
+        if (upward && node.scrollTop <= 1) onStart?.()
       }}
       onKeyDown={(event) => {
         const item = (event.target as Element).closest<HTMLElement>('[data-virtual-index]')

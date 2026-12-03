@@ -107,7 +107,9 @@ export default function GitLfsDialog({ root, onClose }: { root: string; onClose:
       disabled={locked || disabled}
       onClick={() => void execute(action)}
     >
-      {label}
+      <span className="min-w-0 truncate" title={label}>
+        {label}
+      </span>
     </button>
   )
   return (

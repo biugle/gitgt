@@ -153,12 +153,15 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
       <div
         ref={dialog}
         role="dialog"
+        data-git-dialog
         aria-modal="true"
         aria-label={t('git.pull')}
         className="max-h-[calc(100vh-32px)] w-[680px] max-w-full overflow-auto rounded-dialog border border-line bg-bg shadow-dialog"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <h2 className="px-4 py-3 text-md font-semibold">{t('git.pull')}</h2>
+        <h2 className="px-4 py-3 text-md font-semibold min-w-0 truncate" title={t('git.pull')}>
+          {t('git.pull')}
+        </h2>
         <Row label={t('git.pull.repository')}>
           <div className="flex w-[420px] min-w-0 max-w-full items-center gap-2">
             <Picker
@@ -196,6 +199,7 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
               aria-label={t('git.refreshTip')}
               data-tip={t('git.refreshTip')}
               disabled={busy || loading}
+              title={t('git.refreshTip')}
               onClick={() =>
                 void (async () => {
                   await branchMutation(root, 'fetch', () => api.gitFetch(root))
@@ -247,14 +251,18 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
         </fieldset>
         <div className="flex justify-end gap-2 px-4 py-3">
           <button className={settingsButton} disabled={busy} onClick={onClose}>
-            {t('common.cancel')}
+            <span className="min-w-0 truncate" title={t('common.cancel')}>
+              {t('common.cancel')}
+            </span>
           </button>
           <button
             className={`${settingsButton} git-button-primary`}
             disabled={busy || loading || !options || !selected || !local}
             onClick={() => void submit()}
           >
-            {t('common.ok')}
+            <span className="min-w-0 truncate" title={t('common.ok')}>
+              {t('common.ok')}
+            </span>
           </button>
         </div>
       </div>

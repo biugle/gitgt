@@ -556,7 +556,7 @@ mod tests {
     }
     #[test]
     fn preferences_are_atomic_bounded_and_keep_future_fields() {
-        let dir = std::env::temp_dir().join(format!("appbox-preferences-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("gitgt-preferences-{}", std::process::id()));
         let path = dir.join("preferences.json");
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(load(&path).unwrap(), json!({}));

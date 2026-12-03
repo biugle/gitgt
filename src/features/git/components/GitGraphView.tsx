@@ -1,3 +1,5 @@
+import { formatTime } from '../../../shared/date-format'
+import { absoluteTime } from '../lib/format'
 import { orderedGitActions } from '../lib/gitActions'
 import { useRepositoryView } from '../lib/repositoryView'
 import { GitRefBadges } from './GitRefBadges'
@@ -674,22 +676,12 @@ export function GitGraphView({
     })
     setMenu(null)
   }
-  const date = (time: number) =>
-    new Date(time * 1000).toLocaleString(currentLocale(), {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
+  const date = (time: number) => absoluteTime(time, currentLocale())
   const shortDate = (time: number) => {
     const day = gitCommitDay(time)
     return day
       ? t(`git.graph.${day}`, {
-          time: new Date(time * 1000).toLocaleTimeString(currentLocale(), {
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
+          time: formatTime(new Date(time * 1000), currentLocale()),
         })
       : date(time)
   }
@@ -839,7 +831,7 @@ export function GitGraphView({
     ? columnWidths
         .map((width, index) => (index === 4 ? `minmax(${width}px,1fr)` : `${width}px`))
         .join(' ')
-    : `${graphWidth}px minmax(260px,1fr) 90px 180px 170px`
+    : `${graphWidth}px minmax(260px,1fr) 90px 180px 26ch`
   const resizeColumn = (index: number, delta: number) =>
     setColumnWidths((current) => {
       const widths =

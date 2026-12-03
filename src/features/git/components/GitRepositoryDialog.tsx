@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, errorCode, type GitRepositoryRef, type GitRepositoryRefs } from '../lib/ipc'
 import { useT } from '../i18n'
+import { useBranchPages } from '../lib/useBranchPages'
 import { branchMutation, useGit } from '../store/git'
 import { useUi } from '../store/ui'
 import { reportGitError } from '../lib/gitErrors'
@@ -26,9 +27,9 @@ export function GitRepositoryDialog({
 }) {
   const t = useT(),
     busy = useGit((state) => Boolean(state.busy))
-  const [snapshot, setSnapshot] = useState<GitRepositoryRefs | null>(null),
+  const [pushSnapshot, setSnapshot] = useState<GitRepositoryRefs | null>(null),
     [remote, setRemote] = useState(''),
-    [loading, setLoading] = useState(true),
+    [pushLoading, setLoading] = useState(true),
     [running, setRunning] = useState(false)
   const [tab, setTab] = useState<'create' | 'delete'>('create'),
     [name, setName] = useState(''),
@@ -40,11 +41,43 @@ export function GitRepositoryDialog({
   const [search, setSearch] = useState(''),
     [viewport, setViewport] = useState({ top: 0, height: 240 })
   const [menu, setMenu] = useState<{ x: number; y: number; branch: GitRepositoryRef } | null>(null)
+  const branchPages = useBranchPages(
+    root,
+    mode === 'branches' ? search : '',
+    false,
+    mode === 'branches',
+  )
+  const selectedRecords = useRef(new Map<string, GitRepositoryRef>())
+  const previousTop = useRef(0),
+    previousRemoved = useRef(0),
+    previousPrepended = useRef(0)
+  const snapshot: GitRepositoryRefs | null =
+    mode === 'push'
+      ? pushSnapshot
+      : branchPages.data
+        ? {
+            head: branchPages.data.head,
+            current: branchPages.data.current,
+            remotes: branchPages.data.remotes,
+            tagSnapshot: '',
+            refs: branchPages.data.branches.map(({ name, kind, sha, upstream }) => ({
+              name,
+              kind: kind as 'local' | 'remote',
+              sha,
+              upstream,
+            })),
+          }
+        : null
+  const loading = mode === 'push' ? pushLoading : branchPages.loading && !branchPages.data
   const request = useRef(''),
     list = useRef<HTMLDivElement>(null)
   const title = t(mode === 'push' ? 'git.push' : 'git.graph.branchLabel'),
     locked = running || busy
   const load = useCallback(async () => {
+    if (mode === 'branches') {
+      branchPages.refresh()
+      return
+    }
     if (request.current) void api.gitCancelRead(request.current).catch(() => {})
     const token = `repo-refs:${crypto.randomUUID()}`
     request.current = token
@@ -70,9 +103,9 @@ export function GitRepositoryDialog({
         setLoading(false)
       }
     }
-  }, [root, title])
+  }, [root, title, mode, branchPages.refresh])
   useEffect(() => {
-    void load()
+    if (mode === 'push') void load()
     return () => {
       if (request.current) {
         void api.gitCancelRead(request.current).catch(() => {})
@@ -94,11 +127,12 @@ export function GitRepositoryDialog({
       }
     }
     setDrafts(next)
-    setSelected(
-      (current) =>
-        new Set([...current].filter((key) => snapshot.refs.some((ref) => id(ref) === key))),
-    )
-  }, [snapshot, remote])
+    if (mode === 'push')
+      setSelected(
+        (current) =>
+          new Set([...current].filter((key) => snapshot.refs.some((ref) => id(ref) === key))),
+      )
+  }, [pushSnapshot, remote])
   useEffect(() => {
     const node = list.current
     if (!node) return
@@ -128,6 +162,16 @@ export function GitRepositoryDialog({
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   }, [locked, onClose])
+  useLayoutEffect(() => {
+    const dropped = branchPages.removed - previousRemoved.current
+    const added = branchPages.prepended - previousPrepended.current
+    previousPrepended.current = branchPages.prepended
+    previousRemoved.current = branchPages.removed
+    if (list.current && dropped > 0)
+      list.current.scrollTop = Math.max(0, list.current.scrollTop - dropped * 28)
+    if (list.current && added > 0) list.current.scrollTop += added * 28
+    previousTop.current = list.current?.scrollTop ?? 0
+  }, [branchPages.removed, branchPages.prepended])
   const refs = useMemo(
     () =>
       (snapshot?.refs ?? []).filter(
@@ -147,9 +191,9 @@ export function GitRepositoryDialog({
   const update = (ref: GitRepositoryRef, change: Partial<Draft>) =>
     setDrafts((current) => ({ ...current, [ref.name]: { ...current[ref.name], ...change } }))
   const selection =
-    snapshot?.refs.filter((ref) =>
-      mode === 'push' ? drafts[ref.name]?.selected : selected.has(id(ref)),
-    ) ?? []
+    mode === 'push'
+      ? (snapshot?.refs.filter((ref) => drafts[ref.name]?.selected) ?? [])
+      : [...selectedRecords.current.values()].filter((ref) => selected.has(id(ref)))
   const submit = async () => {
     if (!snapshot || locked || loading) return
     if (mode === 'push') {
@@ -254,17 +298,21 @@ export function GitRepositoryDialog({
     >
       <div
         role="dialog"
+        data-git-dialog
         aria-modal="true"
         aria-label={title}
         className="flex h-[580px] max-h-[88vh] w-[760px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
       >
         <div className="flex shrink-0 items-center border-b border-line px-4 py-3">
-          <h2 className="flex-1 font-semibold">{title}</h2>
+          <h2 className="flex-1 font-semibold min-w-0 truncate" title={title}>
+            {title}
+          </h2>
           <button
-            className="rounded p-1 hover:bg-hover"
+            className="shrink-0 rounded p-1 hover:bg-hover"
             disabled={locked}
             onClick={onClose}
             aria-label={t('common.close')}
+            title={t('common.close')}
           >
             <Icon name="close" size={14} />
           </button>
@@ -348,7 +396,7 @@ export function GitRepositoryDialog({
             />
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-line">
               <div
-                className={`grid h-8 shrink-0 items-center gap-2 border-b border-line bg-panel-alt px-2 text-xs font-semibold text-muted ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_80px]'}`}
+                className={`grid h-8 shrink-0 items-center gap-2 border-b border-line bg-panel-alt px-2 text-xs font-semibold text-muted ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_minmax(80px,20%)]'}`}
               >
                 <Checkbox
                   label={t('git.repo.selectAll')}
@@ -365,22 +413,57 @@ export function GitRepositoryDialog({
                       : setSelected((current) => {
                           const next = new Set(current)
                           for (const ref of refs.filter(eligible)) {
-                            if (checked) next.add(id(ref))
-                            else next.delete(id(ref))
+                            if (checked) {
+                              next.add(id(ref))
+                              selectedRecords.current.set(id(ref), ref)
+                            } else next.delete(id(ref))
                           }
                           return next
                         })
                   }
                 />
-                <span>{t(mode === 'push' ? 'git.repo.localBranch' : 'git.graph.branchName')}</span>
-                <span>{t(mode === 'push' ? 'git.repo.remoteBranch' : 'git.repo.type')}</span>
-                {mode === 'push' ? <span>{t('git.repo.track')}</span> : null}
+                <span
+                  className="min-w-0 truncate"
+                  title={t(mode === 'push' ? 'git.repo.localBranch' : 'git.graph.branchName')}
+                >
+                  {t(mode === 'push' ? 'git.repo.localBranch' : 'git.graph.branchName')}
+                </span>
+                <span
+                  className="min-w-0 truncate"
+                  title={t(mode === 'push' ? 'git.repo.remoteBranch' : 'git.repo.type')}
+                >
+                  {t(mode === 'push' ? 'git.repo.remoteBranch' : 'git.repo.type')}
+                </span>
+                {mode === 'push' ? (
+                  <span className="min-w-0 truncate" title={t('git.repo.track')}>
+                    {t('git.repo.track')}
+                  </span>
+                ) : null}
               </div>
               <div
                 ref={list}
                 className="min-h-0 flex-1 overflow-auto"
                 onScroll={(event) => {
-                  const top = event.currentTarget.scrollTop
+                  const node = event.currentTarget,
+                    top = node.scrollTop
+                  const upward = top < previousTop.current
+                  const downward = top > previousTop.current
+                  previousTop.current = top
+                  if (
+                    mode === 'branches' &&
+                    downward &&
+                    node.scrollTop + node.clientHeight >= node.scrollHeight - 1 &&
+                    !branchPages.loading
+                  )
+                    void branchPages.loadMore()
+                  if (
+                    mode === 'branches' &&
+                    upward &&
+                    top <= 1 &&
+                    branchPages.hasPrevious &&
+                    !branchPages.loading
+                  )
+                    void branchPages.loadPrevious()
                   setViewport((current) =>
                     Math.floor(current.top / 28) === Math.floor(top / 28)
                       ? current
@@ -397,7 +480,7 @@ export function GitRepositoryDialog({
                           event.preventDefault()
                           setMenu({ x: event.clientX, y: event.clientY, branch: ref })
                         }}
-                        className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_80px]'}`}
+                        className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_minmax(80px,20%)]'}`}
                       >
                         <Checkbox
                           label={ref.name}
@@ -412,8 +495,10 @@ export function GitRepositoryDialog({
                               ? update(ref, { selected: checked })
                               : setSelected((current) => {
                                   const next = new Set(current)
-                                  if (checked) next.add(id(ref))
-                                  else next.delete(id(ref))
+                                  if (checked) {
+                                    next.add(id(ref))
+                                    selectedRecords.current.set(id(ref), ref)
+                                  } else next.delete(id(ref))
                                   return next
                                 })
                           }
@@ -440,8 +525,22 @@ export function GitRepositoryDialog({
                             />
                           </>
                         ) : (
-                          <span className="text-muted">
-                            {t(ref.kind === 'local' ? 'branch.local' : 'branch.remote')}
+                          <span
+                            className="min-w-0 truncate text-muted"
+                            title={
+                              ref.kind === 'remote' && (snapshot?.remotes.length ?? 0) > 1
+                                ? `${ref.name.split('/')[0]} · ${t('git.repo.typeRemote')}`
+                                : t(
+                                    ref.kind === 'local'
+                                      ? 'git.repo.typeLocal'
+                                      : 'git.repo.typeRemote',
+                                  )
+                            }
+                          >
+                            {ref.kind === 'remote' && (snapshot?.remotes.length ?? 0) > 1
+                              ? `${ref.name.split('/')[0]} · `
+                              : ''}
+                            {t(ref.kind === 'local' ? 'git.repo.typeLocal' : 'git.repo.typeRemote')}
                           </span>
                         )}
                       </div>
@@ -474,7 +573,9 @@ export function GitRepositoryDialog({
         )}
         <div className="flex shrink-0 justify-end gap-2 border-t border-line px-4 py-3">
           <button className={settingsButton} disabled={locked} onClick={onClose}>
-            {t('common.cancel')}
+            <span className="min-w-0 truncate" title={t('common.cancel')}>
+              {t('common.cancel')}
+            </span>
           </button>
           <button
             className={`${settingsButton} ${tab === 'delete' && mode === 'branches' ? 'text-danger' : 'git-button-primary'}`}
@@ -492,13 +593,24 @@ export function GitRepositoryDialog({
             }
             onClick={() => void submit()}
           >
-            {t(
-              mode === 'push'
-                ? 'git.push'
-                : tab === 'create'
-                  ? 'git.repo.newBranch'
-                  : 'git.repo.deleteBranches',
-            )}
+            <span
+              className="min-w-0 truncate"
+              title={t(
+                mode === 'push'
+                  ? 'git.push'
+                  : tab === 'create'
+                    ? 'git.repo.newBranch'
+                    : 'git.repo.deleteBranches',
+              )}
+            >
+              {t(
+                mode === 'push'
+                  ? 'git.push'
+                  : tab === 'create'
+                    ? 'git.repo.newBranch'
+                    : 'git.repo.deleteBranches',
+              )}
+            </span>
           </button>
         </div>
       </div>

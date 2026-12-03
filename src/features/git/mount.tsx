@@ -14,9 +14,11 @@ import { reclaimGitMemory } from './lib/memory'
 import { disposeTaskEvents } from './store/tasks'
 import './git.css'
 import { applyGitButtonColors } from './lib/gitButtonColors'
+import { installInputFocus } from '../../shared/input-focus'
 export type { GitWorkspaceOptions }
 /** A single lazy React island. Inactive repositories retain only bounded scalar navigation. */
 export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOptions): () => void {
+  const stopInputFocus = installInputFocus(host)
   const palette = () => applyGitButtonColors(host)
   palette()
   window.addEventListener('gitgt:palette', palette)
@@ -107,6 +109,7 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
     disposed = true
     generation++
     stopNative?.()
+    stopInputFocus()
     window.removeEventListener('gitgt:preferences', preferences)
     window.removeEventListener('gitgt:palette', palette)
     window.removeEventListener('focus', visibility)

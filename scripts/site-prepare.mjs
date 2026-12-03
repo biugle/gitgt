@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { EMPTY_DOWNLOADS, classifyAsset, readManifest } from '../site/src/downloads.mjs'
+import { releaseNotesLanguages } from '../src/shared/release-notes.mjs'
 const root = resolve(import.meta.dirname, '..')
 const app = JSON.parse(readFileSync(resolve(root, 'app.config.json'), 'utf8'))
 const site = JSON.parse(readFileSync(resolve(root, 'site/site.config.json'), 'utf8'))
@@ -16,11 +17,17 @@ mkdirSync(destination, { recursive: true })
 cpSync(resolve(root, 'site/public'), destination, { recursive: true })
 cpSync(resolve(root, 'assets/icon.svg'), resolve(destination, 'icon.svg'))
 let manifest = { ...EMPTY_DOWNLOADS }
-if (process.env.SITE_DOWNLOADS_FILE)
+const repository = process.env.VITE_PUBLIC_REPOSITORY || app.repository
+const recordedRelease = resolve(root, 'site/published-release.json')
+if (process.env.SITE_DOWNLOADS_FILE) {
   manifest = readManifest(
     JSON.parse(readFileSync(process.env.SITE_DOWNLOADS_FILE, 'utf8')),
-    process.env.VITE_PUBLIC_REPOSITORY || app.repository,
+    repository,
   )
+} else if (!process.argv.includes('--local') && existsSync(recordedRelease)) {
+  const recorded = JSON.parse(readFileSync(recordedRelease, 'utf8'))
+  if (recorded.repository === repository) manifest = readManifest(recorded, repository)
+}
 if (process.argv.includes('--local')) {
   if (process.platform !== 'darwin')
     throw new Error(
@@ -67,6 +74,16 @@ if (process.argv.includes('--local')) {
     notes: readFileSync(resolve(root, 'changes/unreleased.md'), 'utf8')
       .replace(/^# Unreleased\s*/, '')
       .trim(),
+    notesByLanguage: releaseNotesLanguages({
+      notesByLanguage: {
+        en: readFileSync(resolve(root, 'changes/unreleased.md'), 'utf8')
+          .replace(/^#.*\n/, '')
+          .trim(),
+        zh: readFileSync(resolve(root, 'changes/unreleased.zh.md'), 'utf8')
+          .replace(/^#.*\n/, '')
+          .trim(),
+      },
+    }),
     assets: [
       { name, url: `downloads/${name}`, size, ...classifyAsset(name), sha256: hash.digest('hex') },
     ],

@@ -89,6 +89,36 @@ function nextUpdate(body = 'Latest release notes') {
   }
 }
 
+it('switches available update notes by interface language without checking or downloading again', async () => {
+  const update = {
+    ...nextUpdate('English update notes'),
+    rawJson: {
+      notesByLanguage: { en: 'English update notes', zh: '中文更新日志' },
+    },
+  }
+  check.mockResolvedValue(update)
+  await boot()
+  about()
+  clickUpdate()
+  await available()
+  expect(document.querySelector('.release-notes')?.textContent).toContain('中文更新日志')
+  for (const locale of ['zh-TW', 'en', 'fr']) {
+    document.querySelector<HTMLButtonElement>('[data-section="general"]')!.click()
+    const field = document.querySelector<HTMLSelectElement>('[data-language]')!
+    field.value = locale
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(document.documentElement.lang).toBe(locale))
+    about()
+    await vi.waitFor(() =>
+      expect(document.querySelector('.release-notes')?.textContent).toContain(
+        locale === 'zh-TW' ? '中文更新日志' : 'English update notes',
+      ),
+    )
+  }
+  expect(check).toHaveBeenCalledOnce()
+  expect(update.download).not.toHaveBeenCalled()
+})
+
 it('only checks on request and shows the available release notes as text without installing', async () => {
   const update = nextUpdate('<img src="x" onerror="run()">')
   check.mockResolvedValue(update)

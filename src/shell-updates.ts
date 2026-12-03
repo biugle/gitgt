@@ -1,5 +1,6 @@
 import { api } from './lib/api'
 import type { Update, DownloadEvent } from '@tauri-apps/plugin-updater'
+import { selectReleaseNotes } from './shared/release-notes.mjs'
 export type UpdateState =
   | 'idle'
   | 'checking'
@@ -11,7 +12,7 @@ export type UpdateState =
   | 'error'
 type Host = {
   ready: () => boolean
-  changed: (state: UpdateState, version: string, notes: string, progress: string) => void
+  changed: (state: UpdateState, version: string, progress: string) => void
   flush: () => Promise<void>
   wait: () => Promise<void>
 }
@@ -22,13 +23,10 @@ export class ShellUpdates {
   private disposed = false
   constructor(private host: Host) {}
   private changed() {
-    if (!this.disposed)
-      this.host.changed(
-        this.state,
-        this.update?.version ?? '',
-        this.update?.body ?? '',
-        this.progress,
-      )
+    if (!this.disposed) this.host.changed(this.state, this.update?.version ?? '', this.progress)
+  }
+  notes(locale: string): string {
+    return selectReleaseNotes({ ...this.update?.rawJson, notes: this.update?.body ?? '' }, locale)
   }
   async check() {
     if (

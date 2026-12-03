@@ -1,9 +1,19 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { compareVersions } from './versions.mjs'
+import { writeReleaseHistory } from './release-history.mjs'
 export function mergeRecords(existing, incoming) {
   const records = new Map(existing.map((record) => [record.version, record]))
   incoming.forEach((record, index) => {
-    if (index === 0 || !records.has(record.version)) records.set(record.version, record)
+    if (index === 0 || !records.has(record.version)) {
+      const previous = records.get(record.version)
+      records.set(record.version, {
+        ...previous,
+        ...record,
+        ...(!record.notesByLanguage && previous?.notes === record.notes && previous.notesByLanguage
+          ? { notesByLanguage: previous.notesByLanguage }
+          : {}),
+      })
+    }
   })
   return [...records.values()].sort((a, b) => compareVersions(b.version, a.version))
 }
@@ -22,11 +32,13 @@ if (process.argv[1]?.endsWith('archive-release.mjs')) {
   const existing = JSON.parse(readFileSync('changes/releases.json', 'utf8'))
   const incoming = JSON.parse(readFileSync(process.argv[3], 'utf8'))
   const records = mergeRecords(existing, incoming)
-  writeFileSync('changes/releases.json', JSON.stringify(records, null, 2) + '\n')
-  writeFileSync(
-    'CHANGELOG.md',
-    '# Changelog\n\n' +
-      records.map((record) => `## ${record.version}\n\n${record.notes}`).join('\n\n') +
-      '\n',
-  )
+  if (process.argv[4])
+    writeFileSync(
+      'changes/unreleased.zh.md',
+      consumeSummary(
+        readFileSync('changes/unreleased.zh.md', 'utf8'),
+        readFileSync(process.argv[4], 'utf8'),
+      ),
+    )
+  writeReleaseHistory(records)
 }

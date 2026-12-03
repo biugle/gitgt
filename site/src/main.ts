@@ -1,4 +1,6 @@
 import { publishedDownloads } from './release'
+import { renderReleaseNotes } from '../../src/shared/release-markdown'
+import { selectReleaseNotes } from '../../src/shared/release-notes.mjs'
 import './styles.css'
 import site from '../site.config.json'
 import { icon } from '../../src/lib/icons'
@@ -147,7 +149,11 @@ function featureOverview(): string {
     ['暂存与历史', '暂存历史说明'],
     ['并行工作区', '并行工作区说明'],
     ['冲突处理', '冲突处理说明'],
+    ['文件类型图标', '文件类型图标说明'],
     ['个性外观', '个性外观说明'],
+    ['自动更新', '自动更新说明'],
+    ['配置迁移', '配置迁移说明'],
+    ['自由窗口', '自由窗口说明'],
   ]
   return `<section id="features" class="feature-overview">${features.map(([title, description]) => `<div class="feature-row"><h2>${h(t(title))}</h2><p>${h(t(description))}</p></div>`).join('')}</section>`
 }
@@ -178,7 +184,7 @@ function downloads(): string {
       (value) =>
         `<div class="platform" ${platform === value ? 'data-current-platform' : ''}><h3>${platformLabels[value]}</h3>${
           manifest.assets
-            .filter((asset) => asset.platform === value)
+            .filter((asset) => asset === preferredAsset(manifest, value))
             .map(
               (asset) =>
                 `<div class="download-file"><a class="download-link" href="${h(asset.url)}" ${manifest.local ? 'download' : ''}><span><strong>${h(asset.format)}</strong><small>${h(asset.architecture || t('未标注架构'))} · ${(asset.size / 1024 / 1024).toFixed(1)} MiB</small></span>${icon('arrow', 18)}</a>${asset.sha256 ? `<button class="checksum" data-checksum="${asset.sha256}" title="${asset.sha256}">${h(t('复制校验值'))}<code>${asset.sha256.slice(0, 10)}…</code></button>` : ''}</div>`,
@@ -188,30 +194,9 @@ function downloads(): string {
     )
     .join('')}</div><p class="requirements">${h(t('系统要求'))}</p></section>`
 }
-function noteContent(notes: string): string {
-  let list = false
-  let html = ''
-  for (const line of notes.split('\n')) {
-    const bullet = /^\s*[-*]\s+(.+)$/.exec(line)
-    if (bullet) {
-      if (!list) html += '<ul>'
-      list = true
-      html += `<li>${h(bullet[1])}</li>`
-      continue
-    }
-    if (list) {
-      html += '</ul>'
-      list = false
-    }
-    if (!line.trim()) continue
-    const heading = /^#{1,6}\s+(.+)$/.exec(line)
-    html += heading ? `<h3>${h(heading[1])}</h3>` : `<p>${h(line)}</p>`
-  }
-  return html + (list ? '</ul>' : '')
-}
 function changelog(): string {
   const date = new Date(manifest.date)
-  return `<section id="changelog" class="changelog" aria-labelledby="changelog-title"><div class="section-heading"><h2 id="changelog-title">${h(t('更新日志'))}</h2>${repository ? `<a class="text-link" href="https://github.com/${h(repository)}/releases" target="_blank" rel="noopener noreferrer">${h(t('所有版本'))}${icon('external', 16)}</a>` : ''}</div>${manifest.version && manifest.notes ? `<article class="release-entry"><header><strong>v${h(manifest.version)}</strong>${Number.isFinite(date.getTime()) ? `<time datetime="${h(manifest.date)}">${new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date)}</time>` : ''}${manifest.local ? `<span>${h(t('本地验收包'))}</span>` : ''}</header><div class="release-content">${noteContent(manifest.notes)}</div></article>` : `<p>${h(t(downloadState === 'loading' ? '下载加载中' : '暂无更新日志'))}</p>`}</section>`
+  return `<section id="changelog" class="changelog" aria-labelledby="changelog-title"><div class="section-heading"><h2 id="changelog-title">${h(t('更新日志'))}</h2>${repository ? `<a class="text-link" href="https://github.com/${h(repository)}/releases" target="_blank" rel="noopener noreferrer">${h(t('所有版本'))}${icon('external', 16)}</a>` : ''}</div>${manifest.version && manifest.notes ? `<article class="release-entry"><header><strong>v${h(manifest.version)}</strong>${Number.isFinite(date.getTime()) ? `<time datetime="${h(manifest.date)}">${new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(date)}</time>` : ''}${manifest.local ? `<span>${h(t('本地验收包'))}</span>` : ''}</header><div class="release-content">${renderReleaseNotes(selectReleaseNotes(manifest, locale))}</div></article>` : `<p>${h(t(downloadState === 'loading' ? '下载加载中' : '暂无更新日志'))}</p>`}</section>`
 }
 function questions(): string {
   return `<section id="qa" class="qa" aria-labelledby="qa-title"><div class="section-heading"><h2 id="qa-title">${h(t('常见问题'))}</h2></div>${site.faq.map((item) => `<details class="qa-item"><summary>${h(t(item.question as Key))}${icon('chevron', 16)}</summary><p>${h(t(item.answer as Key))}</p></details>`).join('')}</section>`

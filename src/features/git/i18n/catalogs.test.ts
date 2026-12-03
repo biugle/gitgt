@@ -29,6 +29,7 @@ it('has one complete independent catalog per language with English key and place
 })
 it('uses the selected Git language consistently for dialogs, errors, dates and plural forms', async () => {
   await awaitCatalog('ru')
+  document.documentElement.lang = 'en'
   applyLocale('ru')
   expect(t('common.cancel')).toBe('Отмена')
   expect(t('error.git.noRemote')).toBe(ru['error.git.noRemote'])
@@ -36,7 +37,7 @@ it('uses the selected Git language consistently for dialogs, errors, dates and p
   expect(tp('git.conflictsCount', 2)).toBe('2 конфликта')
   expect(tp('git.conflictsCount', 5)).toBe('5 конфликтов')
   expect(relativeTime(Date.now() / 1000 - 3600)).toMatch(/час/)
-  expect(document.documentElement.lang).toBe('ru')
+  expect(document.documentElement.lang).toBe('en')
   await awaitCatalog('fr')
   applyLocale('fr')
   expect(t('git.section.staged')).toBe('Fichiers indexés')

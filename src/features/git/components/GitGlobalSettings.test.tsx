@@ -71,6 +71,11 @@ it('shows only switches and leaves existing non-boolean Git modes unchanged unti
       (button) => button.textContent === 'Compatibility',
     )!
     await act(async () => advanced.click())
+    expect(
+      [...host.querySelectorAll('button[role="switch"]')].map((button) =>
+        button.getAttribute('aria-checked'),
+      ),
+    ).toEqual(['true', 'true', 'true', 'true'])
     const ssl = [...host.querySelectorAll<HTMLButtonElement>('button[role="switch"]')].find(
       (button) =>
         button.getAttribute('aria-label')?.startsWith('Disable SSL certificate validation'),

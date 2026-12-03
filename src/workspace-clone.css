@@ -39,3 +39,29 @@
 html[data-reduce-motion='true'] .clone-source-state svg {
   animation: none;
 }
+
+@layer components {
+  .path-field {
+    display: flex;
+    gap: 8px;
+  }
+  .path-field input {
+    flex: 1;
+    min-width: 0;
+  }
+  .path-field button {
+    min-width: 32px;
+    padding: 0 8px;
+  }
+}
+
+@layer components {
+  .repository-dialog-body summary {
+    margin-bottom: 12px;
+    color: var(--c-muted);
+    font-size: var(--text-xs);
+  }
+  .repository-dialog-body details > label {
+    margin-bottom: 12px;
+  }
+}

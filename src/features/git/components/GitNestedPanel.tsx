@@ -168,6 +168,9 @@ export default function GitNestedPanel({
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
   }, [busy])
+  const draftTitle = draft
+    ? `${t(kind === 'submodule' ? 'git.submodules' : 'git.subtrees')} · ${t(draft.action === 'pull' ? 'git.pull' : draft.action === 'push' ? 'git.push' : draft.action === 'split' ? 'git.graph.branchLabel' : draft.action === 'configure' ? 'common.edit' : 'common.add')}`
+    : ''
   return (
     <>
       <VirtualList
@@ -218,6 +221,7 @@ export default function GitNestedPanel({
         >
           <form
             role="dialog"
+            data-git-dialog
             aria-modal="true"
             aria-label={t(kind === 'submodule' ? 'git.submodules' : 'git.subtrees')}
             className="w-[460px] max-w-full space-y-3 rounded-dialog border border-line bg-bg p-4 shadow-dialog"
@@ -227,19 +231,8 @@ export default function GitNestedPanel({
               void submit()
             }}
           >
-            <h2 className="text-md font-semibold">
-              {t(kind === 'submodule' ? 'git.submodules' : 'git.subtrees')} ·{' '}
-              {t(
-                draft.action === 'pull'
-                  ? 'git.pull'
-                  : draft.action === 'push'
-                    ? 'git.push'
-                    : draft.action === 'split'
-                      ? 'git.graph.branchLabel'
-                      : draft.action === 'configure'
-                        ? 'common.edit'
-                        : 'common.add',
-              )}
+            <h2 className="min-w-0 truncate text-md font-semibold" title={draftTitle}>
+              {draftTitle}
             </h2>
             <label className="block text-sm">
               {t('git.settings.remoteUrl')}
@@ -281,13 +274,17 @@ export default function GitNestedPanel({
                 disabled={busy}
                 onClick={() => setDraft(null)}
               >
-                {t('common.cancel')}
+                <span className="min-w-0 truncate" title={t('common.cancel')}>
+                  {t('common.cancel')}
+                </span>
               </button>
               <button
                 className={`${settingsButton} git-button-primary`}
                 disabled={busy || !draft.path || (draft.action !== 'split' && !draft.url)}
               >
-                {t('common.ok')}
+                <span className="min-w-0 truncate" title={t('common.ok')}>
+                  {t('common.ok')}
+                </span>
               </button>
             </div>
           </form>

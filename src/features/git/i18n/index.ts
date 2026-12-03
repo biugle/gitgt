@@ -67,12 +67,11 @@ export function currentLocale(): Locale {
   return localeStore.getState().locale
 }
 
-/** Apply a locale: store the value, sync `<html lang>` (affects line breaking, font fallback and screen readers), notify non-React subscribers. */
+/** Apply only the Git island's locale; its root owns lang and the shell keeps its own language. */
 export function applyLocale(next: Locale): void {
   const normalized = isLocale(next) ? next : DEFAULT_LOCALE
   const changed = normalized !== currentLocale()
   if (changed) localeStore.setState({ locale: normalized, version: nextVersion++ })
-  if (document.documentElement.lang !== normalized) document.documentElement.lang = normalized
   loadCatalog(normalized)
   if (!changed) return
   for (const listener of [...listeners]) listener()

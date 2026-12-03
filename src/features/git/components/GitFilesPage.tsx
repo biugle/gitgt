@@ -57,6 +57,7 @@ export function GitFilesPage({ root }: { root: string }) {
       state.branches[root]?.branches.find((branch) => branch.current && branch.kind === 'local')
         ?.upstream,
   )
+  const pushTemplate = t('git.pushAfterCommitTo', { branch: '{branch}' }).split('{branch}')
   const pushLabel = upstream
     ? t('git.pushAfterCommitTo', { branch: upstream })
     : t('git.pushAfterCommit')
@@ -577,287 +578,334 @@ export function GitFilesPage({ root }: { root: string }) {
       setHistory(null)
       if (restore) textarea.current?.focus()
     }, [])
+  const emptyFiles = Boolean(
+    status &&
+    status.isRepo &&
+    !status.error &&
+    !operation &&
+    !status.staged.length &&
+    !status.changes.length &&
+    !status.untracked.length &&
+    !status.conflicts.length,
+  )
   return (
     <div
       className="absolute inset-0 flex min-h-0 flex-col bg-bg"
       ref={container}
       data-git-no-suspend={preventSuspend ? 'true' : undefined}
     >
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3">
-        <span className="shrink-0 whitespace-nowrap text-xs text-muted">{t('git.fileStatus')}</span>
-        <div className="shrink-0"></div>
-        <input
-          className={`${compactInput} ml-auto min-w-0 flex-1`}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={t('git.filterFiles')}
-          aria-label={t('git.filterFiles')}
-        />
-      </div>
-      <div className="flex min-h-0 flex-1">
-        <div
-          className="flex min-h-0 min-w-[240px] flex-col border-r border-line-soft"
-          ref={filesPanel}
-          style={{ width: `${width * 100}%` }}
-        >
-          <section className="flex min-h-[60px] flex-col" style={{ height: `${upper * 100}%` }}>
-            <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-3">
-              <Checkbox
-                checked
-                label={t('git.unstageAll')}
-                disabled={locked || !staged.length}
-                onChange={() => toggle(staged, true)}
-              />
-              <span className="text-xs font-semibold">{t('git.section.staged')}</span>
-              <Picker
-                label={t('git.graph.fileView') + ' · ' + t('git.section.staged')}
-                hideLabel
-                value={stagedTree ? 'tree' : 'list'}
-                onPick={(value) => {
-                  setStagedTree(value === 'tree')
-                  rememberView({ stagedTree: value === 'tree' })
-                }}
-                options={[
-                  { id: 'list', label: t('git.graph.fileList') },
-                  { id: 'tree', label: t('git.graph.fileTree') },
-                ]}
-              />
-              <span className="text-xs text-muted">{staged.length}</span>
+      {emptyFiles ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-bg p-6">
+          <div className="flex max-w-full flex-col items-center gap-4 text-center">
+            <Icon name="git" size={36} className="text-muted/40" />
+            <p className="text-md text-muted">{t('git.nothingToCommit')}</p>
+            <div className="flex flex-wrap justify-center gap-4 text-sm text-accent">
               <button
-                className="ml-auto text-xs text-muted hover:text-fg"
-                disabled={locked || !staged.length}
-                onClick={() => toggle(staged, true)}
-              >
-                {t('git.unstageAll')}
-              </button>
-            </div>
-            <GitStatusFiles
-              files={staged}
-              initialScrollTop={saved?.stagedScroll}
-              onScrollPosition={(top) => {
-                scrollPosition.current.staged = top
-              }}
-              tree={stagedTree}
-              selected={selection.staged ? new Set(selection.paths) : new Set()}
-              conflicts={conflictPaths}
-              staged
-              disabled={locked}
-              onSelect={(file, event, visible) => select(file, true, event, visible)}
-              onSelectAll={() => selectAll(true)}
-              onToggle={(file) => toggleFile(file, true)}
-              onMenu={(file, x, y, anchor) => openMenu(file, true, x, y, anchor)}
-            />
-          </section>
-          <Splitter
-            direction="h"
-            tone="editor"
-            onDrag={(delta) =>
-              setUpper((value) =>
-                Math.min(
-                  0.8,
-                  Math.max(0.2, value + delta / (filesPanel.current?.clientHeight || 1)),
-                ),
-              )
-            }
-          />
-          <section className="flex min-h-0 flex-1 flex-col">
-            <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-3">
-              <Checkbox
-                checked={false}
-                label={t('git.stageAll')}
-                disabled={locked || !changes.length}
-                onChange={() => toggle(changes, false)}
-              />
-              <span className="text-xs font-semibold">{t('git.section.changes')}</span>
-              <Picker
-                label={t('git.graph.fileView') + ' · ' + t('git.section.changes')}
-                hideLabel
-                value={changesTree ? 'tree' : 'list'}
-                onPick={(value) => {
-                  setChangesTree(value === 'tree')
-                  rememberView({ changesTree: value === 'tree' })
-                }}
-                options={[
-                  { id: 'list', label: t('git.graph.fileList') },
-                  { id: 'tree', label: t('git.graph.fileTree') },
-                ]}
-              />
-              <span className="text-xs text-muted">{changes.length}</span>
-              <button
-                className="ml-auto text-xs text-muted hover:text-fg"
-                disabled={locked || !changes.length}
-                onClick={() => toggle(changes, false)}
-              >
-                {t('git.stageAll')}
-              </button>
-            </div>
-            <GitStatusFiles
-              files={changes}
-              initialScrollTop={saved?.changesScroll}
-              onScrollPosition={(top) => {
-                scrollPosition.current.changes = top
-              }}
-              tree={changesTree}
-              selected={!selection.staged ? new Set(selection.paths) : new Set()}
-              conflicts={conflictPaths}
-              staged={false}
-              disabled={locked}
-              onSelect={(file, event, visible) => select(file, false, event, visible)}
-              onSelectAll={() => selectAll(false)}
-              onToggle={(file) => toggleFile(file, false)}
-              onMenu={(file, x, y, anchor) => openMenu(file, false, x, y, anchor)}
-            />
-          </section>
-        </div>
-        <Splitter
-          direction="v"
-          tone="editor"
-          onDrag={(delta) =>
-            setWidth((value) =>
-              Math.min(0.7, Math.max(0.25, value + delta / (container.current?.clientWidth || 1))),
-            )
-          }
-        />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3">
-            <span
-              title={chosen?.file.path}
-              className={`min-w-0 flex-1 select-text cursor-text truncate text-xs ${chosen && conflictPaths.has(chosen.file.path) ? 'text-conflict' : 'text-muted'}`}
-            >
-              {chosen?.file.path ?? t('git.selectFile')}
-            </span>
-            {!chosen || !isImagePath(chosen.file.path) ? (
-              <Picker
-                label={t('diff.view')}
-                hideLabel
-                value={view}
-                onPick={(value) => setView(value as typeof view)}
-                options={[
-                  {
-                    id: 'unified',
-                    label: t(
-                      chosen && conflictPaths.has(chosen.file.path)
-                        ? 'git.conflictView'
-                        : 'diff.unified',
-                    ),
-                  },
-                  { id: 'split', label: t('diff.split') },
-                  { id: 'blame', label: t('diff.blame') },
-                ]}
-              />
-            ) : null}
-          </div>
-          {chosen && conflictPaths.has(chosen.file.path) ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line-soft px-3 py-2 text-xs">
-              <Icon name="warning" size={15} className="text-conflict" />
-              <span className="text-conflict">{t('git.pendingConflict')}</span>
-              <button
-                className={settingsButton}
-                disabled={locked}
-                onClick={() => void resolve(chosen.file, 'ours')}
-              >
-                {currentSideLabel}
-              </button>
-              <button
-                className={settingsButton}
-                disabled={locked}
-                onClick={() => void resolve(chosen.file, 'theirs')}
-              >
-                {incomingSideLabel}
-              </button>
-              <button
-                className={settingsButton}
-                disabled={locked}
-                onClick={() => void resolve(chosen.file, 'both')}
-              >
-                {t('git.resolveBoth')}
-              </button>
-            </div>
-          ) : null}
-          {lines.length && chosen && !conflictPaths.has(chosen.file.path) ? (
-            <div className="flex shrink-0 items-center justify-end gap-2 border-b border-line-soft px-3 py-1">
-              <button
-                className={settingsButton}
-                disabled={locked}
                 onClick={() =>
-                  void useGit
-                    .getState()
-                    .applyLines(
-                      root,
-                      chosen.file.path,
-                      chosen.staged,
-                      chosen.staged ? 'unstage' : 'stage',
-                      patch,
-                      lines,
-                    )
+                  void api.projectOpenDirectory(root).catch((error) => reportGitError(error, root))
                 }
               >
-                {t(chosen.staged ? 'git.unstageLines' : 'git.stageLines')}
+                {t('git.openFolder')}
               </button>
-              {!chosen.staged ? (
-                <button
-                  className={`${settingsButton} text-danger`}
-                  disabled={locked}
-                  onClick={() =>
-                    void useGit
-                      .getState()
-                      .applyLines(root, chosen.file.path, false, 'discard', patch, lines)
-                  }
-                >
-                  {t('git.discardLines')}
-                </button>
-              ) : null}
+              <button
+                onClick={() =>
+                  void api.gitOpenTerminal(root).catch((error) => reportGitError(error, root))
+                }
+              >
+                {t('git.openTerminal')}
+              </button>
             </div>
-          ) : null}
-          {chosen && loadedPreview !== previewKey ? (
-            <div className="p-4 text-xs text-muted">{t('diff.loading')}</div>
-          ) : !chosen ? (
-            <div className="p-4 text-xs text-muted">{t('git.selectFile')}</div>
-          ) : isImagePath(chosen.file.path) ? (
-            <Suspense fallback={<span>{t('diff.loading')}</span>}>
-              <GitImagePreview
-                root={root}
-                rel={chosen.file.path}
-                staged={chosen.staged}
-                epoch={epoch}
-              />
-            </Suspense>
-          ) : conflictPaths.has(chosen.file.path) && view === 'unified' ? (
-            <Suspense fallback={<span>{t('diff.loading')}</span>}>
-              <GitConflictPreview
-                key={`${root}:${chosen.file.path}`}
-                root={root}
-                rel={chosen.file.path}
-                epoch={epoch}
-                patch={patch}
-                initialScrollTop={scrollPosition.current.diff}
-                onScrollPosition={(top) => {
-                  scrollPosition.current.diff = top
-                }}
-                locked={locked || loading}
-                currentTitle={t(rebasing ? 'git.resolveRebaseTarget' : 'git.conflictCurrent')}
-                incomingTitle={t(rebasing ? 'git.resolveRebaseCommit' : 'git.conflictIncoming')}
-                currentLabel={currentSideLabel}
-                incomingLabel={incomingSideLabel}
-                onResolve={(strategy, region) => resolve(chosen.file, strategy, region)}
-              />
-            </Suspense>
-          ) : view === 'blame' ? (
-            <GitBlameView root={root} rel={chosen.file.path} sha={null} staged={chosen.staged} />
-          ) : (
-            <GitPatchPreview
-              patch={patch}
-              initialScrollTop={scrollPosition.current.diff}
-              onScrollPosition={(top) => {
-                scrollPosition.current.diff = top
-              }}
-              skipped={skipped}
-              split={view === 'split'}
-              onSelection={conflictPaths.has(chosen.file.path) ? undefined : linesChange}
-            />
-          )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3">
+            <span className="shrink-0 whitespace-nowrap text-xs text-muted">
+              {t('git.fileStatus')}
+            </span>
+            <div className="shrink-0"></div>
+            <input
+              className={`${compactInput} ml-auto min-w-0 flex-1`}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={t('git.filterFiles')}
+              aria-label={t('git.filterFiles')}
+            />
+          </div>
+          <div className="flex min-h-0 flex-1">
+            <div
+              className="flex min-h-0 min-w-[240px] flex-col border-r border-line-soft"
+              ref={filesPanel}
+              style={{ width: `${width * 100}%` }}
+            >
+              <section className="flex min-h-[60px] flex-col" style={{ height: `${upper * 100}%` }}>
+                <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-3">
+                  <Checkbox
+                    checked
+                    label={t('git.unstageAll')}
+                    disabled={locked || !staged.length}
+                    onChange={() => toggle(staged, true)}
+                  />
+                  <span className="text-xs font-semibold">{t('git.section.staged')}</span>
+                  <Picker
+                    label={t('git.graph.fileView') + ' · ' + t('git.section.staged')}
+                    hideLabel
+                    value={stagedTree ? 'tree' : 'list'}
+                    onPick={(value) => {
+                      setStagedTree(value === 'tree')
+                      rememberView({ stagedTree: value === 'tree' })
+                    }}
+                    options={[
+                      { id: 'list', label: t('git.graph.fileList') },
+                      { id: 'tree', label: t('git.graph.fileTree') },
+                    ]}
+                  />
+                  <span className="text-xs text-muted">{staged.length}</span>
+                  <button
+                    className="ml-auto text-xs text-muted hover:text-fg"
+                    disabled={locked || !staged.length}
+                    onClick={() => toggle(staged, true)}
+                  >
+                    {t('git.unstageAll')}
+                  </button>
+                </div>
+                <GitStatusFiles
+                  files={staged}
+                  initialScrollTop={saved?.stagedScroll}
+                  onScrollPosition={(top) => {
+                    scrollPosition.current.staged = top
+                  }}
+                  tree={stagedTree}
+                  selected={selection.staged ? new Set(selection.paths) : new Set()}
+                  conflicts={conflictPaths}
+                  staged
+                  disabled={locked}
+                  onSelect={(file, event, visible) => select(file, true, event, visible)}
+                  onSelectAll={() => selectAll(true)}
+                  onToggle={(file) => toggleFile(file, true)}
+                  onMenu={(file, x, y, anchor) => openMenu(file, true, x, y, anchor)}
+                />
+              </section>
+              <Splitter
+                direction="h"
+                tone="editor"
+                onDrag={(delta) =>
+                  setUpper((value) =>
+                    Math.min(
+                      0.8,
+                      Math.max(0.2, value + delta / (filesPanel.current?.clientHeight || 1)),
+                    ),
+                  )
+                }
+              />
+              <section className="flex min-h-0 flex-1 flex-col">
+                <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-3">
+                  <Checkbox
+                    checked={false}
+                    label={t('git.stageAll')}
+                    disabled={locked || !changes.length}
+                    onChange={() => toggle(changes, false)}
+                  />
+                  <span className="text-xs font-semibold">{t('git.section.changes')}</span>
+                  <Picker
+                    label={t('git.graph.fileView') + ' · ' + t('git.section.changes')}
+                    hideLabel
+                    value={changesTree ? 'tree' : 'list'}
+                    onPick={(value) => {
+                      setChangesTree(value === 'tree')
+                      rememberView({ changesTree: value === 'tree' })
+                    }}
+                    options={[
+                      { id: 'list', label: t('git.graph.fileList') },
+                      { id: 'tree', label: t('git.graph.fileTree') },
+                    ]}
+                  />
+                  <span className="text-xs text-muted">{changes.length}</span>
+                  <button
+                    className="ml-auto text-xs text-muted hover:text-fg"
+                    disabled={locked || !changes.length}
+                    onClick={() => toggle(changes, false)}
+                  >
+                    {t('git.stageAll')}
+                  </button>
+                </div>
+                <GitStatusFiles
+                  files={changes}
+                  initialScrollTop={saved?.changesScroll}
+                  onScrollPosition={(top) => {
+                    scrollPosition.current.changes = top
+                  }}
+                  tree={changesTree}
+                  selected={!selection.staged ? new Set(selection.paths) : new Set()}
+                  conflicts={conflictPaths}
+                  staged={false}
+                  disabled={locked}
+                  onSelect={(file, event, visible) => select(file, false, event, visible)}
+                  onSelectAll={() => selectAll(false)}
+                  onToggle={(file) => toggleFile(file, false)}
+                  onMenu={(file, x, y, anchor) => openMenu(file, false, x, y, anchor)}
+                />
+              </section>
+            </div>
+            <Splitter
+              direction="v"
+              tone="editor"
+              onDrag={(delta) =>
+                setWidth((value) =>
+                  Math.min(
+                    0.7,
+                    Math.max(0.25, value + delta / (container.current?.clientWidth || 1)),
+                  ),
+                )
+              }
+            />
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3">
+                <span
+                  title={chosen?.file.path}
+                  className={`min-w-0 flex-1 select-text cursor-text truncate text-xs ${chosen && conflictPaths.has(chosen.file.path) ? 'text-conflict' : 'text-muted'}`}
+                >
+                  {chosen?.file.path ?? t('git.selectFile')}
+                </span>
+                {!chosen || !isImagePath(chosen.file.path) ? (
+                  <Picker
+                    label={t('diff.view')}
+                    hideLabel
+                    value={view}
+                    onPick={(value) => setView(value as typeof view)}
+                    options={[
+                      {
+                        id: 'unified',
+                        label: t(
+                          chosen && conflictPaths.has(chosen.file.path)
+                            ? 'git.conflictView'
+                            : 'diff.unified',
+                        ),
+                      },
+                      { id: 'split', label: t('diff.split') },
+                      { id: 'blame', label: t('diff.blame') },
+                    ]}
+                  />
+                ) : null}
+              </div>
+              {chosen && conflictPaths.has(chosen.file.path) ? (
+                <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line-soft px-3 py-2 text-xs">
+                  <Icon name="warning" size={15} className="text-conflict" />
+                  <span className="text-conflict">{t('git.pendingConflict')}</span>
+                  <button
+                    className={settingsButton}
+                    disabled={locked}
+                    onClick={() => void resolve(chosen.file, 'ours')}
+                  >
+                    {currentSideLabel}
+                  </button>
+                  <button
+                    className={settingsButton}
+                    disabled={locked}
+                    onClick={() => void resolve(chosen.file, 'theirs')}
+                  >
+                    {incomingSideLabel}
+                  </button>
+                  <button
+                    className={settingsButton}
+                    disabled={locked}
+                    onClick={() => void resolve(chosen.file, 'both')}
+                  >
+                    {t('git.resolveBoth')}
+                  </button>
+                </div>
+              ) : null}
+              {lines.length && chosen && !conflictPaths.has(chosen.file.path) ? (
+                <div className="flex shrink-0 items-center justify-end gap-2 border-b border-line-soft px-3 py-1">
+                  <button
+                    className={settingsButton}
+                    disabled={locked}
+                    onClick={() =>
+                      void useGit
+                        .getState()
+                        .applyLines(
+                          root,
+                          chosen.file.path,
+                          chosen.staged,
+                          chosen.staged ? 'unstage' : 'stage',
+                          patch,
+                          lines,
+                        )
+                    }
+                  >
+                    {t(chosen.staged ? 'git.unstageLines' : 'git.stageLines')}
+                  </button>
+                  {!chosen.staged ? (
+                    <button
+                      className={`${settingsButton} text-danger`}
+                      disabled={locked}
+                      onClick={() =>
+                        void useGit
+                          .getState()
+                          .applyLines(root, chosen.file.path, false, 'discard', patch, lines)
+                      }
+                    >
+                      {t('git.discardLines')}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              {chosen && loadedPreview !== previewKey ? (
+                <div className="p-4 text-xs text-muted">{t('diff.loading')}</div>
+              ) : !chosen ? (
+                <div className="p-4 text-xs text-muted">{t('git.selectFile')}</div>
+              ) : isImagePath(chosen.file.path) ? (
+                <Suspense fallback={<span>{t('diff.loading')}</span>}>
+                  <GitImagePreview
+                    root={root}
+                    rel={chosen.file.path}
+                    staged={chosen.staged}
+                    epoch={epoch}
+                  />
+                </Suspense>
+              ) : conflictPaths.has(chosen.file.path) && view === 'unified' ? (
+                <Suspense fallback={<span>{t('diff.loading')}</span>}>
+                  <GitConflictPreview
+                    key={`${root}:${chosen.file.path}`}
+                    root={root}
+                    rel={chosen.file.path}
+                    epoch={epoch}
+                    patch={patch}
+                    initialScrollTop={scrollPosition.current.diff}
+                    onScrollPosition={(top) => {
+                      scrollPosition.current.diff = top
+                    }}
+                    locked={locked || loading}
+                    currentTitle={t(rebasing ? 'git.resolveRebaseTarget' : 'git.conflictCurrent')}
+                    incomingTitle={t(rebasing ? 'git.resolveRebaseCommit' : 'git.conflictIncoming')}
+                    currentLabel={currentSideLabel}
+                    incomingLabel={incomingSideLabel}
+                    onResolve={(strategy, region) => resolve(chosen.file, strategy, region)}
+                  />
+                </Suspense>
+              ) : view === 'blame' ? (
+                <GitBlameView
+                  root={root}
+                  rel={chosen.file.path}
+                  sha={null}
+                  staged={chosen.staged}
+                />
+              ) : (
+                <GitPatchPreview
+                  patch={patch}
+                  initialScrollTop={scrollPosition.current.diff}
+                  onScrollPosition={(top) => {
+                    scrollPosition.current.diff = top
+                  }}
+                  skipped={skipped}
+                  split={view === 'split'}
+                  onSelection={conflictPaths.has(chosen.file.path) ? undefined : linesChange}
+                />
+              )}
+            </div>
+          </div>
+        </>
+      )}
       <form
         className="shrink-0 border-t border-line-soft bg-panel px-4 py-3"
         onSubmit={(event) => {
@@ -924,7 +972,15 @@ export function GitFilesPage({ root }: { root: string }) {
               }}
             />
             <span className="min-w-0 truncate" title={pushLabel}>
-              {pushLabel}
+              {upstream ? (
+                <>
+                  {pushTemplate[0]}
+                  <strong className="font-semibold">{upstream}</strong>
+                  {pushTemplate.slice(1).join('{branch}')}
+                </>
+              ) : (
+                pushLabel
+              )}
             </span>
             {forcePush ? `（${t('git.forceCommit')}）` : ''}
           </label>

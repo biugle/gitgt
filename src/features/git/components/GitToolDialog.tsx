@@ -34,6 +34,7 @@ export function GitToolDialog({
       <div
         ref={dialog}
         role="dialog"
+        data-git-dialog
         aria-modal="true"
         aria-label={title}
         className="flex max-h-[85vh] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
@@ -69,7 +70,7 @@ export function GitToolDialog({
           <button
             disabled={busy}
             onClick={onClose}
-            className="rounded p-1 hover:bg-hover"
+            className="shrink-0 rounded p-1 hover:bg-hover"
             aria-label={t('common.close')}
             title={t('common.close')}
           >
@@ -79,10 +80,12 @@ export function GitToolDialog({
         <div className="flex min-h-0 flex-1 flex-col overflow-auto p-4 text-xs gap-3">
           {children}
         </div>
-        <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">
+        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3">
           {footer}
           <button disabled={busy} className={settingsButton} onClick={onClose}>
-            {t('common.close')}
+            <span className="min-w-0 truncate" title={t('common.close')}>
+              {t('common.close')}
+            </span>
           </button>
         </footer>
       </div>

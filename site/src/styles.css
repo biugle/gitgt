@@ -207,6 +207,9 @@ main {
   gap: 64px;
   padding: 0 24px 56px;
 }
+.hero-copy {
+  min-width: 0;
+}
 .hero-copy p {
   margin-top: 24px;
   max-width: 50ch;
@@ -795,6 +798,9 @@ body.dialog-fallback-active::before {
   .hero-copy h1 {
     font-size: clamp(32px, 10.2vw, 42px);
   }
+  :lang(ja) .hero-copy h1 {
+    font-size: clamp(24px, 7vw, 32px);
+  }
   :lang(ja) .hero-copy h1 span {
     white-space: nowrap;
   }
@@ -977,4 +983,21 @@ summary:focus-visible {
     gap: 12px;
     padding: 24px 0;
   }
+}
+
+.release-content {
+  overflow-wrap: anywhere;
+}
+.release-content ol {
+  padding-left: 20px;
+}
+.release-content pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 12px;
+  background: var(--support);
+  border-radius: 6px;
+}
+.release-content a {
+  color: var(--accent);
 }

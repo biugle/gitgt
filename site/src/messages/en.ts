@@ -1,13 +1,31 @@
 export const catalog = {
   轻量设计: 'Lightweight by design',
   轻量设计说明:
-    'Uses your system WebView and Git. Views load on demand, long lists are virtualized, and inactive projects release their heavy data.',
+    'A small native shell uses system WebView and Git. Git views load on demand, lists are virtualized, and reads are cancellable and bounded. Inactive projects release heavy data while Git writes finish safely.',
   冲突处理: 'Resolve with context',
   冲突处理说明:
     'Review normal changes alongside conflict blocks. Choose current, incoming or both for one block or the remaining conflicts.',
   个性外观: 'Make it yours',
   个性外观说明:
     'Light and dark themes, separate interface and diff fonts, eight languages, portable preferences and signed application updates.',
+  软件用途: 'What is GitGT for?',
+  软件用途说明:
+    'A Git desktop client for managing repositories, branches, commits, diffs and worktrees in a clear graphical workspace.',
+  需要安装Git: 'Do I need to install Git?',
+  需要安装Git说明:
+    'Yes. GitGT uses system Git. An existing working installation is sufficient. Git LFS is optional.',
+  文件类型图标: 'Recognize file types',
+  文件类型图标说明:
+    'Distinct icons for source, configuration, documents, images and archives, with a clear fallback for unknown files.',
+  自动更新: 'Automatic updates',
+  自动更新说明:
+    'Automatically check for releases, download and verify signatures, then install and restart in one step.',
+  配置迁移: 'Portable preferences',
+  配置迁移说明:
+    'Export and import app preferences and safe Git settings. Identities, credentials, SSH and signing keys stay separate.',
+  自由窗口: 'Your choice of windows',
+  自由窗口说明:
+    'Keep projects in one window, or open a project or an entire group in a separate window.',
   导航: 'Navigation',
   查看仓库: 'View source on GitHub',
   仓库收藏数: 'GitHub Stars: {count}',
@@ -31,8 +49,8 @@ export const catalog = {
   所有版本: 'All releases',
   反馈问题: 'Report an issue',
   官网标题: '{name} — A lightweight cross-platform Git client',
-  首页标题: 'Every repository.\nIn its place.',
-  首页介绍: 'Manage repositories, commits and worktrees in one window.',
+  首页标题: 'Every repository,\nelegantly in its place!',
+  首页介绍: 'Git Turbo — manage everything Git in one window',
   下载平台: 'Download for {platform}',
   查看下载: 'View downloads',
   浏览界面: 'Explore the interface',

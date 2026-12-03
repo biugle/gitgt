@@ -17,6 +17,7 @@ export const catalog = {
   通用: 'General',
   关于: 'Acerca de',
   主题: 'Tema',
+  日期格式: 'Formato de fecha y hora',
   跟随系统: 'Sistema',
   浅色: 'Claro',
   深色: 'Oscuro',

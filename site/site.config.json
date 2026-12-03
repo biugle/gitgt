@@ -41,6 +41,14 @@
   },
   "faq": [
     {
+      "question": "软件用途",
+      "answer": "软件用途说明"
+    },
+    {
+      "question": "需要安装Git",
+      "answer": "需要安装Git说明"
+    },
+    {
       "question": "支持哪些系统",
       "answer": "系统要求"
     },

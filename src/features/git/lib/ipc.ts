@@ -63,6 +63,12 @@ export type GitBranches = {
   detached: boolean
   branches: GitBranch[]
 }
+export type GitBranchPage = GitBranches & {
+  head: string
+  remotes: GitRemote[]
+  hasMore: boolean
+  nextCursor: string
+}
 
 /** merge | cherry-pick | revert | rebase */
 export type GitOperationKind = 'merge' | 'cherry-pick' | 'revert' | 'rebase' | 'am'
@@ -100,6 +106,15 @@ export type GitStashPage = { entries: GitStashEntry[]; hasMore: boolean }
 export type GitCommitResult = { output: string; historyError: CodedError | null }
 export type GitCommitHistory = { messages: string[]; usedTemplates?: string[]; limit: number }
 export type GitSigningConfig = { format: string; key: string; program: string; ready: boolean }
+export type GitSigningKey = {
+  id: string
+  fingerprint: string
+  user: string
+  algorithm: string
+  created: number
+  expires: number
+  usable: boolean
+}
 export type GitCommitOptions = {
   amend?: boolean
   skipHooks?: boolean
@@ -655,6 +670,23 @@ export const api = {
     invoke<GitResetReturnPreview>('git_return_preview', { root, returnBranch }),
   gitResetReturn: (root: string, preview: GitResetReturnPreview, removeUntracked = false) =>
     invoke<string>('git_reset_return', { root, preview, removeUntracked }),
+  gitBranchPage: (
+    root: string,
+    requestId: string,
+    cursor = '',
+    search = '',
+    remoteOnly = false,
+    expectedHead = '',
+  ) =>
+    invoke<GitBranchPage>('git_branch_page', {
+      root,
+      requestId,
+      cursor,
+      limit: 100,
+      search,
+      remoteOnly,
+      expectedHead,
+    }),
   gitRepositoryRefs: (root: string, requestId: string) =>
     invoke<GitRepositoryRefs>('git_repository_refs', { root, requestId }),
   gitActions: () => invoke<GitActions>('git_actions'),
@@ -754,6 +786,8 @@ export const api = {
     invoke<void>('git_ignore_files', { root, paths }),
   gitSigningConfig: (root: string | null, requestId: string) =>
     invoke<GitSigningConfig>('git_signing_config', { root, requestId }),
+  gitSigningKeys: (root: string | null, requestId: string) =>
+    invoke<GitSigningKey[]>('git_signing_keys', { root, requestId }),
   gitSetSigningConfig: (
     root: string | null,
     config: Pick<GitSigningConfig, 'format' | 'key' | 'program'>,

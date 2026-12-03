@@ -10,18 +10,18 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
-The latest completed local gate on 2026-12-03 passed 61 frontend suites / 207 cases, 25 script cases
-and 156 native cases. Five explicitly enabled large-history cases remain ignored in the ordinary
+The latest completed local gate on 2026-12-03 passed 67 frontend suites / 221 cases, 28 script cases
+and 160 native cases. Five explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain ignored in the ordinary
 gate. Earlier runs exercised them in an isolated authorized large-history copy; they are not counted
-as part of the latest 156 passing cases. The first-release regression also reran all five successfully
+as part of the latest 160 passing cases. The first-release regression also reran all five successfully
 against an isolated 7438-ref / 1951-tag copy, without mutating the source repository. Private raw logs
 remain outside published source.
 
 | Resource                      | Measured bytes | Approved ceiling |
 | ----------------------------- | -------------: | ---------------: |
-| Desktop startup JS/CSS gzip   |         32,691 |           32,768 |
-| Complete desktop JS/CSS gzip  |        363,542 |          524,288 |
-| Website JS/CSS gzip           |         38,369 |           49,152 |
+| Desktop startup JS/CSS gzip   |         32,604 |           32,768 |
+| Complete desktop JS/CSS gzip  |        371,146 |          524,288 |
+| Website JS/CSS gzip           |         42,856 |           49,152 |
 | Six reviewed Demo screenshots |        514,234 |        1,048,576 |
 
 These are compressed resource sizes, not process memory measurements. Re-run the production gate
@@ -97,7 +97,7 @@ acceptance artifacts, which never enter installers or published source.
 
 ## Release acceptance boundaries
 
-A pushed version tag builds macOS Universal, Windows x64 NSIS and Linux x64 AppImage/deb. Publication
+A pushed version tag now builds macOS Universal, Windows x64 NSIS and Linux x64 AppImage. Publication
 waits for every target and verifies all updater signatures before creating a single manifest.
 The [v0.1.0 release workflow](https://github.com/biugle/gitgt/actions/runs/46933590122) passed preparation,
 the complete source gate and packaging on all three targets, then verified updater signatures and
@@ -115,7 +115,122 @@ The first legacy-label publication exposed a missing Latest designation; the nex
 now serializes explicit semantic selection, with a regression for initial/newer/slower-older versions.
 Those selection tests do not claim a second release or a real two-version upgrade was performed.
 
-Windows/Linux interactive installers, Intel macOS GUI, Developer ID/notarization and an actual signed
-two-version upgrade have not been exercised locally. A first release cannot by itself demonstrate a
-real previous-to-next upgrade. CI build completion is separate from manual target-OS installation
-and GUI acceptance. Never describe those unrun checks as passed.
+Windows/Linux interactive installation and upgrades, Intel macOS GUI, and Developer ID/notarization
+have not been exercised locally. CI build completion is separate
+from manual target-OS installation and GUI acceptance. Never describe those unrun checks as passed.
+
+## Published updater acceptance
+
+On 2026-12-03, a disposable local 0.0.9 macOS Release application upgraded through the real GitHub
+feed to the published Universal 0.1.0 archive. No extra public version, tag, feed or signing key was
+created. The lower version was built from the release source in an ignored isolated folder, with
+updater artifact generation disabled only for that initial local package.
+
+- The live `latest.json`, `releases.json`, `downloads.json` and `CHANGELOG.md` endpoints returned
+  HTTP 200 and the expected release contents.
+- The installed application discovered 0.1.0, showed its actual update notes, and downloaded by
+  clicking the footer version. Signature verification completed before Install update appeared.
+- Explicit installation replaced only the disposable application and restarted automatically into
+  a different process running 0.1.0. The installed binary matched the public application exactly;
+  the complete ad-hoc signature, Universal architectures and 0755 bundle permissions passed.
+- With only the temporary last-check timestamp cleared, startup automatically checked the feed and
+  reported the current version without a manual check. Current-version update notes were hidden.
+- Application preferences stayed byte-identical through the upgrade. The automatic-check timestamp
+  test was restored byte-for-byte afterward, and the original public application remained unchanged.
+  The original application was reopened on Welcome; disposable source/build/application copies were
+  removed. Private raw evidence remains in ignored acceptance artifacts.
+
+The four updater UI regressions also passed: safe notes rendering, separated download/install,
+waiting for pending saves, and blocking installation/restart after a save failure. The actual
+upgrade above was exercised on Apple Silicon; Windows/Linux upgrade execution and Intel GUI remain
+separate target-environment checks.
+
+## Bilingual release-note verification
+
+The full source gate passed after adding independent Chinese/English release notes. Regressions
+cover all eight locale choices, legacy English-only metadata, malformed/oversized data, CRLF GitHub
+bodies and preserving authored Chinese notes when archiving an older English-only record. The
+desktop update UI switched between Simplified Chinese, Traditional Chinese, English and French
+without another updater check or download.
+
+An explicitly local website acceptance preview displayed Chinese notes in both Chinese interfaces
+and English notes in English/French. A disposable Git fixture generated both Markdown files and
+both release-history variants, then archived both fragments while retaining fresh changes in each
+language. Fixture repositories and preview copies/processes were removed.
+
+The public 0.1.0 GitHub release body was supplemented with the two marked language sections and
+verified against the authored source through the public API. Its published installers and tag remain
+unchanged. The new desktop display logic and automatic bilingual release-asset generation are source
+changes for the next packaged release; they are not claimed to be present in the existing 0.1.0 binary.
+
+## One installer per platform
+
+The source gate passed with macOS defaults `app,dmg`, Windows NSIS and Linux AppImage. The macOS
+application target produces the required updater archive; DMG remains its only manual installer.
+A website regression loaded a historical release containing DMG/ZIP, EXE/MSI and AppImage/deb
+variants and confirmed exactly three download cards: DMG, EXE and AppImage. Published 0.1.0 assets
+were retained; reduced packaging applies to subsequent releases.
+
+## Current website and preference refinements
+
+The current source gate passes after the headline/slogan, bounded shared Markdown renderer, separate
+Git language, removed lightweight setting and revised compatibility/project defaults. Browser
+acceptance used the real published v0.1.0 body/assets as a local fallback because the public GitHub
+API was rate-limited. Chinese and English showed actual lists without language comments; light/dark
+views and the Chinese phone/intermediate headline were checked. Linux showed AppImage only.
+Git configuration UI regression saves a draft language only through Save and verifies the shell
+language stays unchanged; native regression verifies default preferences without rewriting Git files.
+These source changes have not replaced the immutable published v0.1.0 binaries or confirmed a new
+Vercel production deployment. No new OS installer or signed upgrade acceptance is claimed for them.
+
+## Localized dialog layout review
+
+On 2026-12-03, browser layout acceptance rendered the actual React interactive-rebase, Pull, Fetch,
+Push, Tags and shared-tool dialogs with disposable in-memory Demo read responses. All eight locales
+passed at 1000×800/light and 500×740/dark (96 combinations): bounded modal rectangles, single-line
+titles and rebase headers, full header tooltips, centered rebase checkboxes and bounded action widths.
+Normal English and narrow French views were visually inspected. Other modal shells, settings, stash,
+commit pickers and nested-module forms were reviewed in source for the same constraints. Temporary
+fixture pages and the extra dev server were removed; private layout/gate records remain in artifacts.
+The full source gate passed again (213 frontend, 28 script, 156 native tests). These checks do not
+claim a new native OS GUI/installer acceptance or a replacement of published v0.1.0 binaries.
+
+## Latest source and website review
+
+The latest full sequential gate passed the counts and budgets above. Explicit OpenPGP acceptance
+used a disposable short-path keyring to generate a signing key, read public metadata, create and
+verify a signed commit, and refuse a bad key without moving HEAD/index. SSH acceptance also passed.
+Neither check changed user keyrings/global Git configuration. Paging regressions cover scroll-only
+reads, burst serialization, three-page eviction/backward reads, stale-query/root cancellation and
+identity-safe keyboard activation after eviction.
+
+The latest website was inspected in all eight languages at 1280px and 390px widths, in light and
+dark themes (32 combinations). A Japanese narrow-screen title overflow was fixed and retested.
+No page horizontal overflow or console errors/warnings remained. Six screenshots cycled through
+next/previous wrap with one active preview image; the system-Git FAQ and ten feature groups appeared.
+Current source changes are unpublished; prior three-platform package/update evidence applies to
+the published version only. Windows/Linux interactive acceptance and Vercel domain deployment
+remain separate target-environment/user deployment steps.
+
+The latest standalone macOS arm64 GitGT Dev bundle built and its complete ad-hoc signature passed.
+Actual native acceptance verified a visible window, default fonts, light/dark themes, English
+shell/Git controls, safe Git export selected by default, the shared date picker and retained focus,
+clean commit state, and branch/tag scrolling beyond the initial page against an isolated Demo.
+Development uses its own settings path and updater remains disabled. This current bundle is arm64;
+the earlier Universal and three-platform distribution evidence above applies to published v0.1.0.
+
+## Final memory and code review
+
+A second focused pass ran 21 frontend resource/lifecycle cases and six native boundaries: resident
+read cancellation and child reaping, streaming large reset fingerprints, truncated mutation logs,
+large binary conflict-side checkout, and the exited-helper pipe regression. All passed; the last
+case fixes regular Unix command readers waiting on inherited pipes after Git exits. The complete
+source gate and isolated OpenPGP signing were rerun afterward.
+
+Native RSS samples in the same warm Demo process decreased from 63.22 MiB to 55.53 MiB after
+workspace/history/file/settings/welcome transitions and idle reclamation. Earlier footer readings
+were around 61–69 MiB during those transitions. This reports the native process only, excluding
+WebView helpers; it is a scoped observation rather than proof of no leak in every workload.
+The empty file state now retains the lower commit form; this presentation change introduces no
+new submission constraints. Rebase/history timestamp tracks were widened to show common full
+formats by default, preserving manual narrow columns and complete time tooltips.

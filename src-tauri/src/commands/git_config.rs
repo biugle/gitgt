@@ -500,7 +500,7 @@ mod tests {
                 "fetchTags": false,
                 "autoRefresh": true,
                 "backgroundFetch": true,
-                "disableSubmoduleRecursion": true,
+                "disableSubmoduleRecursion": false,
             })
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);

@@ -57,17 +57,20 @@ export function GitShellDialogs() {
           <div
             ref={ref}
             role="dialog"
+            data-git-dialog
             aria-modal="true"
             aria-label={request.title}
             className="flex max-h-[80vh] w-[540px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel"
           >
-            <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+            <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
               <Icon
                 name={request.danger ? 'alert-circle' : 'info'}
                 size={16}
                 className={request.danger ? 'text-danger' : 'text-accent'}
               />
-              <h2 className="text-sm font-semibold">{request.title}</h2>
+              <h2 className="text-sm font-semibold min-w-0 truncate" title={request.title}>
+                {request.title}
+              </h2>
             </div>
             <div className="min-h-0 overflow-auto px-4 py-4">
               <p className="select-text whitespace-pre-wrap break-words text-sm">
@@ -83,7 +86,7 @@ export function GitShellDialogs() {
                 />
               ) : null}
             </div>
-            <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
+            <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
               <button
                 className={settingsButton}
                 onClick={() =>
@@ -92,7 +95,9 @@ export function GitShellDialogs() {
                     : useUi.getState().answerConfirm(false)
                 }
               >
-                {t('common.cancel')}
+                <span className="min-w-0 truncate" title={t('common.cancel')}>
+                  {t('common.cancel')}
+                </span>
               </button>
               <button
                 className={`${settingsButton} ${request.danger ? 'text-danger' : 'text-accent'}`}
@@ -102,7 +107,12 @@ export function GitShellDialogs() {
                     : useUi.getState().answerConfirm(true)
                 }
               >
-                {request.confirmText ?? t('common.continue')}
+                <span
+                  className="min-w-0 truncate"
+                  title={request.confirmText ?? t('common.continue')}
+                >
+                  {request.confirmText ?? t('common.continue')}
+                </span>
               </button>
             </div>
           </div>

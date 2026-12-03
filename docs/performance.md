@@ -33,7 +33,7 @@ Website CSS, screenshots, downloadable packages and docs never enter the desktop
 
 ## Measurements
 
-Measure production builds, not Vite/HMR/debug binaries. Include native process and OS WebView helpers when reporting app memory; native RSS alone does not include the WebView. Record baseline, active-repository and post-close states with the platform and data size. Compressed bundle bytes do not determine GPU/WebView allocations. Do not reuse Appbox/the source project measurements as GitGT results.
+Measure production builds, not Vite/HMR/debug binaries. Include native process and OS WebView helpers when reporting app memory; native RSS alone does not include the WebView. Record baseline, active-repository and post-close states with the platform and data size. Compressed bundle bytes do not determine GPU/WebView allocations. Do not reuse reference-project measurements as GitGT results.
 
 Build caches are local optimization only. The product never depends on another checkout, machine-specific path or symlinked node_modules. Source native portability does not prove corresponding OS installer/update acceptance.
 
@@ -80,7 +80,7 @@ the existing bounded page/reference budgets, prioritizing local branch decoratio
 
 Frontend product imports use named JSON fields; native-only window/update/budget metadata is tree-shaken out of the desktop startup bundle. Signing key injection must not enlarge the startup assets.
 
-Git language catalogs are complete per-locale modules. Only English and the selected application locale load in the active Git renderer; there is no separate Git language setting. The removed eager extras table no longer allocates every language at Git mount.
+Git language catalogs are complete per-locale modules. Only English and the effective Git locale load in the active renderer. Git may follow the application or use its own saved selection; changing it does not load every catalog. The removed eager extras table no longer allocates every language at Git mount.
 
 ## Bounded lists and hidden-view tombstones
 
@@ -100,3 +100,20 @@ Resident status/branch reads use optional authorized request IDs and share the e
 Closing/suspending a view cancels those processes and rejects late results, including A→B→A switches.
 The IPC names/result fields and 2-MiB structured limit remain unchanged; mutation/preflight reads without
 IDs are not cancelled by view reclamation. Process cancellation reaps child groups and drains pipes.
+
+Resource limits, virtualized lists and inactive-view reclamation are managed automatically. The removed lightweight-mode control does not disable those protections; legacy preference data is retained without applying its extra half-sized limits.
+
+Branch/tag selectors retain at most three pages, not an ever-growing DOM or ref array. Forward and
+backward reads are serialized; obsolete roots/searches are cancelled and late replies ignored.
+Branch highlighting uses ref identity, and virtual scrolling preserves the visible row across
+eviction/prepending. Necessary operation snapshots remain intact and only their presentation
+is incremental. Shared checkbox controls and clone-only styles load with their owning views.
+
+Settings-only disabled-control and narrow-layout styles also load with Settings, keeping both
+production and isolated development startup resources within the approved 32-KiB budget.
+
+A code review also aligned the regular Unix Git runner with the streaming runner: once the Git
+parent exits, its owned process group is reaped before joining output readers. A helper retaining
+inherited stdout/stderr can no longer keep those threads blocked. Regression uses an isolated Git
+alias that starts a background helper and proves successful output is retained without waiting for
+the helper's sleep. Windows process-tree termination still requires actual target-OS acceptance.

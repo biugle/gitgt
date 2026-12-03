@@ -207,6 +207,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
         <div
           ref={ref}
           role="dialog"
+          data-git-dialog
           aria-modal="true"
           data-shortcut-dialog
           aria-label={t('git.settings.title')}
@@ -214,12 +215,15 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
           className="flex h-[680px] max-h-[calc(100vh-32px)] w-[760px] max-w-full flex-col overflow-hidden rounded-dialog border border-line-soft bg-bg shadow-dialog"
         >
           <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
-            <h2 className="text-md font-semibold">{t('git.settings.title')}</h2>
+            <h2 className="text-md font-semibold min-w-0 truncate" title={t('git.settings.title')}>
+              {t('git.settings.title')}
+            </h2>
             <button
               aria-label={t('common.close')}
               disabled={savingSection || running || gitBusy}
               className="flex h-6 w-6 items-center justify-center rounded hover:bg-hover"
               onClick={onClose}
+              title={t('common.close')}
             >
               <Icon name="close" size={14} />
             </button>
@@ -318,7 +322,9 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       disabled={savingSection || running || gitBusy}
                       onClick={() => editConfig('global')}
                     >
-                      {t('common.edit')}
+                      <span className="min-w-0 truncate" title={t('common.edit')}>
+                        {t('common.edit')}
+                      </span>
                     </button>
                   </Row>
                 </Card>
@@ -329,7 +335,9 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       disabled={savingSection || running || gitBusy || !loaded || !root}
                       onClick={() => editConfig('local')}
                     >
-                      {t('common.edit')}
+                      <span className="min-w-0 truncate" title={t('common.edit')}>
+                        {t('common.edit')}
+                      </span>
                     </button>
                   </Row>
                   <Row label={<GitSettingLabel messageKey="git.settings.editIgnore" />}>
@@ -338,7 +346,9 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       disabled={savingSection || running || gitBusy || !loaded || !root}
                       onClick={() => editConfig('ignore')}
                     >
-                      {t('common.edit')}
+                      <span className="min-w-0 truncate" title={t('common.edit')}>
+                        {t('common.edit')}
+                      </span>
                     </button>
                   </Row>
                 </Card>
@@ -434,7 +444,9 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                           setUrl(remote.url)
                         }}
                       >
-                        {t('common.edit')}
+                        <span className="min-w-0 truncate" title={t('common.edit')}>
+                          {t('common.edit')}
+                        </span>
                       </button>
                       <button
                         className={`${settingsButton} text-danger`}
@@ -458,7 +470,9 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                           })
                         }
                       >
-                        {t('common.delete')}
+                        <span className="min-w-0 truncate" title={t('common.delete')}>
+                          {t('common.delete')}
+                        </span>
                       </button>
                     </div>
                   </Row>
@@ -494,14 +508,18 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
               disabled={savingSection || running || gitBusy}
               onClick={onClose}
             >
-              {t('common.close')}
+              <span className="min-w-0 truncate" title={t('common.close')}>
+                {t('common.close')}
+              </span>
             </button>
             <button
               className={`${settingsButton} git-button-primary`}
               disabled={savingSection || running || gitBusy || !loaded}
               onClick={() => void saveSection()}
             >
-              {t('common.save')}
+              <span className="min-w-0 truncate" title={t('common.save')}>
+                {t('common.save')}
+              </span>
             </button>
           </div>
         </div>
@@ -526,6 +544,7 @@ export function GitHeaderRemote() {
       aria-label={t('git.viewRemote')}
       data-tip={t('git.viewRemote')}
       disabled={!root}
+      title={t('git.viewRemote')}
       onClick={() => {
         if (root) void openRemoteRepository(root.id)
       }}
@@ -546,6 +565,7 @@ export function GitHeaderSettings() {
       <button
         aria-label={t('git.settings.title')}
         data-tip={t('git.settings.title')}
+        title={t('git.settings.title')}
         onClick={() => setOpen(true)}
         className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
       >
@@ -566,6 +586,7 @@ export function GitHeaderGraph() {
       aria-label={t('git.graph.title')}
       data-tip={t('git.graph.title')}
       disabled={!root}
+      title={t('git.graph.title')}
       onClick={() => {
         if (root) useTabs.getState().openGitGraph(root.id)
       }}

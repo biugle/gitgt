@@ -175,6 +175,7 @@ export function GitCommitHistory({
     <div
       ref={ref}
       role="dialog"
+      data-git-dialog
       data-shortcut-dialog
       aria-label={t('git.commitHistory')}
       className="fixed z-50 flex w-[280px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-popup border border-line-soft bg-panel shadow-popup"
@@ -231,6 +232,7 @@ export function GitCommitHistory({
         <button
           type="button"
           aria-label={t('common.close')}
+          title={t('common.close')}
           className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
           onClick={() => onClose(true)}
         >

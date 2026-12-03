@@ -2,13 +2,30 @@ import type { Key } from '../i18n'
 export const catalog: Record<Key, string> = {
   轻量设计: 'Ligero desde el diseño',
   轻量设计说明:
-    'Usa el WebView y Git del sistema. Las vistas se cargan bajo demanda, las listas se virtualizan y los proyectos inactivos liberan datos de historial y diferencias.',
+    'Una pequeña interfaz nativa usa WebView y Git del sistema. Las vistas se cargan bajo demanda, las listas se virtualizan y las lecturas tienen límites y se pueden cancelar. Los proyectos inactivos liberan datos pesados y las escrituras de Git terminan de forma segura.',
   冲突处理: 'Resolver con contexto',
   冲突处理说明:
     'Revisa los cambios normales junto a los conflictos. Elige el contenido actual, entrante o ambos por bloque o para los conflictos restantes.',
   个性外观: 'A tu manera',
   个性外观说明:
     'Temas claros y oscuros, fuentes separadas, ocho idiomas, transferencia de preferencias y actualizaciones con firma verificada.',
+  软件用途: '¿Para qué sirve GitGT?',
+  软件用途说明: 'Un cliente gráfico para repositorios, ramas, commits, diferencias y worktrees.',
+  需要安装Git: '¿También debo instalar Git?',
+  需要安装Git说明:
+    'Sí, necesitas un Git del sistema que funcione. No debes reinstalarlo. Git LFS es opcional.',
+  文件类型图标: 'Reconoce los tipos de archivo',
+  文件类型图标说明:
+    'Iconos para código, configuración, documentos, imágenes y archivos comprimidos, con uno predeterminado.',
+  自动更新: 'Actualizaciones automáticas',
+  自动更新说明:
+    'Comprueba versiones, descarga y verifica la firma automáticamente; instala y reinicia en un solo paso.',
+  配置迁移: 'Preferencias portátiles',
+  配置迁移说明:
+    'Exporta e importa ajustes seguros. Identidades, credenciales, SSH y claves quedan excluidos.',
+  自由窗口: 'Ventanas a tu medida',
+  自由窗口说明:
+    'Gestiona proyectos en una ventana o abre un proyecto o grupo en una ventana independiente.',
   导航: 'Navegación',
   查看仓库: 'Ver código en GitHub',
   仓库收藏数: 'GitHub Stars: {count}',
@@ -32,8 +49,8 @@ export const catalog: Record<Key, string> = {
   所有版本: 'Todas las versiones',
   反馈问题: 'Informar de un problema',
   官网标题: '{name} — Un cliente Git ligero y multiplataforma',
-  首页标题: 'Cada repositorio,\nen su lugar.',
-  首页介绍: 'Repositorios, commits y worktrees en una sola ventana.',
+  首页标题: 'Cada repositorio,\ncon elegancia en su lugar!',
+  首页介绍: 'Git Turbo — todo Git en una sola ventana',
   下载平台: 'Descargar para {platform}',
   查看下载: 'Ver descargas',
   浏览界面: 'Explorar la interfaz',

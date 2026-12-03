@@ -8,5 +8,5 @@
   "fetchTags": false,
   "autoRefresh": true,
   "backgroundFetch": true,
-  "disableSubmoduleRecursion": true
+  "disableSubmoduleRecursion": false
 }

@@ -3,7 +3,7 @@
 Follow the user's RTK command policy: prefix shell commands with `rtk`; use `rtk proxy` when no specialized adapter exists.
 Read [architecture](docs/architecture.md) first and only the touched domain: UI → [DESIGN.md](DESIGN.md), Git → [Git behavior](docs/git.md), resources → [performance](docs/performance.md), release → [releases](docs/releases.md), website → [website](docs/website.md), settings → [settings](docs/settings.md). All changes follow [code standards](docs/code-standards.md).
 
-- Keep the Appbox platform shell independent of the Git rendering domain. Load Git on demand, cancel abandoned reads, bound graph/diff/process data and release inactive views. No idle polling outside the explicitly enabled active-project refresh schedule, bundled browser, hidden WebView, editor/AI service, remote fonts or telemetry.
+- Keep the native platform shell independent of the Git rendering domain. Load Git on demand, cancel abandoned reads, bound graph/diff/process data and release inactive views. No idle polling outside the explicitly enabled active-project refresh schedule, bundled browser, hidden WebView, editor/AI service, remote fonts or telemetry.
 - Product identity, version, window, update feed and budgets belong to `app.config.json`; preferences have one schema/default source. Preserve future preference fields and default missing fields independently. Ask before exceeding approved budgets.
 - Shell i18n uses readable Chinese semantic keys and synchronized catalogs/placeholders. Preserve stable migrated Git IPC and JSON contracts. Translate at UI boundaries, escape external content and never execute remote rendering code.
 - Custom native calls go through typed API modules. Shell owns official Tauri window/updater integrations. Grant minimum capabilities, validate repository/ref/path inputs, pass command arguments as data and never expose arbitrary shell/filesystem access.
@@ -16,4 +16,4 @@ Read [architecture](docs/architecture.md) first and only the touched domain: UI 
 - Run appropriate checks sequentially; `pnpm verify` is the complete source gate. Do not run Rust and TypeScript gates simultaneously. OS GUI, installer and signed two-version upgrade acceptance require their actual target environments; never call unrun checks passed.
 - Update the owning behavior document and [changes/unreleased.md](changes/unreleased.md). Preserve necessary licenses and source records, remove unused scaffold/examples and temporary output before delivery.
 - Commit, push, tag, publish and install global tools/hooks only when requested. Never store signing secrets in the project. Repository automation is opt-in and remains in `templates/github/` until selected for activation.
-- Prefer `rg` and focused reads. Do not edit the supplied Appbox/Tide source checkouts as a side effect of GitGT work.
+- Prefer `rg` and focused reads. Do not edit the supplied reference source checkouts as a side effect of GitGT work.

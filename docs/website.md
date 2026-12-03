@@ -1,10 +1,19 @@
 # Product website
 
+Each platform card exposes one installer: Universal DMG for macOS, x64 EXE for Windows and x64
+AppImage for Linux. Historical releases with multiple formats keep their original assets, while the
+website selects only the preferred format. Update archives, signatures and metadata are not manual
+installer choices.
+
+Release notes share the desktop selection rule: Simplified and Traditional Chinese display Chinese,
+and all other languages display English. GitHub release bodies carry two marked language sections;
+download snapshots retain both note variants. Selecting a website language does not refetch downloads.
+
 The GitGT website lives in `site/` and uses the existing Vite/TypeScript toolchain. It has no native bridge or desktop runtime dependency. `pnpm site:dev` serves port 1432; `pnpm site:build` produces `site-dist/`. Desktop and website caches and outputs are separate.
 
 The page introduces repository tabs/groups, Git file status/history and worktrees, then provides platform downloads, real release notes and FAQ. Appearance and language start from the visitor's system; explicit choices persist. The shared select control preserves keyboard choice, Escape and focus.
 
-Only actual GitGT captures belong in `site/public/screenshots/`. SourceTree reference captures and Appbox sample captures must not appear as GitGT product evidence. `site/site.config.json` records image paths, dimensions and light/dark alternatives. Without captures the product feature section remains usable; when captures exist the two-row wall and enlargement are available. Visible unattended screenshot motion pauses on hover, focus, hidden/offscreen pages, detail mode and reduced motion. No frame loop or desktop animation service is introduced.
+Only actual GitGT captures belong in `site/public/screenshots/`. Reference application captures must not appear as GitGT product evidence. `site/site.config.json` records image paths, dimensions and light/dark alternatives. Without captures the product feature section remains usable; when captures exist the two-row wall and enlargement are available. Visible unattended screenshot motion pauses on hover, focus, hidden/offscreen pages, detail mode and reduced motion. No frame loop or desktop animation service is introduced.
 
 `app.config.json → repository` supplies repository/release links and optional bounded GitHub Stars. Empty configuration creates no fabricated repository links. `site/site.config.json → url` accepts a public credential-free HTTPS website URL and enables generated robots/sitemap files.
 
@@ -50,3 +59,18 @@ navigation. Only the current preview image is mounted; no slideshow timer or pre
 Website locale catalogs are independent modules under `site/src/messages/`. English plus the selected
 locale load on demand; placeholder parity is checked for every language. Website imports only public
 product fields and the small HTML escaping helper, excluding native settings/update keys and palettes.
+
+The hero introduces elegant repository organization and the GitGT · Git Turbo slogan. Website and desktop update notes share a bounded Markdown presentation subset (headings, lists with wrapped continuation, emphasis, code and HTTP(S) links). Internal language markers are hidden; external HTML and images cannot execute or load.
+
+Product content includes ten feature groups and six FAQs, explicitly explaining system Git and
+optional Git LFS requirements, on-demand architecture, icons, updates, preference transfer and
+window management. README.md and README.en.md are product introductions with one light and one dark
+capture each; setup, build, Vercel and release instructions belong in docs/development.md.
+
+The checked-in site/published-release.json records only verified public release metadata and
+reviewed bilingual notes, scoped to its repository. Normal builds validate it as a fallback
+snapshot; forks with another repository ignore it. SITE_DOWNLOADS_FILE still takes precedence,
+and local acceptance never uses this snapshot. Each visit attempts the live release once and
+uses the recorded downloads/notes if GitHub's anonymous API is limited or unavailable. Refresh
+this snapshot from actual published downloads when archiving a later release; it never marks
+unpublished source as released or modifies an existing tag.

@@ -7,7 +7,7 @@ import { branchMutation, useGit } from '../store/git'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
 import { reportGitError } from '../lib/gitErrors'
-import { relativeTime } from '../lib/format'
+import { absoluteTime } from '../lib/format'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitGraphFiles } from './GitGraphFiles'
 import { GitPatchPreview } from './GitPatchPreview'
@@ -236,19 +236,27 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
     >
       <div
         role="dialog"
+        data-git-dialog
         aria-modal="true"
         aria-label={t('git.stash.apply')}
         className="flex h-[600px] max-h-[88vh] w-[1000px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center border-b border-line px-4 py-3">
-          <h2 className="flex-1 font-semibold">{t('git.stash.apply')}</h2>
-          <button aria-label={t('common.close')} disabled={locked} onClick={onClose}>
+        <div className="flex shrink-0 items-center border-b border-line px-4 py-3">
+          <h2 className="flex-1 font-semibold min-w-0 truncate" title={t('git.stash.apply')}>
+            {t('git.stash.apply')}
+          </h2>
+          <button
+            aria-label={t('common.close')}
+            title={t('common.close')}
+            disabled={locked}
+            onClick={onClose}
+          >
             <Icon name="close" size={14} />
           </button>
         </div>
-        <div className="flex min-h-0 flex-1">
-          <div className="flex w-[300px] shrink-0 flex-col border-r border-line">
+        <div className="git-dialog-preview flex min-h-0 min-w-0 flex-1">
+          <div className="git-dialog-preview-sidebar flex w-[30%] min-w-0 shrink-0 flex-col border-r border-line">
             <div className="max-h-[45%] min-h-[100px] overflow-auto border-b border-line py-1">
               <VirtualList
                 count={entries.length}
@@ -273,7 +281,7 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
                       }}
                     >
                       <span className="text-2xs text-muted">
-                        {entry.selector} · {relativeTime(entry.time)}
+                        {entry.selector} · {absoluteTime(entry.time)}
                       </span>
                       <span className="w-full truncate text-xs">{entry.message}</span>
                     </button>
@@ -325,18 +333,22 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
             <GitPatchPreview patch={patch} skipped={skipped} />
           )}
         </div>
-        <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
           <button className={settingsButton} disabled={locked} onClick={onClose}>
-            {t('common.close')}
+            <span className="min-w-0 truncate" title={t('common.close')}>
+              {t('common.close')}
+            </span>
           </button>
-          <label className="mr-auto flex items-center gap-2 text-xs">
+          <label className="mr-auto flex min-w-0 max-w-full items-center gap-2 text-xs">
             <Checkbox
               checked={keep}
               onChange={setKeep}
               label={t('git.stash.keepAfterApply')}
               disabled={locked}
             />
-            {t('git.stash.keepAfterApply')}
+            <span className="git-label-two min-w-0" title={t('git.stash.keepAfterApply')}>
+              {t('git.stash.keepAfterApply')}
+            </span>
           </label>
           <button
             className={`${settingsButton} git-button-primary`}
@@ -345,7 +357,9 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
               if (entry) void action(entry, keep ? 'apply' : 'pop')
             }}
           >
-            {t('git.stash.apply')}
+            <span className="min-w-0 truncate" title={t('git.stash.apply')}>
+              {t('git.stash.apply')}
+            </span>
           </button>
         </div>
       </div>

@@ -27,7 +27,7 @@ export type PickerProps = {
   searchable?: boolean
 }
 
-/** One compact footer chip; the agent, model and complexity menus share it. */
+/** Compact selector for references and fixed application choices. */
 export function Picker({
   label,
   value,
@@ -108,6 +108,7 @@ export function Picker({
           items={menu.context ?? items}
           searchLabel={searchable && !menu.context ? label : undefined}
           maxHeight={300}
+          pageSize={100}
           minWidth={menu.width}
           anchor={menu.context ? null : buttonRef.current}
           onClose={() => {

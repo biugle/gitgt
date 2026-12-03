@@ -1,7 +1,7 @@
 {
   "name": "GitGT",
   "identifier": "dev.gitgt.desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A lightweight Git desktop client",
   "repository": "biugle/gitgt",
   "window": { "width": 1440, "height": 900, "minWidth": 900, "minHeight": 600 },

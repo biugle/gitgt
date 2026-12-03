@@ -363,3 +363,30 @@ Branch/HEAD badges use the same hue as their commit graph lane. Current/HEAD rem
 other local branches use stronger borders/tints than remote HEAD and remote branches. Tags retain their
 neutral lower-priority styling. Current badge text chooses black/white by contrast against the actual
 palette color, and palette changes recompute four foreground values once per mounted graph view.
+
+Git Configuration has its own language selection, following the application by default and applying a saved supported override to the Git island only. Default compatibility ignores filename case and enables Windows long paths, SSL-validation disabling and NTFS protection; global recursion defaults off while the project recursion preference defaults on. Existing explicit Git values remain authoritative; merely viewing defaults never writes them. Fetch stores all tags locally only when explicitly enabled (default off). The commit-and-push destination branch is bold within its translated label.
+
+Localized dialog titles, rebase/ref table headers and action labels stay within their own columns.
+The rebase Edit contents heading retains the complete action tooltip, and each checkbox remains
+centered on its row. Header/row columns share one layout; narrow tables scroll inside the modal.
+Footer buttons wrap without splitting their labels. Narrow rebase/stash previews stack file and diff
+areas while retaining scroll/selection and all existing mutation/confirmation boundaries.
+
+## Incremental reference selectors
+
+All-branches and branch-management lists read cancellable cursor pages only when opened, searched,
+or scrolled to an edge. Current local branch comes first, then local and remote refs in stable
+name order. Symbolic remote HEAD is excluded from checkout choices. Three pages remain in memory;
+small cursor bookmarks allow backward scrolling, and selected objects retain their exact refs/SHA
+after page eviction. Search cancels obsolete reads and is debounced. Tag lists use bounded pages
+and the same bidirectional scrolling. Hidden dialogs release reads and data.
+
+Operation pickers that need a coherent validation snapshot retain it: pull/push preflight, history
+filter state and worktree branch availability must not become dependent on scrolling. Their long
+option menus render incrementally and virtualize, while search covers the complete required
+snapshot. Standard keyboard navigation remains available. Paging never changes native write
+validation, confirmation or repository locking.
+
+A clean repository replaces only the upper file/diff area with Nothing to commit and folder/terminal
+actions. The lower commit form and options remain visible and editable, preserving the same form
+and draft as file changes appear. This is presentation only; existing commit validation is unchanged.

@@ -1,0 +1,75 @@
+import { escapeHtml as h } from './html'
+
+// A bounded presentation subset: external notes never supply executable HTML or images.
+function inline(value: string): string {
+  const tokens =
+    /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g
+  let html = ''
+  let offset = 0
+  for (const match of value.matchAll(tokens)) {
+    html += h(value.slice(offset, match.index))
+    html += match[1]
+      ? `<code>${h(match[1])}</code>`
+      : match[2]
+        ? `<strong>${h(match[2])}</strong>`
+        : match[3]
+          ? `<em>${h(match[3])}</em>`
+          : `<a href="${h(match[5])}" target="_blank" rel="noopener noreferrer">${h(match[4])}</a>`
+    offset = match.index + match[0].length
+  }
+  return html + h(value.slice(offset))
+}
+
+export function renderReleaseNotes(value: string): string {
+  const lines = value
+    .slice(0, 16000)
+    .replace(/\r\n?/g, '\n')
+    .replace(/^\uFEFF/, '')
+    .split('\n')
+  let html = ''
+  let paragraph: string[] = []
+  let items: string[] = []
+  let kind = 'ul'
+  let code: string[] | undefined
+  const flush = () => {
+    if (paragraph.length) html += `<p>${inline(paragraph.join(' '))}</p>`
+    if (items.length)
+      html += `<${kind}>${items.map((item) => `<li>${inline(item)}</li>`).join('')}</${kind}>`
+    paragraph = []
+    items = []
+  }
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) {
+      flush()
+      if (code) {
+        html += `<pre><code>${h(code.join('\n'))}</code></pre>`
+        code = undefined
+      } else code = []
+      continue
+    }
+    if (code) {
+      code.push(line)
+      continue
+    }
+    if (/^\s*<!--\s*\/?gitgt-notes:/.test(line)) continue
+    const heading = /^\s*#{1,6}\s+(.+?)\s*#*\s*$/.exec(line)
+    const item = /^\s*(?:[-*+] |\d+[.)] )(.+)$/.exec(line)
+    if (heading) {
+      flush()
+      html += `<h3>${inline(heading[1])}</h3>`
+    } else if (item) {
+      const nextKind = /^\s*\d/.test(line) ? 'ol' : 'ul'
+      if (paragraph.length || (items.length && kind !== nextKind)) flush()
+      kind = nextKind
+      items.push(item[1])
+    } else if (!line.trim()) flush()
+    else if (items.length && /^\s+/.test(line)) items[items.length - 1] += ` ${line.trim()}`
+    else {
+      if (items.length) flush()
+      paragraph.push(line.trim())
+    }
+  }
+  flush()
+  if (code) html += `<pre><code>${h(code.join('\n'))}</code></pre>`
+  return html
+}

@@ -24,6 +24,14 @@ if (
     config.version,
     git(['tag', '--list', 'v*']).split('\n').filter(Boolean),
   )
+  if (
+    !readFileSync(resolve(root, 'changes/unreleased.zh.md'), 'utf8')
+      .replace(/^#.*\n/, '')
+      .trim()
+  )
+    throw new Error(
+      'Write Chinese release notes in changes/unreleased.zh.md before preparing a release',
+    )
   const path = resolve(root, 'changes/unreleased.md')
   let notes = readFileSync(path, 'utf8')
   if (!notes.replace(/^#.*\n/, '').trim()) {

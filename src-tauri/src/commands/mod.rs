@@ -1,6 +1,7 @@
 pub mod blame;
 pub mod git;
 pub mod git_actions;
+pub mod git_branch_page;
 pub mod git_config;
 pub mod git_environment;
 pub mod git_graph;

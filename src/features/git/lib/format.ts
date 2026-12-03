@@ -1,4 +1,6 @@
 export { relativeTime } from '../i18n/format'
+import { currentLocale } from '../i18n'
+import { formatTimestamp } from '../../../shared/date-format'
 
 const SECOND_MS = 1000
 const MINUTE_MS = 60 * SECOND_MS
@@ -60,5 +62,5 @@ export function absoluteTime(unixSeconds: number, locale?: string): string {
   if (!unixSeconds) return ''
   const date = new Date(unixSeconds * 1000)
   if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString(locale)
+  return formatTimestamp(date.getTime(), locale ?? currentLocale())
 }

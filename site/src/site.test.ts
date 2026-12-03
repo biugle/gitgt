@@ -131,7 +131,47 @@ it('separates release notes from downloads, escapes remote notes and exposes the
   expect(
     Array.from(document.querySelectorAll('.site-header nav a'), (node) => node.textContent),
   ).toEqual(['主页', '下载', '更新日志', '常见问题'])
-  expect(document.querySelectorAll('#qa details')).toHaveLength(4)
+  expect(document.querySelectorAll('#qa details')).toHaveLength(6)
+})
+it('shows only one preferred installer per platform even for historical multi-format releases', async () => {
+  const names = [
+    'GitGT_universal.dmg',
+    'GitGT.app.zip',
+    'GitGT_x64-setup.exe',
+    'GitGT_x64.msi',
+    'GitGT_amd64.AppImage',
+    'GitGT_amd64.deb',
+  ]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            version: '0.1.0',
+            local: true,
+            assets: names.map((name) => ({
+              name,
+              size: 100,
+              url: `https://github.com/biugle/gitgt/releases/download/v0.1.0/${name}`,
+            })),
+          }),
+        ),
+    ),
+  )
+  dispose = (await import('./main')).disposeWebsite
+  await vi.waitFor(() =>
+    expect(document.querySelectorAll('#download .download-file')).toHaveLength(3),
+  )
+  const links = Array.from(
+    document.querySelectorAll<HTMLAnchorElement>('#download .download-link'),
+    (node) => node.href,
+  )
+  expect(links.map((url) => url.split('/').pop())).toEqual([
+    'GitGT_universal.dmg',
+    'GitGT_x64-setup.exe',
+    'GitGT_amd64.AppImage',
+  ])
 })
 it('opens wall images in the shared detail view, pauses the flow and restores a visible return target', async () => {
   vi.stubGlobal(

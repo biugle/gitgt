@@ -1,6 +1,6 @@
 ---
 name: GitGT
-description: Compact desktop UI with a lightweight Appbox platform shell.
+description: Compact desktop UI with a lightweight native platform shell.
 sources:
   paletteRegistry: src/theme/registry.json
   paletteTokens: src/theme/palettes/
@@ -27,10 +27,8 @@ colors:
 
 # GitGT design
 
-GitGT design rules are the authority for desktop layout, controls, typography and palettes. Appbox supplies the
-lightweight Tauri platform shell: window lifetime, native chrome, settings persistence and signed
-updates. Its earlier lavender sample UI is not the GitGT design system. SourceTree reference captures
-inform Git workflows and grouping; their proprietary assets are not part of the product.
+GitGT design rules are the authority for desktop layout, controls, typography and palettes. The lightweight Tauri platform shell supplies: window lifetime, native chrome, settings persistence and signed
+updates. GitGT owns the Git workflows, grouping and visual vocabulary.
 
 The desktop uses local SVG geometry, ordinary CSS, installed UI fonts and packaged code fonts. Keep the
 Git rendering domain separate from the platform shell and load it only for an active repository.
@@ -122,10 +120,7 @@ a central trunk, two parallel lower worktree lines with a small centered crossba
 Its circular construction uses golden ratios and equal padding on all four sides. The application asset has only charcoal and off-white; the transparent
 and black variants share its geometry. Welcome and About use the same canonical two-color application asset. Generic Git and grouping icons retain their own meanings.
 
-Earlier Appbox welcome/settings captures at 1440×900 and 390×844 are source-reference evidence. They
-do not validate the current current GitGT UI. Actual GitGT checks and their scope belong in
-[verification](docs/verification.md); source metadata and defaults are not a claim of native GUI,
-installer, memory or signed-upgrade acceptance.
+Actual UI checks and their scope belong in [verification](docs/verification.md). Native GUI, installer and signed-upgrade acceptance require actual target environments.
 
 ## Alignment contract
 
@@ -140,7 +135,7 @@ installer, memory or signed-upgrade acceptance.
 - File/tree rows reserve equal checkbox, status/disclosure and icon columns. Icons and controls
   align through flex/grid centers rather than manual offsets or font baselines.
 - Dropdown surfaces use the same muted border, radius, 28px row spacing, neutral selected fill and
-  accent checkmark in shell and Git views. Application language has a single entry in system settings; Git views follow it.
+  accent checkmark in shell and Git views. System settings controls the shell language. Git Configuration may follow it or use a separately saved Git language.
 
 ## Popup placement
 
@@ -218,7 +213,7 @@ block shows labeled current/ours (red) and incoming/theirs (green) source panels
 side for deletion conflicts, with theme-aware borders/tints. Color identifies the source, not an
 automatic deletion decision. Per-block and remaining-file resolution behavior is unchanged.
 
-Shared Git concepts follow SourceTree terminology in English and Chinese; GitGT-specific workspace
+Shared Git concepts follow standard Git GUI terminology in English and Chinese; GitGT-specific workspace
 concepts keep their own names. Action/title labels omit trailing ellipses; prompts/progress retain
 necessary punctuation. Do not show extra explanatory microcopy under ordinary controls. Actual
 status/error text, remote URLs on hover and warnings required by an active setting stay available.
@@ -237,3 +232,24 @@ contrasting text once for primary and destructive colors; ordinary neutral hover
 their backgrounds. Disabled actions use an opaque subdued foreground/panel pair, without fading white
 text into a light surface. Shell primary hover preserves the text/background contrast and uses a small
 inset edge highlight. Every shipped palette has readable accent foregrounds.
+
+## Localized dialog layout
+
+Dialog titles and fixed-height table headers stay on one line, truncate within their tracks and
+expose complete hover/focus tooltips. Interactive rebase uses a short Edit contents column title with
+the complete Pause to edit contents action in its tooltip, a 32px header and shared column tracks
+for every row. Checkboxes align to the row center. Tables scroll inside their bounded viewport when
+the window cannot fit all columns; they never expand the modal.
+
+Dialog headers and footers do not shrink into their content. Action labels have their own truncated
+text span and tooltip; footer/tool actions can wrap as separate buttons. Necessary warnings may
+wrap in their own content area. Narrow history/stash previews stack their bounded file sidebar and
+diff; long subjects use at most two lines and preserve their complete text in a tooltip.
+
+## Empty file state and date columns
+
+The empty state replaces only the upper file-list/staging/diff surface. The lower commit message
+and options remain in their normal form and keep their draft while files appear/disappear. This
+layout change does not introduce submission rules or change Git actions. Default history/rebase
+date tracks reserve 26ch for common configured formats; manual narrow columns retain ellipsis and
+complete time tooltips. Branch chooser rows prioritize complete timestamps before commit subjects.

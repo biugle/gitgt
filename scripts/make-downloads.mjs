@@ -31,7 +31,11 @@ writeFileSync(
       version,
       local: false,
       date: new Date().toISOString(),
-      notes: readFileSync('release-notes.md', 'utf8'),
+      notes: readFileSync('release-notes.en.md', 'utf8'),
+      notesByLanguage: {
+        en: readFileSync('release-notes.en.md', 'utf8'),
+        zh: readFileSync('release-notes.zh.md', 'utf8'),
+      },
       assets,
     },
     null,

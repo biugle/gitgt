@@ -28,6 +28,9 @@ export function checkWorkflowTriggers(release, website) {
   const mac = release.match(/- name: macOS Universal\n([\s\S]*?)(?=\n          - name:)/)?.[1]
   if (!mac || !/^\s+bundles: app,dmg\s*$/m.test(mac))
     throw new Error('macOS must build app and DMG to emit the signed updater archive')
+  const linux = release.match(/- name: Linux x64\n([\s\S]*?)(?=\n    name:)/)?.[1]
+  if (!linux || !/^\s+bundles: appimage\s*$/m.test(linux))
+    throw new Error('Linux releases must provide one AppImage installer')
   if (
     !release.includes('group: release-publication') ||
     !release.includes('node scripts/select-release-latest.mjs') ||

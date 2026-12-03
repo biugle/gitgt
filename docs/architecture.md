@@ -1,7 +1,6 @@
 # Architecture
 
-GitGT combines the Appbox Tauri 2 platform shell with the shared desktop UI and an isolated React Git
-feature migrated from the source project. GitGT owns the visual vocabulary, palettes and code/diff font choices.
+GitGT uses a native Tauri 2 platform shell, shared desktop UI and an isolated React Git feature. GitGT owns the visual vocabulary, palettes and code/diff font choices.
 The shell remains framework-free TypeScript/Vite and controls settings, appearance application,
 update/restart, native chrome and application lifetime. The Git feature is loaded only when a
 repository is active; switching away disposes its view and heavy data.

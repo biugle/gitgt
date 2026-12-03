@@ -386,12 +386,6 @@
   .button.secondary:hover:not(:disabled) {
     background: var(--c-hover-soft);
   }
-  .switch:disabled,
-  .font-stepper button:disabled,
-  .choice-pill:disabled,
-  .palette-choice:disabled {
-    opacity: 0.4;
-  }
   .button:disabled {
     color: color-mix(in srgb, var(--c-fg) 60%, var(--c-panel));
     background: var(--c-panel);
@@ -522,46 +516,12 @@
     top: 8px;
   }
 
-  @media (max-width: 700px) {
-    .settings-nav {
-      width: 160px;
-    }
-    .settings-inner {
-      padding: 24px;
-    }
-    .setting-row {
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-    .setting-label {
-      flex: 1;
-      min-width: 130px;
-    }
-  }
   @media (max-width: 440px) {
-    .settings-nav {
-      width: 44px;
-      padding: 12px 4px;
-    }
-    .settings-nav button {
-      justify-content: center;
-      min-height: 36px;
-      padding: 6px;
-    }
-    .settings-nav button span {
-      display: none;
-    }
-    .settings-inner {
-      padding: 20px 16px;
-    }
     .titlebar-page {
       display: none;
     }
     .window-button {
       width: 32px;
-    }
-    .url-import > div {
-      flex-wrap: wrap;
     }
   }
 }

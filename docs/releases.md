@@ -41,7 +41,7 @@ rtk proxy pnpm app:build -- --bundles app,dmg
 The current-host app is emitted under `src-tauri/target/release/bundle/macos/`, with its disk image under
 `src-tauri/target/release/bundle/dmg/`. Universal builds also require both Apple Rust targets and
 `--target universal-apple-darwin`; a host ARM64 build does not establish Intel acceptance. Windows NSIS
-and Linux AppImage/deb builds run on their own supported target environments. OS signing, notarization
+and Linux AppImage builds run on their own supported target environments. OS signing, notarization
 and two-version signed-update acceptance remain separate checks.
 
 Launch the built `.app` through Finder or `open`, then verify the visible window, repository-tab close, window close, and the native close button. With an independent repository window
@@ -60,6 +60,12 @@ or worktree as build cleanup.
 
 ## Automated pipeline
 
+Manual downloads use one installer for each platform: macOS Universal DMG, Windows x64 NSIS EXE,
+and Linux x64 AppImage. Local builds default to those same formats. macOS also builds the application
+bundle because its signed `.app.tar.gz` is required by the updater. Windows and Linux update using
+their EXE/AppImage directly. The `.sig` files and JSON/history/checksum metadata support verification
+and updates; they are not additional installers. Historical published packages remain unchanged.
+
 The selected `.github/workflows/release.yml` runs **only on pushed `v*` tags**. Branch pushes,
 PRs, schedules and manual dispatch do not build releases. Optional Check/Dependabot examples stay inactive.
 
@@ -69,7 +75,7 @@ or push. Review `changes/unreleased.md`, run `pnpm verify`, then commit/push mai
 `vX.Y.Z` tag when authorized.
 
 1. Validate the version/key configuration, collect real notes and create a draft release.
-2. Build macOS Universal (Intel + Apple Silicon), Windows x64 NSIS, Linux x64 AppImage/deb.
+2. Build macOS Universal (Intel + Apple Silicon), Windows x64 NSIS, Linux x64 AppImage.
    Each target runs the full source gate sequentially and embeds this release's generated notes/history.
 3. Wait for every target. Verify every updater archive's minisign signature against the configured
    public key. Generate one `latest.json`, `downloads.json` and `SHA256SUMS.txt` from actual artifacts.
@@ -115,6 +121,27 @@ stable version exists. This covers the first release and prevents a slower older
 a newer version. GitHub's legacy label left the first release without a Latest designation in actual
 acceptance; explicit selection keeps the updater feed and website API available. Website download
 classification and build-time generation share the same pure module.
+
+## Chinese and English release notes
+
+Maintain English changes in `changes/unreleased.md` and Chinese changes in
+`changes/unreleased.zh.md`. Release preparation and CI require a nonempty Chinese summary;
+English notes also retain the actual commit range. Do not append untranslated commit subjects to
+the Chinese notes. Both source summaries remain independent of the interface language catalogs.
+
+Publication emits `release-notes.en.md`, `release-notes.zh.md`, `CHANGELOG.en.md` and
+`CHANGELOG.zh.md`. The GitHub release body contains both languages in marked sections. The updater,
+download metadata and release records retain English `notes` for compatibility and add
+`notesByLanguage: { en, zh }`. Simplified and Traditional Chinese display the same Chinese notes;
+all other locales display English. Changing the interface language selects the retained metadata
+without another network check. Old English-only records remain readable; the 0.1.0 source history
+has been backfilled with authored Chinese notes.
+
+Archive both release fragments with
+`rtk proxy node scripts/archive-release.mjs /path/release-fragment.md /path/releases.json /path/release-fragment.zh.md`.
+The optional third argument keeps older English-only archival commands compatible. English
+`CHANGELOG.md` remains a compatibility alias. These Markdown files and full histories stay outside
+the desktop runtime bundle; only the offered update metadata is retained by the updater.
 
 ## Verification before publishing
 
@@ -162,3 +189,17 @@ The local generated key pair is outside the project. Only the public key belongs
 For an unencrypted key pair, the password Secret is optional. Keep the same private key for future
 releases and back it up securely. GitHub Secrets cannot prove an artifact signature until a build runs;
 the release workflow verifies signatures before it publishes.
+
+## Post-release update acceptance
+
+The production feed and release-history/download assets must be reachable publicly after the Latest
+label is set. Automatic checks occur on startup when enabled and the last automatic check is over
+24 hours old; manual checks are immediate. Offered update notes appear with a newer version and are
+hidden when the application is current.
+
+The first macOS release was tested using a disposable locally packaged 0.0.9 application and the real
+public 0.1.0 updater archive. Discovery, notes, signature-verified download, explicit installation,
+automatic restart and preference retention passed. The initial package did not generate updater
+artifacts; its runtime retained the real feed and public key. Production files and tags were kept
+unchanged, and the temporary test copies were removed. This does not establish Windows/Linux or Intel
+GUI upgrade acceptance; see [verification](verification.md).

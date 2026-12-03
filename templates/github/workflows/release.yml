@@ -52,9 +52,14 @@ jobs:
           name: release-history
           path: |
             release-notes.md
+            release-notes.en.md
+            release-notes.zh.md
             release-fragment.md
+            release-fragment.zh.md
             changes/releases.json
             CHANGELOG.md
+            CHANGELOG.en.md
+            CHANGELOG.zh.md
           if-no-files-found: error
           retention-days: 14
   build:
@@ -79,7 +84,7 @@ jobs:
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             rust_targets: x86_64-unknown-linux-gnu
-            bundles: appimage,deb
+            bundles: appimage
     name: Build ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -120,7 +125,7 @@ jobs:
         with:
           name: release-history
           path: .
-      - run: pnpm exec prettier --write changes/releases.json CHANGELOG.md
+      - run: pnpm exec prettier --write changes/releases.json CHANGELOG.md CHANGELOG.en.md CHANGELOG.zh.md
       - name: Import Windows signing certificate
         id: winsign
         if: runner.os == 'Windows'
@@ -187,7 +192,7 @@ jobs:
           node scripts/updater-manifest.mjs release-assets
           node scripts/verify-updater-assets.mjs release-assets
           node scripts/make-downloads.mjs release-assets
-          gh release upload "v${VERSION}" latest.json downloads.json SHA256SUMS.txt changes/releases.json CHANGELOG.md release-fragment.md --clobber
+          gh release upload "v${VERSION}" latest.json downloads.json SHA256SUMS.txt changes/releases.json CHANGELOG.md CHANGELOG.en.md CHANGELOG.zh.md release-notes.en.md release-notes.zh.md release-fragment.md release-fragment.zh.md --clobber
           if [[ "${VERSION}" = *-* ]]; then
             gh release edit "v${VERSION}" --draft=false --prerelease --notes-file release-notes.md
           else

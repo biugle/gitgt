@@ -14,6 +14,9 @@ release-assets/
 published-history/
 release-notes.md
 release-fragment.md
+release-fragment.zh.md
+release-notes.en.md
+release-notes.zh.md
 latest.json
 downloads.json
 SHA256SUMS.txt

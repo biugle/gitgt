@@ -281,6 +281,10 @@ fn run_bytes_with_deadline_cancel(
         }
     };
 
+    // Unix helpers can retain inherited pipes after Git exits. Reap the owned group
+    // before joining readers. Windows tree termination requires a live parent PID.
+    #[cfg(unix)]
+    kill_process_tree(&mut child);
     let stdout = stdout_reader
         .join()
         .map_err(|_| AppError::new("Git stdout reader failed"))??;
@@ -1896,8 +1900,17 @@ pub(super) fn commit_with_options(
             .env("GIT_AUTHOR_NAME", &identity.name)
             .env("GIT_AUTHOR_EMAIL", &identity.email);
     }
-    if options.sign && !super::git_signing::read(Some(&root_str), None)?.ready {
-        return Err(AppError::c("git.signingNotConfigured"));
+    if options.sign {
+        let config = super::git_signing::read(Some(&root_str), None)?;
+        if !config.ready {
+            return Err(AppError::c("git.signingNotConfigured"));
+        }
+        if config.format == "openpgp" && config.program.is_empty() {
+            command.args([
+                "-c",
+                &format!("gpg.program={}", super::git_signing::gpg_program("")),
+            ]);
+        }
     }
     command.args([
         "commit",
@@ -3234,6 +3247,29 @@ pub fn git_conflict_reset(state: State<'_, AppState>, root: String, rel: String)
 #[cfg(test)]
 mod tests {
     use super::{fetch_remotes, FetchOptions};
+    #[cfg(unix)]
+    #[test]
+    fn exited_git_helpers_cannot_hold_pipes_or_reader_threads() {
+        let repo = TestRepo::new();
+        let started = Instant::now();
+        let (ok, stdout, _) = run_bytes_with_deadline_cancel(
+            repo.path(),
+            &[
+                "-c",
+                "alias.background=!sh -c 'sleep 10 & echo complete'",
+                "background",
+            ],
+            Duration::from_secs(2),
+            "git.readTimeout",
+            Some(4096),
+            None,
+        )
+        .unwrap();
+        assert!(ok);
+        assert!(String::from_utf8_lossy(&stdout).contains("complete"));
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
     #[test]
     fn cancelled_resident_reads_do_not_spawn_or_parse_repository_data() {
         let repo = TestRepo::new();
@@ -3577,7 +3613,7 @@ mod tests {
     #[test]
     fn project_preferences_preserve_git_modes_and_ignore_other_apps_config() {
         let repo = TestRepo::new();
-        repo.write(".git/sourcetreeconfig", "[core]\nautorefresh = true\nautorefreshremotes = false\ndisablerecursiveoperations = true\n");
+        repo.write(".git/other-gui-config", "[core]\nautorefresh = true\nautorefreshremotes = false\ndisablerecursiveoperations = true\n");
         repo.git(&["config", "merge.log", "25"]);
         repo.git(&["config", "merge.ff", "only"]);
         repo.git(&["config", "pull.rebase", "merges"]);
@@ -3586,7 +3622,7 @@ mod tests {
         assert!(preferences.merge_log && preferences.pull_rebase);
         assert!(!preferences.merge_no_ff && preferences.auto_refresh);
         assert!(preferences.background_fetch);
-        assert!(preferences.disable_submodule_recursion);
+        assert!(!preferences.disable_submodule_recursion);
         assert_eq!(repo.read(".git/config"), before);
         repo.git(&["config", "--local", "gitgt.autoRefresh", "true"]);
         assert!(

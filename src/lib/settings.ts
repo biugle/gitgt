@@ -12,6 +12,8 @@ export type Preferences = {
   themeLight: string
   themeDark: string
   locale: Locale
+  gitLocale: string
+  dateFormat: string
   reduceMotion: boolean
   checkUpdatesOnLaunch: boolean
   lastUpdateCheckAt: number
@@ -36,7 +38,6 @@ export type Preferences = {
   configBackupInterval: 'daily' | 'threeDays' | 'weekly' | 'monthly'
   configBackupMode: 'dated' | 'overwrite'
   configBackupLastAt: number
-  lightweightMode: boolean
   [key: string]: unknown
 }
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -46,6 +47,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   themeLight: 'default-light',
   themeDark: 'dark-modern',
   locale: normalizeLocale(undefined),
+  gitLocale: 'system',
+  dateFormat: 'system',
   reduceMotion: false,
   checkUpdatesOnLaunch: true,
   lastUpdateCheckAt: 0,
@@ -69,7 +72,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   configBackupInterval: 'weekly',
   configBackupMode: 'dated',
   configBackupLastAt: 0,
-  lightweightMode: false,
   gitSearchTemplates: [],
 }
 export function normalizePreferences(value: unknown): Preferences {
@@ -141,6 +143,8 @@ export function normalizePreferences(value: unknown): Preferences {
     themeLight: normalizeThemeSlot(raw.themeLight, 'light'),
     themeDark: normalizeThemeSlot(raw.themeDark, 'dark'),
     locale: normalizeLocale(raw.locale),
+    gitLocale: typeof raw.gitLocale === 'string' ? raw.gitLocale : 'system',
+    dateFormat: typeof raw.dateFormat === 'string' ? raw.dateFormat : 'system',
     reduceMotion:
       typeof raw.reduceMotion === 'boolean' ? raw.reduceMotion : DEFAULT_PREFERENCES.reduceMotion,
     checkUpdatesOnLaunch:
@@ -197,10 +201,6 @@ export function normalizePreferences(value: unknown): Preferences {
       raw.density === 'compact' || raw.density === 'comfortable'
         ? raw.density
         : DEFAULT_PREFERENCES.density,
-    lightweightMode:
-      typeof raw.lightweightMode === 'boolean'
-        ? raw.lightweightMode
-        : DEFAULT_PREFERENCES.lightweightMode,
   }
 }
 export { escapeHtml } from '../shared/html'

@@ -1,3 +1,4 @@
+import '../../../shared/checkbox.css'
 import { Icon } from './Icon'
 
 /** Shared compact checkbox for Git rows, dialogs and toolbars. Uses the current theme accent. */

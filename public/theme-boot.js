@@ -1,7 +1,7 @@
 ;(() => {
   const root = document.documentElement
   const systemDark = matchMedia('(prefers-color-scheme: dark)').matches
-  const id = document.querySelector('meta[name="appbox-id"]')?.content || 'appbox'
+  const id = document.querySelector('meta[name="gitgt-id"]')?.content || 'gitgt'
   const mode = (value) => (['system', 'light', 'dark'].includes(value) ? value : undefined)
   const read = (key) => {
     try {

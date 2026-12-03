@@ -2,13 +2,31 @@ import type { Key } from '../i18n'
 export const catalog: Record<Key, string> = {
   轻量设计: 'Léger dès la conception',
   轻量设计说明:
-    'WebView et Git du système. Les vues se chargent à la demande, les listes sont virtualisées et les projets inactifs libèrent leurs données lourdes.',
+    'Une petite interface native utilise les WebView et Git du système. Les vues se chargent à la demande, les listes sont virtualisées et les lectures sont limitées et annulables. Les projets inactifs libèrent leurs données lourdes, tandis que les écritures Git se terminent en sécurité.',
   冲突处理: 'Résoudre avec le contexte',
   冲突处理说明:
     'Consultez les modifications normales avec les conflits. Choisissez la version actuelle, entrante ou les deux par bloc, ou pour les conflits restants.',
   个性外观: 'À votre façon',
   个性外观说明:
     'Thèmes clairs et sombres, polices séparées, huit langues, transfert des préférences et mises à jour avec vérification de signature.',
+  软件用途: 'À quoi sert GitGT ?',
+  软件用途说明:
+    'Un client graphique pour gérer dépôts, branches, commits, différences et worktrees.',
+  需要安装Git: 'Faut-il aussi installer Git ?',
+  需要安装Git说明:
+    'Oui, un Git système fonctionnel est nécessaire. Inutile de le réinstaller. Git LFS est facultatif.',
+  文件类型图标: 'Reconnaître les types de fichiers',
+  文件类型图标说明:
+    'Icônes pour le code, les configurations, documents, images et archives, avec une icône par défaut.',
+  自动更新: 'Mises à jour automatiques',
+  自动更新说明:
+    'Vérification automatique, téléchargement et validation de signature, puis installation et redémarrage en une étape.',
+  配置迁移: 'Préférences portables',
+  配置迁移说明:
+    'Exportez et importez les paramètres sûrs. Identités, identifiants, SSH et clés restent séparés.',
+  自由窗口: 'Des fenêtres à votre convenance',
+  自由窗口说明:
+    'Regroupez les projets ou ouvrez un projet ou un groupe entier dans une fenêtre séparée.',
   导航: 'Navigation',
   查看仓库: 'Voir le code sur GitHub',
   仓库收藏数: 'GitHub Stars : {count}',
@@ -32,8 +50,8 @@ export const catalog: Record<Key, string> = {
   所有版本: 'Toutes les versions',
   反馈问题: 'Signaler un problème',
   官网标题: '{name} — Un client Git léger et multiplateforme',
-  首页标题: 'Chaque dépôt,\nà sa place.',
-  首页介绍: 'Dépôts, commits et worktrees réunis dans une fenêtre.',
+  首页标题: 'Chaque dépôt,\nélégamment à sa place !',
+  首页介绍: 'Git Turbo — tout Git dans une seule fenêtre',
   下载平台: 'Télécharger pour {platform}',
   查看下载: 'Voir les téléchargements',
   浏览界面: 'Découvrir l’interface',

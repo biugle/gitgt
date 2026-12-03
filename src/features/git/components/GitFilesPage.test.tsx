@@ -435,3 +435,26 @@ it('keeps Cmd/Ctrl+A selection within the focused staged or changed file region'
   await act(async () => text.dispatchEvent(event))
   expect(event.defaultPrevented).toBe(false)
 })
+
+it('replaces only the empty file/diff area and retains the same editable commit form as files appear', async () => {
+  await render()
+  expect(host.textContent).toContain('Nothing to commit')
+  expect(host.querySelectorAll('section')).toHaveLength(0)
+  const input = host.querySelector<HTMLTextAreaElement>('textarea')!
+  expect(input).not.toBeNull()
+  expect(host.textContent).toContain('Commit options')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      input,
+      'Keep my draft',
+    )
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(host.textContent).toContain('Nothing to commit')
+  status = { ...blank(), untracked: [{ path: 'new.txt', status: 'A' }] }
+  await act(async () => useGit.setState({ statuses: { [repository]: status } }))
+  expect(host.querySelector('textarea')).toBe(input)
+  expect(input.value).toBe('Keep my draft')
+  expect(host.querySelectorAll('section')).toHaveLength(2)
+  expect(host.textContent).not.toContain('Nothing to commit')
+})

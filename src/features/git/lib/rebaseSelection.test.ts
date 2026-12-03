@@ -48,3 +48,16 @@ it('extends an existing squash group using its original base', () => {
   source[2].action = 'squash'
   expect(squashRebaseSelection(source, new Set([3]))?.first).toBe(1)
 })
+
+it('squashes every eligible selected commit into the first entry, preserving its edit intent and IDs', () => {
+  const source = entries()
+  source[0].action = 'edit'
+  source[0].message = 'Keep the first commit message'
+  const result = squashRebaseSelection(source, new Set(source.map((_, index) => index)))!
+  expect(result.first).toBe(0)
+  expect(result.last).toBe(source.length - 1)
+  expect(result.entries[0]).toEqual(source[0])
+  expect(result.entries.slice(1).every((entry) => entry.action === 'squash')).toBe(true)
+  expect(result.entries.map((entry) => entry.sha)).toEqual(source.map((entry) => entry.sha))
+  expect(rebaseGroups(result.entries)).toEqual([{ first: 0, last: source.length - 1 }])
+})

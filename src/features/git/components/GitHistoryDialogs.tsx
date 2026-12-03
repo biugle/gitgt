@@ -468,18 +468,22 @@ export function GitHistoryDialogs({
     >
       <div
         role="dialog"
+        data-git-dialog
         aria-modal="true"
         aria-label={title}
         inert={message ? true : undefined}
         className={`flex max-h-[88vh] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup ${dialog.action === 'interactive' ? 'h-[680px] w-[1000px]' : 'w-[520px]'}`}
       >
-        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-          <h2 className="flex-1 font-semibold">{title}</h2>
+        <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
+          <h2 className="flex-1 font-semibold min-w-0 truncate" title={title}>
+            {title}
+          </h2>
           <button
             onClick={onClose}
             disabled={running}
             aria-label={t('common.close')}
-            className="rounded p-1 hover:bg-hover"
+            className="shrink-0 rounded p-1 hover:bg-hover"
+            title={t('common.close')}
           >
             <Icon name="close" size={14} />
           </button>
@@ -522,14 +526,18 @@ export function GitHistoryDialogs({
                   if (plan) setPlan({ ...plan, entries: original.map((entry) => ({ ...entry })) })
                 }}
               >
-                {t('git.rebase.restore')}
+                <span className="min-w-0 truncate" title={t('git.rebase.restore')}>
+                  {t('git.rebase.restore')}
+                </span>
               </button>
               <button
                 className={settingsButton}
                 disabled={!entry || selectedIndices.size !== 1 || running || messageLoading}
                 onClick={() => void editMessage()}
               >
-                {t('git.rebase.message')}
+                <span className="min-w-0 truncate" title={t('git.rebase.message')}>
+                  {t('git.rebase.message')}
+                </span>
               </button>
               <button
                 className={settingsButton}
@@ -537,14 +545,18 @@ export function GitHistoryDialogs({
                 data-tip={t('git.rebase.selectionBoundary')}
                 onClick={squash}
               >
-                {t('git.rebase.squash')}
+                <span className="min-w-0 truncate" title={t('git.rebase.squash')}>
+                  {t('git.rebase.squash')}
+                </span>
               </button>
               <button
                 className={settingsButton}
                 disabled={!entry || entry.parents.length > 1 || running}
                 onClick={() => update({ action: 'drop' })}
               >
-                {t('git.rebase.drop')}
+                <span className="min-w-0 truncate" title={t('git.rebase.drop')}>
+                  {t('git.rebase.drop')}
+                </span>
               </button>
               <button
                 className={settingsButton}
@@ -574,10 +586,13 @@ export function GitHistoryDialogs({
                 <Icon name="arrow-down" size={12} />
               </button>
             </div>
-            <div className="flex min-h-0 flex-1">
-              <div className="flex w-[30%] min-w-[200px] flex-col border-r border-line-soft">
+            <div className="git-dialog-preview flex min-h-0 min-w-0 flex-1">
+              <div className="git-dialog-preview-sidebar flex w-[30%] min-w-0 shrink-0 flex-col border-r border-line-soft">
                 <div className="select-text border-b border-line-soft p-3 text-xs">
-                  <p className="font-semibold">
+                  <p
+                    className="git-label-two font-semibold"
+                    title={entry?.message ?? entry?.subject}
+                  >
                     {previewGroup
                       ? t('git.rebase.group', { count: previewGroup.last - previewGroup.first + 1 })
                       : (entry?.message ?? entry?.subject)?.split('\n', 1)[0]}
@@ -601,9 +616,13 @@ export function GitHistoryDialogs({
             </div>
           </>
         ) : (
-          <div className="space-y-3 p-4 text-sm">
-            <p className="break-words">{dialog.commit.subject}</p>
-            <p className="font-mono text-xs text-muted">{dialog.commit.sha}</p>
+          <div className="min-h-0 overflow-auto space-y-3 p-4 text-sm">
+            <p className="git-label-two break-words" title={dialog.commit.subject}>
+              {dialog.commit.subject}
+            </p>
+            <p className="select-text break-all font-mono text-xs text-muted">
+              {dialog.commit.sha}
+            </p>
             {['tag', 'branch', 'checkout-as'].includes(dialog.action) ? (
               <label className="block text-xs text-muted">
                 {t(dialog.action !== 'tag' ? 'git.graph.branchName' : 'git.graph.tagName')}
@@ -618,6 +637,7 @@ export function GitHistoryDialogs({
             {dialog.action === 'checkout' && checkoutBranches && checkoutBranches.length > 0 ? (
               <Picker
                 label={t('git.graph.branchName')}
+                className={`${settingsPicker} w-full`}
                 value={checkoutTarget}
                 onPick={(id) => {
                   setCheckoutTarget(id)
@@ -720,9 +740,11 @@ export function GitHistoryDialogs({
             ) : null}
           </div>
         )}
-        <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
           <button className={settingsButton} disabled={running} onClick={onClose}>
-            {t('common.cancel')}
+            <span className="min-w-0 truncate" title={t('common.cancel')}>
+              {t('common.cancel')}
+            </span>
           </button>
           <button
             className={`${settingsButton} git-button-primary`}
@@ -736,7 +758,12 @@ export function GitHistoryDialogs({
             }
             onClick={() => void submit()}
           >
-            {dialog.action === 'interactive' ? t('git.rebase.execute') : title}
+            <span
+              className="min-w-0 truncate"
+              title={dialog.action === 'interactive' ? t('git.rebase.execute') : title}
+            >
+              {dialog.action === 'interactive' ? t('git.rebase.execute') : title}
+            </span>
           </button>
         </div>
       </div>
@@ -744,11 +771,15 @@ export function GitHistoryDialogs({
         <div className="absolute inset-0 flex items-center justify-center bg-black/35 p-5">
           <div
             role="dialog"
+            data-git-dialog
             aria-modal="true"
             aria-label={t('git.rebase.message')}
             className="flex w-[640px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
           >
-            <h2 className="border-b border-line px-4 py-3 font-semibold">
+            <h2
+              className="border-b border-line px-4 py-3 font-semibold min-w-0 truncate"
+              title={t('git.rebase.message')}
+            >
               {t('git.rebase.message')}
             </h2>
             <div className="p-4">
@@ -766,16 +797,20 @@ export function GitHistoryDialogs({
                 </p>
               ) : null}
             </div>
-            <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
+            <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
               <button className={settingsButton} onClick={() => setMessage(null)}>
-                {t('common.cancel')}
+                <span className="min-w-0 truncate" title={t('common.cancel')}>
+                  {t('common.cancel')}
+                </span>
               </button>
               <button
                 className={`${settingsButton} git-button-primary`}
                 disabled={!message.value.trim() || !messageFits(message.value)}
                 onClick={saveMessage}
               >
-                {t('common.save')}
+                <span className="min-w-0 truncate" title={t('common.save')}>
+                  {t('common.save')}
+                </span>
               </button>
             </div>
           </div>

@@ -16,7 +16,7 @@ export default defineConfig({
           return html
             .replace(/<title>[^<]*<\/title>/, `<title>${product.development.name}</title>`)
             .replace(
-              /(<meta name="appbox-id" content=")[^"]*/,
+              /(<meta name="gitgt-id" content=")[^"]*/,
               `$1${product.development.identifier}`,
             )
         },

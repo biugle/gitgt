@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { validVersion } from './versions.mjs'
-export function makeManifest({ files, signature, repository, version, notes }) {
+export function makeManifest({ files, signature, repository, version, notes, notesByLanguage }) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository) || !validVersion(version))
     throw new Error('Invalid release identity')
   const find = (expression) => {
@@ -22,6 +22,7 @@ export function makeManifest({ files, signature, repository, version, notes }) {
   return {
     version,
     notes,
+    ...(notesByLanguage ? { notesByLanguage } : {}),
     pub_date: new Date().toISOString(),
     platforms: {
       'darwin-aarch64': mac,
@@ -40,7 +41,11 @@ if (process.argv[1]?.endsWith('updater-manifest.mjs')) {
     signature: (name) => readFileSync(resolve(directory, name), 'utf8'),
     repository,
     version,
-    notes: readFileSync('release-notes.md', 'utf8'),
+    notes: readFileSync('release-notes.en.md', 'utf8'),
+    notesByLanguage: {
+      en: readFileSync('release-notes.en.md', 'utf8'),
+      zh: readFileSync('release-notes.zh.md', 'utf8'),
+    },
   })
   writeFileSync('latest.json', JSON.stringify(manifest, null, 2) + '\n')
 }

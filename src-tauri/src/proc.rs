@@ -1,7 +1,7 @@
 //! Single entry point for child processes.
 //!
 //! GitGT is a GUI-subsystem program (`windows_subsystem = "windows"`), so on Windows every time it
-//! launches a console program (git / formatter / taskkill) the OS opens a new console window for
+//! launches a console program (git / signing tools / taskkill) the OS opens a new console window for
 //! it — visible as "a black box flashing on every git call". All child processes build their
 //! Command here, which always adds `CREATE_NO_WINDOW`.
 

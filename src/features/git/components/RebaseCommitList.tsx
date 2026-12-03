@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { GitRebaseEntry } from '../lib/ipc'
 import { rebaseGroups } from '../lib/rebaseSelection'
-import { useT, currentLocale } from '../i18n'
+import { useT } from '../i18n'
+import { absoluteTime } from '../lib/format'
 import { Icon } from './Icon'
 import { Checkbox } from './Checkbox'
 export function RebaseCommitList({
@@ -31,11 +32,22 @@ export function RebaseCommitList({
       aria-multiselectable
       className="max-h-[280px] min-h-[160px] overflow-auto border-y border-line"
     >
-      <div className="sticky top-0 z-10 grid h-7 grid-cols-[110px_110px_minmax(0,1fr)_120px] items-center gap-2 border-b border-line bg-panel px-3 text-xs font-semibold text-muted">
-        <span>{t('git.graph.commitId')}</span>
-        <span>{t('git.rebase.amend')}</span>
-        <span>{t('git.graph.message')}</span>
-        <span className="text-right">{t('git.graph.date')}</span>
+      <div
+        data-rebase-header
+        className="sticky top-0 z-10 rebase-plan-row h-8 items-center gap-2 border-b border-line bg-panel px-3 text-xs font-semibold text-muted"
+      >
+        <span className="min-w-0 truncate" title={t('git.graph.commitId')}>
+          {t('git.graph.commitId')}
+        </span>
+        <span className="min-w-0 truncate" title={t('git.rebase.amend')}>
+          {t('git.rebase.editColumn')}
+        </span>
+        <span className="min-w-0 truncate" title={t('git.graph.message')}>
+          {t('git.graph.message')}
+        </span>
+        <span className="min-w-0 truncate text-right" title={t('git.graph.date')}>
+          {t('git.graph.date')}
+        </span>
       </div>
       {groups.map(({ first, last }) => {
         const group = entries[first],
@@ -45,13 +57,13 @@ export function RebaseCommitList({
           <div key={group.sha}>
             {multiple ? (
               <div
-                className="grid h-7 cursor-pointer grid-cols-[110px_110px_minmax(0,1fr)_120px] items-center gap-2 bg-panel-alt px-3 text-xs"
+                className="rebase-plan-row h-7 cursor-pointer items-center gap-2 bg-panel-alt px-3 text-xs"
                 role="row"
                 aria-selected={indices.every((index) => selected.has(index))}
                 onClick={() => onGroup(indices)}
               >
                 <button
-                  className="flex items-center gap-1"
+                  className="flex min-w-0 items-center gap-1"
                   aria-expanded={!collapsed.has(group.sha)}
                   title={t('git.rebase.group', { count: indices.length })}
                   onClick={(event) => {
@@ -68,7 +80,9 @@ export function RebaseCommitList({
                     name={collapsed.has(group.sha) ? 'chevron-right' : 'chevron-down'}
                     size={10}
                   />
-                  <span>{t('git.rebase.group', { count: indices.length })}</span>
+                  <span className="min-w-0 truncate">
+                    {t('git.rebase.group', { count: indices.length })}
+                  </span>
                 </button>
                 <span />
                 <span className="truncate" title={group.subject}>
@@ -86,7 +100,7 @@ export function RebaseCommitList({
                       role="row"
                       tabIndex={0}
                       aria-selected={selected.has(index)}
-                      className={`grid h-7 cursor-pointer grid-cols-[110px_110px_minmax(0,1fr)_120px] items-center gap-2 px-3 text-xs ${selected.has(index) ? 'bg-row-selected' : 'hover:bg-hover'}`}
+                      className={`rebase-plan-row h-7 cursor-pointer items-center gap-2 px-3 text-xs ${selected.has(index) ? 'bg-row-selected' : 'hover:bg-hover'}`}
                       onClick={(event) => onSelect(index, event)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') onSelect(index, event)
@@ -95,7 +109,7 @@ export function RebaseCommitList({
                       <span className={`font-mono text-muted ${multiple ? 'pl-4' : ''}`}>
                         {entry.sha.slice(0, 8)}
                       </span>
-                      <span>
+                      <span className="flex h-full items-center">
                         <Checkbox
                           checked={entry.action === 'edit'}
                           disabled={disabled}
@@ -109,8 +123,11 @@ export function RebaseCommitList({
                       >
                         {(entry.message ?? entry.subject).split('\n', 1)[0]}
                       </span>
-                      <span className="truncate text-right text-muted">
-                        {new Date(entry.time * 1000).toLocaleDateString(currentLocale())}
+                      <span
+                        className="min-w-0 truncate text-right text-muted"
+                        title={absoluteTime(entry.time)}
+                      >
+                        {absoluteTime(entry.time)}
                       </span>
                     </div>
                   )

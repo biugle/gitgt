@@ -74,12 +74,13 @@ export function GitCommitPicker({
     >
       <div
         role="dialog"
+        data-git-dialog
         aria-modal="true"
         aria-label={t('git.tags.pickCommit')}
         className="flex h-[440px] max-h-[85vh] w-[660px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center gap-2 border-b border-line p-3">
+        <div className="flex shrink-0 items-center gap-2 border-b border-line p-3">
           <input
             autoFocus
             className={settingsInput}
@@ -91,7 +92,7 @@ export function GitCommitPicker({
               setSearch(event.target.value)
             }}
           />
-          <button aria-label={t('common.close')} onClick={onClose}>
+          <button aria-label={t('common.close')} title={t('common.close')} onClick={onClose}>
             <Icon name="close" size={14} />
           </button>
         </div>
@@ -115,7 +116,7 @@ export function GitCommitPicker({
             ))
           )}
         </div>
-        <div className="flex justify-end gap-2 border-t border-line p-3">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line p-3">
           <button
             className={settingsButton}
             aria-label={t('git.graph.previousPage')}
@@ -130,7 +131,9 @@ export function GitCommitPicker({
             disabled={loading || !page?.hasMore}
             onClick={() => setOffset((value) => value + budget.gitGraphPage())}
           >
-            {t('common.loadMore')}
+            <span className="min-w-0 truncate" title={t('common.loadMore')}>
+              {t('common.loadMore')}
+            </span>
           </button>
         </div>
       </div>

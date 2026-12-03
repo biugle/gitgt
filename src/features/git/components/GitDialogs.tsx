@@ -3,7 +3,7 @@ import { useGit, branchMutation } from '../store/git'
 import { createBranch } from '../lib/actions'
 import { api, errorText, type GitBranch, type GitStashEntry } from '../lib/ipc'
 import { useUi } from '../store/ui'
-import { relativeTime } from '../lib/format'
+import { absoluteTime } from '../lib/format'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
 import { Checkbox } from './Checkbox'
@@ -241,20 +241,24 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
       <form
         ref={ref}
         role="dialog"
+        data-git-dialog
         aria-modal="true"
         data-shortcut-dialog
         aria-label={t(titles[dialog.kind])}
-        className={`${dialog.kind === 'identity' ? 'flex h-[480px] w-[760px] max-h-[88vh] flex-col' : 'w-[420px]'} max-w-full overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog`}
+        className={`${dialog.kind === 'identity' ? 'flex h-[480px] w-[760px] max-h-[88vh] flex-col' : 'flex w-[420px] max-h-[88vh] flex-col'} max-w-full overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog`}
         onMouseDown={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault()
           void submit()
         }}
       >
-        <div
-          className={`space-y-3 px-4 pb-4 pt-4 ${dialog.kind === 'identity' ? 'min-h-0 flex-1 overflow-auto' : ''}`}
-        >
-          <h2 className="text-md font-semibold text-fg">{t(titles[dialog.kind])}</h2>
+        <div className={`space-y-3 px-4 pb-4 pt-4 min-h-0 flex-1 overflow-auto`}>
+          <h2
+            className="text-md font-semibold text-fg min-w-0 truncate"
+            title={t(titles[dialog.kind])}
+          >
+            {t(titles[dialog.kind])}
+          </h2>
           {dialog.kind === 'identity' ? (
             <>
               <div className="flex justify-center">
@@ -442,7 +446,7 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
                       className={`flex w-full cursor-pointer flex-col gap-1 border-b border-line/60 px-2 py-2 text-left last:border-0 ${selected === entry.sha ? 'bg-active text-fg' : 'text-muted hover:bg-hover'}`}
                     >
                       <span className="text-xs">
-                        {entry.selector} · {relativeTime(entry.time)}
+                        {entry.selector} · {absoluteTime(entry.time)}
                       </span>
                       <span className="w-full truncate text-sm" title={entry.message}>
                         {entry.message}
@@ -472,14 +476,16 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
             </>
           )}
         </div>
-        <div className="flex justify-end gap-2 border-t border-line px-3 py-2.5">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-3 py-2.5">
           <button
             type="button"
             onClick={close}
             disabled={locked}
             className="flex h-7 cursor-pointer items-center justify-center rounded border border-line px-3 text-sm text-muted hover:bg-hover disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {t('common.cancel')}
+            <span className="min-w-0 truncate" title={t('common.cancel')}>
+              {t('common.cancel')}
+            </span>
           </button>
           <button
             type="submit"

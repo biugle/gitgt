@@ -1,3 +1,4 @@
+import '../shared/checkbox.css'
 import { escapeHtml } from '../lib/settings'
 import { translate, type Key } from '../i18n'
 import { icon } from '../lib/icons'

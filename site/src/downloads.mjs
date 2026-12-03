@@ -1,3 +1,4 @@
+import { releaseNotesLanguages } from '../../src/shared/release-notes.mjs'
 export const EMPTY_DOWNLOADS = { version: null, notes: '', date: '', assets: [], local: false }
 export function platformFromUserAgent(value) {
   if (/android|iphone|ipad|ipod/i.test(value)) return null
@@ -83,10 +84,12 @@ export function githubRelease(value, repository) {
         : undefined
     assets.push({ name: asset.name, url, size: asset.size, ...type, ...(sha256 ? { sha256 } : {}) })
   }
+  const notesByLanguage = releaseNotesLanguages({ notes: release.body })
   return {
     version: release.tag_name.replace(/^v/, ''),
     date: typeof release.published_at === 'string' ? release.published_at : '',
-    notes: typeof release.body === 'string' ? release.body.slice(0, 8000) : '',
+    notes: notesByLanguage.en,
+    notesByLanguage,
     assets,
     local: false,
   }
@@ -138,10 +141,12 @@ export function readManifest(value, repository) {
         : {}),
     })
   }
+  const notesByLanguage = releaseNotesLanguages(raw)
   return {
     version: raw.version,
     date: typeof raw.date === 'string' ? raw.date : '',
-    notes: typeof raw.notes === 'string' ? raw.notes.slice(0, 8000) : '',
+    notes: notesByLanguage.en,
+    notesByLanguage,
     assets,
     local,
   }

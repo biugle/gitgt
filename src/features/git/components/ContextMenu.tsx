@@ -27,12 +27,13 @@ type Props = {
   y: number
   items: MenuItem[]
   onClose: () => void
-  /** Long lists (agent models) scroll instead of running off the screen */
+  /** Long reference lists scroll instead of running off the screen */
   maxHeight?: number
   minWidth?: number
   anchor?: HTMLElement | null
   align?: 'start' | 'end'
   searchLabel?: string
+  pageSize?: number
 }
 
 export function ContextMenu({
@@ -45,27 +46,48 @@ export function ContextMenu({
   anchor,
   align = 'start',
   searchLabel,
+  pageSize,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [search, setSearch] = useState('')
-  const filtered = searchLabel
+  const [visibleCount, setVisibleCount] = useState(pageSize ?? items.length)
+  const previousScroll = useRef(0)
+  const pendingFocus = useRef<number | null>(null)
+  const matches = searchLabel
     ? items.filter(
         (item) =>
           item.type !== 'separator' &&
           item.label.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
       )
     : items
+  const filtered = pageSize ? matches.slice(0, visibleCount) : matches
+  useEffect(() => {
+    setVisibleCount(pageSize ?? items.length)
+    previousScroll.current = 0
+    setScrollTop(0)
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+  }, [search, pageSize])
   const scrollRef = useRef<HTMLDivElement>(null)
   const virtual = Boolean(
     maxHeight &&
-    filtered.length > 100 &&
+    filtered.length > (pageSize ? 40 : 100) &&
     filtered.every((item) => item.type !== 'separator' && !item.description),
   )
   const first = virtual ? Math.max(0, Math.floor(scrollTop / 28) - 4) : 0
   const last = virtual
     ? Math.min(filtered.length, Math.ceil((scrollTop + (maxHeight ?? 300)) / 28) + 4)
     : filtered.length
+
+  useLayoutEffect(() => {
+    const index = pendingFocus.current
+    if (index === null) return
+    const target = ref.current?.querySelector<HTMLButtonElement>(`[data-menu-index="${index}"]`)
+    if (target) {
+      target.focus({ preventScroll: true })
+      pendingFocus.current = null
+    }
+  }, [first, last, visibleCount])
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -89,8 +111,7 @@ export function ContextMenu({
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || !topmost()) return
-      // Menus are a layer above the editor and agent. Escape dismisses the menu only; letting the
-      // same key reach the focused chat would also cancel a running turn.
+      // Menus consume Escape so the owning dialog is not dismissed by the same key.
       e.preventDefault()
       e.stopPropagation()
       onClose()
@@ -129,6 +150,56 @@ export function ContextMenu({
         if (!(e.target instanceof Element && e.target.closest('input,textarea'))) e.preventDefault()
       }}
       onMouseDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+        const input = event.target instanceof HTMLInputElement
+        if (input && !['ArrowDown', 'ArrowUp'].includes(event.key)) return
+        const current = input
+          ? -1
+          : Number(
+              (event.target as HTMLElement)
+                .closest('[data-menu-index]')
+                ?.getAttribute('data-menu-index'),
+            )
+        const available = filtered.flatMap((item, index) =>
+          item.type !== 'separator' && !item.disabled ? [index] : [],
+        )
+        let index =
+          event.key === 'Home'
+            ? available[0]
+            : event.key === 'End'
+              ? available.at(-1)
+              : event.key === 'ArrowDown'
+                ? available.find((at) => at > current)
+                : [...available].reverse().find((at) => at < current)
+        if (
+          index === undefined &&
+          event.key === 'ArrowDown' &&
+          pageSize &&
+          visibleCount < matches.length
+        ) {
+          index = matches.findIndex(
+            (item, at) => at > current && item.type !== 'separator' && !item.disabled,
+          )
+          if (index >= 0) setVisibleCount((count) => Math.max(count + pageSize, index! + 1))
+        }
+        if (index === undefined || index < 0) return
+        event.preventDefault()
+        pendingFocus.current = index
+        const node = scrollRef.current
+        if (node && virtual) {
+          const top = index * 28
+          if (top < node.scrollTop || top + 28 > node.scrollTop + node.clientHeight)
+            node.scrollTop = top
+          previousScroll.current = node.scrollTop
+          setScrollTop(node.scrollTop)
+        }
+        const target = ref.current?.querySelector<HTMLButtonElement>(`[data-menu-index="${index}"]`)
+        if (target) {
+          target.focus({ preventScroll: true })
+          pendingFocus.current = null
+        }
+      }}
     >
       {searchLabel ? (
         <div className="shrink-0 px-2 pb-1">
@@ -151,7 +222,12 @@ export function ContextMenu({
         className="min-h-0 overflow-y-auto"
         style={{ maxHeight: maxHeight ? maxHeight - (searchLabel ? 36 : 0) : undefined }}
         onScroll={(event) => {
-          if (virtual) setScrollTop(event.currentTarget.scrollTop)
+          const node = event.currentTarget,
+            downward = node.scrollTop > previousScroll.current
+          previousScroll.current = node.scrollTop
+          if (virtual || pageSize) setScrollTop(node.scrollTop)
+          if (pageSize && downward && node.scrollTop + node.clientHeight >= node.scrollHeight - 1)
+            setVisibleCount((count) => Math.min(matches.length, count + pageSize))
         }}
       >
         <div style={virtual ? { height: filtered.length * 28, position: 'relative' } : undefined}>
@@ -169,6 +245,7 @@ export function ContextMenu({
               return (
                 <button
                   key={`${item.label}-${i}`}
+                  data-menu-index={i}
                   disabled={item.disabled}
                   title={item.description ?? item.label}
                   onClick={() => {

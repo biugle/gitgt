@@ -47,6 +47,10 @@ export function GitTagsDialog({
     [reload, setReload] = useState(0),
     [pushTarget, setPushTarget] = useState<GitTag | null>(null),
     [menu, setMenu] = useState<{ x: number; y: number; tag: GitTag } | null>(null)
+  const [removedRows, setRemovedRows] = useState(0),
+    [prependedRows, setPrependedRows] = useState(0),
+    [hasPrevious, setHasPrevious] = useState(false)
+  const windowOffset = useRef(0)
   const offset = useRef(0),
     request = useRef(''),
     generation = useRef(0),
@@ -68,7 +72,13 @@ export function GitTagsDialog({
       alive = false
     }
   }, [root])
-  const load = async (next: boolean, version: number) => {
+  const load = async (next: boolean, version: number, previous = false) => {
+    if ((next || previous) && request.current) return
+    const start = previous
+      ? Math.max(0, windowOffset.current - budget.gitGraphPage())
+      : next
+        ? offset.current
+        : 0
     if (request.current) void api.gitCancelRead(request.current).catch(() => {})
     const id = `tags:${crypto.randomUUID()}`
     request.current = id
@@ -77,19 +87,27 @@ export function GitTagsDialog({
       const page = await api.gitTagPage(
         root,
         id,
-        next ? offset.current : 0,
+        start,
         budget.gitGraphPage(),
         search,
         lightMemory(),
       )
       if (generation.current !== version) return
-      offset.current = (next ? offset.current : 0) + page.tags.length
-      setTags((current) =>
-        (next ? [...current, ...page.tags] : page.tags).slice(
-          -budget.gitGraphPage() * budget.gitGraphPages(),
-        ),
-      )
-      setMore(page.hasMore)
+      const rows = previous ? [...page.tags, ...tags] : next ? [...tags, ...page.tags] : page.tags
+      const size = budget.gitGraphPage() * budget.gitGraphPages()
+      const trim = Math.max(0, rows.length - size)
+      if (previous) {
+        windowOffset.current = start
+        setPrependedRows((value) => value + page.tags.length)
+      } else if (next) {
+        windowOffset.current += trim
+        if (trim) setRemovedRows((value) => value + trim)
+      } else windowOffset.current = 0
+      const kept = previous ? rows.slice(0, size) : rows.slice(-size)
+      offset.current = windowOffset.current + kept.length
+      setTags(kept)
+      setHasPrevious(windowOffset.current > 0)
+      setMore(previous ? trim > 0 || more : page.hasMore)
     } catch (error) {
       if (generation.current === version && errorCode(error) !== 'git.readCancelled')
         reportGitError(error, root)
@@ -103,6 +121,10 @@ export function GitTagsDialog({
   useEffect(() => {
     const version = ++generation.current
     setTags([])
+    setRemovedRows(0)
+    setPrependedRows(0)
+    setHasPrevious(false)
+    windowOffset.current = 0
     setSelected({})
     setMore(false)
     const timer = setTimeout(() => {
@@ -261,15 +283,23 @@ export function GitTagsDialog({
     >
       <div
         role="dialog"
+        data-git-dialog
         aria-modal="true"
         aria-label={t('git.tags.title')}
         inert={picker ? true : undefined}
         className="flex h-[540px] max-h-[88vh] w-[760px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center border-b border-line px-4 py-3">
-          <h2 className="flex-1 font-semibold">{t('git.tags.title')}</h2>
-          <button disabled={locked} aria-label={t('common.close')} onClick={onClose}>
+        <div className="flex shrink-0 items-center border-b border-line px-4 py-3">
+          <h2 className="flex-1 font-semibold min-w-0 truncate" title={t('git.tags.title')}>
+            {t('git.tags.title')}
+          </h2>
+          <button
+            disabled={locked}
+            aria-label={t('common.close')}
+            onClick={onClose}
+            title={t('common.close')}
+          >
             <Icon name="close" size={14} />
           </button>
         </div>
@@ -317,9 +347,12 @@ export function GitTagsDialog({
                   aria-label={t('git.tags.pickCommit')}
                   className={`${settingsButton} h-8 shrink-0 whitespace-nowrap`}
                   disabled={locked}
+                  title={t('git.tags.pickCommit')}
                   onClick={() => setPicker(true)}
                 >
-                  {t('git.tags.pickCommit')}
+                  <span className="min-w-0 truncate" title={t('git.tags.pickCommit')}>
+                    {t('git.tags.pickCommit')}
+                  </span>
                 </button>
               </div>
             </div>
@@ -355,11 +388,19 @@ export function GitTagsDialog({
                 onChange={(event) => setSearch(event.target.value)}
               />
             </div>
-            <div className="min-h-0 flex-1 overflow-auto">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <VirtualList
                 count={tags.length}
                 rowHeight={28}
-                maxHeight={240}
+                fill
+                removedRows={removedRows}
+                prependedRows={prependedRows}
+                onStart={() => {
+                  if (hasPrevious && !loading) void load(false, generation.current, true)
+                }}
+                onEnd={() => {
+                  if (more && !loading) void load(true, generation.current)
+                }}
                 label={t('git.tags.title')}
               >
                 {(index) => {
@@ -405,15 +446,6 @@ export function GitTagsDialog({
               ) : !tags.length ? (
                 <p className="p-4 text-xs text-muted">{t('git.tags.empty')}</p>
               ) : null}
-              {more ? (
-                <button
-                  className="px-4 py-2 text-xs text-accent"
-                  disabled={loading}
-                  onClick={() => void load(true, generation.current)}
-                >
-                  {t('common.loadMore')}
-                </button>
-              ) : null}
             </div>
           </>
         )}
@@ -434,20 +466,26 @@ export function GitTagsDialog({
               disabled={locked}
               onClick={() => setPushTarget(null)}
             >
-              {t('common.cancel')}
+              <span className="min-w-0 truncate" title={t('common.cancel')}>
+                {t('common.cancel')}
+              </span>
             </button>
             <button
               className={settingsButton}
               disabled={locked || !remote}
               onClick={() => void tagAction(pushTarget, 'push')}
             >
-              {t('git.tags.push')}
+              <span className="min-w-0 truncate" title={t('git.tags.push')}>
+                {t('git.tags.push')}
+              </span>
             </button>
           </div>
         ) : null}
-        <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
           <button className={settingsButton} disabled={locked} onClick={onClose}>
-            {t('common.close')}
+            <span className="min-w-0 truncate" title={t('common.close')}>
+              {t('common.close')}
+            </span>
           </button>
           {!browse ? (
             <button
@@ -460,7 +498,12 @@ export function GitTagsDialog({
               }
               onClick={() => void (tab === 'add' ? add() : remove(Object.values(selected)))}
             >
-              {t(tab === 'add' ? 'git.tags.add' : 'git.tags.remove')}
+              <span
+                className="min-w-0 truncate"
+                title={t(tab === 'add' ? 'git.tags.add' : 'git.tags.remove')}
+              >
+                {t(tab === 'add' ? 'git.tags.add' : 'git.tags.remove')}
+              </span>
             </button>
           ) : null}
         </div>

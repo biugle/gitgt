@@ -106,23 +106,27 @@ export function GitActionsDialog({
     >
       <div
         role="dialog"
+        data-git-dialog
         aria-modal="true"
         aria-label={t('git.actions.title')}
         className="flex h-[560px] max-h-[88vh] w-[900px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
       >
-        <div className="flex items-center border-b border-line px-4 py-3">
-          <h2 className="flex-1 font-semibold">{t('git.actions.title')}</h2>
+        <div className="flex shrink-0 items-center border-b border-line px-4 py-3">
+          <h2 className="flex-1 font-semibold min-w-0 truncate" title={t('git.actions.title')}>
+            {t('git.actions.title')}
+          </h2>
           <button
-            className="rounded p-1 hover:bg-hover"
+            className="shrink-0 rounded p-1 hover:bg-hover"
             disabled={locked}
             onClick={onClose}
             aria-label={t('common.close')}
+            title={t('common.close')}
           >
             <Icon name="close" size={14} />
           </button>
         </div>
         <div className="flex min-h-0 flex-1">
-          <div className="flex w-[230px] shrink-0 flex-col border-r border-line-soft">
+          <div className="git-actions-sidebar flex w-[230px] min-w-0 shrink-0 flex-col border-r border-line-soft">
             <div className="min-h-0 flex-1 overflow-auto py-1">
               {actions.map((item) => (
                 <button
@@ -156,6 +160,7 @@ export function GitActionsDialog({
                 className={settingsButton}
                 disabled={locked || !action}
                 aria-label={t('git.actions.remove')}
+                title={t('git.actions.remove')}
                 onClick={() => {
                   setActions((current) => current.filter((item) => item.id !== selected))
                   setSelected(actions.find((item) => item.id !== selected)?.id ?? '')
@@ -204,23 +209,32 @@ export function GitActionsDialog({
             ) : null}
           </div>
         </div>
-        <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
           <button
             className={settingsButton}
             disabled={locked || !valid || !action}
             onClick={() => void run()}
           >
-            {changed ? `${t('common.save')} → ${t('tasks.run')}` : t('tasks.run')}
+            <span
+              className="min-w-0 truncate"
+              title={changed ? `${t('common.save')} → ${t('tasks.run')}` : t('tasks.run')}
+            >
+              {changed ? `${t('common.save')} → ${t('tasks.run')}` : t('tasks.run')}
+            </span>
           </button>
           <button className={settingsButton} disabled={locked} onClick={onClose}>
-            {t('common.close')}
+            <span className="min-w-0 truncate" title={t('common.close')}>
+              {t('common.close')}
+            </span>
           </button>
           <button
             className={`${settingsButton} git-button-primary`}
             disabled={locked || !valid}
             onClick={() => void save()}
           >
-            {t('common.save')}
+            <span className="min-w-0 truncate" title={t('common.save')}>
+              {t('common.save')}
+            </span>
           </button>
         </div>
       </div>

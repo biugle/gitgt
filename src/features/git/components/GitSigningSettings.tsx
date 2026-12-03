@@ -1,6 +1,7 @@
 import { SettingsSave } from './GitSettingsSave'
 import { useEffect, useState } from 'react'
-import { api, errorText, type GitSigningConfig } from '../lib/ipc'
+import { api, errorText, type GitSigningConfig, type GitSigningKey } from '../lib/ipc'
+import { absoluteTime } from '../lib/format'
 import { useT } from '../i18n'
 import { useGit } from '../store/git'
 import {
@@ -19,6 +20,8 @@ export function GitSigningSettings({ root }: { root: string | null }) {
   const [config, setConfig] = useState<GitSigningConfig | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [keys, setKeys] = useState<GitSigningKey[]>([])
+  const [keyError, setKeyError] = useState('')
   const gitBusy = useGit((s) => Boolean(s.busy))
   const target = scope === 'local' ? root : null
   useEffect(() => {
@@ -39,8 +42,40 @@ export function GitSigningSettings({ root }: { root: string | null }) {
       void api.gitCancelRead(id).catch(() => {})
     }
   }, [target])
+  useEffect(() => {
+    if (config?.format !== 'openpgp') {
+      setKeys([])
+      setKeyError('')
+      return
+    }
+    let alive = true
+    const id = `signing-keys:${crypto.randomUUID()}`
+    setKeys([])
+    setKeyError('')
+    void api
+      .gitSigningKeys(target, id)
+      .then((value) => {
+        if (alive) setKeys(value)
+      })
+      .catch((error) => {
+        if (alive) setKeyError(`${t('git.signing.toolUnavailable')} ${errorText(error)}`)
+      })
+    return () => {
+      alive = false
+      void api.gitCancelRead(id).catch(() => {})
+    }
+  }, [target, config?.format])
+  const selectedKey = keys.find(
+    (key) =>
+      config?.key &&
+      key.fingerprint.toUpperCase().endsWith(config.key.replace(/^0x/i, '').toUpperCase()),
+  )
   const save = async (inherit = false) => {
     if (!config || saving || gitBusy) return false
+    if (!inherit && selectedKey && !selectedKey.usable) {
+      setError(t('git.signing.keyUnavailable'))
+      return false
+    }
     setSaving(true)
     setError('')
     try {
@@ -84,21 +119,65 @@ export function GitSigningSettings({ root }: { root: string | null }) {
             />
           </Row>
           <Row label={t('git.signing.key')}>
-            <input
-              aria-label={t('git.signing.key')}
-              className={settingsInput}
-              value={config.key}
-              maxLength={2048}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              onChange={(event) => setConfig({ ...config, key: event.target.value })}
-            />
+            <div className="flex w-[320px] max-w-[55vw] min-w-0 flex-col gap-2">
+              {config.format === 'openpgp' && keys.length ? (
+                <Picker
+                  hideLabel
+                  searchable
+                  label={t('git.signing.keys')}
+                  buttonLabel={t('git.signing.keys')}
+                  value={selectedKey?.fingerprint ?? ''}
+                  className={`${settingsPicker} w-full`}
+                  onPick={(key) => setConfig({ ...config, key })}
+                  options={[
+                    { id: '', label: t('git.signing.manual') },
+                    ...keys.map((key) => ({
+                      id: key.fingerprint,
+                      label: `${key.user || key.id} · ${key.id}`,
+                    })),
+                  ]}
+                />
+              ) : null}
+              <input
+                aria-label={t('git.signing.key')}
+                className={settingsInput}
+                value={config.key}
+                maxLength={2048}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                onChange={(event) => setConfig({ ...config, key: event.target.value })}
+              />
+            </div>
           </Row>
+          {selectedKey ? (
+            <div className="border-b border-line px-4 py-3 text-xs">
+              {[
+                [t('git.signing.user'), selectedKey.user],
+                [t('git.signing.type'), selectedKey.algorithm],
+                [t('git.signing.key'), selectedKey.fingerprint],
+                [t('git.signing.created'), absoluteTime(selectedKey.created)],
+                [
+                  t('git.signing.expires'),
+                  selectedKey.expires ? absoluteTime(selectedKey.expires) : t('git.signing.never'),
+                ],
+              ].map(([label, value]) => (
+                <div key={label} className="flex min-w-0 justify-between gap-4 py-1">
+                  <span className="shrink-0 text-muted">{label}</span>
+                  <span className="min-w-0 truncate select-text text-right" title={value}>
+                    {value}
+                  </span>
+                </div>
+              ))}
+              {!selectedKey.usable ? (
+                <p className="mt-2 text-danger">{t('git.signing.keyUnavailable')}</p>
+              ) : null}
+            </div>
+          ) : null}
           <Row label={t('git.signing.program')}>
             <input
               aria-label={t('git.signing.program')}
-              className={settingsInput}
+              className={`${settingsInput} w-[320px] max-w-[55vw]`}
               value={config.program}
               maxLength={4096}
               placeholder={config.format === 'ssh' ? 'ssh-keygen' : 'gpg'}
@@ -124,6 +203,11 @@ export function GitSigningSettings({ root }: { root: string | null }) {
       {error ? (
         <p role="alert" className="mt-2 break-words text-xs text-danger">
           {error}
+        </p>
+      ) : null}
+      {keyError ? (
+        <p role="status" className="px-4 py-2 text-xs text-muted">
+          {keyError}
         </p>
       ) : null}
     </Card>

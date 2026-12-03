@@ -1,9 +1,17 @@
 import { SettingsSave } from './GitSettingsSave'
 import { useState } from 'react'
-import { useT } from '../i18n'
+import { useT, LOCALES, LOCALE_LABELS } from '../i18n'
 import { useSettings } from '../store/settings'
 import { api as shellApi } from '../../../lib/api'
-import { Card, Row, Toggle, settingsButton, settingsInput } from './SettingsControls'
+import {
+  Card,
+  Row,
+  Toggle,
+  settingsButton,
+  settingsInput,
+  settingsPicker,
+} from './SettingsControls'
+import { Picker } from './Picker'
 import { Icon } from './Icon'
 import { reportGitError } from '../lib/gitErrors'
 
@@ -13,6 +21,7 @@ export function GitApplicationSettings() {
   const [enabled, setEnabled] = useState(settings.gitAutoRefresh)
   const [interval, setInterval] = useState(String(settings.gitRefreshIntervalSeconds))
   const [directory, setDirectory] = useState(settings.defaultCloneDirectory)
+  const [language, setLanguage] = useState(settings.gitLocale)
   const [saving, setSaving] = useState(false)
   const save = async () => {
     setSaving(true)
@@ -20,6 +29,7 @@ export function GitApplicationSettings() {
       gitAutoRefresh: enabled,
       gitRefreshIntervalSeconds: Math.max(5, Math.min(3600, Number(interval) || 30)),
       defaultCloneDirectory: directory.trim(),
+      gitLocale: language,
     })
     setSaving(false)
     return result
@@ -33,6 +43,21 @@ export function GitApplicationSettings() {
           value={enabled}
           onChange={setEnabled}
           disabled={saving}
+        />
+      </Row>
+      <Row label={t('git.settings.language')}>
+        <Picker
+          label={t('git.settings.language')}
+          buttonLabel={t('git.settings.language')}
+          hideLabel
+          value={language}
+          onPick={setLanguage}
+          disabled={saving}
+          className={`${settingsPicker} w-52`}
+          options={[
+            { id: 'system', label: t('git.settings.followAppLanguage') },
+            ...LOCALES.map((id) => ({ id, label: LOCALE_LABELS[id] })),
+          ]}
         />
       </Row>
       <Row label={t('git.settings.refreshInterval')}>

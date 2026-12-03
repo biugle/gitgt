@@ -1,9 +1,8 @@
 # GitGT
 
 GitGT is a desktop Git GUI for people working across multiple repositories and parallel worktrees. The
-target platforms are macOS, Windows and Linux. The implementation uses Appbox's lightweight Tauri
-platform shell and the shared desktop UI and Git domain, preserving its visual conventions and existing
-operations before extending the workspace layout.
+target platforms are macOS, Windows and Linux. The implementation uses a lightweight Tauri
+platform shell and an isolated Git rendering domain, with one shared desktop visual system.
 
 ## Operating context
 
@@ -17,8 +16,7 @@ Use the operating system WebView and local/system fonts. Start with the welcome 
 
 GitGT defines the desktop visual system. Appearance mode selects independently saved day/night palettes
 from the local 21-palette registry. UI and code/diff typography have separate controls, using system UI
-fonts and packaged or installed code fonts. Appbox supplies platform behavior rather than a competing
-visual skin.
+fonts and packaged or installed code fonts. The native shell owns platform behavior and application lifetime.
 
 Respect platform chrome and input conventions. Preserve focus, keyboard access, reduced motion, visible destructive consequences and recovery paths. System defaults apply on first use, with explicit preferences taking precedence.
 
