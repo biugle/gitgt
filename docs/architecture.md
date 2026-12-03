@@ -1,5 +1,7 @@
 # Architecture
 
+See [product and development specification](spec.md) for the complete feature and delivery overview.
+
 GitGT uses a native Tauri 2 platform shell, shared desktop UI and an isolated React Git feature. GitGT owns the visual vocabulary, palettes and code/diff font choices.
 The shell remains framework-free TypeScript/Vite and controls settings, appearance application,
 update/restart, native chrome and application lifetime. The Git feature is loaded only when a

@@ -12,3 +12,4 @@
 - Give update downloads a separate five-minute deadline and coalesce progress feedback while preserving completion and resource cleanup.
 - Deduplicate confirmed repository path aliases without losing tab groups, pinning or linked worktree metadata.
 - Disable unavailable website downloads while retaining manual desktop-platform selection on Android, iOS and unknown systems.
+- Document the complete GitGT product/development specification, interaction and resource boundaries, and current delivery refinements.
