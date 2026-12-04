@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.6",
+    "sha": "d74d3c403d0c6279fdd0f7e5eb16506ba747a0af",
+    "date": "2026-12-04T00:05:20.572Z",
+    "notes": "- Locate and select the actual detached HEAD when switching history to Current branch, retaining existing local-tip history and named-branch filters without changing Git state.\n\n- Keep download progress visible in the footer across navigation and show matching Install update actions in About and the footer, sharing the existing save/Git/signature safeguards.\n- Align the footer project path and Copy button tightly at the right edge while preserving path selection and full tooltips.\n\n- Check out sidebar local branches directly on double-click or context-menu Checkout; retain confirmation in all other entries and preserve native Git validation.\n\n- Make optional large-history regression fixtures independent of source-project filenames and initial branch names; record the 0.1.5 synthetic-history, signing and public-release acceptance.\n\n- fix: refine branch checkout and update controls for v0.1.6 (d74d3c4)\n- test: make large-history acceptance portable and record v0.1.5 delivery (b5955af)\n- docs(release): archive v0.1.5 (e25b516)",
+    "notesByLanguage": {
+      "en": "- Locate and select the actual detached HEAD when switching history to Current branch, retaining existing local-tip history and named-branch filters without changing Git state.\n\n- Keep download progress visible in the footer across navigation and show matching Install update actions in About and the footer, sharing the existing save/Git/signature safeguards.\n- Align the footer project path and Copy button tightly at the right edge while preserving path selection and full tooltips.\n\n- Check out sidebar local branches directly on double-click or context-menu Checkout; retain confirmation in all other entries and preserve native Git validation.\n\n- Make optional large-history regression fixtures independent of source-project filenames and initial branch names; record the 0.1.5 synthetic-history, signing and public-release acceptance.\n\n- fix: refine branch checkout and update controls for v0.1.6 (d74d3c4)\n- test: make large-history acceptance portable and record v0.1.5 delivery (b5955af)\n- docs(release): archive v0.1.5 (e25b516)",
+      "zh": "- 游离 HEAD 下将历史筛选切为「当前分支」时定位并选中实际 HEAD，保留既有本地 tip 历史及指定分支筛选，不改变 Git 状态。\n\n- 底部下载进度切页后仍可见，下载验证完成后关于页与底部显示相同样式的安装更新按钮，共用原有配置保存、Git 等待及签名保护。\n- 右下角项目路径与复制按钮靠右紧凑排列，保留路径选择与完整提示。\n\n- 侧栏本地分支双击或右键 Checkout 直接切换；其他入口保留现有确认，原生 Git 校验继续生效。\n\n- 可选大历史回归夹具不再依赖源项目文件名或默认分支名；补充 0.1.5 合成历史、签名和公开发布的实际验收记录。"
+    }
+  },
+  {
     "version": "0.1.5",
     "sha": "a8010dabb9cb4e860b945c3cd2b894b40167c6dd",
     "date": "2026-12-03T15:58:42.888Z",

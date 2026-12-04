@@ -1,39 +1,39 @@
 {
-  "version": "0.1.5",
+  "version": "0.1.6",
   "local": false,
-  "date": "2026-12-03T16:19:08.883Z",
-  "notes": "- Delay clone directory creation until the explicit Clone action, including missing parent paths.\n- Save all edited configuration groups together, preserve drafts, skip unchanged settings and show success/failure toasts.\n- Keep ordinary branch checkout independent of a stale history HEAD; refresh changed history reads asynchronously while preserving destructive-operation guards.\n- Shorten the interactive rebase Edit heading and tighten its columns while retaining full tooltips.\n- Refine both README layouts with a centered logo/title, slogan, language navigation, feature overview, screenshots and getting-started guidance.\n\n- Synchronize branch and tag checkout with actual HEAD navigation, confirm sidebar/footer checkout, and retain history while replacing filters. Avoid redundant graph-node and search-layout rendering.\n- Fix the retained-history regression to validate visible virtual rows during an explicitly pending filter read, independent of platform scroll position.\n- Clear obsolete automatic merge/rebase messages after abort/reset while preserving user drafts, including restored tabs; make checkout regression fixtures independent of global branch defaults.\n- Make clone regression content checks independent of inherited Windows autocrlf using repository-owned attributes; keep user line-ending preferences unchanged.\n\n- test: isolate clone fixture line endings across platforms (a8010da)\n- fix: stabilize reset drafts and portable checkout regression (f0a97be)\n- release: fix virtual-history CI regression for v0.1.5 (f49e054)\n",
+  "date": "2026-12-04T00:32:00.218Z",
+  "notes": "- Locate and select the actual detached HEAD when switching history to Current branch, retaining existing local-tip history and named-branch filters without changing Git state.\n\n- Keep download progress visible in the footer across navigation and show matching Install update actions in About and the footer, sharing the existing save/Git/signature safeguards.\n- Align the footer project path and Copy button tightly at the right edge while preserving path selection and full tooltips.\n\n- Check out sidebar local branches directly on double-click or context-menu Checkout; retain confirmation in all other entries and preserve native Git validation.\n\n- Make optional large-history regression fixtures independent of source-project filenames and initial branch names; record the 0.1.5 synthetic-history, signing and public-release acceptance.\n\n- fix: refine branch checkout and update controls for v0.1.6 (d74d3c4)\n- test: make large-history acceptance portable and record v0.1.5 delivery (b5955af)\n- docs(release): archive v0.1.5 (e25b516)\n",
   "notesByLanguage": {
-    "en": "- Delay clone directory creation until the explicit Clone action, including missing parent paths.\n- Save all edited configuration groups together, preserve drafts, skip unchanged settings and show success/failure toasts.\n- Keep ordinary branch checkout independent of a stale history HEAD; refresh changed history reads asynchronously while preserving destructive-operation guards.\n- Shorten the interactive rebase Edit heading and tighten its columns while retaining full tooltips.\n- Refine both README layouts with a centered logo/title, slogan, language navigation, feature overview, screenshots and getting-started guidance.\n\n- Synchronize branch and tag checkout with actual HEAD navigation, confirm sidebar/footer checkout, and retain history while replacing filters. Avoid redundant graph-node and search-layout rendering.\n- Fix the retained-history regression to validate visible virtual rows during an explicitly pending filter read, independent of platform scroll position.\n- Clear obsolete automatic merge/rebase messages after abort/reset while preserving user drafts, including restored tabs; make checkout regression fixtures independent of global branch defaults.\n- Make clone regression content checks independent of inherited Windows autocrlf using repository-owned attributes; keep user line-ending preferences unchanged.\n\n- test: isolate clone fixture line endings across platforms (a8010da)\n- fix: stabilize reset drafts and portable checkout regression (f0a97be)\n- release: fix virtual-history CI regression for v0.1.5 (f49e054)\n",
-    "zh": "- Clone 仅在点击执行后准备缺失父目录，地址校验和路径预填不创建目录。\n- 配置窗口一次保存所有已修改分组，保留草稿，跳过未修改项，成功/失败均显示 toast。\n- 普通分支切换不依赖历史图的旧 HEAD；过期历史读取异步刷新，保留破坏性操作的状态校验。\n- 简化交互式变基的编辑列标题并收窄列宽，完整内容仍可悬停查看。\n- 整理中英文 README 的 logo/标题、slogan、居中语言导航、功能说明、截图和入门指引。\n\n- 统一分支和标签切换后的实际 HEAD 定位，侧栏与左下角切换增加确认；筛选更新保留历史画面，减少重复图节点与搜索布局渲染。\n- 修复历史图回归测试：在筛选读取等待期间比较当前可见行，不再假设虚拟列表始终挂载首条提交，兼容不同平台滚动位置。\n- 终止或重置操作后清除失效的自动合并/变基消息，保留用户草稿并兼容 tab 恢复；分支切换测试夹具不再依赖全局默认分支名。\n- 克隆回归测试使用仓库自身的行尾属性，避免继承 Windows autocrlf 导致误判；软件继续遵循用户的 Git 行尾配置。\n"
+    "en": "- Locate and select the actual detached HEAD when switching history to Current branch, retaining existing local-tip history and named-branch filters without changing Git state.\n\n- Keep download progress visible in the footer across navigation and show matching Install update actions in About and the footer, sharing the existing save/Git/signature safeguards.\n- Align the footer project path and Copy button tightly at the right edge while preserving path selection and full tooltips.\n\n- Check out sidebar local branches directly on double-click or context-menu Checkout; retain confirmation in all other entries and preserve native Git validation.\n\n- Make optional large-history regression fixtures independent of source-project filenames and initial branch names; record the 0.1.5 synthetic-history, signing and public-release acceptance.\n\n- fix: refine branch checkout and update controls for v0.1.6 (d74d3c4)\n- test: make large-history acceptance portable and record v0.1.5 delivery (b5955af)\n- docs(release): archive v0.1.5 (e25b516)\n",
+    "zh": "- 游离 HEAD 下将历史筛选切为「当前分支」时定位并选中实际 HEAD，保留既有本地 tip 历史及指定分支筛选，不改变 Git 状态。\n\n- 底部下载进度切页后仍可见，下载验证完成后关于页与底部显示相同样式的安装更新按钮，共用原有配置保存、Git 等待及签名保护。\n- 右下角项目路径与复制按钮靠右紧凑排列，保留路径选择与完整提示。\n\n- 侧栏本地分支双击或右键 Checkout 直接切换；其他入口保留现有确认，原生 Git 校验继续生效。\n\n- 可选大历史回归夹具不再依赖源项目文件名或默认分支名；补充 0.1.5 合成历史、签名和公开发布的实际验收记录。\n"
   },
   "assets": [
     {
-      "name": "GitGT_0.1.5_amd64.AppImage",
+      "name": "GitGT_0.1.6_amd64.AppImage",
       "platform": "linux",
       "format": "AppImage",
       "architecture": "x64",
       "size": 83868152,
-      "sha256": "f0207db1c144551aa430ec6e3193ba0218bae2f70dc41967462d5d05862b3c84",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.5/GitGT_0.1.5_amd64.AppImage"
+      "sha256": "92fa61f5c4198ec7c52f31d5e2674ef772ff05feb1faaee20c0bc6657304682c",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.6/GitGT_0.1.6_amd64.AppImage"
     },
     {
-      "name": "GitGT_0.1.5_universal.dmg",
+      "name": "GitGT_0.1.6_universal.dmg",
       "platform": "macos",
       "format": "DMG",
       "architecture": "Universal",
-      "size": 10319101,
-      "sha256": "640db26b0ce037b1a88d6a466d590b7c38684682e7ae155d8a702ba1ce3124ad",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.5/GitGT_0.1.5_universal.dmg"
+      "size": 10318265,
+      "sha256": "ae654a9be9f5951bab4cc2f2d1cd8a54149038f4d7e5ede26a44d508c4b03af2",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.6/GitGT_0.1.6_universal.dmg"
     },
     {
-      "name": "GitGT_0.1.5_x64-setup.exe",
+      "name": "GitGT_0.1.6_x64-setup.exe",
       "platform": "windows",
       "format": "EXE",
       "architecture": "x64",
-      "size": 4226809,
-      "sha256": "497ff5030c476a1e36d6b16abfb7d9c2e82c6a6dd8b11dbe6fac444b37c00e41",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.5/GitGT_0.1.5_x64-setup.exe"
+      "size": 4228054,
+      "sha256": "564a626e8274f5805b9b827137c76859868479acac6d3b4445f53507ff391b79",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.6/GitGT_0.1.6_x64-setup.exe"
     }
   ],
   "repository": "biugle/gitgt"
