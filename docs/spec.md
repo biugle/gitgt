@@ -1,6 +1,6 @@
 # GitGT 产品与开发规格
 
-本文以 0.1.5 源码为基线，汇总软件功能、交互规则、工程边界与本轮交付调整，供开发、维护和验收使用。实现细节由对应领域文档维护；新增需求应先明确行为与边界，再更新代码、测试和文档。发布状态、平台实测结果以 [验收记录](verification.md) 和实际发布流程为准。
+本文以 0.1.6 源码为基线，汇总软件功能、交互规则、工程边界与本轮交付调整，供开发、维护和验收使用。实现细节由对应领域文档维护；新增需求应先明确行为与边界，再更新代码、测试和文档。发布状态、平台实测结果以 [验收记录](verification.md) 和实际发布流程为准。
 
 ## 1. 产品定位
 
@@ -48,7 +48,7 @@ GitGT 是面向 macOS、Windows 和 Linux 的桌面 Git 客户端，用一个窗
 
 关闭 tab 释放视图，工作树仍留在磁盘。最后一个窗口关闭后应用退出；显式隐藏保留窗口与进程，下次激活恢复已有窗口。重启需要确认，并等待配置保存与 Git 写操作完成后重新启动。
 
-标题单击回到最近工作区，没有记录时显示短暂爱心反馈；双击回主页。版本号双击打开关于，没有更新时单击显示爱心，有更新时单击下载。安装更新按钮位于版本号右侧。
+标题单击回到最近工作区，没有记录时显示短暂爱心反馈；双击回主页。版本号双击打开关于，没有更新时单击显示爱心，有更新时单击下载。下载进度在底部和关于页同步展示，切页仍保留；验证完成后，两处均显示相同主要样式的安装更新按钮，共享安装状态并等待配置保存及 Git 写操作，不自动安装。
 
 软件不注册应用快捷键，保留系统复制粘贴、文本编辑、控制键导航和选择修饰键。macOS 使用系统窗口控制，Windows 使用 WebView2，Linux 使用 WebKitGTK。
 
@@ -88,7 +88,7 @@ OpenPGP 与 SSH 签名由全局或项目 Git 配置管理。签名设置支持�
 
 侧栏分支仅展示本地分支，默认展开；暂存记录、子模块和子树默认收起。「所有分支」与底部分支名称打开同一个可搜索的本地/远端分支窗口，标签入口位于所有分支下面。
 
-本地分支单击定位最新提交，双击直接切换，失败时提示阻断原因。历史双击提交时查询实际分支 tip：有本地分支时选择本地分支，有远端分支时允许填写本地跟踪分支名称；多个候选允许选择，OK 是唯一确认。仅没有分支 tip 的提交提供游离 HEAD。游离状态不自动返回最新提交或新增返回分支按钮。
+侧栏本地分支单击定位最新提交，双击或右键 Checkout 直接切换，不弹二次确认，失败时提示阻断原因；该例外仅限侧栏本地分支列表，其他入口保留现有确认。历史双击提交时查询实际分支 tip：有本地分支时选择本地分支，有远端分支时允许填写本地跟踪分支名称；多个候选允许选择，OK 是唯一确认。仅没有分支 tip 的提交提供游离 HEAD。游离状态不自动返回最新提交或新增返回分支按钮。
 
 历史默认显示所有分支、远端分支和标签，用户修改后保存。远端来源在时间排序后面：多源默认「全部」，单源只显示源名称。本地分支不受来源筛选排除。
 
@@ -299,7 +299,7 @@ SSH 密钥与配置文件分别支持「清除选择」，只清除对应草稿�
 
 tag +N 使用浅色中性虚线边框，分支 +N 保持图线同色系实线边框，正常与 hover 状态均和提交信息区分。
 
-左下角同步按钮后提供 Tags 与 Stashes 图标，打开与侧栏相同的浏览弹窗；右侧项目根路径后提供复制按钮。项目 tab 右键包含复制项目路径、打开项目文件夹和打开终端，复用授权目录的系统工具，不额外挂载 Git 视图。
+左下角同步按钮后提供 Tags 与 Stashes 图标，打开与侧栏相同的浏览弹窗；右侧项目根路径与复制按钮组成靠右紧凑组，间距 4px，长路径保留省略、完整提示及文本选择。项目 tab 右键包含复制项目路径、打开项目文件夹和打开终端，复用授权目录的系统工具，不额外挂载 Git 视图。
 
 ### 开发交接与本次回归边界
 
@@ -315,8 +315,9 @@ Clone 的源地址校验、目录选择和路径预填不创建目录；仅点�
 
 ## Checkout synchronization
 
-All branch checkout entries, including the footer, sidebar double-click and branch picker, require
-one explicit confirmation before execution. Tag checkout retains its confirmation. Successful actual
+Sidebar local-branch double-click and context-menu Checkout execute without confirmation. Other
+branch checkout entries, including the footer and shared branch picker, require one explicit
+confirmation before execution. Tag checkout retains its confirmation. Successful actual
 status reads follow a changed attached branch or moved detached HEAD in history, including changes
 from other views. Ordinary commits on the same attached branch do not move the user's history selection.
 The follow intent retains only one SHA per open repository and is removed on disposal. If filters
@@ -332,3 +333,5 @@ Operation completion/abort removes only untouched automatically inserted merge/r
 the commit editor. User-authored/selected drafts remain intact, including across tab reclamation.
 Cross-platform regression fixtures explicitly set their initial branch and do not depend on a
 developer's global Git defaults.
+
+游离 HEAD 时选择「当前分支」，以实际 HEAD 提交定位对应历史页、选中行和图线，不误定位到旧本地分支或第一条提交。保持已有本地 tip 的历史可见性，筛选本身不执行 checkout；用户明确选择其他本地分支时仍使用该分支范围及原有搜索条件。

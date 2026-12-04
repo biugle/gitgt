@@ -259,6 +259,8 @@ async function patch(value: Partial<Preferences>, replace = false): Promise<bool
 
 function renderStatus() {
   if (lifecycle.signal.aborted) return
+  if (updateState === 'downloading')
+    updater?.showProgress(root, t('正在下载', { progress: updateProgress }))
   const status = root.querySelector<HTMLElement>('#save-status')
   if (!status) return
   const failure = loadFailed || saveState === 'error' || menuFailed
@@ -289,9 +291,6 @@ function renderStatus() {
     settingsPage = 'about'
     navigate('settings')
   })
-  root
-    .querySelector<HTMLElement>('[data-install-update]')
-    ?.toggleAttribute('hidden', updateState !== 'downloaded')
 }
 
 function browserFullscreenSupported(): boolean {
@@ -551,13 +550,11 @@ function render() {
     dismissDialog = presentDialog(dialog)
   }
   root.querySelector('[data-update]')?.addEventListener('click', () => {
-    void (updateState === 'available'
-      ? downloadUpdate()
-      : updateState === 'downloaded'
-        ? installUpdate()
-        : checkUpdate())
+    void (updateState === 'available' ? downloadUpdate() : checkUpdate())
   })
-  root.querySelector('[data-install-update]')?.addEventListener('click', () => void installUpdate())
+  root
+    .querySelectorAll('[data-install-update]')
+    .forEach((button) => button.addEventListener('click', () => void installUpdate()))
   root.querySelectorAll<HTMLElement>('[data-window]').forEach((button) =>
     button.addEventListener('click', () => {
       void windowAction(button.dataset.window as Icon)
@@ -688,9 +685,7 @@ function updates() {
               updateVersion = version
               updateProgress = progress
               if (state === 'downloading') {
-                const button = root.querySelector('[data-update]')
-                if (button) button.textContent = t('正在下载', { progress })
-                renderStatus()
+                updater?.showProgress(root, t('正在下载', { progress }))
               } else render()
             },
           })),

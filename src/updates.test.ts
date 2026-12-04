@@ -200,32 +200,84 @@ it('does not restart after updater failure and releases the old update before re
   expect(document.querySelector('.release-notes:not([data-release-history])')).toBeNull()
 })
 
-it('downloads separately and waits for pending saves before explicit installation', async () => {
+it('keeps footer progress visible across navigation and exposes matching install actions after download', async () => {
   const update = nextUpdate()
+  let progress!: (event: Progress) => void, finishDownload!: () => void
+  update.download.mockImplementation(
+    (callback) =>
+      new Promise<void>((resolve) => {
+        progress = callback
+        finishDownload = resolve
+      }),
+  )
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
   check.mockResolvedValue(update)
-  let finishSave!: () => void
-  save.mockReturnValueOnce(new Promise<void>((resolve) => (finishSave = resolve)))
   await boot()
-  document.querySelector<HTMLButtonElement>('[data-theme-choice="dark"]')!.click()
   about()
   clickUpdate()
   await available()
   clickUpdate()
-  await vi.waitFor(() =>
-    expect(document.querySelector<HTMLButtonElement>('[data-install-update]')?.hidden).toBe(false),
-  )
-  expect(document.querySelector('.statusbar-left [data-install-update]')).not.toBeNull()
-  expect(document.querySelector('.statusbar-right [data-install-update]')).toBeNull()
+  await vi.waitFor(() => expect(progress).toBeTypeOf('function'))
+  progress({ event: 'Started', data: { contentLength: 1000 } })
+  clock.mockReturnValue(200)
+  progress({ event: 'Progress', data: { chunkLength: 500 } })
+  const footer = () =>
+    document.querySelector<HTMLButtonElement>('.statusbar-left [data-install-update]')!
+  expect(footer().hidden).toBe(false)
+  expect(footer().disabled).toBe(true)
+  expect(footer().textContent).toContain('50%')
+  expect(document.querySelector<HTMLButtonElement>('[data-update]')?.disabled).toBe(true)
+  document.querySelector<HTMLButtonElement>('[data-section="general"]')!.click()
+  expect(footer().hidden).toBe(false)
+  expect(footer().textContent).toContain('50%')
+  about()
+  expect(document.querySelector('[data-update]')?.textContent).toContain('50%')
   expect(update.download).toHaveBeenCalledOnce()
-  expect(document.querySelector('[data-update]')).toBeNull()
   expect(update.install).not.toHaveBeenCalled()
+  progress({ event: 'Progress', data: { chunkLength: 500 } })
+  finishDownload()
+  await vi.waitFor(() => expect(footer().textContent).toBe('安装更新'))
+  const installButtons = document.querySelectorAll<HTMLButtonElement>('[data-install-update]')
+  expect(installButtons).toHaveLength(2)
+  for (const button of installButtons) {
+    expect(button.className).toBe('button primary')
+    expect(button.hidden || button.disabled).toBe(false)
+    expect(button.textContent).toBe('安装更新')
+  }
   expect(restart).not.toHaveBeenCalled()
-  document.querySelector<HTMLButtonElement>('[data-install-update]')!.click()
-  expect(update.install).not.toHaveBeenCalled()
-  finishSave()
-  await vi.waitFor(() => expect(restart).toHaveBeenCalledOnce())
-  expect(update.install).toHaveBeenCalledOnce()
 })
+
+it.each(['.statusbar-left', '.about-update-controls'])(
+  'waits for pending saves before installation from %s',
+  async (surface) => {
+    const update = nextUpdate()
+    check.mockResolvedValue(update)
+    let finishSave!: () => void
+    save.mockReturnValueOnce(new Promise<void>((resolve) => (finishSave = resolve)))
+    await boot()
+    document.querySelector<HTMLButtonElement>('[data-theme-choice="dark"]')!.click()
+    about()
+    clickUpdate()
+    await available()
+    clickUpdate()
+    await vi.waitFor(() =>
+      expect(document.querySelector<HTMLButtonElement>('[data-install-update]')?.hidden).toBe(
+        false,
+      ),
+    )
+    expect(document.querySelector('.statusbar-left [data-install-update]')).not.toBeNull()
+    expect(document.querySelector('.statusbar-right [data-install-update]')).toBeNull()
+    expect(update.download).toHaveBeenCalledOnce()
+    expect(document.querySelector('[data-update]')).toBeNull()
+    expect(update.install).not.toHaveBeenCalled()
+    expect(restart).not.toHaveBeenCalled()
+    document.querySelector<HTMLButtonElement>(`${surface} [data-install-update]`)!.click()
+    expect(update.install).not.toHaveBeenCalled()
+    finishSave()
+    await vi.waitFor(() => expect(restart).toHaveBeenCalledOnce())
+    expect(update.install).toHaveBeenCalledOnce()
+  },
+)
 
 it('blocks installation and restart when pending settings could not be saved', async () => {
   const update = nextUpdate()

@@ -136,6 +136,25 @@ beforeEach(() => {
   ] as const)
     vi.spyOn(useGit.getState(), method).mockResolvedValue(undefined)
   vi.spyOn(api, 'gitBranchTip').mockResolvedValue(head)
+  vi.spyOn(api, 'gitBranchPage').mockImplementation(async () => ({
+    ...useGit.getState().branches[root]!,
+    head,
+    remotes: [{ name: 'origin', url: 'https://example.invalid/demo.git' }],
+    hasMore: false,
+    nextCursor: '',
+    branches: [
+      ...useGit.getState().branches[root]!.branches,
+      {
+        name: 'origin/main',
+        kind: 'remote',
+        current: false,
+        upstream: '',
+        sha: head,
+        time: 1,
+        subject: 'remote tip',
+      },
+    ],
+  }))
   vi.spyOn(api, 'gitCheckout').mockResolvedValue('')
   vi.spyOn(api, 'gitHistoryAction').mockResolvedValue('')
   vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
@@ -148,25 +167,85 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
-it('confirms branch checkout once and preserves cancellation before executing', async () => {
+it('locates a sidebar local branch on click and checks it out directly on double-click', async () => {
   await act(async () =>
     renderer.render(
       <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
     ),
   )
   const branch = host.querySelector<HTMLButtonElement>('button[title="feature"]')!
-  await act(async () => {
-    branch.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    branch.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-  })
+  await act(async () => branch.click())
+  expect(api.gitCheckout).not.toHaveBeenCalled()
+  await act(async () => branch.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+  expect(api.gitCheckout).toHaveBeenCalledWith(root, 'feature', 'local')
+  expect(api.gitCheckout).toHaveBeenCalledOnce()
+  expect(useUi.getState().confirmReq).toBeNull()
+})
+it('checks out a sidebar local branch directly from its context menu', async () => {
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const branch = host.querySelector<HTMLButtonElement>('aside button[title="feature"]')!
+  await act(async () => branch.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+  const checkout = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
+  ).find((button) => button.textContent === 'Check out')!
+  await act(async () => checkout.click())
+  expect(api.gitCheckout).toHaveBeenCalledWith(root, 'feature', 'local')
+  expect(api.gitCheckout).toHaveBeenCalledOnce()
+  expect(useUi.getState().confirmReq).toBeNull()
+})
+it.each(['feature', 'origin/main'])('keeps picker checkout confirmation for %s', async (name) => {
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const trigger = Array.from(host.querySelectorAll<HTMLButtonElement>('aside button')).find(
+    (button) => button.textContent === 'All branches',
+  )!
+  const pick = async () => {
+    await act(async () => trigger.click())
+    const branch = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((button) => button.title.startsWith(name))!
+    await act(async () => branch.click())
+  }
+  await pick()
+  expect(api.gitCheckout).not.toHaveBeenCalled()
+  expect(useUi.getState().confirmReq?.message).toBe(name)
+  await act(async () => useUi.getState().answerConfirm(false))
+  expect(api.gitCheckout).not.toHaveBeenCalled()
+  await pick()
+  await act(async () => useUi.getState().answerConfirm(true))
+  expect(api.gitCheckout).toHaveBeenCalledWith(root, name, name === 'feature' ? 'local' : 'remote')
+  expect(api.gitCheckout).toHaveBeenCalledOnce()
+  expect(useUi.getState().confirmReq).toBeNull()
+})
+it('keeps checkout confirmation for a local branch context menu inside the picker', async () => {
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const trigger = Array.from(host.querySelectorAll<HTMLButtonElement>('aside button')).find(
+    (button) => button.textContent === 'All branches',
+  )!
+  await act(async () => trigger.click())
+  const branch = Array.from(
+    host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+  ).find((button) => button.title.startsWith('feature'))!
+  await act(async () => branch.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+  const checkout = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
+  ).find((button) => button.textContent === 'Check out')!
+  await act(async () => checkout.click())
   expect(api.gitCheckout).not.toHaveBeenCalled()
   expect(useUi.getState().confirmReq?.message).toBe('feature')
   await act(async () => useUi.getState().answerConfirm(false))
   expect(api.gitCheckout).not.toHaveBeenCalled()
-  await act(async () => branch.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-  await act(async () => useUi.getState().answerConfirm(true))
-  expect(api.gitCheckout).toHaveBeenCalledWith(root, 'feature', 'local')
-  expect(useUi.getState().confirmReq).toBeNull()
 })
 it('executes cherry-pick from its options without a second prompt', async () => {
   await act(async () =>

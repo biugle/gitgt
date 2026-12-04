@@ -64,7 +64,7 @@ function updatesView(context: Context) {
         : updateState === 'available'
           ? t('发现新版本', { version: updateVersion })
           : ''
-  return `<div class="about-update-controls">${updateState === 'downloaded' ? `<span role="status">${h(repositoryText(preferences.locale, '更新已下载'))}</span>` : `<button class="button secondary" data-update title="${h(hint)}" ${!info.updatesReady || busy ? 'disabled' : ''}>${icon('refresh', 15)}${h(updateState === 'available' ? label : t(label as Key, { progress: updateProgress }))}</button>`}${hint ? `<p class="update-state" ${updateState === 'error' ? 'role="alert"' : 'role="status"'}>${h(hint)}</p>` : ''}</div>`
+  return `<div class="about-update-controls">${updateState === 'downloaded' ? `<button class="button primary" data-install-update>${h(label)}</button>` : `<button class="button secondary" data-update title="${h(hint)}" ${!info.updatesReady || busy ? 'disabled' : ''}>${icon('refresh', 15)}${h(updateState === 'available' ? label : t(label as Key, { progress: updateProgress }))}</button>`}${hint ? `<p class="update-state" ${updateState === 'error' ? 'role="alert"' : 'role="status"'}>${h(hint)}</p>` : ''}</div>`
 }
 
 export function renderSettings(context: Context): string {

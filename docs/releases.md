@@ -121,11 +121,14 @@ snapshot is a fallback for network failures or GitHub API rate limits.
 
 The feed belongs to the configured repository, never this template's source. Runtime defaults to updates
 off when repository/key setup is absent. Debug builds never check. A manual check only checks. The
-footer version downloads an available update explicitly; after signature verification, “Install update”
-appears next to the footer version and installs/restarts on selection. Settings save before restart.
+footer version downloads an available update explicitly. Download progress is synchronized in About
+and beside the footer version, including across page navigation. After signature verification,
+matching primary “Install update” actions appear in both places and install/restart on selection.
+Both actions share the same controller and wait for settings saves and Git writes before installation.
 Checks time out after 15 seconds. Explicit downloads use a separate five-minute deadline rather than
 inheriting that short check timeout. Progress feedback is deduplicated and throttled to 100 ms, with
-completion retained; disposed windows release resources without attaching late update controls.
+completion retained. It updates existing controls without remounting the repository or rebuilding
+version controls on each chunk; disposed windows release resources without attaching late update controls.
 
 About displays the offered update notes and bounded local published release records. Full history stays in the repository
 and release assets. No generated `latest.json`, private keys, installers or historical archives enter the

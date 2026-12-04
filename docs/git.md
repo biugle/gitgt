@@ -84,7 +84,9 @@ Configured Git Actions retain an explicit script runner with output/exit/cancel 
 ## Branch navigation and anchored menus
 
 The sidebar branch list contains only local branches. A single click locates the branch's latest
-commit in history; a double click requests checkout. The sidebar has no search input. The status-bar
+commit in history; a double click checks out directly. Its local-branch context-menu Checkout also
+executes directly, without a confirmation dialog. This exception applies only to the sidebar local
+list; native validation and safe-switch refusal remain. The sidebar has no search input. The status-bar
 branch name and “All branches” sidebar row open the same shared searchable local/remote dialog,
 with the current branch pinned, ten recent entries per group and up to 200 search results. A row click
 requests checkout; right-click exposes checkout-as, copy, rename, merge, rebase, fetch and confirmed
@@ -130,8 +132,8 @@ those operations and Git's operation settings apply.
 
 ## Current interaction refinements
 
-Sidebar local branches locate their tip on one click and request checkout on double-click.
-One confirmation protects checkout from every branch entry; Git still blocks unsafe switches. Cherry-pick's options dialog is its
+Sidebar local branches locate their tip on one click and check out directly on double-click or
+context-menu Checkout. Other branch entries retain one confirmation; Git still blocks unsafe switches. Cherry-pick's options dialog is its
 execution boundary; no second prompt follows OK. Ordinary history navigation keeps filters unless scope alone excludes a reachable target.
 Successful checkout follows actual HEAD and removes only filters blocking that target. Ref labels occupy their visible width after truncation, remote refs use brighter neutral
 borders/text, HEAD has a stronger badge and the effective identity's author email highlights names.
@@ -437,8 +439,9 @@ Clone planning is read-only: address discovery, choosing a directory and prefill
 
 ## Checkout synchronization
 
-All branch checkout entries, including the footer, sidebar double-click and branch picker, require
-one explicit confirmation before execution. Tag checkout retains its confirmation. Successful actual
+Sidebar local-branch double-click and context-menu Checkout execute without confirmation. Other
+branch checkout entries, including the footer and shared branch picker, require one explicit
+confirmation before execution. Tag checkout retains its confirmation. Successful actual
 status reads follow a changed attached branch or moved detached HEAD in history, including changes
 from other views. Ordinary commits on the same attached branch do not move the user's history selection.
 The follow intent retains only one SHA per open repository and is removed on disposal. If filters
@@ -449,6 +452,12 @@ Checkout validates current operation state and the selected reference's actual c
 old history HEAD does not block ordinary checkout; moved target references and history rewrites retain
 their guards. Commit files always come from actual Git status: a clean checkout stays clean, while
 Git-preserved uncommitted/untracked changes remain visible. Checkout never implicitly discards them.
+
+Selecting Current branch while detached targets the actual HEAD commit and locates its page/row
+instead of loading the first page and selecting an unrelated local tip. The current query retains
+named local tips as before, so newer local commits remain available; it does not check out a branch
+or change Git. Manual filter changes cancel obsolete checkout-follow intent. Explicitly selecting a
+named branch still uses that branch's history and existing search constraints.
 
 Automatic merge/rebase messages carry a window-only origin marker in the bounded commit draft.
 When the operation ends or Reset All aborts it, an untouched automatic message clears; a user-edited

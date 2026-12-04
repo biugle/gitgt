@@ -1583,6 +1583,18 @@ mod tests {
             repo.git(&["symbolic-ref", "--short", "HEAD"]).trim(),
             "main"
         );
+        repo.git(&["switch", "--detach", &first]);
+        for ascending in [false, true] {
+            let mut request = query("current");
+            request.ascending = ascending;
+            let page = locate_graph_page(repo.path(), request, &first, &job)
+                .unwrap()
+                .unwrap();
+            assert_eq!(page.head, first);
+            assert!(page.branch.is_empty());
+            assert_eq!(page.commits[0].sha, first);
+            assert_eq!(page.offset, if ascending { 0 } else { 2 });
+        }
     }
     #[test]
     fn sha_only_location_and_native_paging_match_git_order_through_merges() {

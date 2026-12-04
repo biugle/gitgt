@@ -580,9 +580,10 @@ export function GitWorkspace({
       if (branchJump.current === id) branchJump.current = ''
     }
   }
-  const checkout = async (branch: GitBranch) => {
+  const checkout = async (branch: GitBranch, fromSidebar = false) => {
     if (branch.current || busy) return
     if (
+      (!fromSidebar || branch.kind !== 'local') &&
       !(await useUi.getState().confirm({
         title: t('git.checkoutBranch'),
         message: branch.name,
@@ -596,11 +597,11 @@ export function GitWorkspace({
       true,
     )
   }
-  const branchItems = (branch: GitBranch): MenuItem[] => [
+  const branchItems = (branch: GitBranch, fromSidebar = false): MenuItem[] => [
     {
       label: t('git.checkoutBranch'),
       disabled: Boolean(busy) || branch.current,
-      onClick: () => void checkout(branch),
+      onClick: () => void checkout(branch, fromSidebar),
     },
     {
       label: t('git.checkoutAs'),
@@ -1000,7 +1001,7 @@ export function GitWorkspace({
                       className={`flex h-7 w-full items-center gap-2 px-5 text-left text-xs ${branch.current ? 'font-semibold text-fg' : 'text-muted hover:bg-hover hover:text-fg'}`}
                       title={branch.name}
                       onClick={() => void focusBranch(branch)}
-                      onDoubleClick={() => void checkout(branch)}
+                      onDoubleClick={() => void checkout(branch, true)}
                       onContextMenu={(event) => {
                         event.preventDefault()
                         setBranchMenu({ branch, x: event.clientX, y: event.clientY })
@@ -1110,7 +1111,7 @@ export function GitWorkspace({
           )}
         </div>
       </div>
-      <div className="flex h-6 shrink-0 items-center gap-3 border-t border-line-soft bg-panel px-3 text-2xs text-muted">
+      <div className="flex h-6 shrink-0 items-center gap-3 border-t border-line-soft bg-panel pl-3 pr-1 text-2xs text-muted">
         <button
           className="flex h-full min-w-0 items-center gap-1.5 rounded px-1 hover:bg-hover hover:text-fg"
           aria-label={t('branch.searchPlaceholder')}
@@ -1149,21 +1150,23 @@ export function GitWorkspace({
         >
           <Icon name="git-stash" size={12} />
         </button>
-        <span
-          className="ml-auto cursor-text select-text truncate"
-          title={root}
-          onDoubleClick={() => void copyText(root)}
-        >
-          {root}
-        </span>
-        <button
-          aria-label={t('git.copyProjectPath')}
-          data-tip={t('git.copyProjectPath')}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover hover:text-fg"
-          onClick={() => void copyText(root)}
-        >
-          <Icon name="copy" size={12} />
-        </button>
+        <div className="ml-auto flex min-w-0 items-center gap-1">
+          <span
+            className="min-w-0 cursor-text select-text truncate text-right"
+            title={root}
+            onDoubleClick={() => void copyText(root)}
+          >
+            {root}
+          </span>
+          <button
+            aria-label={t('git.copyProjectPath')}
+            data-tip={t('git.copyProjectPath')}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover hover:text-fg"
+            onClick={() => void copyText(root)}
+          >
+            <Icon name="copy" size={12} />
+          </button>
+        </div>
       </div>
       {branchPicker ? (
         <BranchMenu
@@ -1176,7 +1179,7 @@ export function GitWorkspace({
       {branchMenu ? (
         <ContextMenu
           {...branchMenu}
-          items={branchItems(branchMenu.branch)}
+          items={branchItems(branchMenu.branch, true)}
           onClose={() => setBranchMenu(null)}
         />
       ) : null}

@@ -218,6 +218,108 @@ it('keeps history position after detached checkout and omits the return-branch b
     vi.unstubAllGlobals()
   }
 })
+it('locates a nonresident detached HEAD when selecting Current branch without switching branches', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+  const root = '/detached-current-filter'
+  const commits = Array.from({ length: 32 }, (_, i) => ({
+    sha: String(i + 1).padStart(40, '0'),
+    parents: i < 31 ? [String(i + 2).padStart(40, '0')] : [],
+    subject: `detached-${i}`,
+    author: 'Demo',
+    email: 'demo@example.invalid',
+    time: 1000 - i,
+  }))
+  const head = commits[25].sha
+  const page: GitGraphPage = {
+    commits: commits.slice(0, 20),
+    refs: [],
+    head,
+    branch: '',
+    snapshot: 'detached',
+    offset: 0,
+    hasMore: true,
+    branches: ['main'],
+    total: 32,
+  }
+  gitGraphNavigation.set(root, {
+    scope: 'all',
+    branch: '',
+    returnBranch: 'main',
+    remote: false,
+    ascending: false,
+    search: '',
+    selected: commits[0].sha,
+    offset: 0,
+  })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Demo', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, statuses: {}, identities: {} })
+  useSettings.setState({ graphDensity: 'default' })
+  vi.spyOn(api, 'gitGraphPage').mockResolvedValue(page)
+  const locate = vi.spyOn(api, 'gitGraphLocate').mockResolvedValue({
+    ...page,
+    offset: 20,
+    commits: commits.slice(20),
+    hasMore: false,
+  })
+  const checkout = vi.spyOn(api, 'gitCheckout')
+  vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => ({
+    ...commits.find((commit) => commit.sha === sha)!,
+    body: '',
+    authorTime: 1000,
+  }))
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
+    await act(async () => vi.waitFor(() => expect(host.textContent).toContain('detached-0')))
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>(`[aria-label="${t('git.graph.graph')}"]`)!.click(),
+    )
+    const current = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
+    ).find((button) => button.textContent === t('git.graph.current'))!
+    await act(async () => current.click())
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(locate).toHaveBeenCalledWith(
+          root,
+          expect.any(String),
+          expect.objectContaining({ scope: 'current', branch: null }),
+          head,
+        ),
+      ),
+    )
+    await act(async () =>
+      vi.waitFor(() => expect(host.querySelector('[title="HEAD"]')).not.toBeNull()),
+    )
+    expect(locate).toHaveBeenCalledOnce()
+    expect(host.querySelector('[aria-selected="true"]')?.textContent).toContain('detached-25')
+    expect(checkout).not.toHaveBeenCalled()
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    gitGraphNavigation.delete(root)
+    gitGraphJumpTargets.delete(root)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
 it('locates resident commits during a pending page read and restores a deep tab position with one fresh page', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(

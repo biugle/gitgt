@@ -190,3 +190,8 @@ viewport-dependent tests must exercise the visible range on every platform.
 
 Operation-message provenance retains at most the same bounded draft string while a view is open or
 tombstoned. It introduces no timer, native request, listener or history/diff cache.
+
+Update download progress reuses existing About/footer controls under the updater's 100-ms feedback
+throttle. Chunk notifications do not remount Git or rebuild the version button and its listeners.
+Page navigation restores the last progress from the single update controller, without another
+download, check, polling timer or retained view. Disposal prevents late progress painting.

@@ -257,6 +257,13 @@ complete time tooltips. Branch chooser rows prioritize complete timestamps befor
 
 ## Current interaction details
 
+Sidebar local-branch double-click and context-menu Checkout execute directly without a confirmation
+dialog. Single-click still locates history. Footer/shared branch pickers, their context menus, history
+and tag checkout keep their existing confirmation behavior. Native Git validation and errors remain.
+
+When detached, selecting Current branch selects and reveals the actual HEAD row on its graph lane.
+It does not substitute an old local branch, select the first visible commit or check out a branch.
+
 Typed input/textarea values use the theme foreground independently of secondary parent labels;
 placeholders remain secondary. Commit message textareas have fixed dimensions and no native resize
 handle. Push-after-commit target text is semibold/accent, or danger for one-shot force push.
@@ -282,5 +289,10 @@ Reference overflow hover text opts into the shared interactive tooltip layer. It
 Tag +N uses a faint dashed neutral border in normal and hover states; branch +N keeps a solid lane-colored border. Both counters remain distinguishable from the adjacent commit subject.
 
 Footer adds Tags and Stashes icon shortcuts after branch sync, opening the same sidebar browsers. A Copy project path icon follows the displayed root. Project tab menus include Copy project path, Open project folder and Open terminal, using explicit OS tools for the authorized project.
+
+The footer path and Copy button form a right-aligned group with a 4px gap and a 4px trailing inset.
+Long paths truncate with complete tooltips and remain selectable. About and the footer display
+synchronized download progress; after verification both expose the same primary Install update
+button. Progress is noninteractive and remains visible through page changes.
 
 The Git configuration dialog uses one Save/Close footer for all edited groups. Group changes retain drafts; unchanged values are skipped. A complete save displays a success toast, and incomplete/failed saves display an error toast with unsaved drafts retained. Hidden visited groups cannot receive keyboard focus; unvisited groups do not mount.

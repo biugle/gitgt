@@ -1199,13 +1199,15 @@ export function GitGraphView({
             value={scope === 'branch' ? `branch:${branch}` : scope}
             onPick={(value) => {
               gitGraphJumpTargets.delete(root)
+              gitGraphFollowTargets.delete(root)
+              const head = value === 'current' && !metadata?.branch ? metadata?.head : ''
+              setSelected(head || '')
+              if (head) gitGraphJumpTargets.set(root, head)
               if (value.startsWith('branch:')) {
-                setSelected('')
                 setBranch(value.slice(7))
                 setScope('branch')
                 rememberView({ scope: 'branch', branch: value.slice(7) })
               } else {
-                setSelected('')
                 setBranch('')
                 setScope(value as typeof scope)
                 rememberView({ scope: value as typeof scope })

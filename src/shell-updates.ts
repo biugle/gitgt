@@ -35,6 +35,18 @@ export class ShellUpdates {
     const value = this.update?.date ?? this.update?.rawJson?.pub_date
     return typeof value === 'string' ? value : ''
   }
+  showProgress(root: HTMLElement, label: string) {
+    if (this.disposed || this.state !== 'downloading') return
+    for (const button of root.querySelectorAll<HTMLButtonElement>(
+      '[data-update],.statusbar [data-install-update]',
+    )) {
+      button.hidden = false
+      button.disabled = true
+      button.textContent = label
+      button.title = label
+    }
+    root.querySelector('.update-dot')?.remove()
+  }
   async check() {
     if (
       this.disposed ||

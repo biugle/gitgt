@@ -10,7 +10,7 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
-The latest completed local gate on 2026-12-03 passed 75 frontend suites / 270 cases, 31 script cases
+The latest completed local gate on 2026-12-04 passed 75 frontend suites / 277 cases, 31 script cases
 and 171 native cases. Five explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain ignored in the ordinary
 gate. The 0.1.5 acceptance separately passed all five on a synthetic 1000-commit / 5002-ref / 2001-tag
 fixture and passed OpenPGP signing in an isolated temporary keyring. These six extra cases are not
@@ -20,8 +20,8 @@ remain outside published source.
 
 | Resource                      | Measured bytes | Approved ceiling |
 | ----------------------------- | -------------: | ---------------: |
-| Desktop startup JS/CSS gzip   |         32,690 |           32,768 |
-| Complete desktop JS/CSS gzip  |        380,431 |          524,288 |
+| Desktop startup JS/CSS gzip   |         32,669 |           32,768 |
+| Complete desktop JS/CSS gzip  |        380,632 |          524,288 |
 | Website JS/CSS gzip           |         43,213 |           49,152 |
 | Six reviewed Demo screenshots |        514,234 |        1,048,576 |
 
@@ -429,3 +429,28 @@ The actual macOS operation walkthrough above establishes only its exercised envi
 Windows/Linux GUI speed, installation and signed two-version upgrades, Intel macOS interaction and
 Developer ID/notarization still require their real target environments. Source and package success
 does not certify zero leaks or a fixed latency on every machine.
+
+## Version 0.1.6 source acceptance
+
+The complete sequential source gate passed on the prepared 0.1.6 source: 75 frontend suites / 277
+cases, 31 script cases and 171 native cases, with the same six opt-in cases ignored. Desktop and
+website production builds remain within the budgets above. Local skill consistency passed all six
+skills; Knip reported the same 42 advisory candidates, without deleting stable contracts or adding
+ignores. The previously declined optional formal UI/copy pass was not restarted.
+
+Frontend regressions verify sidebar local-branch double-click/context-menu checkout without a
+confirmation, while shared local/remote picker clicks and picker context menus retain confirmation
+and cancellation. A nonresident detached HEAD is located and selected when choosing Current branch;
+native disposable repositories verify its exact page in both ascending and descending order.
+The query still retains named local tips and does not change Git state.
+
+Controlled updater integration verifies that footer progress remains visible through page changes,
+About and the footer expose matching primary Install update buttons after download, and installation
+from either surface waits for pending saves. Existing download-failure, signature-failure and
+save-failure boundaries passed. Progress painting reuses existing controls under the unchanged
+100-ms throttle, without remounting Git or adding listeners/timers per chunk. The project path and
+Copy button now share a right-aligned 4px-gap group with bounded, selectable, tooltip-backed text.
+
+These source/integration checks do not constitute an actual 0.1.6 signed upgrade or fresh
+Windows/Linux GUI and installer acceptance. Platform package results are established separately
+by the version's release workflow, not inferred from local source checks.

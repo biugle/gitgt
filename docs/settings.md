@@ -107,8 +107,9 @@ after it starts retains partial output for inspection, as before.
 
 The footer shows version, not persistence-success text. Double-click opens About; a single click
 shows a short heart when no update exists. An available update adds a yellow dot and single-click
-downloads/verifies it. Only after download does the Install update action beside the version appear. That
-action flushes saves, waits for Git, installs and restarts. App restart separately confirms closure and
+downloads/verifies it. During download, the footer shows the same progress as About and retains it
+through page navigation. After verification, both places show the same primary Install update action.
+Either action flushes saves, waits for Git, installs and restarts. App restart separately confirms closure and
 resource release. Failed saves remain recoverable through an error tooltip/retry action.
 
 Git preference import follows an existing global-config symlink to its target and keeps the symlink
@@ -122,7 +123,9 @@ backup folder, daily/three-day/weekly/monthly interval and separate/overwrite fi
 until a folder is selected; foreground startup/focus checks its due time without an idle timer. Writes are
 bounded and atomic, use only the configured existing folder and refuse a symlink output file. Failures are
 visible. About uses the canonical logo, actual version, complete preference path, configured project link,
-update controls and only the currently offered update notes. Installation appears immediately to the right of the footer version.
+update controls and only the currently offered update notes. Installation is available both in About
+and immediately to the right of the footer version after download verification. Both use the same
+update controller; duplicate clicks cannot install twice and downloads do not install automatically.
 Offered release notes use Chinese for both Chinese interface locales and English for every other
 locale. A language switch selects the retained bilingual metadata without rechecking the update feed.
 Default Light/Default Dark are the displayed names; existing palette IDs remain compatible with saved data.
