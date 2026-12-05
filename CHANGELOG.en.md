@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.7
+
+- Improve branch and HEAD navigation with synchronized three-state remote/tag filters, persistent browser navigation and five recent searches.
+- Improve recent-tab history presentation and reuse unchanged graph layouts; remove redundant Git probes without weakening cancellation or write validation.
+- Add confirmed local stash/tag/branch cleanup, protected worktree branches and optional unmerged branch removal.
+- Expand portable preferences to include Git identity, common texts, groups and same-system Actions while keeping projects, paths, credentials and keys local.
+- Unify title notices, round window surfaces, align Push controls, improve group menus and add Windows window controls/fullscreen behavior.
+- Focus distribution on macOS Universal and Windows x64, with automatic signed updates, bilingual notes and updated website/documentation.
+
+- Release 0.1.7: synchronize navigation and portable settings (8c90d9d)
+- docs(release): archive v0.1.6 (097a4b6)
+
 ## 0.1.6
 
 - Locate and select the actual detached HEAD when switching history to Current branch, retaining existing local-tip history and named-branch filters without changing Git state.

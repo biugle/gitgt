@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.7",
+    "sha": "8c90d9d9c3dc08974aca07b6268b96e17ab05a39",
+    "date": "2026-12-05T07:39:07.216Z",
+    "notes": "- Improve branch and HEAD navigation with synchronized three-state remote/tag filters, persistent browser navigation and five recent searches.\n- Improve recent-tab history presentation and reuse unchanged graph layouts; remove redundant Git probes without weakening cancellation or write validation.\n- Add confirmed local stash/tag/branch cleanup, protected worktree branches and optional unmerged branch removal.\n- Expand portable preferences to include Git identity, common texts, groups and same-system Actions while keeping projects, paths, credentials and keys local.\n- Unify title notices, round window surfaces, align Push controls, improve group menus and add Windows window controls/fullscreen behavior.\n- Focus distribution on macOS Universal and Windows x64, with automatic signed updates, bilingual notes and updated website/documentation.\n\n- Release 0.1.7: synchronize navigation and portable settings (8c90d9d)\n- docs(release): archive v0.1.6 (097a4b6)",
+    "notesByLanguage": {
+      "en": "- Improve branch and HEAD navigation with synchronized three-state remote/tag filters, persistent browser navigation and five recent searches.\n- Improve recent-tab history presentation and reuse unchanged graph layouts; remove redundant Git probes without weakening cancellation or write validation.\n- Add confirmed local stash/tag/branch cleanup, protected worktree branches and optional unmerged branch removal.\n- Expand portable preferences to include Git identity, common texts, groups and same-system Actions while keeping projects, paths, credentials and keys local.\n- Unify title notices, round window surfaces, align Push controls, improve group menus and add Windows window controls/fullscreen behavior.\n- Focus distribution on macOS Universal and Windows x64, with automatic signed updates, bilingual notes and updated website/documentation.\n\n- Release 0.1.7: synchronize navigation and portable settings (8c90d9d)\n- docs(release): archive v0.1.6 (097a4b6)",
+      "zh": "- 完善分支与 HEAD 定位同步，新增远端/标签三态筛选、弹窗单击定位和最近五条搜索。\n- 加快近期项目历史显示，复用未变化的图线布局，减少 Git 重复探测，保留取消和写入校验。\n- 新增需确认的本地 stash、标签与其他分支清理，保护 worktree 占用分支，按需勾选未合并分支。\n- 配置迁移增加 Git 姓名邮箱、常用文本、分组和同系统 Actions，项目、路径、凭据与密钥留在本机。\n- 提示统一到标题区，完善圆角、Push 对齐、分组菜单和 Windows 窗口/全屏操作。\n- 后续只发布 macOS Universal 与 Windows x64，保留签名更新、双语日志和自动发布，完善官网与文档。"
+    }
+  },
+  {
     "version": "0.1.6",
     "sha": "d74d3c403d0c6279fdd0f7e5eb16506ba747a0af",
     "date": "2026-12-04T00:05:20.572Z",

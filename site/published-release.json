@@ -1,39 +1,30 @@
 {
-  "version": "0.1.6",
+  "version": "0.1.7",
   "local": false,
-  "date": "2026-12-04T00:32:00.218Z",
-  "notes": "- Locate and select the actual detached HEAD when switching history to Current branch, retaining existing local-tip history and named-branch filters without changing Git state.\n\n- Keep download progress visible in the footer across navigation and show matching Install update actions in About and the footer, sharing the existing save/Git/signature safeguards.\n- Align the footer project path and Copy button tightly at the right edge while preserving path selection and full tooltips.\n\n- Check out sidebar local branches directly on double-click or context-menu Checkout; retain confirmation in all other entries and preserve native Git validation.\n\n- Make optional large-history regression fixtures independent of source-project filenames and initial branch names; record the 0.1.5 synthetic-history, signing and public-release acceptance.\n\n- fix: refine branch checkout and update controls for v0.1.6 (d74d3c4)\n- test: make large-history acceptance portable and record v0.1.5 delivery (b5955af)\n- docs(release): archive v0.1.5 (e25b516)\n",
+  "date": "2026-12-05T08:06:21.708Z",
+  "notes": "- Improve branch and HEAD navigation with synchronized three-state remote/tag filters, persistent browser navigation and five recent searches.\n- Improve recent-tab history presentation and reuse unchanged graph layouts; remove redundant Git probes without weakening cancellation or write validation.\n- Add confirmed local stash/tag/branch cleanup, protected worktree branches and optional unmerged branch removal.\n- Expand portable preferences to include Git identity, common texts, groups and same-system Actions while keeping projects, paths, credentials and keys local.\n- Unify title notices, round window surfaces, align Push controls, improve group menus and add Windows window controls/fullscreen behavior.\n- Focus distribution on macOS Universal and Windows x64, with automatic signed updates, bilingual notes and updated website/documentation.\n\n- Release 0.1.7: synchronize navigation and portable settings (8c90d9d)\n- docs(release): archive v0.1.6 (097a4b6)\n",
   "notesByLanguage": {
-    "en": "- Locate and select the actual detached HEAD when switching history to Current branch, retaining existing local-tip history and named-branch filters without changing Git state.\n\n- Keep download progress visible in the footer across navigation and show matching Install update actions in About and the footer, sharing the existing save/Git/signature safeguards.\n- Align the footer project path and Copy button tightly at the right edge while preserving path selection and full tooltips.\n\n- Check out sidebar local branches directly on double-click or context-menu Checkout; retain confirmation in all other entries and preserve native Git validation.\n\n- Make optional large-history regression fixtures independent of source-project filenames and initial branch names; record the 0.1.5 synthetic-history, signing and public-release acceptance.\n\n- fix: refine branch checkout and update controls for v0.1.6 (d74d3c4)\n- test: make large-history acceptance portable and record v0.1.5 delivery (b5955af)\n- docs(release): archive v0.1.5 (e25b516)\n",
-    "zh": "- 游离 HEAD 下将历史筛选切为「当前分支」时定位并选中实际 HEAD，保留既有本地 tip 历史及指定分支筛选，不改变 Git 状态。\n\n- 底部下载进度切页后仍可见，下载验证完成后关于页与底部显示相同样式的安装更新按钮，共用原有配置保存、Git 等待及签名保护。\n- 右下角项目路径与复制按钮靠右紧凑排列，保留路径选择与完整提示。\n\n- 侧栏本地分支双击或右键 Checkout 直接切换；其他入口保留现有确认，原生 Git 校验继续生效。\n\n- 可选大历史回归夹具不再依赖源项目文件名或默认分支名；补充 0.1.5 合成历史、签名和公开发布的实际验收记录。\n"
+    "en": "- Improve branch and HEAD navigation with synchronized three-state remote/tag filters, persistent browser navigation and five recent searches.\n- Improve recent-tab history presentation and reuse unchanged graph layouts; remove redundant Git probes without weakening cancellation or write validation.\n- Add confirmed local stash/tag/branch cleanup, protected worktree branches and optional unmerged branch removal.\n- Expand portable preferences to include Git identity, common texts, groups and same-system Actions while keeping projects, paths, credentials and keys local.\n- Unify title notices, round window surfaces, align Push controls, improve group menus and add Windows window controls/fullscreen behavior.\n- Focus distribution on macOS Universal and Windows x64, with automatic signed updates, bilingual notes and updated website/documentation.\n\n- Release 0.1.7: synchronize navigation and portable settings (8c90d9d)\n- docs(release): archive v0.1.6 (097a4b6)\n",
+    "zh": "- 完善分支与 HEAD 定位同步，新增远端/标签三态筛选、弹窗单击定位和最近五条搜索。\n- 加快近期项目历史显示，复用未变化的图线布局，减少 Git 重复探测，保留取消和写入校验。\n- 新增需确认的本地 stash、标签与其他分支清理，保护 worktree 占用分支，按需勾选未合并分支。\n- 配置迁移增加 Git 姓名邮箱、常用文本、分组和同系统 Actions，项目、路径、凭据与密钥留在本机。\n- 提示统一到标题区，完善圆角、Push 对齐、分组菜单和 Windows 窗口/全屏操作。\n- 后续只发布 macOS Universal 与 Windows x64，保留签名更新、双语日志和自动发布，完善官网与文档。\n"
   },
   "assets": [
     {
-      "name": "GitGT_0.1.6_amd64.AppImage",
-      "platform": "linux",
-      "format": "AppImage",
-      "architecture": "x64",
-      "size": 83868152,
-      "sha256": "92fa61f5c4198ec7c52f31d5e2674ef772ff05feb1faaee20c0bc6657304682c",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.6/GitGT_0.1.6_amd64.AppImage"
-    },
-    {
-      "name": "GitGT_0.1.6_universal.dmg",
+      "name": "GitGT_0.1.7_universal.dmg",
       "platform": "macos",
       "format": "DMG",
       "architecture": "Universal",
-      "size": 10318265,
-      "sha256": "ae654a9be9f5951bab4cc2f2d1cd8a54149038f4d7e5ede26a44d508c4b03af2",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.6/GitGT_0.1.6_universal.dmg"
+      "size": 10367599,
+      "sha256": "dffd0dac35c2570da1e16c7d343931d771899a3614ea2345dd19053b1eccfd02",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.7/GitGT_0.1.7_universal.dmg"
     },
     {
-      "name": "GitGT_0.1.6_x64-setup.exe",
+      "name": "GitGT_0.1.7_x64-setup.exe",
       "platform": "windows",
       "format": "EXE",
       "architecture": "x64",
-      "size": 4228054,
-      "sha256": "564a626e8274f5805b9b827137c76859868479acac6d3b4445f53507ff391b79",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.6/GitGT_0.1.6_x64-setup.exe"
+      "size": 4249975,
+      "sha256": "7adc6fe62675ed61aba732963503405e5fa2fcc0c1cf9ee80f7ff2e827467bca",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.7/GitGT_0.1.7_x64-setup.exe"
     }
   ],
   "repository": "biugle/gitgt"
