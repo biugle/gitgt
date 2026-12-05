@@ -1,30 +1,30 @@
 {
-  "version": "0.1.7",
+  "version": "0.1.8",
   "local": false,
-  "date": "2026-12-05T08:06:21.708Z",
-  "notes": "- Improve branch and HEAD navigation with synchronized three-state remote/tag filters, persistent browser navigation and five recent searches.\n- Improve recent-tab history presentation and reuse unchanged graph layouts; remove redundant Git probes without weakening cancellation or write validation.\n- Add confirmed local stash/tag/branch cleanup, protected worktree branches and optional unmerged branch removal.\n- Expand portable preferences to include Git identity, common texts, groups and same-system Actions while keeping projects, paths, credentials and keys local.\n- Unify title notices, round window surfaces, align Push controls, improve group menus and add Windows window controls/fullscreen behavior.\n- Focus distribution on macOS Universal and Windows x64, with automatic signed updates, bilingual notes and updated website/documentation.\n\n- Release 0.1.7: synchronize navigation and portable settings (8c90d9d)\n- docs(release): archive v0.1.6 (097a4b6)\n",
+  "date": "2026-12-05T14:31:26.234Z",
+  "notes": "- Fix inactive-tab folder/terminal authorization; complete title context-menu tools.\n- Synchronize reference visibility during navigation and retain the current history anchor across filter changes.\n- Add exact high-DPI Windows taskbar icon frames.\n\n- Complete title operation/conflict menus and consolidate stash application without implicit deletion.\n\n- Add per-project group selection and a second confirmation summary to directory-scan imports.\n\n- Center scan selection controls, add select-all/mixed state and exclude existing projects.\n- Keep title Git ordering and open-menu enablement synchronized with the owning project.\n- Locate selected history rows after rendering and change only required filters during reference jumps.\n- Dismiss title, project, group and Git dialogs from outside clicks while protecting in-flight writes.\n- Localize title Git menu fallbacks and group actions with the blank-window command first.\n- Use the semantic translation key for conflict resolution so title Git labels follow the selected language.\n\n- Release 0.1.8: refine navigation and workspace tools (7582d8d)\n- docs(release): archive v0.1.7 (2f74478)\n",
   "notesByLanguage": {
-    "en": "- Improve branch and HEAD navigation with synchronized three-state remote/tag filters, persistent browser navigation and five recent searches.\n- Improve recent-tab history presentation and reuse unchanged graph layouts; remove redundant Git probes without weakening cancellation or write validation.\n- Add confirmed local stash/tag/branch cleanup, protected worktree branches and optional unmerged branch removal.\n- Expand portable preferences to include Git identity, common texts, groups and same-system Actions while keeping projects, paths, credentials and keys local.\n- Unify title notices, round window surfaces, align Push controls, improve group menus and add Windows window controls/fullscreen behavior.\n- Focus distribution on macOS Universal and Windows x64, with automatic signed updates, bilingual notes and updated website/documentation.\n\n- Release 0.1.7: synchronize navigation and portable settings (8c90d9d)\n- docs(release): archive v0.1.6 (097a4b6)\n",
-    "zh": "- 完善分支与 HEAD 定位同步，新增远端/标签三态筛选、弹窗单击定位和最近五条搜索。\n- 加快近期项目历史显示，复用未变化的图线布局，减少 Git 重复探测，保留取消和写入校验。\n- 新增需确认的本地 stash、标签与其他分支清理，保护 worktree 占用分支，按需勾选未合并分支。\n- 配置迁移增加 Git 姓名邮箱、常用文本、分组和同系统 Actions，项目、路径、凭据与密钥留在本机。\n- 提示统一到标题区，完善圆角、Push 对齐、分组菜单和 Windows 窗口/全屏操作。\n- 后续只发布 macOS Universal 与 Windows x64，保留签名更新、双语日志和自动发布，完善官网与文档。\n"
+    "en": "- Fix inactive-tab folder/terminal authorization; complete title context-menu tools.\n- Synchronize reference visibility during navigation and retain the current history anchor across filter changes.\n- Add exact high-DPI Windows taskbar icon frames.\n\n- Complete title operation/conflict menus and consolidate stash application without implicit deletion.\n\n- Add per-project group selection and a second confirmation summary to directory-scan imports.\n\n- Center scan selection controls, add select-all/mixed state and exclude existing projects.\n- Keep title Git ordering and open-menu enablement synchronized with the owning project.\n- Locate selected history rows after rendering and change only required filters during reference jumps.\n- Dismiss title, project, group and Git dialogs from outside clicks while protecting in-flight writes.\n- Localize title Git menu fallbacks and group actions with the blank-window command first.\n- Use the semantic translation key for conflict resolution so title Git labels follow the selected language.\n\n- Release 0.1.8: refine navigation and workspace tools (7582d8d)\n- docs(release): archive v0.1.7 (2f74478)\n",
+    "zh": "- 修复未激活项目 tab 的文件夹和终端授权，补齐标题右键操作。\n- 修复引用定位与筛选控件同步，筛选变化时保留当前历史位置。\n- 补齐 Windows 任务栏高 DPI 图标尺寸。\n\n- 补齐标题操作和冲突菜单，统一应用 stash 并保留记录，移除重复 Pop 入口。\n\n- 扫描导入增加项目勾选、逐项选择分组和完整清单的二次确认。\n\n- 修复扫描勾选框居中，增加全选/半选状态并排除已有项目。\n- 标题 Git 选单顺序对齐原生选单，打开时实时同步当前项目的可用状态。\n- 历史筛选在渲染后定位选中提交，引用跳转只修改必要筛选条件。\n- 标题、项目、分组及 Git 弹窗支持点击外部关闭，进行中的写入仍保持保护。\n- 修复标题 Git 菜单的多语言回退，并将新建空白窗口置顶、按功能分组。\n- 冲突处理菜单改用语义翻译键，确保标题 Git 菜单跟随当前语言显示。\n"
   },
   "assets": [
     {
-      "name": "GitGT_0.1.7_universal.dmg",
+      "name": "GitGT_0.1.8_universal.dmg",
       "platform": "macos",
       "format": "DMG",
       "architecture": "Universal",
-      "size": 10367599,
-      "sha256": "dffd0dac35c2570da1e16c7d343931d771899a3614ea2345dd19053b1eccfd02",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.7/GitGT_0.1.7_universal.dmg"
+      "size": 10388716,
+      "sha256": "c68e2a116e4606f56e619c0d482a2aacea35093c41072a7ab5332f483b46afb0",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.8/GitGT_0.1.8_universal.dmg"
     },
     {
-      "name": "GitGT_0.1.7_x64-setup.exe",
+      "name": "GitGT_0.1.8_x64-setup.exe",
       "platform": "windows",
       "format": "EXE",
       "architecture": "x64",
-      "size": 4249975,
-      "sha256": "7adc6fe62675ed61aba732963503405e5fa2fcc0c1cf9ee80f7ff2e827467bca",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.7/GitGT_0.1.7_x64-setup.exe"
+      "size": 4340720,
+      "sha256": "371fd7ad214c08d8955b218ce6b3a55cdfbff666884a1df0346781156c3c9aec",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.8/GitGT_0.1.8_x64-setup.exe"
     }
   ],
   "repository": "biugle/gitgt"

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.8",
+    "sha": "7582d8d88a57252234395a242b9cdb64fccb55bf",
+    "date": "2026-12-05T13:57:28.023Z",
+    "notes": "- Fix inactive-tab folder/terminal authorization; complete title context-menu tools.\n- Synchronize reference visibility during navigation and retain the current history anchor across filter changes.\n- Add exact high-DPI Windows taskbar icon frames.\n\n- Complete title operation/conflict menus and consolidate stash application without implicit deletion.\n\n- Add per-project group selection and a second confirmation summary to directory-scan imports.\n\n- Center scan selection controls, add select-all/mixed state and exclude existing projects.\n- Keep title Git ordering and open-menu enablement synchronized with the owning project.\n- Locate selected history rows after rendering and change only required filters during reference jumps.\n- Dismiss title, project, group and Git dialogs from outside clicks while protecting in-flight writes.\n- Localize title Git menu fallbacks and group actions with the blank-window command first.\n- Use the semantic translation key for conflict resolution so title Git labels follow the selected language.\n\n- Release 0.1.8: refine navigation and workspace tools (7582d8d)\n- docs(release): archive v0.1.7 (2f74478)",
+    "notesByLanguage": {
+      "en": "- Fix inactive-tab folder/terminal authorization; complete title context-menu tools.\n- Synchronize reference visibility during navigation and retain the current history anchor across filter changes.\n- Add exact high-DPI Windows taskbar icon frames.\n\n- Complete title operation/conflict menus and consolidate stash application without implicit deletion.\n\n- Add per-project group selection and a second confirmation summary to directory-scan imports.\n\n- Center scan selection controls, add select-all/mixed state and exclude existing projects.\n- Keep title Git ordering and open-menu enablement synchronized with the owning project.\n- Locate selected history rows after rendering and change only required filters during reference jumps.\n- Dismiss title, project, group and Git dialogs from outside clicks while protecting in-flight writes.\n- Localize title Git menu fallbacks and group actions with the blank-window command first.\n- Use the semantic translation key for conflict resolution so title Git labels follow the selected language.\n\n- Release 0.1.8: refine navigation and workspace tools (7582d8d)\n- docs(release): archive v0.1.7 (2f74478)",
+      "zh": "- 修复未激活项目 tab 的文件夹和终端授权，补齐标题右键操作。\n- 修复引用定位与筛选控件同步，筛选变化时保留当前历史位置。\n- 补齐 Windows 任务栏高 DPI 图标尺寸。\n\n- 补齐标题操作和冲突菜单，统一应用 stash 并保留记录，移除重复 Pop 入口。\n\n- 扫描导入增加项目勾选、逐项选择分组和完整清单的二次确认。\n\n- 修复扫描勾选框居中，增加全选/半选状态并排除已有项目。\n- 标题 Git 选单顺序对齐原生选单，打开时实时同步当前项目的可用状态。\n- 历史筛选在渲染后定位选中提交，引用跳转只修改必要筛选条件。\n- 标题、项目、分组及 Git 弹窗支持点击外部关闭，进行中的写入仍保持保护。\n- 修复标题 Git 菜单的多语言回退，并将新建空白窗口置顶、按功能分组。\n- 冲突处理菜单改用语义翻译键，确保标题 Git 菜单跟随当前语言显示。"
+    }
+  },
+  {
     "version": "0.1.7",
     "sha": "8c90d9d9c3dc08974aca07b6268b96e17ab05a39",
     "date": "2026-12-05T07:39:07.216Z",
