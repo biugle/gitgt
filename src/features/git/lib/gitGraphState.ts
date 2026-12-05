@@ -14,6 +14,8 @@ export type GitGraphNavigation = {
   anchor?: string
   scrollOffset?: number
   tags?: boolean
+  remoteMode?: import('../../../shared/repository-views').RefVisibility
+  tagMode?: import('../../../shared/repository-views').RefVisibility
   columns?: number[]
   history?: number
   detailsWidth?: number
@@ -22,14 +24,46 @@ export type GitGraphNavigation = {
 }
 /** No commits or hunks are persisted. Only navigation for projects still open in this window. */
 export const gitGraphNavigation = new Map<string, GitGraphNavigation>()
-export function forgetGitGraph(root: string) {
+export function forgetGitGraph(root: string, preserveHandoff = false) {
+  if (!preserveHandoff) handoffs.delete(root)
   gitGraphNavigation.delete(root)
   gitGraphJumpTargets.delete(root)
   gitGraphFollowTargets.delete(root)
 }
 
+type Handoff = { signature: string; page: GitGraphPage; time: number; bytes: number }
+const handoffs = new Map<string, Handoff>()
+/** A short presentation handoff, never a source of Git truth. Two tabs share a quarter-page budget. */
+export function retainGitGraph(root: string, signature: string, page: GitGraphPage) {
+  handoffs.delete(root)
+  const bytes = JSON.stringify(page).length * 2
+  const max = Math.floor(budget.gitGraphOutputBytes() / 4)
+  if (bytes > max) return
+  handoffs.set(root, { signature, page, time: Date.now(), bytes })
+  let size = [...handoffs.values()].reduce((sum, item) => sum + item.bytes, 0)
+  for (const [key, item] of handoffs) {
+    if (handoffs.size <= 2 && size <= max) break
+    handoffs.delete(key)
+    size -= item.bytes
+  }
+}
+export function takeGitGraph(root: string, signature: string): GitGraphPage | undefined {
+  const value = handoffs.get(root)
+  handoffs.delete(root)
+  return value && value.signature === signature && Date.now() - value.time < 30_000
+    ? value.page
+    : undefined
+}
+export function clearGitGraphHandoffs() {
+  handoffs.clear()
+}
+
 export const gitGraphJumpTargets = new Map<string, string>()
 export const gitGraphFollowTargets = new Map<string, string>()
+/** Preview only an already rendered ref; authoritative resolution still runs independently. */
+export function previewGitBranch(root: string, name: string, kind: 'local' | 'remote') {
+  window.dispatchEvent(new CustomEvent('git:graph-preview', { detail: { root, name, kind } }))
+}
 export function jumpToGitCommit(root: string, sha: string, follow = false) {
   if (follow) gitGraphFollowTargets.set(root, sha)
   else gitGraphFollowTargets.delete(root)
@@ -66,6 +100,7 @@ export function prioritizeGitRefs(
   refs: import('./ipc').GitGraphRef[],
   remote: boolean,
   tags: boolean,
+  remoteTags = remote && tags,
 ) {
   const rank = (ref: import('./ipc').GitGraphRef) =>
     ref.kind === 'local'
@@ -80,7 +115,8 @@ export function prioritizeGitRefs(
   return refs
     .filter(
       (ref) =>
-        (remote || (ref.kind !== 'remote' && ref.kind !== 'remote-tag')) &&
+        (remote || ref.kind !== 'remote') &&
+        (remoteTags || ref.kind !== 'remote-tag') &&
         (tags || (ref.kind !== 'tag' && ref.kind !== 'remote-tag')),
     )
     .sort((left, right) => rank(left) - rank(right) || left.name.localeCompare(right.name))

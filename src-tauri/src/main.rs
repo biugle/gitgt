@@ -1,4 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+compile_error!("GitGT desktop supports macOS and Windows.");
 mod commands;
 mod error;
 mod native_menu;
@@ -67,12 +69,6 @@ fn open_repository() -> Result<(), String> {
         use std::os::windows::process::CommandExt;
         let mut c = std::process::Command::new("cmd");
         c.creation_flags(0x08000000).args(["/C", "start", "", &url]);
-        c
-    };
-    #[cfg(target_os = "linux")]
-    let mut command = {
-        let mut c = std::process::Command::new("xdg-open");
-        c.arg(&url);
         c
     };
     let status = command
@@ -269,6 +265,8 @@ fn main() {
             commands::git_ui::git_delete_selection,
             commands::git_ui::git_stash_list,
             commands::git_ui::git_stash_clear,
+            commands::git_cleanup::git_cleanup_preview,
+            commands::git_cleanup::git_cleanup_execute,
             commands::git_ui::git_identity,
             commands::git_ui::git_last_message,
             commands::git_ui::git_force_push,

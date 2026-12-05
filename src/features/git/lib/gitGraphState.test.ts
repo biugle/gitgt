@@ -8,6 +8,9 @@ import {
   prioritizeGitRefs,
   resizeGitGraphColumn,
   gitGraphPaneSize,
+  retainGitGraph,
+  takeGitGraph,
+  clearGitGraphHandoffs,
 } from './gitGraphState'
 import { budget } from './memoryBudget'
 import type { GitGraphPage } from './ipc'
@@ -25,6 +28,23 @@ const page = (offset: number, count: number, name = 'ref'): GitGraphPage => ({
   snapshot: '',
   hasMore: true,
   total: null,
+})
+
+it('bounds tab handoffs, consumes them once and never restores a different query or closed project', () => {
+  clearGitGraphHandoffs()
+  const snapshot = page(0, 3)
+  retainGitGraph('a', 'all', snapshot)
+  retainGitGraph('b', 'all', snapshot)
+  retainGitGraph('c', 'all', snapshot)
+  expect(takeGitGraph('a', 'all')).toBeUndefined()
+  expect(takeGitGraph('b', 'local')).toBeUndefined()
+  expect(takeGitGraph('c', 'all')).toBe(snapshot)
+  expect(takeGitGraph('c', 'all')).toBeUndefined()
+  retainGitGraph('closed', 'all', snapshot)
+  forgetGitGraph('closed')
+  expect(takeGitGraph('closed', 'all')).toBeUndefined()
+  retainGitGraph('large', 'all', page(0, budget.gitGraphRefs()))
+  expect(takeGitGraph('large', 'all')).toBeUndefined()
 })
 it('evicts old pages and shares one decoration budget across resident pages', () => {
   const latest = page(600, budget.gitGraphRefs())

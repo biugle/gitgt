@@ -1,6 +1,6 @@
 import { normalizeRepositoryViews, type RepositoryView } from '../shared/repository-views'
 import { appearance as productAppearance } from '../../app.config.json'
-import { normalizeSavedSearches } from '../shared/saved-searches'
+import { normalizeSavedSearches, normalizeRecentSearches } from '../shared/saved-searches'
 import { normalizeLocale, type Locale } from '../shared/locale'
 import { normalizeThemeSlot, type AppearanceMode } from '../theme/palettes'
 export type { Locale }
@@ -28,6 +28,7 @@ export type Preferences = {
   ligatures: boolean
   density: 'comfortable' | 'compact'
   gitSearchTemplates: string[]
+  gitRecentSearches: string[]
   gitRepositoryViews: Record<string, RepositoryView>
   gitAutoRefresh: boolean
   gitRefreshIntervalSeconds: number
@@ -73,6 +74,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   configBackupMode: 'dated',
   configBackupLastAt: 0,
   gitSearchTemplates: [],
+  gitRecentSearches: [],
 }
 export function normalizePreferences(value: unknown): Preferences {
   const raw =
@@ -132,6 +134,7 @@ export function normalizePreferences(value: unknown): Preferences {
         ? raw.defaultCloneDirectory
         : '',
     gitSearchTemplates: normalizeSavedSearches(raw.gitSearchTemplates),
+    gitRecentSearches: normalizeRecentSearches(raw.gitRecentSearches),
     schemaVersion:
       typeof raw.schemaVersion === 'number' &&
       Number.isSafeInteger(raw.schemaVersion) &&

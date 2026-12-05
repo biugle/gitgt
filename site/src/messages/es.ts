@@ -8,7 +8,7 @@ export const catalog: Record<Key, string> = {
     'Revisa los cambios normales junto a los conflictos. Elige el contenido actual, entrante o ambos por bloque o para los conflictos restantes.',
   个性外观: 'A tu manera',
   个性外观说明:
-    'Temas claros y oscuros, fuentes separadas, ocho idiomas, transferencia de preferencias y actualizaciones con firma verificada.',
+    '21 paletas locales, temas claros/oscuros y una interfaz cuidada con controles alineados y navegación fluida. Fuentes independientes y ocho idiomas.',
   软件用途: '¿Para qué sirve GitGT?',
   软件用途说明: 'Un cliente gráfico para repositorios, ramas, commits, diferencias y worktrees.',
   需要安装Git: '¿También debo instalar Git?',
@@ -22,7 +22,7 @@ export const catalog: Record<Key, string> = {
     'Comprueba versiones, descarga y verifica la firma automáticamente; instala y reinicia en un solo paso.',
   配置迁移: 'Preferencias portátiles',
   配置迁移说明:
-    'Exporta e importa ajustes seguros. Identidades, credenciales, SSH y claves quedan excluidos.',
+    'Transfiere preferencias de app/Git, nombre/correo, textos y grupos. Scripts solo entre sistemas iguales; proyectos, rutas, credenciales y claves quedan locales.',
   自由窗口: 'Ventanas a tu medida',
   自由窗口说明:
     'Gestiona proyectos en una ventana o abre un proyecto o grupo en una ventana independiente.',
@@ -90,7 +90,7 @@ export const catalog: Record<Key, string> = {
   已复制: 'Copiado',
   复制失败: 'No se pudo copiar. Cópialo manualmente.',
   本次更新: 'Novedades',
-  系统要求: 'macOS 12+; Windows usa WebView2 y Linux usa WebKitGTK.',
+  系统要求: 'macOS 12+ y Windows con WebView2.',
   未配置仓库: 'Configura un repositorio para cargar su última versión.',
   仓库与分组: 'Repositorios y grupos',
   仓库分组说明:

@@ -11,6 +11,7 @@ import { Checkbox } from './Checkbox'
 import { Picker } from './Picker'
 import { Icon } from './Icon'
 import { SettingsChoices, settingsButton, settingsInput } from './SettingsControls'
+import { jumpToGitCommit } from '../lib/gitGraphState'
 
 type Draft = { selected: boolean; remote: string; track: boolean }
 const id = (ref: GitRepositoryRef) => `${ref.kind}:${ref.name}`
@@ -48,6 +49,36 @@ export function GitRepositoryDialog({
     mode === 'branches',
   )
   const selectedRecords = useRef(new Map<string, GitRepositoryRef>())
+  const locateRequest = useRef('')
+  useEffect(
+    () => () => {
+      if (locateRequest.current) void api.gitCancelRead(locateRequest.current).catch(() => {})
+    },
+    [root],
+  )
+  const locate = async (branch: GitRepositoryRef) => {
+    if (locateRequest.current) void api.gitCancelRead(locateRequest.current).catch(() => {})
+    const request = `branch-location:${crypto.randomUUID()}`
+    locateRequest.current = request
+    try {
+      const sha = await api.gitBranchTip(root, branch.name, request, branch.kind)
+      if (locateRequest.current === request) jumpToGitCommit(root, sha)
+    } catch (error) {
+      if (locateRequest.current === request && errorCode(error) !== 'git.readCancelled')
+        reportGitError(error, root)
+    }
+  }
+  const switchBranch = async (ref: GitRepositoryRef) => {
+    if (locked || (ref.kind === 'local' && ref.name === snapshot?.current)) return
+    if (!(await useUi.getState().confirm({ title: t('git.checkoutBranch'), message: ref.name })))
+      return
+    if (
+      await branchMutation(root, 'checkout', () => api.gitCheckout(root, ref.name, ref.kind), true)
+    ) {
+      onChanged()
+      onClose()
+    }
+  }
   const previousTop = useRef(0),
     previousRemoved = useRef(0),
     previousPrepended = useRef(0)
@@ -386,14 +417,25 @@ export function GitRepositoryDialog({
             {mode === 'push' && !snapshot?.remotes.length ? (
               <p className="text-xs text-muted">{t('error.git.noRemote')}</p>
             ) : null}
-            <input
-              className={settingsInput}
-              value={search}
-              aria-label={t('branch.searchPlaceholder')}
-              placeholder={t('branch.searchPlaceholder')}
-              disabled={locked}
-              onChange={(event) => setSearch(event.target.value)}
-            />
+            <div className="flex items-center gap-2">
+              <button
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded hover:bg-hover"
+                disabled={locked}
+                onClick={() => void load()}
+                title={t('git.refreshTip')}
+                aria-label={t('git.refreshTip')}
+              >
+                <Icon name="refresh" size={14} />
+              </button>
+              <input
+                className={settingsInput}
+                value={search}
+                aria-label={t('branch.searchPlaceholder')}
+                placeholder={t('branch.searchPlaceholder')}
+                disabled={locked}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-line">
               <div
                 className={`grid h-8 shrink-0 items-center gap-2 border-b border-line bg-panel-alt px-2 text-xs font-semibold text-muted ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_minmax(80px,20%)]'}`}
@@ -435,7 +477,7 @@ export function GitRepositoryDialog({
                   {t(mode === 'push' ? 'git.repo.remoteBranch' : 'git.repo.type')}
                 </span>
                 {mode === 'push' ? (
-                  <span className="min-w-0 truncate" title={t('git.repo.track')}>
+                  <span className="min-w-0 truncate text-center" title={t('git.repo.track')}>
                     {t('git.repo.track')}
                   </span>
                 ) : null}
@@ -476,11 +518,25 @@ export function GitRepositoryDialog({
                     {refs.slice(start, end).map((ref) => (
                       <div
                         key={id(ref)}
+                        onClick={(event) => {
+                          if (
+                            mode === 'branches' &&
+                            !(event.target as Element).closest('button,input')
+                          )
+                            void locate(ref)
+                        }}
+                        onDoubleClick={(event) => {
+                          if (
+                            mode === 'branches' &&
+                            !(event.target as Element).closest('button,input')
+                          )
+                            void switchBranch(ref)
+                        }}
                         onContextMenu={(event) => {
                           event.preventDefault()
                           setMenu({ x: event.clientX, y: event.clientY, branch: ref })
                         }}
-                        className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_minmax(80px,20%)]'}`}
+                        className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'cursor-pointer grid-cols-[22px_minmax(0,1fr)_minmax(80px,20%)]'}`}
                       >
                         <Checkbox
                           label={ref.name}
@@ -517,12 +573,14 @@ export function GitRepositoryDialog({
                               disabled={locked}
                               onChange={(event) => update(ref, { remote: event.target.value })}
                             />
-                            <Checkbox
-                              label={t('git.repo.trackBranch', { branch: ref.name })}
-                              checked={drafts[ref.name]?.track ?? false}
-                              disabled={locked}
-                              onChange={(checked) => update(ref, { track: checked })}
-                            />
+                            <span className="flex items-center justify-center">
+                              <Checkbox
+                                label={t('git.repo.trackBranch', { branch: ref.name })}
+                                checked={drafts[ref.name]?.track ?? false}
+                                disabled={locked}
+                                onChange={(checked) => update(ref, { track: checked })}
+                              />
+                            </span>
                           </>
                         ) : (
                           <span
@@ -618,6 +676,16 @@ export function GitRepositoryDialog({
         <ContextMenu
           {...menu}
           items={[
+            ...(mode === 'branches'
+              ? [
+                  { label: t('git.graph.jump'), onClick: () => void locate(menu.branch) },
+                  {
+                    label: t('git.checkoutBranch'),
+                    disabled: locked || !eligible(menu.branch),
+                    onClick: () => void switchBranch(menu.branch),
+                  },
+                ]
+              : []),
             {
               label: t('git.copyBranchName'),
               onClick: () => void copyText(menu.branch.name, t('git.copyBranchName')),

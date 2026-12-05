@@ -32,7 +32,6 @@ struct Preset {
     id: String,
     name: String,
     macos: String,
-    linux: String,
     windows: String,
     #[serde(default)]
     legacy: std::collections::BTreeMap<String, Vec<String>>,
@@ -55,7 +54,7 @@ fn preset_command<'a>(preset: &'a Preset, platform: &str) -> &'a str {
     match platform {
         "windows" => &preset.windows,
         "macos" => &preset.macos,
-        _ => &preset.linux,
+        _ => &preset.macos,
     }
 }
 fn path(app: &tauri::AppHandle) -> AppResult<PathBuf> {
@@ -121,17 +120,8 @@ fn read(path: &Path) -> AppResult<GitActions> {
             .map(|preset| GitAction {
                 id: preset.id.clone(),
                 name: preset.name.clone(),
-                command: preset_command(
-                    preset,
-                    if cfg!(windows) {
-                        "windows"
-                    } else if cfg!(target_os = "macos") {
-                        "macos"
-                    } else {
-                        "linux"
-                    },
-                )
-                .into(),
+                command: preset_command(preset, if cfg!(windows) { "windows" } else { "macos" })
+                    .into(),
             })
             .collect()
     } else {
@@ -146,17 +136,8 @@ fn read(path: &Path) -> AppResult<GitActions> {
             if preset.legacy.values().flatten().any(|command| {
                 command.replace("\r\n", "\n").trim() == action.command.replace("\r\n", "\n").trim()
             }) {
-                action.command = preset_command(
-                    preset,
-                    if cfg!(windows) {
-                        "windows"
-                    } else if cfg!(target_os = "macos") {
-                        "macos"
-                    } else {
-                        "linux"
-                    },
-                )
-                .into();
+                action.command =
+                    preset_command(preset, if cfg!(windows) { "windows" } else { "macos" }).into();
             }
         }
     }
@@ -202,12 +183,10 @@ mod tests {
             name: "Example".into(),
             windows: "windows script".into(),
             macos: "mac script".into(),
-            linux: "linux script".into(),
             legacy: Default::default(),
         };
         assert_eq!(preset_command(&preset, "windows"), "windows script");
         assert_eq!(preset_command(&preset, "macos"), "mac script");
-        assert_eq!(preset_command(&preset, "linux"), "linux script");
         let repo = super::super::git_test_repo::TestRepo::new();
         let file = repo.root.join("actions.json");
         let mut config = read(&file).unwrap();
@@ -247,13 +226,7 @@ mod tests {
         ];
         std::fs::write(&file, serde_json::to_vec(&actions).unwrap()).unwrap();
         let config = read(&file).unwrap();
-        let platform = if cfg!(windows) {
-            "windows"
-        } else if cfg!(target_os = "macos") {
-            "macos"
-        } else {
-            "linux"
-        };
+        let platform = if cfg!(windows) { "windows" } else { "macos" };
         assert_eq!(config.actions[0].command, preset_command(preset, platform));
         assert_eq!(config.actions[0].id, "legacy-generated-id");
         assert_eq!(config.actions[1].command, legacy);

@@ -1,4 +1,16 @@
 export const ko: Record<string, string> = {
+  'git.graph.related': 'ロ컬 브랜치와 추적 원격',
+  'git.graph.jump': '커밋으로 이동',
+  'git.searchRecent': '최근 검색',
+  'git.clearTags': '모든 로컬 태그 삭제',
+  'git.clearBranches': '다른 로컬 브랜치 삭제',
+  'git.stash.previous': '최근 스태시 적용',
+  'git.cleanup.confirm': '로컬 항목 {count}개를 삭제할까요? 되돌릴 수 없습니다.',
+  'git.cleanup.forceBranches': '병합되지 않은 브랜치도 삭제',
+  'git.cleanup.protected': '보존할 브랜치',
+  'git.cleanup.unmerged': '병합되지 않은 브랜치 {count}개를 보존합니다.',
+  'error.git.cleanupChanged': '참조가 변경되었습니다. 삭제 범위를 다시 확인하세요.',
+
   'git.stageFile': '{path} 스테이징',
   'git.unstageFile': '{path} 스테이징 해제',
   'git.clearCommitMessage': '커밋 메시지 지우기',

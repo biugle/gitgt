@@ -16,12 +16,14 @@ export function BranchMenu({
   remoteOnly = false,
   onClose: close,
   onPick,
+  onLocate,
   actions,
 }: {
   root: string
   remoteOnly?: boolean
   onClose: () => void
   onPick: (branch: GitBranch) => void
+  onLocate?: (branch: GitBranch) => void
   actions: (branch: GitBranch) => MenuItem[]
 }) {
   const t = useT(),
@@ -130,6 +132,19 @@ export function BranchMenu({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-3 py-2">
+          <button
+            aria-label={t('status.fetchTip')}
+            title={t('status.fetchTip')}
+            disabled={busy !== null}
+            onClick={() => void useGit.getState().fetch(root).then(pages.refresh)}
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-hover"
+          >
+            <Icon
+              name={busy === 'fetch' ? 'spinner' : 'refresh'}
+              size={14}
+              className={busy === 'fetch' ? 'animate-spin' : ''}
+            />
+          </button>
           <input
             autoFocus
             autoCapitalize="none"
@@ -162,18 +177,14 @@ export function BranchMenu({
             }}
           />
           {data?.detached ? <span className="shrink-0 text-2xs text-warning">HEAD</span> : null}
+
           <button
-            aria-label={t('status.fetchTip')}
-            title={t('status.fetchTip')}
-            disabled={busy !== null}
-            onClick={() => void useGit.getState().fetch(root).then(pages.refresh)}
+            aria-label={t('common.close')}
+            title={t('common.close')}
+            onClick={close}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-hover"
           >
-            <Icon
-              name={busy === 'fetch' ? 'spinner' : 'refresh'}
-              size={14}
-              className={busy === 'fetch' ? 'animate-spin' : ''}
-            />
+            <Icon name="close" size={14} />
           </button>
         </div>
         <VirtualList
@@ -220,7 +231,10 @@ export function BranchMenu({
               <button
                 data-active={row.index === index}
                 onMouseEnter={() => setHighlight(keyForBranch(branch))}
-                onClick={() => pick(branch)}
+                onClick={() => (onLocate ? onLocate(branch) : pick(branch))}
+                onDoubleClick={() => {
+                  if (onLocate) pick(branch)
+                }}
                 onContextMenu={(event) => {
                   event.preventDefault()
                   setContext({ x: event.clientX, y: event.clientY, branch })

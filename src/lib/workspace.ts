@@ -31,6 +31,7 @@ export function normalizeWorkspace(value: unknown): Workspace {
     const g = item as Record<string, unknown>
     if (g.id === 'default') {
       groups[0].pinned = g.pinned === true
+      if (text(g.name)) groups[0].name = g.name.trim()
       continue
     }
     if (

@@ -151,7 +151,7 @@ type State = {
   setPreferences: (patch: Partial<GitPreferences>) => Promise<void>
   loadProjectPreferences: (root: string, force?: boolean) => Promise<void>
   setProjectPreferences: (root: string, patch: Partial<GitPreferences>) => Promise<boolean>
-  forget: (root: string) => void
+  forget: (root: string, preserveHandoff?: boolean) => void
   isIndexPending: (root: string) => boolean
   scheduleRefresh: (root?: string) => void
   stage: (root: string, paths: string[]) => Promise<void>
@@ -394,7 +394,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       return false
     }
   },
-  forget: (root) => {
+  forget: (root, preserveHandoff = false) => {
     readEpochs.delete(root)
     for (const id of residentReads.get(root) ?? []) void api.gitCancelRead(id).catch(() => {})
     residentReads.delete(root)
@@ -402,7 +402,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
     refreshAgain.delete(root)
     branchReads.delete(root)
     branchesAgain.delete(root)
-    forgetGitGraph(root)
+    forgetGitGraph(root, preserveHandoff)
     set((state) => {
       const statuses = { ...state.statuses },
         loading = { ...state.loading },
@@ -574,7 +574,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
         if (result.historyError)
           useUi
             .getState()
-            .toast(t('git.historySaveFailed', { error: errorText(result.historyError) }), 'info')
+            .toast(t('git.historySaveFailed', { error: errorText(result.historyError) }), 'warning')
       },
       true,
     ),

@@ -282,7 +282,7 @@ History descriptions reserve at least 10% of their column for the ellipsized com
 
 Tab/group drops use the hovered target's left/right half to insert before/after it. Left-to-right movement must reach the position after the target, including the final tab; exclude the dragged item when finding the successor. Preserve pin state and the pinned/unpinned strips, group membership, current view, native ghost and dashed placeholder.
 
-History toolbar places Locate current branch (Locate HEAD when detached) immediately before Back to top. Explicit jumps/top use browser-native smooth scrolling, while system/application reduced motion and viewport restoration use instant movement. Select the destination immediately, retain virtual rows, avoid loading intermediate pages for animation, and suppress paging caused by programmatic scroll until scroll end or actual user scrolling. Complete branch/tag +N text is reserved before labels; if actual font/border widths still overflow, hide another trailing label rather than clip a counter.
+History toolbar places Locate current branch (Locate HEAD when detached) immediately after the search field. Explicit jumps/top use browser-native smooth scrolling, while system/application reduced motion and viewport restoration use instant movement. Select the destination immediately, retain virtual rows, avoid loading intermediate pages for animation, and suppress paging caused by programmatic scroll until scroll end or actual user scrolling. Complete branch/tag +N text is reserved before labels; if actual font/border widths still overflow, hide another trailing label rather than clip a counter.
 
 Reference overflow hover text opts into the shared interactive tooltip layer. It allows pointer entry, native text selection/copy and internal scrolling, stays within the viewport, and retains selected text until dismissal. Other tooltips remain noninteractive. Leaving uses one short delayed close; outside interaction, Escape, blur, resize and disposal remove it and clear timers. Tag counters retain neutral normal/hover colors, distinct from the branch lane hue.
 
@@ -295,4 +295,16 @@ Long paths truncate with complete tooltips and remain selectable. About and the 
 synchronized download progress; after verification both expose the same primary Install update
 button. Progress is noninteractive and remains visible through page changes.
 
-The Git configuration dialog uses one Save/Close footer for all edited groups. Group changes retain drafts; unchanged values are skipped. A complete save displays a success toast, and incomplete/failed saves display an error toast with unsaved drafts retained. Hidden visited groups cannot receive keyboard focus; unvisited groups do not mount.
+The Git configuration dialog uses one Save/Close footer for all edited groups. Group changes retain drafts; unchanged values are skipped. A complete save displays a success title notice, and incomplete/failed saves display an error title notice with unsaved drafts retained. Hidden visited groups cannot receive keyboard focus; unvisited groups do not mount.
+
+Windows uses three caption controls: Minimize, Maximize/Restore and Close. F11 and double-click on
+Maximize toggle fullscreen; this is the explicit window-shortcut exception. Chrome state is read
+on resize, not polled. The outer application surface has rounded corners, with maximized/fullscreen
+windows using the platform's square frame. Title context menus collect Home, Settings, Restart,
+repository entrypoints and state-aware Git operations. Move to group is a nested menu, not repeated
+flat actions. Empty groups disable folder/terminal actions; multi-project groups offer project submenus.
+
+Push rows and header share column tracks; tracking checkboxes are centered beneath their header.
+Branch/tag browser single clicks locate without dismissal; selection checkboxes remain independent.
+All-branches dialogs have a top-right Close and refresh before search. Destructive cleanup uses red
+menu/control text and one explicit preview confirmation; unmerged branch inclusion is a separate choice.

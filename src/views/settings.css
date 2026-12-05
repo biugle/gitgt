@@ -337,12 +337,6 @@
     min-width: 0;
     width: auto;
   }
-  .transfer-status {
-    min-height: 18px;
-    margin: 12px 0;
-    color: var(--c-muted);
-    font-size: var(--text-xs);
-  }
   .about-brand {
     display: flex;
     align-items: center;

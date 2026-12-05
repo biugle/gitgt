@@ -161,6 +161,8 @@ fn graph_query(scope: &str, offset: usize, snapshot: Option<String>) -> git_grap
     git_graph::GraphQuery {
         scope: scope.into(),
         remote_source: None,
+        related_remotes: false,
+        remote_tags: None,
         remote: true,
         ascending: false,
         search: String::new(),

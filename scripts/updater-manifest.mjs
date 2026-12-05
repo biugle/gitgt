@@ -18,8 +18,7 @@ export function makeManifest({ files, signature, repository, version, notes, not
     }
   }
   const mac = find(/\.app\.tar\.gz$/),
-    windows = find(/-setup\.exe$/i),
-    linux = find(/\.AppImage$/)
+    windows = find(/-setup\.exe$/i)
   return {
     version,
     // Body-only updater clients retain both variants as well as rawJson clients.
@@ -30,7 +29,6 @@ export function makeManifest({ files, signature, repository, version, notes, not
       'darwin-aarch64': mac,
       'darwin-x86_64': mac,
       'windows-x86_64': windows,
-      'linux-x86_64': linux,
     },
   }
 }

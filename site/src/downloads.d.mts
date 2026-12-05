@@ -1,4 +1,4 @@
-export type Platform = 'macos' | 'windows' | 'linux'
+export type Platform = 'macos' | 'windows'
 export type DownloadAsset = {
   name: string
   url: string

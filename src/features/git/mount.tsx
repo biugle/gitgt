@@ -31,7 +31,7 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
   const root = createRoot(host)
   const releaseView = () => {
     const navigation = gitGraphNavigation.get(options.root)
-    useGit.getState().forget(options.root)
+    useGit.getState().forget(options.root, true)
     if (navigation) gitGraphNavigation.set(options.root, navigation)
     if (gitGraphNavigation.size > 128)
       gitGraphNavigation.delete(gitGraphNavigation.keys().next().value!)

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installRuntimeStatus } from './runtime-status'
+import { notify, currentNotice } from './shared/notice'
 const memory = vi.hoisted(() => vi.fn().mockResolvedValue(1048576))
 vi.mock('./lib/api', () => ({ native: true, api: { memoryUsage: memory } }))
 beforeEach(() => {
@@ -97,4 +98,30 @@ it('never overlaps a pending sample or re-arms it after backgrounding', async ()
   await vi.advanceTimersByTimeAsync(0)
   expect(vi.getTimerCount()).toBe(0)
   controller.abort()
+})
+
+it('renders escaped notices only in the title and expires all kinds except explicit loading', async () => {
+  vi.useFakeTimers()
+  const root = document.createElement('div'),
+    controller = new AbortController()
+  root.innerHTML = '<span class="operation-title"></span>'
+  document.body.append(root)
+  installRuntimeStatus(controller.signal, root)
+  for (const kind of ['success', 'warning', 'error', 'info', 'default'] as const) {
+    notify('<script>test</script>', kind)
+    const title = root.querySelector<HTMLElement>('.operation-title')!
+    expect(title.textContent).toBe('<script>test</script>')
+    expect(title.dataset.noticeKind).toBe(kind)
+    expect(root.querySelector('script')).toBeNull()
+    expect(document.querySelector('.operation-toast')).toBeNull()
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(title.textContent).toBe('')
+  }
+  const cancel = notify('Working', 'loading')
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(currentNotice()?.message).toBe('Working')
+  cancel()
+  expect(root.querySelector('.operation-title')?.textContent).toBe('')
+  controller.abort()
+  expect(vi.getTimerCount()).toBe(0)
 })

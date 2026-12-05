@@ -1,5 +1,5 @@
-//! A portable preference subset. Identity, authentication, executables and security overrides
-//! are deliberately absent. The shared allowlist is rechecked at the native boundary.
+//! Portable Git preferences include identity, but never keys, credentials or executable paths.
+//! The shared allowlist is rechecked at the native boundary.
 use super::{
     git_config::global_path,
     git_environment::config_cancel,
@@ -27,17 +27,59 @@ fn spec() -> &'static serde_json::Value {
     })
 }
 pub(super) fn valid(key: &str, value: &str) -> bool {
+    if portable_entry(key, value) {
+        return true;
+    }
     let Some(rule) = spec().get(key) else {
         return false;
     };
     if let Some(options) = rule.as_array() {
         return options.iter().any(|item| item.as_str() == Some(value));
     }
+    if rule["text"].as_bool() == Some(true) {
+        return value.len() <= rule["max"].as_u64().unwrap_or(0) as usize
+            && !value.chars().any(char::is_control);
+    }
     value.parse::<u64>().ok().is_some_and(|n| {
         n.to_string() == value
             && n >= rule["min"].as_u64().unwrap_or(0)
             && n <= rule["max"].as_u64().unwrap_or(0)
     })
+}
+fn portable_entry(key: &str, value: &str) -> bool {
+    if value.len() > 4096 || value.chars().any(char::is_control) {
+        return false;
+    }
+    if let Some(name) = key.strip_prefix("alias.") {
+        return !name.is_empty()
+            && name.len() <= 64
+            && name.as_bytes()[0].is_ascii_alphanumeric()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'))
+            && !value.trim().is_empty()
+            && !value.trim_start().starts_with('!')
+            && !value.split_whitespace().any(|part| {
+                part.starts_with('/')
+                    || part.starts_with("~/")
+                    || part.as_bytes().get(1) == Some(&b':')
+            })
+            && !(value.contains("://") && value.contains('@'));
+    }
+    let valid_url = |value: &str| {
+        reqwest::Url::parse(value).is_ok_and(|url| {
+            matches!(url.scheme(), "https" | "http" | "git" | "ssh")
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none()
+        })
+    };
+    key.len() <= 1024
+        && key
+            .strip_prefix("url.")
+            .and_then(|key| key.strip_suffix(".insteadof"))
+            .is_some_and(|base| valid_url(base) && valid_url(value))
 }
 #[tauri::command(async)]
 pub fn git_export_preferences() -> AppResult<BTreeMap<String, String>> {
@@ -61,6 +103,37 @@ pub fn git_export_preferences() -> AppResult<BTreeMap<String, String>> {
             result.insert(key.clone(), value.to_owned());
         }
     }
+    // Read only explicitly portable aliases/URL rewrites; do not export authentication or includes.
+    let args = strings(&["config", "--global", "--includes", "--null", "--list"]);
+    let mut command = proc::command("git");
+    command.args(&args);
+    match run_command(&mut command, "", &args, 512 * 1024, None, None) {
+        Ok(bytes) => {
+            let text = String::from_utf8_lossy(&bytes);
+            let mut count = 0;
+            for entry in text.split('\0') {
+                if let Some((key, value)) = entry.split_once('\n') {
+                    if portable_entry(key, value) {
+                        if count >= 400 {
+                            return Err(AppError::c("git.outputLimit"));
+                        }
+                        result.insert(key.to_owned(), value.to_owned());
+                        count += 1;
+                    }
+                }
+            }
+        }
+        Err(error)
+            if error
+                .params
+                .get("exitCode")
+                .is_some_and(|code| code == "128")
+                && !global_path()?.exists() =>
+        {
+            ()
+        }
+        Err(error) => return Err(error),
+    }
     Ok(result)
 }
 fn apply(path: &Path, preferences: &BTreeMap<String, String>) -> AppResult<()> {
@@ -71,7 +144,7 @@ fn apply(path: &Path, preferences: &BTreeMap<String, String>) -> AppResult<()> {
             None
         };
     let path = resolved.as_deref().unwrap_or(path);
-    if preferences.len() > spec().as_object().unwrap().len()
+    if preferences.len() > spec().as_object().unwrap().len() + 400
         || preferences.iter().any(|(key, value)| !valid(key, value))
     {
         return Err(AppError::c("git.invalidPreference"));
@@ -163,18 +236,25 @@ mod tests {
             "[user]\nname = Keep\nemail = keep@example.test\n[alias]\nx = !secret-script\n";
         fs::write(&path, original).unwrap();
         for key in [
-            "user.email",
             "user.signingkey",
             "core.sshCommand",
             "credential.helper",
-            "alias.x",
-            "http.sslVerify",
             "include.path",
         ] {
             assert!(apply(&path, &BTreeMap::from([(key.into(), "false".into())])).is_err());
             assert_eq!(fs::read_to_string(&path).unwrap(), original);
         }
         assert!(!valid("http.postBuffer", "999999999999"));
+        assert!(valid("alias.st", "status -sb"));
+        assert!(valid(
+            "url.https://example.invalid/.insteadof",
+            "git://example.invalid/"
+        ));
+        assert!(!valid("alias.run", "!echo unsafe"));
+        assert!(!valid(
+            "url.https://user:secret@example.invalid/.insteadof",
+            "git://example.invalid/"
+        ));
         apply(
             &path,
             &BTreeMap::from([

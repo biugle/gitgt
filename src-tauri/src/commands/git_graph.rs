@@ -409,12 +409,17 @@ struct RefSnapshot {
     branch: String,
     snapshot: String,
     sources: Vec<String>,
+    related: Vec<String>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphQuery {
     pub scope: String,
     pub remote: bool,
+    #[serde(default)]
+    pub related_remotes: bool,
+    #[serde(default)]
+    pub remote_tags: Option<bool>,
     pub ascending: bool,
     pub search: String,
     pub offset: usize,
@@ -446,7 +451,7 @@ fn read_refs(
 ) -> AppResult<RefSnapshot> {
     let args = strings(&[
         "for-each-ref",
-        "--format=%(objectname)%00%(refname)%00%(*objectname)%00%(upstream:track)",
+        "--format=%(objectname)%00%(refname)%00%(*objectname)%00%(upstream:track)%00%(upstream)",
         "refs/heads",
         "refs/remotes",
         "refs/tags",
@@ -457,16 +462,19 @@ fn read_refs(
     let max = profile(query.light).refs;
     let byte_cap = profile(query.light).output_bytes;
     let show_remote = query.remote;
+    let show_remote_tags = query.remote_tags.unwrap_or(query.remote);
+    let related_only = query.related_remotes;
     let source = query
         .remote_source
         .clone()
         .filter(|source| !source.is_empty());
+    let related_source = source.clone();
     // Graph filtering needs names only, never remote URLs or credential probes.
     let known_sources = remote_names(root, cancel)?;
     let sources = known_sources.clone();
     let collect_branches = query.snapshot.is_none() && commit_shas.is_none();
     let search = query.search.to_lowercase();
-    let (refs, branches, digest) = stream(
+    let (mut refs, branches, digest, related) = stream(
         &mut command,
         root,
         &args,
@@ -481,6 +489,8 @@ fn read_refs(
             let mut refs_bytes = 0usize;
             let mut branches_bytes = 0usize;
             let mut digest = Sha256::new();
+            let mut related = HashSet::new();
+            let mut related_bytes = 0usize;
             while let Some(line) = record(&mut reader, b'\n', 16 * 1024)? {
                 digest.update(&line);
                 digest.update(b"\n");
@@ -500,6 +510,23 @@ fn read_refs(
                 } else {
                     continue;
                 };
+                if related_only && kind == "local" {
+                    if let Some(upstream) = parts
+                        .get(4)
+                        .filter(|value| value.starts_with("refs/remotes/"))
+                    {
+                        if !related.contains(*upstream) {
+                            related_bytes += upstream.len();
+                            if related.len() >= max || related_bytes > byte_cap {
+                                return Err(std::io::Error::new(
+                                    std::io::ErrorKind::InvalidData,
+                                    "Related branch references exceed the graph budget",
+                                ));
+                            }
+                            related.insert((*upstream).to_owned());
+                        }
+                    }
+                }
                 if collect_branches
                     && kind == "local"
                     && branches.len() < max
@@ -517,7 +544,8 @@ fn read_refs(
                 }
                 // Excess decorations are omitted; they never prevent selecting a branch or reading history.
                 if (kind == "remote" || kind == "remote-tag")
-                    && (!show_remote
+                    && ((kind == "remote" && !show_remote)
+                        || (kind == "remote-tag" && !show_remote_tags)
                         || source
                             .as_ref()
                             .is_some_and(|source| !name.starts_with(&format!("{source}/"))))
@@ -570,9 +598,26 @@ fn read_refs(
                     behind: git::tracking_count(parts.get(3).copied().unwrap_or(""), "behind"),
                 });
             }
-            Ok((refs, branches, format!("{:x}", digest.finalize())))
+            Ok((refs, branches, format!("{:x}", digest.finalize()), related))
         },
     )?;
+    let mut related: Vec<String> = related
+        .into_iter()
+        .filter(|name| {
+            related_source
+                .as_ref()
+                .is_none_or(|source| name.starts_with(&format!("refs/remotes/{source}/")))
+        })
+        .collect();
+    related.sort();
+    if related_only {
+        refs.retain(|reference| {
+            reference.kind != "remote"
+                || related
+                    .binary_search(&format!("refs/remotes/{}", reference.name))
+                    .is_ok()
+        });
+    }
     let probe = |args: &[&str]| -> AppResult<String> {
         match bounded(root, &strings(args), 1024, Some(cancel)) {
             Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).trim().to_owned()),
@@ -587,8 +632,25 @@ fn read_refs(
             Err(error) => Err(error),
         }
     };
-    let head = probe(&["rev-parse", "--verify", "HEAD"])?;
-    let branch = probe(&["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+    let state = probe(&[
+        "rev-parse",
+        "--quiet",
+        "--revs-only",
+        "HEAD",
+        "--symbolic-full-name",
+        "HEAD",
+    ])?;
+    let mut state = state.lines();
+    let head = state.next().unwrap_or_default().to_owned();
+    let branch = if head.is_empty() {
+        probe(&["symbolic-ref", "--quiet", "--short", "HEAD"])?
+    } else {
+        state
+            .next()
+            .and_then(|name| name.strip_prefix("refs/heads/"))
+            .unwrap_or_default()
+            .to_owned()
+    };
     let snapshot = format!(
         "{:x}",
         Sha256::digest(format!("{head}\n{branch}\n{digest}\n{}", sources.join("\n")).as_bytes())
@@ -600,6 +662,7 @@ fn read_refs(
         branch,
         snapshot,
         sources,
+        related,
     })
 }
 /// Read a separator-delimited record while bounding even a pathological commit message.
@@ -633,6 +696,7 @@ fn walk(
     job: &Arc<GitReadJob>,
     count_only: bool,
     locate: Option<&str>,
+    input: Option<&[u8]>,
 ) -> AppResult<(Vec<GraphCommit>, bool, usize)> {
     let mut command = git_cmd(root);
     command.args(args);
@@ -655,7 +719,7 @@ fn walk(
         root,
         args,
         Some(&job.cancel),
-        None,
+        input,
         limits().read_timeout_seconds,
         enough,
         move |stdout| {
@@ -760,6 +824,7 @@ fn read_graph_page_with_refs(
         branch,
         snapshot,
         sources,
+        related,
     } = metadata;
     if query.snapshot.as_ref().is_some_and(|old| old != &snapshot) {
         return Err(AppError::c("git.graphChanged"));
@@ -779,6 +844,8 @@ fn read_graph_page_with_refs(
         });
     }
     let args = graph_log_args(root, &query, &head, &branch, &sources, &job.cancel)?;
+    let input = related.join("\n") + "\n";
+    let input = (query.remote && query.related_remotes).then_some(input.as_bytes());
     let original_offset = query.offset;
     let total = if query.ascending {
         let count = if query.snapshot.is_some() {
@@ -790,9 +857,9 @@ fn read_graph_page_with_refs(
             count
         } else {
             if query.search.is_empty() {
-                walk_revisions(root, &args, job, None, true)?.1
+                walk_revisions(root, &args, job, None, true, input)?.1
             } else {
-                walk(root, &args, &query, &refs, job, true, None)?.2
+                walk(root, &args, &query, &refs, job, true, None, input)?.2
             }
         })
     } else {
@@ -812,9 +879,9 @@ fn read_graph_page_with_refs(
             page_args.insert(1, format!("--skip={}", query.offset));
             page_args.insert(2, format!("--max-count={}", query.limit + 1));
             query.offset = 0;
-            walk(root, &page_args, &query, &refs, job, false, None)?
+            walk(root, &page_args, &query, &refs, job, false, None, input)?
         } else {
-            walk(root, &args, &query, &refs, job, false, None)?
+            walk(root, &args, &query, &refs, job, false, None, input)?
         }
     };
     if query.ascending {
@@ -908,7 +975,7 @@ fn graph_log_args(
         args.push("--branches".into());
         if query.scope == "all" {
             args.push("--tags".into());
-            if query.remote {
+            if query.remote_tags.unwrap_or(query.remote) {
                 for source in sources {
                     if query
                         .remote_source
@@ -919,14 +986,20 @@ fn graph_log_args(
                         args.push(format!("--glob=refs/gitgt/remote-tags/{source}/*"));
                     }
                 }
-                args.push(
-                    query
-                        .remote_source
-                        .as_ref()
-                        .filter(|source| !source.is_empty())
-                        .map(|source| format!("--remotes={source}/*"))
-                        .unwrap_or_else(|| "--remotes".into()),
-                );
+            }
+            if query.remote {
+                if query.related_remotes {
+                    args.push("--stdin".into());
+                } else {
+                    args.push(
+                        query
+                            .remote_source
+                            .as_ref()
+                            .filter(|source| !source.is_empty())
+                            .map(|source| format!("--remotes={source}/*"))
+                            .unwrap_or_else(|| "--remotes".into()),
+                    );
+                }
             }
         }
         if branch.is_empty() && !head.is_empty() {
@@ -945,6 +1018,7 @@ fn walk_revisions(
     job: &Arc<GitReadJob>,
     target: Option<&str>,
     count_all: bool,
+    input: Option<&[u8]>,
 ) -> AppResult<(Option<usize>, usize)> {
     let mut args = strings(&["rev-list", "--date-order"]);
     args.extend(
@@ -965,7 +1039,7 @@ fn walk_revisions(
         root,
         &args,
         Some(&job.cancel),
-        None,
+        input,
         limits().read_timeout_seconds,
         enough,
         move |stdout| {
@@ -1019,13 +1093,42 @@ pub fn git_branch_tip(
     root: String,
     name: String,
     request_id: String,
+    kind: Option<String>,
 ) -> AppResult<String> {
     let root = state
         .authorize_window(window.label(), &root)?
         .to_string_lossy()
         .into_owned();
     let guard = read_job(&state, &window, &root, &request_id)?;
-    read_branch_tip(&root, &name, &guard.job.cancel)
+    match kind.as_deref().unwrap_or("local") {
+        "local" => read_branch_tip(&root, &name, &guard.job.cancel),
+        "remote" => {
+            if name.is_empty()
+                || name.len() > 1024
+                || name.starts_with('-')
+                || name.chars().any(char::is_control)
+            {
+                return Err(AppError::c("git.invalidBranch"));
+            }
+            let reference = format!("refs/remotes/{name}");
+            bounded(
+                &root,
+                &strings(&["check-ref-format", &reference]),
+                1024,
+                Some(&guard.job.cancel),
+            )?;
+            let bytes = bounded(
+                &root,
+                &strings(&["rev-parse", "--verify", &format!("{reference}^{{commit}}")]),
+                1024,
+                Some(&guard.job.cancel),
+            )?;
+            let sha = String::from_utf8_lossy(&bytes).trim().to_owned();
+            valid_sha(&sha)?;
+            Ok(sha)
+        }
+        _ => Err(AppError::c("git.invalidBranch")),
+    }
 }
 
 /// Locate inside the exact active filter/order using a bounded streaming read. No history cache.
@@ -1072,12 +1175,23 @@ fn locate_graph_page(
         &metadata.sources,
         &job.cancel,
     )?;
+    let input = metadata.related.join("\n") + "\n";
+    let input = (query.remote && query.related_remotes).then_some(input.as_bytes());
     let (index, total) = if query.search.is_empty() {
-        walk_revisions(root, &args, job, Some(sha), query.ascending)?
+        walk_revisions(root, &args, job, Some(sha), query.ascending, input)?
     } else {
-        let (_, found, index) = walk(root, &args, &query, &metadata.refs, job, true, Some(sha))?;
+        let (_, found, index) = walk(
+            root,
+            &args,
+            &query,
+            &metadata.refs,
+            job,
+            true,
+            Some(sha),
+            input,
+        )?;
         let total = if found && query.ascending {
-            walk(root, &args, &query, &metadata.refs, job, true, None)?.2
+            walk(root, &args, &query, &metadata.refs, job, true, None, input)?.2
         } else {
             0
         };
@@ -1506,6 +1620,8 @@ mod tests {
         GraphQuery {
             scope: scope.into(),
             remote_source: None,
+            related_remotes: false,
+            remote_tags: None,
             branch: None,
             total: None,
             remote: false,
@@ -1916,5 +2032,45 @@ mod tests {
             .refs
             .iter()
             .any(|reference| reference.name == "gitlab/v1"));
+    }
+    #[test]
+    fn related_remote_scope_walks_only_tracked_tips_and_remote_tags_are_independent() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        let base = repo.commit("base");
+        repo.git(&["remote", "add", "origin", repo.path()]);
+        repo.git(&["checkout", "-b", "temporary"]);
+        repo.write("a", "remote");
+        let remote = repo.commit("remote only");
+        repo.git(&["update-ref", "refs/remotes/origin/main", &remote]);
+        repo.git(&["update-ref", "refs/gitgt/remote-tags/origin/v1", &remote]);
+        repo.write("a", "unrelated");
+        let unrelated = repo.commit("unrelated remote");
+        repo.git(&["update-ref", "refs/remotes/origin/other", &unrelated]);
+        repo.git(&["checkout", "main"]);
+        repo.git(&["branch", "-D", "temporary"]);
+        repo.git(&["branch", "--set-upstream-to=origin/main", "main"]);
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        let mut request = query("all");
+        request.remote = true;
+        request.related_remotes = true;
+        request.remote_tags = Some(false);
+        let result = read_graph_page(repo.path(), request, &job).unwrap();
+        assert!(result.commits.iter().any(|c| c.sha == remote));
+        assert!(!result.commits.iter().any(|c| c.sha == unrelated));
+        assert!(result.refs.iter().any(|r| r.name == "origin/main"));
+        assert!(!result.refs.iter().any(|r| r.name == "origin/other"));
+        let mut request = query("all");
+        request.remote = false;
+        request.remote_tags = Some(true);
+        let result = read_graph_page(repo.path(), request, &job).unwrap();
+        assert!(result.commits.iter().any(|c| c.sha == remote));
+        assert!(result.commits.iter().any(|c| c.sha == base));
+        assert!(result.refs.iter().any(|r| r.kind == "remote-tag"));
+        assert!(!result.refs.iter().any(|r| r.kind == "remote"));
     }
 }

@@ -1,4 +1,16 @@
 export const zhCN: Record<string, string> = {
+  'git.graph.related': '所有本地分支及其远端分支',
+  'git.graph.jump': '跳转到此提交',
+  'git.searchRecent': '最近搜索',
+  'git.clearTags': '清除所有本地标签',
+  'git.clearBranches': '删除其他本地分支',
+  'git.stash.previous': '应用上一个暂存记录',
+  'git.cleanup.confirm': '确认删除 {count} 个本地记录？此操作不可撤销。',
+  'git.cleanup.forceBranches': '也删除未合并分支',
+  'git.cleanup.protected': '保留的分支',
+  'git.cleanup.unmerged': '将保留 {count} 个未合并分支。',
+  'error.git.cleanupChanged': '引用已变化，请重新核对清理范围。',
+
   'git.stageFile': '暂存 {path}',
   'git.unstageFile': '取消暂存 {path}',
   'git.clearCommitMessage': '清空提交信息',

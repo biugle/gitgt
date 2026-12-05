@@ -405,3 +405,19 @@ html[data-scheme='dark'] .git-workspace {
   border-color: color-mix(in srgb, var(--git-ref-color) 55%, transparent);
   background: color-mix(in srgb, var(--git-ref-color) 7%, transparent);
 }
+/* Shared history visibility controls keep three states inside the compact checkbox box. */
+.git-ref-checkbox {
+  display: flex;
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--c-border);
+  border-radius: 3px;
+}
+.git-ref-checkbox-checked {
+  border-color: var(--c-accent);
+  background: var(--c-accent);
+  color: var(--c-accent-contrast, var(--git-primary-fg));
+}

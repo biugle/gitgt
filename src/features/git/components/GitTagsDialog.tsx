@@ -1,5 +1,5 @@
 import { VirtualList } from './VirtualList'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, errorCode, type GitTag, type GitRemote } from '../lib/ipc'
 import { useT } from '../i18n'
 import { budget, lightMemory } from '../lib/memoryBudget'
@@ -13,6 +13,9 @@ import { Picker } from './Picker'
 import { Checkbox } from './Checkbox'
 import { SettingsChoices, settingsButton, settingsInput, settingsPicker } from './SettingsControls'
 import { GitCommitPicker } from './GitCommitPicker'
+import { jumpToGitCommit } from '../lib/gitGraphState'
+
+const GitCleanupDialog = lazy(() => import('./GitCleanupDialog'))
 
 export function GitTagsDialog({
   root,
@@ -31,6 +34,7 @@ export function GitTagsDialog({
 }) {
   const t = useT(),
     busy = useGit((state) => Boolean(state.busy))
+  const [cleanup, setCleanup] = useState(false)
   const [tab, setTab] = useState<'add' | 'remove'>(browse ? 'remove' : 'add'),
     [name, setName] = useState(''),
     [target, setTarget] = useState(initialTarget ?? head),
@@ -295,6 +299,13 @@ export function GitTagsDialog({
             {t('git.tags.title')}
           </h2>
           <button
+            className={`${settingsButton} mr-2 text-danger`}
+            disabled={locked}
+            onClick={() => setCleanup(true)}
+          >
+            {t('git.clearTags')}
+          </button>
+          <button
             disabled={locked}
             aria-label={t('common.close')}
             onClick={onClose}
@@ -408,7 +419,14 @@ export function GitTagsDialog({
                   return (
                     <div
                       key={tag.name}
-                      className="flex h-7 items-center gap-2 px-4 hover:bg-hover"
+                      className="flex h-7 cursor-pointer items-center gap-2 px-4 hover:bg-hover"
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') jumpToGitCommit(root, tag.commit || tag.sha)
+                      }}
+                      onClick={() => jumpToGitCommit(root, tag.commit || tag.sha)}
+                      onDoubleClick={() => void tagAction(tag, 'checkout')}
                       onContextMenu={(event) => {
                         event.preventDefault()
                         setMenu({ x: event.clientX, y: event.clientY, tag })
@@ -508,6 +526,16 @@ export function GitTagsDialog({
           ) : null}
         </div>
       </div>
+      {cleanup ? (
+        <Suspense fallback={null}>
+          <GitCleanupDialog
+            root={root}
+            kind="tags"
+            onClose={() => setCleanup(false)}
+            onChanged={changed}
+          />
+        </Suspense>
+      ) : null}
       {picker ? (
         <GitCommitPicker
           root={root}

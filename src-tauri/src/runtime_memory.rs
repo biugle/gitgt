@@ -25,20 +25,6 @@ fn resident_bytes() -> Result<u64, String> {
     }
     Ok(info.resident_size)
 }
-#[cfg(target_os = "linux")]
-fn resident_bytes() -> Result<u64, String> {
-    let stat = std::fs::read_to_string("/proc/self/statm").map_err(|e| e.to_string())?;
-    let pages = stat
-        .split_whitespace()
-        .nth(1)
-        .and_then(|v| v.parse::<u64>().ok())
-        .ok_or("Memory measurement unavailable")?;
-    let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    if page_size <= 0 {
-        return Err("Memory page size unavailable".into());
-    }
-    Ok(pages.saturating_mul(page_size as u64))
-}
 #[cfg(target_os = "windows")]
 fn resident_bytes() -> Result<u64, String> {
     #[repr(C)]
@@ -69,8 +55,4 @@ fn resident_bytes() -> Result<u64, String> {
         return Err("Memory measurement unavailable".into());
     }
     Ok(counters.working as u64)
-}
-#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-fn resident_bytes() -> Result<u64, String> {
-    Err("Memory measurement unavailable".into())
 }

@@ -221,7 +221,7 @@ it('shows only one preferred installer per platform even for historical multi-fo
   )
   dispose = (await import('./main')).disposeWebsite
   await vi.waitFor(() =>
-    expect(document.querySelectorAll('#download .download-file')).toHaveLength(3),
+    expect(document.querySelectorAll('#download .download-file')).toHaveLength(2),
   )
   const links = Array.from(
     document.querySelectorAll<HTMLAnchorElement>('#download .download-link'),
@@ -230,7 +230,6 @@ it('shows only one preferred installer per platform even for historical multi-fo
   expect(links.map((url) => url.split('/').pop())).toEqual([
     'GitGT_universal.dmg',
     'GitGT_x64-setup.exe',
-    'GitGT_amd64.AppImage',
   ])
 })
 it('opens wall images in the shared detail view, pauses the flow and restores a visible return target', async () => {

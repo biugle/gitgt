@@ -1,4 +1,16 @@
 export const ja: Record<string, string> = {
+  'git.graph.related': 'ローカルブランチと追跡リモート',
+  'git.graph.jump': 'コミットへ移動',
+  'git.searchRecent': '最近の検索',
+  'git.clearTags': 'ローカルタグをすべて削除',
+  'git.clearBranches': '他のローカルブランチを削除',
+  'git.stash.previous': '最新のスタッシュを適用',
+  'git.cleanup.confirm': 'ローカルの {count} 件を削除しますか？元に戻せません。',
+  'git.cleanup.forceBranches': '未マージのブランチも削除',
+  'git.cleanup.protected': '保持するブランチ',
+  'git.cleanup.unmerged': '未マージの {count} ブランチを保持します。',
+  'error.git.cleanupChanged': '参照が変更されました。削除範囲を再確認してください。',
+
   'git.stageFile': '{path} をステージ',
   'git.unstageFile': '{path} のステージを解除',
   'git.clearCommitMessage': 'コミットメッセージを消去',

@@ -7,7 +7,7 @@ export const catalog = {
     'Review normal changes alongside conflict blocks. Choose current, incoming or both for one block or the remaining conflicts.',
   个性外观: 'Make it yours',
   个性外观说明:
-    'Light and dark themes, separate interface and diff fonts, eight languages, portable preferences and signed application updates.',
+    '21 local palettes, light/dark themes and a refined UI with aligned controls and smooth navigation. Separate interface/diff fonts and eight languages.',
   软件用途: 'What is GitGT for?',
   软件用途说明:
     'A Git desktop client for managing repositories, branches, commits, diffs and worktrees in a clear graphical workspace.',
@@ -22,7 +22,7 @@ export const catalog = {
     'Automatically check for releases, download and verify signatures, then install and restart in one step.',
   配置迁移: 'Portable preferences',
   配置迁移说明:
-    'Export and import app preferences and safe Git settings. Identities, credentials, SSH and signing keys stay separate.',
+    'Transfer app/Git preferences, name/email, common text and groups. Same-system scripts can be imported; projects, paths, credentials and keys stay local.',
   自由窗口: 'Your choice of windows',
   自由窗口说明:
     'Keep projects in one window, or open a project or an entire group in a separate window.',
@@ -90,7 +90,7 @@ export const catalog = {
   已复制: 'Copied',
   复制失败: 'Could not copy. Copy it manually.',
   本次更新: 'What’s new',
-  系统要求: 'macOS 12+; Windows uses WebView2; Linux uses WebKitGTK.',
+  系统要求: 'macOS 12+ and Windows with WebView2.',
   未配置仓库: 'Configure a repository to load its latest release.',
   仓库与分组: 'Repositories and groups',
   仓库分组说明:

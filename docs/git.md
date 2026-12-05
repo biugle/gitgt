@@ -88,16 +88,16 @@ commit in history; a double click checks out directly. Its local-branch context-
 executes directly, without a confirmation dialog. This exception applies only to the sidebar local
 list; native validation and safe-switch refusal remain. The sidebar has no search input. The status-bar
 branch name and “All branches” sidebar row open the same shared searchable local/remote dialog,
-with the current branch pinned, ten recent entries per group and up to 200 search results. A row click
-requests checkout; right-click exposes checkout-as, copy, rename, merge, rebase, fetch and confirmed
+with the current branch pinned, ten recent entries per group and up to 200 search results. A row single click locates history and keeps the dialog open; double-click
+requests confirmed checkout; right-click exposes checkout-as, copy, rename, merge, rebase, fetch and confirmed
 deletion. Mutations keep native validation, confirmation and actual-status refresh.
 
 Sidebar/parent/commit jump actions preserve branch, order, remote/tag choice and search. They widen
-scope to all branches only when the current scope excludes an otherwise reachable target; missing
-targets or exclusions from the other filters do not change scope. Legacy branch-list IDs remain abbreviated for compatibility; branch-tip navigation resolves the full
+scope/remote/tag/source/search only when an unfiltered all-source lookup proves the excluded target
+is reachable; genuinely missing targets keep the filters. Legacy branch-list IDs remain abbreviated for compatibility; branch-tip navigation resolves the full
 commit ID through a cancellable validated local-ref read. A cancellable native streaming locator uses that exact
 query and order to load the target page without retaining older pages. Remaining filter exclusions
-may still show commit details without changing those filters or checking out a branch.
+are removed only after an all-source lookup proves the requested target exists. No navigation checks out a branch.
 History search includes a one-click clear action and a common-search menu with search/add/edit/delete.
 Saved searches are separate from commit messages and bounded to 20 unique, single-line entries of
 512 UTF-8 bytes each; typing does not continually write search history.
@@ -134,7 +134,7 @@ those operations and Git's operation settings apply.
 
 Sidebar local branches locate their tip on one click and check out directly on double-click or
 context-menu Checkout. Other branch entries retain one confirmation; Git still blocks unsafe switches. Cherry-pick's options dialog is its
-execution boundary; no second prompt follows OK. Ordinary history navigation keeps filters unless scope alone excludes a reachable target.
+execution boundary; no second prompt follows OK. Ordinary history navigation keeps filters unless a full lookup proves they exclude a reachable target.
 Successful checkout follows actual HEAD and removes only filters blocking that target. Ref labels occupy their visible width after truncation, remote refs use brighter neutral
 borders/text, HEAD has a stronger badge and the effective identity's author email highlights names.
 SHA, commit subject/body and repository paths support double-click copying; paths remain selectable.
@@ -324,7 +324,7 @@ remote visibility, source and ordering exposes the same relevant branch/tag comm
 
 Remote branches use warm emphasis above neutral local/source tags. Multiple source prefixes use subtly tinted blue/violet tones. Ahead and behind occupy separate contrasting bordered badges with direction arrows and spacing, including on the current branch.
 
-Branch/commit navigation first locates within the active filters. Only when the target is absent from the current scope but present under All Branches with the same remaining filters does navigation change scope to All Branches and locate the row. Missing commits or exclusions by other filters do not rewrite scope. No excluded-target banner is shown.
+Branch/commit navigation first locates within the active filters. A full all-source lookup must find an excluded target before blocking filters are widened. Missing commits do not rewrite filters. No excluded-target banner is shown.
 
 Current branch/HEAD badges lead local branches, then remote HEAD and other remote branches, then local/source tags. Names use adaptive middle ellipsis inside the existing column; short local names are protected and every full name is available on hover. First compress names to keep every branch visible. Only when even the smallest legal labels cannot fit may the lower-priority branches enter a separate branch +N counter; retain the leading HEAD/current badge. Tags have their own neutral +N counter, while branch overflow uses the branch lane hue. Hover and click expose only that counter's complete omitted names. References never expand the column or add an internal horizontal scroll strip.
 
@@ -467,3 +467,37 @@ status. Typing or clearing does not reinsert an automatic default.
 Clone does not override the user's line-ending settings. Fixture repositories needing exact LF
 content commit their own `.gitattributes`, so Windows autocrlf behavior cannot invalidate the test's
 byte-for-byte expectation or lead to a product-side configuration workaround.
+
+## Three-state filtering and navigation
+
+Remote visibility is none (local only), local (local plus upstream refs tracked by local branches),
+or all (all remote branches). Tag visibility is none, local tags, or local plus source tags.
+Pointer single clicks toggle none/all, double clicks enter local; from local a single selects all
+and a double selects none. A delayed single prevents duplicate query changes during a double click;
+keyboard activation is immediate. The related scope selects all local branches and their upstream
+refs and sets the remote checkbox to mixed. Source selection composes with these modes.
+
+Single clicks in branch/tag browsers locate the commit and keep the browser open. Embedded selection
+checkboxes keep their separate selection behavior. Double-click/context checkout retains confirmation
+and closes after success, except the established direct sidebar-local checkout. Search-result click
+and its first context action Jump clear the search and reveal global history. Five distinct recent
+searches, case-insensitively deduplicated, precede saved searches; typing does not persist every key.
+Branch/tag/HEAD navigation selects immediately. Blocking filters widen only after an exact unfiltered
+lookup finds the target; a genuinely missing target cannot silently rewrite the user's filters.
+All mutation paths retain actual status/ref refresh and checkout-follow synchronization.
+
+## Explicit local cleanup
+
+Git, sidebar section menus and footer shortcuts expose Clear stashes, Clear local tags and Delete
+other local branches. Stash/tag browsers expose their cleanup controls; stash actions also expose
+Apply previous stash, which applies the latest stash without deleting it. Every cleanup opens a red
+confirmation with its actual candidate count, bounded names and protected refs. Branch cleanup defaults
+to merged refs; including unmerged requires an extra checkbox. Current/recent detached-return and
+registered worktree branches are always protected; active Git operations block branch cleanup.
+
+Preview and execution recompute refs, worktrees, HEAD and stash reflog fingerprints. A changed plan
+refuses execution. Local tags/stashes use conditional atomic ref deletion; remote tag caches remain.
+Branch deletion uses Git's ordinary -d or explicitly confirmed -D in bounded argument batches and
+rechecks object IDs before each batch. Git's occupancy/merge protection still applies; a partial Git
+batch failure is reported and actual refs are refreshed. Inventory is capped at 2 MiB/10,000 refs,
+with 100 displayed names; no oversized inventory is silently cleared.

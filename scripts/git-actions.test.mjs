@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 const presets = JSON.parse(
   readFileSync(new URL('../src/features/git/lib/gitActionDefaults.json', import.meta.url)),
 )
-test('all three platform presets execute inside an isolated repository with a local-only origin', () => {
+test('supported platform presets execute inside an isolated repository with a local-only origin', () => {
   const root = mkdtempSync(join(tmpdir(), 'gitgt-actions-test-'))
   const env = {
     ...process.env,
@@ -23,7 +23,7 @@ test('all three platform presets execute inside an isolated repository with a lo
     })
   const run = (id) => {
     const source = presets.defaults.find((preset) => preset.id === id)[
-      process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux'
+      process.platform === 'win32' ? 'windows' : 'macos'
     ]
     if (process.platform === 'win32') {
       const file = join(root, 'preset.cmd')

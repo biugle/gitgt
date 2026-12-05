@@ -74,7 +74,6 @@ const image = (value: string) => new URL(value, document.baseURI).href
 const platformLabels: Record<Platform, string> = {
   macos: 'macOS',
   windows: 'Windows',
-  linux: 'Linux',
 }
 const t = (key: Key, values?: Record<string, string>) => pageTranslator(locale)(key, values)
 const focusAttributes = [
@@ -178,7 +177,7 @@ function screenshotWall(): string {
   ).join('')}</div></div></section>`
 }
 function downloads(): string {
-  const platforms: Platform[] = ['macos', 'windows', 'linux']
+  const platforms: Platform[] = ['macos', 'windows']
   return `<section id="download" class="downloads" aria-labelledby="download-title"><div class="section-heading"><h2 id="download-title">${h(t('选择平台'))}</h2><p>${h(t('下载介绍'))}</p></div><div class="release-state" role="status">${h(t(downloadState === 'loading' ? '下载加载中' : downloadState === 'error' ? '下载失败' : manifest.version ? (manifest.local ? '本地验收包' : '最新版本') : repository ? '未发布' : '未配置仓库', { version: manifest.version ?? '' }))}${downloadState === 'error' ? `<button class="text-link" data-retry>${h(t('重试'))}</button>` : ''}</div><div class="platforms">${platforms
     .map(
       (value) =>

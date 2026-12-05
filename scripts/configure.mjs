@@ -157,6 +157,7 @@ export async function configure(args = []) {
     center: true,
     resizable: true,
     decorations: mac,
+    ...(!mac ? { transparent: true, backgroundColor: '#00000000' } : {}),
     dragDropEnabled: false,
     ...(mac
       ? { titleBarStyle: 'Overlay', hiddenTitle: true, trafficLightPosition: { x: 16, y: 16 } }
@@ -181,7 +182,7 @@ export async function configure(args = []) {
     },
     bundle: {
       active: true,
-      targets: mac ? ['app', 'dmg'] : process.platform === 'win32' ? ['nsis'] : ['appimage'],
+      targets: mac ? ['app', 'dmg'] : ['nsis'],
       createUpdaterArtifacts: config.updates.enabled,
       icon: [
         'icons/32x32.png',

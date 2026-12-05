@@ -58,6 +58,14 @@ export const api = {
   exportGitPreferences: (): Promise<Record<string, string>> => nativeCall('git_export_preferences'),
   importGitPreferences: (preferences: Record<string, string>): Promise<void> =>
     nativeCall('git_import_preferences', { preferences }),
+  exportActions: (): Promise<{
+    revision: string
+    actions: import('./config-transfer').PortableAction[]
+  }> => nativeCall('git_actions'),
+  importActions: (
+    actions: import('./config-transfer').PortableAction[],
+    revision: string,
+  ): Promise<{ revision: string }> => nativeCall('git_save_actions', { actions, revision }),
   newBlankWindow: (): Promise<void> => nativeCall('shell_new_window'),
   hideApplication: (): Promise<void> => nativeCall('shell_hide_application'),
   newRepositoryWindow: (root: string): Promise<void> => nativeCall('shell_new_window', { root }),

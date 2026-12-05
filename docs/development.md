@@ -2,7 +2,7 @@
 
 ## 运行与开发
 
-需要 Git、Node.js 22.12+、pnpm 10、Rust 1.90+，以及 [Tauri 前置环境](https://v2.tauri.app/start/prerequisites/)：macOS Xcode 命令行工具；Windows C++ 构建工具和 WebView2；Linux WebKitGTK 4.1 及桌面构建库。
+需要 Git、Node.js 22.12+、pnpm 10、Rust 1.90+，以及 [Tauri 前置环境](https://v2.tauri.app/start/prerequisites/)：macOS Xcode 命令行工具；Windows C++ 构建工具和 WebView2。
 
 ```sh
 rtk proxy pnpm install --frozen-lockfile
@@ -27,31 +27,29 @@ rtk proxy pnpm verify     # 完整源码检查，顺序执行
 rtk proxy pnpm app:build -- --bundles app,dmg                       # 当前 Mac
 rtk proxy pnpm app:build -- --target universal-apple-darwin --bundles app,dmg
 rtk proxy pnpm app:build -- --bundles nsis                          # 在 Windows 执行
-rtk proxy pnpm app:build -- --bundles appimage                  # 在 Linux 执行
 rtk proxy pnpm app:build:dev -- --bundles app                       # 优化的开发包
 rtk proxy pnpm site:build                                         # 官网
 ```
 
 macOS Universal 需要 `aarch64-apple-darwin` 和 `x86_64-apple-darwin` Rust targets。生产包生成位置：
 
-| 目标            | 产物目录                                                                                   |
-| --------------- | ------------------------------------------------------------------------------------------ |
-| macOS 当前架构  | `src-tauri/target/release/bundle/macos/` 与 `bundle/dmg/`                                  |
-| macOS Universal | `src-tauri/target/universal-apple-darwin/release/bundle/`                                  |
-| Windows x64     | `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`（指定目标时）               |
-| Linux x64       | `src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/`、`deb/`（指定目标时） |
-| 官网            | `site-dist/`                                                                               |
+| 目标            | 产物目录                                                                     |
+| --------------- | ---------------------------------------------------------------------------- |
+| macOS 当前架构  | `src-tauri/target/release/bundle/macos/` 与 `bundle/dmg/`                    |
+| macOS Universal | `src-tauri/target/universal-apple-darwin/release/bundle/`                    |
+| Windows x64     | `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`（指定目标时） |
+| 官网            | `site-dist/`                                                                 |
 
 官网截图、文档、下载包和开发缓存不会进入桌面前端。安装包、界面和签名升级必须在对应系统验收；源码检查不能替代。最新结果见 [验收记录](verification.md)。
 
 ## 版本发布与更新
 
-只有推送 `vX.Y.Z` 标签触发三端打包和发版；分支、PR、定时或手动执行不发包。推送 main 通过 Vercel Git 集成部署官网，bot 只回写已发布日志和快照，不改版本或标签。
+只有推送 `vX.Y.Z` 标签触发两端打包和发版；分支、PR、定时或手动执行不发包。推送 main 通过 Vercel Git 集成部署官网，bot 只回写已发布日志和快照，不改版本或标签。
 
 1. 维护 `changes/unreleased.md`，运行 `rtk proxy pnpm release:prepare X.Y.Z` 同步版本与发布说明。
 2. 运行 `rtk proxy pnpm verify`，审阅后提交并推送 main。
 3. 推送已审阅的 `vX.Y.Z` 标签。
-4. Actions 共用前端与脚本检查，三端保留 Rust 检查并分别构建 macOS Universal、Windows x64 NSIS、Linux x64 AppImage；三端齐全且更新签名验证成功后，才公开 Release。
+4. Actions 共用前端与脚本检查，两端保留 Rust 检查并分别构建 macOS Universal、Windows x64 NSIS；两端齐全且更新签名验证成功后，才公开 Release。
 5. 同一任务自动核验公开下载、更新清单、校验和及中英文日志。GitHub Actions bot 自动回写日志与官网快照，下次发布自动恢复已有公开历史，无需手动提交归档。
 
 更新密钥在项目外生成并安全备份。`GITGT_UPDATER_PUBLIC_KEY` 是公钥，`TAURI_SIGNING_PRIVATE_KEY` 是私钥，可选密码使用 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；后两者只能放入 Actions Secrets。更新签名与 Apple Developer ID、Windows Authenticode 证书是两套独立配置。当前生产配置已接入公钥；开发版不初始化更新器。
@@ -84,6 +82,6 @@ AI 工具的共享入口、可选 UI 评审、本地 Knip 报告和发布 skills
 
 [架构](architecture.md) · [Git 行为](git.md) · [设计规范](../DESIGN.md) · [性能边界](performance.md) · [配置](settings.md) · [代码规范](code-standards.md)
 
-按需读取、取消过期请求、限制历史/差异/进程输出；只在活动且前台的项目按配置刷新，默认间隔 180 秒。回收不会取消写操作。关闭标签不删除工作树，破坏性操作明确确认。没有应用快捷键、遥测、远程字体或隐藏 WebView 服务；保留系统编辑和选择操作。
+按需读取、取消过期请求、限制历史/差异/进程输出；只在活动且前台的项目按配置刷新，默认间隔 180 秒。回收不会取消写操作。关闭标签不删除工作树，破坏性操作明确确认。除 Windows F11 全屏外没有应用快捷键，没有遥测、远程字体或隐藏 WebView 服务；保留系统编辑和选择操作。
 
 第三方来源及必要版权记录见 [NOTICE.md](../NOTICE.md)，使用 [MIT](../LICENSE)。

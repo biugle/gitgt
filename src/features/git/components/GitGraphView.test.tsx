@@ -6,7 +6,12 @@ import { api, type GitGraphPage } from '../lib/ipc'
 import { useWorkspace } from '../store/workspace'
 import { useGit } from '../store/git'
 import { useSettings } from '../store/settings'
-import { gitGraphNavigation, gitGraphJumpTargets, jumpToGitCommit } from '../lib/gitGraphState'
+import {
+  gitGraphNavigation,
+  gitGraphJumpTargets,
+  jumpToGitCommit,
+  previewGitBranch,
+} from '../lib/gitGraphState'
 import { t } from '../i18n'
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 vi.mock('./GitHistoryDialogs', () => ({
@@ -343,7 +348,7 @@ it('locates resident commits during a pending page read and restores a deep tab 
   }))
   const page: GitGraphPage = {
     commits,
-    refs: [],
+    refs: [{ name: 'feature', kind: 'local', sha: commits[20].sha }],
     head: commits[0].sha,
     branch: 'main',
     snapshot: 'stable',
@@ -401,7 +406,7 @@ it('locates resident commits during a pending page read and restores a deep tab 
     )
     expect(read).toHaveBeenCalledTimes(2)
     const pending = read.mock.calls[1][1]
-    await act(async () => jumpToGitCommit(root, commits[20].sha))
+    await act(async () => previewGitBranch(root, 'feature', 'local'))
     expect(locate).not.toHaveBeenCalled()
     expect(cancel).toHaveBeenCalledWith(pending)
     const table = host.querySelector('[role="row"]')!.closest<HTMLElement>('.overflow-auto')!

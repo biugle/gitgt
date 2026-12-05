@@ -35,7 +35,6 @@ type Context = {
   updateDate?: string
   updateProgress: string
   transferBusy: boolean
-  transferMessage: Key | null
   configurationUrl: string
 }
 
@@ -194,8 +193,7 @@ export function renderSettings(context: Context): string {
       card(
         h(t('配置迁移')),
         `${row(h(repositoryText(p.locale, '包含Git偏好')), `<label class="checkbox-label">${checkbox('exportGit', 'on', true, repositoryText(p.locale, '包含Git偏好'))}</label>`)}${row(h(t('导出配置')), `<button class="button secondary" data-export ${exportDisabled}>${h(t('导出配置'))}</button>`)}${row(h(t('导入配置')), `<button class="button secondary" data-import-file ${disabled}>${h(t('从文件导入'))}</button>`)}<form class="url-import" data-import-url><label for="settings-url">${h(t('从链接导入'))}</label><div><input id="settings-url" class="text-input" type="url" required maxlength="2048" ${disabled} value="${h(context.configurationUrl)}" placeholder="https://example.com/gitgt-config.json" aria-label="${h(t('配置链接'))}"><button class="button secondary" data-url-submit ${context.transferBusy || !urlValid ? 'disabled' : ''}>${h(t(context.transferBusy ? '正在读取' : '读取配置'))}</button></div></form>`,
-      ) +
-      `<p class="transfer-status" role="status">${context.transferMessage ? h(t(context.transferMessage)) : ''}</p>`
+      ) + ''
     content += card(
       h(t('自动备份')),
       row(
@@ -248,4 +246,74 @@ export function renderSettings(context: Context): string {
     .join(
       '',
     )}</nav><div class="settings-scroll"><div class="settings-inner"><div class="settings-heading"><h1 tabindex="-1">${h(t(SECTIONS[section]))}</h1>${section === 'configuration' ? `<button class="text-button danger" data-reset>${h(t('恢复默认'))}</button>` : ''}</div><fieldset class="settings-content" aria-label="${h(t(SECTIONS[section]))}" ${loadFailed && section !== 'configuration' ? 'disabled' : ''}>${content}</fieldset></div></div></section>`
+}
+
+/** Bind only after the Settings surface is loaded. Controls are replaced by each render. */
+export function bindAppearanceControls(
+  root: HTMLElement,
+  preferences: Preferences,
+  patch: (value: Partial<Preferences>) => Promise<boolean>,
+) {
+  root.querySelectorAll<HTMLElement>('[data-theme-choice]').forEach((button) =>
+    button.addEventListener('click', () => {
+      void patch({ theme: button.dataset.themeChoice as Preferences['theme'] })
+    }),
+  )
+  root.querySelectorAll<HTMLElement>('[data-switch]').forEach((button) =>
+    button.addEventListener('click', () => {
+      if (!button.hasAttribute('disabled'))
+        void patch({ [button.dataset.switch!]: !preferences[button.dataset.switch!] })
+    }),
+  )
+  root
+    .querySelector<HTMLSelectElement>('[data-date-format]')
+    ?.addEventListener('change', (event) => {
+      void patch({ dateFormat: (event.target as HTMLSelectElement).value })
+    })
+  root.querySelector<HTMLSelectElement>('[data-language]')?.addEventListener('change', (event) => {
+    void patch({ locale: (event.target as HTMLSelectElement).value as Preferences['locale'] })
+  })
+  root.querySelectorAll<HTMLSelectElement>('[data-preference]').forEach((select) =>
+    select.addEventListener('change', () => {
+      const key = select.dataset.preference!
+      void patch({
+        [key]: ['fontSize', 'fontWeight', 'uiFontSize', 'uiFontWeight'].includes(key)
+          ? Number(select.value)
+          : select.value,
+      })
+    }),
+  )
+  root
+    .querySelectorAll<HTMLElement>('[data-font-choice]')
+    .forEach((button) =>
+      button.addEventListener(
+        'click',
+        () => void patch({ fontFamily: button.dataset.fontChoice! }),
+      ),
+    )
+  root.querySelectorAll<HTMLElement>('[data-palette]').forEach((button) =>
+    button.addEventListener(
+      'click',
+      () =>
+        void patch({
+          [button.dataset.paletteSide === 'dark' ? 'themeDark' : 'themeLight']:
+            button.dataset.palette!,
+          appearance: button.dataset.paletteSide === 'dark' ? 'dark' : 'light',
+        }),
+    ),
+  )
+  root.querySelectorAll<HTMLElement>('[data-stepper]').forEach((button) =>
+    button.addEventListener('click', () => {
+      const field = button.dataset.stepper as 'fontSize' | 'uiFontSize',
+        delta = Number(button.dataset.delta),
+        min = field === 'fontSize' ? 10 : 11,
+        max = field === 'fontSize' ? 24 : 16
+      void patch({ [field]: Math.max(min, Math.min(max, preferences[field] + delta)) })
+    }),
+  )
+  root
+    .querySelector<HTMLInputElement>('[data-custom-font]')
+    ?.addEventListener('change', (event) => {
+      void patch({ customFont: (event.target as HTMLInputElement).value })
+    })
 }

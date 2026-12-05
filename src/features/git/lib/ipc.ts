@@ -154,6 +154,8 @@ export type GitConflictPreview = {
   truncated: boolean
 }
 export type GitGraphQuery = {
+  relatedRemotes?: boolean
+  remoteTags?: boolean
   remoteSource?: string | null
   scope: 'all' | 'local' | 'current' | 'branch'
   branch?: string | null
@@ -222,6 +224,16 @@ export type GitRepositoryRef = {
 export type GitTag = { name: string; sha: string; commit: string }
 export type GitAction = { id: string; name: string; command: string }
 export type GitActions = { revision: string; actions: GitAction[] }
+export type GitCleanupKind = 'stashes' | 'tags' | 'branches'
+export type GitCleanupPreview = {
+  kind: GitCleanupKind
+  count: number
+  names: string[]
+  protected: string[]
+  unmerged: number
+  force: boolean
+  fingerprint: string
+}
 export type GitRepositoryRefs = {
   head: string
   current: string
@@ -628,8 +640,8 @@ export const api = {
     expectedPatch: string,
     selected: { oldLine: number | null; newLine: number | null }[],
   ) => invoke<void>('git_apply_lines', { root, rel, staged, action, expectedPatch, selected }),
-  gitBranchTip: (root: string, name: string, requestId: string) =>
-    invoke<string>('git_branch_tip', { root, name, requestId }),
+  gitBranchTip: (root: string, name: string, requestId: string, kind?: 'local' | 'remote') =>
+    invoke<string>('git_branch_tip', { root, name, requestId, ...(kind ? { kind } : {}) }),
   gitGraphLocate: (root: string, requestId: string, query: GitGraphQuery, sha: string) =>
     invoke<GitGraphPage | null>('git_graph_locate', { root, requestId, query, sha }),
   gitGraphPage: (root: string, requestId: string, query: GitGraphQuery) =>
@@ -833,6 +845,10 @@ export const api = {
   gitStashList: (root: string, offset = 0) =>
     invoke<GitStashPage>('git_stash_list', { root, offset }),
   gitClearStash: (root: string) => invoke<void>('git_stash_clear', { root }),
+  gitCleanupPreview: (root: string, kind: GitCleanupKind, force: boolean, requestId: string) =>
+    invoke<GitCleanupPreview>('git_cleanup_preview', { root, kind, force, requestId }),
+  gitCleanupExecute: (root: string, preview: GitCleanupPreview) =>
+    invoke<void>('git_cleanup_execute', { root, preview }),
   gitForcePush: (root: string) => invoke<string>('git_force_push', { root }),
   gitFetchBranch: (root: string, target: GitBranchTarget) =>
     invoke<string>('git_fetch_branch', { root, target }),

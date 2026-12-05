@@ -127,8 +127,7 @@ The streaming Git runner no longer starts taskkill after an already-exited Windo
 Cancellation, timeout and early-stop still terminate live process trees; Unix helper cleanup remains.
 History queries read remote names without spawning get-url for every source. A jump to an exact SHA
 in the current fully loaded query scrolls resident rows directly; changed queries and nonresident
-commits keep cancellable native location and the same filter fallback. No history cache or memory
-budget is enlarged. This source review identifies redundant process launches, not proof of a
+commits keep cancellable native location and the same filter fallback. The short bounded presentation handoff below is independent of authoritative Git reads. This source review identifies redundant process launches, not proof of a
 Windows memory leak or measured latency; target profiling still needs that Windows machine.
 
 The Actions runner also skips Windows tree termination after a confirmed normal exit. Explicit
@@ -152,7 +151,7 @@ still invalidate it. Existing page/ref/process ceilings, cancellations and Git w
 
 Branchless non-HEAD history rows do not mount decoration measuring controls. Empty badge sets skip canvases/observers; unchanged source/ref arrays retain identity. Width checks cache repeated strings only within the measurement, immediately choose the minimum legal labels when even those cannot fit, and avoid redundant layout-state updates. No permanent measurement cache is added. Sidebar virtual lists share one outer scroll viewport and dispose their scroll/resize listeners on unmount. Batch tab closing persists once and avoids intermediate repository mounts.
 
-Tab/group drop placement loads on the explicit drop action; native drag ghosts and placeholders stay synchronous. The shared drop calculation excludes the moved item before choosing its successor, uses the target half for before/after insertion, and preserves pinned strips. Dense reference overflow measures only visible rows, keeps separate branch/tag counters, and uses the existing bounded/virtualized context menu for omitted names. No history cache, background listener or polling is added.
+Tab/group drop placement loads on the explicit drop action; native drag ghosts and placeholders stay synchronous. The shared drop calculation excludes the moved item before choosing its successor, uses the target half for before/after insertion, and preserves pinned strips. Dense reference overflow measures only visible rows, keeps separate branch/tag counters, and uses the existing bounded/virtualized context menu for omitted names. No background listener or polling is added.
 
 Explicit history jumps use native smooth scrolling with no JavaScript frame loop. Virtualization updates at row boundaries while retaining the actual pixel remainder in compact navigation state. Programmatic scroll does not request more pages; wheel/pointer/touch/keyboard interaction restores ordinary paging. Native reduced-motion detection is read only on the explicit action, with no new preference/visibility listener. Page restoration remains instant and nonresident location reads only its destination page.
 
@@ -195,3 +194,27 @@ Update download progress reuses existing About/footer controls under the updater
 throttle. Chunk notifications do not remount Git or rebuild the version button and its listeners.
 Page navigation restores the last progress from the single update controller, without another
 download, check, polling timer or retained view. Disposal prevents late progress painting.
+
+## Recent-tab handoff and unchanged layout
+
+At most two recent inactive graph pages share one quarter of the existing graph-output allowance
+(256 KiB normally, 128 KiB under the legacy light profile). Oversized pages are skipped. Access expires
+entries after 30 seconds without a timer; restoration consumes an entry once, close and memory reclaim
+remove it. No diff, image, file list or native process is retained. This is immediate presentation only:
+remount still reads authoritative Git data and every mutation keeps its native guards.
+
+When a replacement page has the same commit sequence/content, the renderer reuses that sequence and
+lane layout. Ref arrays with equal names/kinds/object IDs retain identity. This avoids repainting the
+whole SVG on filter/metadata updates that do not change the actual graph. The initial HEAD and branch
+probe uses one Git process, retaining unborn fallback and the final concurrent-ref digest. Related
+remote roots use bounded stdin rather than a potentially oversized Windows command line. Normal
+Windows read completion still avoids taskkill; cancellation/timeout keep process-tree cleanup.
+These are source-level reductions in redundant work, not measured Windows GUI latency or a leak guarantee.
+
+Appearance control bindings and group editor forms load with their existing on-demand surfaces. Optional font declarations load only when a packaged family is selected; fonts and licenses remain in the local deliverable. No visible functionality is removed to meet the unchanged startup budget.
+
+Sidebar navigation first previews a ref only when its exact full SHA already exists in the currently
+rendered query. It then resolves the branch tip natively and follows a changed result; previews never
+change filters, HEAD or Git state. Confirmed resident checkout targets can scroll during an epoch
+refresh, with a cancellable background revalidation around the target. Tracking counts participate
+in ref-array equality, so layout reuse never suppresses an ahead/behind change.

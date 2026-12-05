@@ -1,4 +1,9 @@
 export const catalog = {
+  主页: 'Inicio',
+  配置已恢复: 'Configuración restaurada',
+  配置已导入脚本已跳过: 'Configuración importada; se omitieron scripts de otro sistema',
+
+  还原: 'Restaurar',
   输入: 'Entrada',
   窗口: 'Ventana',
   隐藏: 'Ocultar',

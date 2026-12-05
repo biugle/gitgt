@@ -10,16 +10,11 @@ export function installConfigurationRuntime(
 ) {
   let running = false
   const error = (value: unknown) => {
-    const status = root.querySelector<HTMLElement>('.transfer-status')
-    if (status) {
-      status.textContent = value instanceof Error ? value.message : String(value)
-      status.setAttribute('role', 'alert')
-    } else
-      window.dispatchEvent(
-        new CustomEvent('gitgt:error', {
-          detail: value instanceof Error ? value.message : String(value),
-        }),
-      )
+    window.dispatchEvent(
+      new CustomEvent('gitgt:error', {
+        detail: value instanceof Error ? value.message : String(value),
+      }),
+    )
   }
   const backup = async () => {
     if (!native || signal.aborted || running || document.visibilityState !== 'visible') return

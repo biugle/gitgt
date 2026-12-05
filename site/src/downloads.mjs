@@ -4,11 +4,9 @@ export function platformFromUserAgent(value) {
   if (/android|iphone|ipad|ipod/i.test(value)) return null
   return /windows/i.test(value)
     ? 'windows'
-    : /linux/i.test(value)
-      ? 'linux'
-      : /macintosh|mac os|macintel|macos/i.test(value)
-        ? 'macos'
-        : null
+    : /macintosh|mac os|macintel|macos/i.test(value)
+      ? 'macos'
+      : null
 }
 export function classifyAsset(name) {
   let platform, format
@@ -21,9 +19,6 @@ export function classifyAsset(name) {
   } else if (/\.(exe|msi)$/i.test(name)) {
     platform = 'windows'
     format = name.split('.').pop().toUpperCase()
-  } else if (/\.(AppImage|deb|rpm)$/i.test(name)) {
-    platform = 'linux'
-    format = name.split('.').pop()
   } else return null
   const architecture = /universal/i.test(name)
     ? 'Universal'
@@ -95,7 +90,7 @@ export function githubRelease(value, repository) {
   }
 }
 export function preferredAsset(manifest, platform) {
-  const preferred = { macos: 'DMG', windows: 'EXE', linux: 'AppImage' }
+  const preferred = { macos: 'DMG', windows: 'EXE' }
   return (
     manifest.assets.find(
       (asset) => asset.platform === platform && asset.format === preferred[platform],

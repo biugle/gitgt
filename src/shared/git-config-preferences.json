@@ -1,4 +1,15 @@
 {
+  "user.name": {
+    "text": true,
+    "min": 0,
+    "max": 512
+  },
+  "user.email": {
+    "text": true,
+    "min": 0,
+    "max": 512
+  },
+  "http.sslVerify": ["true", "false"],
   "merge.log": ["true", "false"],
   "merge.ff": ["true", "false", "only"],
   "pull.rebase": ["true", "false", "merges", "interactive"],
@@ -15,8 +26,22 @@
   "gitgt.autoRefresh": ["true", "false"],
   "gitgt.backgroundFetch": ["true", "false"],
   "gitgt.disableSubmoduleRecursion": ["true", "false"],
-  "http.postBuffer": { "min": 1048576, "max": 1073741824 },
-  "lfs.concurrenttransfers": { "min": 1, "max": 32 },
-  "lfs.fetchrecentrefsdays": { "min": 0, "max": 365 },
-  "lfs.fetchrecentcommitsdays": { "min": 0, "max": 365 }
+  "http.postBuffer": {
+    "min": 1048576,
+    "max": 1073741824
+  },
+  "lfs.concurrenttransfers": {
+    "min": 1,
+    "max": 32
+  },
+  "lfs.fetchrecentrefsdays": {
+    "min": 0,
+    "max": 365
+  },
+  "lfs.fetchrecentcommitsdays": {
+    "min": 0,
+    "max": 365
+  },
+  "core.protectNTFS": ["true", "false"],
+  "gpg.format": ["openpgp", "ssh"]
 }

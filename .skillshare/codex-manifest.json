@@ -1,8 +1,8 @@
 {
   "managed": {
     "gitgt-code-cleanup": "95463db81f60429db70bdfaf2420a5f82802b7b13988b659c0b6e281c2f99355",
-    "gitgt-release": "1951715a251060f2e3b7f2187077d581cc17905af56fa46f35cdac4874adced9",
-    "gitgt-release-check": "bab6774cac215df362f614389c81290c97ee85c665423b55218e745ab7dc357a",
+    "gitgt-release": "1d856b2277659e0df757c0cd1cca00ff3db8c5885d76e160c5eadb7995c20b82",
+    "gitgt-release-check": "f01f79f22f17cbafcdc9772300c92aa7e48c4c1a4fb8719ba6fb8a8cde1bbfc6",
     "gitgt-ui-copy": "00c60686dae14d9fda1197af794d44978687fcd8a0287bb1572c58d96131bc4a",
     "gitgt-ui-review": "a2731f32a77ffb8c42f769bc2af5170686ef93fba2d14def07d591081727a7cc",
     "gitgt-verify": "02da8c7768574b4d1642e9349fb5704dda7106492643a71a4a45004d0e431356"
@@ -11,9 +11,9 @@
     "gitgt-code-cleanup/agents/openai.yaml": "f3a9452771b63288057887b4230748f1dfda82ea1c08459b82fb9d904a1b048f",
     "gitgt-code-cleanup/SKILL.md": "82dbbd41d2caa24d8638450a71bd7469ce6d496777714b48b428e2b43c80d15e",
     "gitgt-release-check/agents/openai.yaml": "d69bb1f941cea7678631d89a85e51a2b6a524ff8a69e70e5db5dedcd1845ae23",
-    "gitgt-release-check/SKILL.md": "3d412d09db3981ef94a9cff0d1576ed159c0b4325702f1a724d5825c59d3e522",
+    "gitgt-release-check/SKILL.md": "c148a6f577931b8473b54f65eaa26f3cecd822dedf212ee513e4c502c24b5d37",
     "gitgt-release/agents/openai.yaml": "b673a28e6ed26a65bc8209452c5c8c74fac3183cac509c536fb4ed4d8789b246",
-    "gitgt-release/SKILL.md": "69609fe78b8bd96d1dfe0032eba284c4e3d5326aca34c35d61246e00c51323b9",
+    "gitgt-release/SKILL.md": "86e817dd05ed2b3dab5396dc939a1485b9dea2646f34ed1a166ffda8b3604916",
     "gitgt-ui-copy/agents/openai.yaml": "6bea6942a05d6aaff249dc06a10dbebf209c84d0bd1e0fa0d4d056c1faf17877",
     "gitgt-ui-copy/SKILL.md": "60064bfbe0fb337c3ae3653cc0ce74c1b98c74737ad8c709647ed067cb5125d1",
     "gitgt-ui-review/agents/openai.yaml": "c19f937a595558a5e6feffe64ed1e7e960ece1d6949dc5df2bdc0a12a3237fd0",

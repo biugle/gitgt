@@ -90,7 +90,7 @@ package scripts、桌面/网站 HTML 入口、首屏 bootstrap、Vite/Vitest 和
 ## CI、发布与开发资源
 
 AI skill 同步/一致性检查、Knip 报告和 UI 评审均不加入 Actions，不加入 CI 已使用的
-`pnpm check`、`pnpm verify`。现有标签、三平台构建、签名校验和自动归档流程保持其职责。
+`pnpm check`、`pnpm verify`。现有标签、双平台构建、签名校验和自动归档流程保持其职责。
 本地显式 release 流程组合这些工具；相同源与配置上的成功检查不重复运行。
 
 开发 skills、许可证、同步配置与 CLI 不进入桌面或网站产物；Vite 开发服务器拒绝这些

@@ -1,9 +1,12 @@
+export type RefVisibility = 'none' | 'local' | 'all'
 export type RepositoryView = {
   scope?: 'all' | 'local' | 'current' | 'branch'
   remoteSource?: string
   branch?: string
   remote?: boolean
   tags?: boolean
+  remoteMode?: RefVisibility
+  tagMode?: RefVisibility
   ascending?: boolean
   stagedTree?: boolean
   changesTree?: boolean
@@ -25,6 +28,9 @@ export function normalizeRepositoryViews(value: unknown): Record<string, Reposit
       view: RepositoryView = {}
     for (const key of ['remote', 'tags', 'ascending', 'stagedTree', 'changesTree'] as const)
       if (typeof source[key] === 'boolean') view[key] = source[key]
+    for (const key of ['remoteMode', 'tagMode'] as const)
+      if (['none', 'local', 'all'].includes(String(source[key])))
+        view[key] = source[key] as RefVisibility
     if (['all', 'local', 'current', 'branch'].includes(String(source.scope)))
       view.scope = source.scope as RepositoryView['scope']
     for (const key of ['branch', 'remoteSource'] as const) {

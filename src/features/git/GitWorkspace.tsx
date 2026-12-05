@@ -4,8 +4,8 @@ import { FileIconSprite } from './components/FileIcon'
 import { useSettings } from './store/settings'
 import { useTabs } from './store/tabs'
 import { orderedGitActions, runGitAction } from './lib/gitActions'
-import { jumpToGitCommit } from './lib/gitGraphState'
-import { performStashAction } from './lib/gitStashActions'
+import { jumpToGitCommit, previewGitBranch } from './lib/gitGraphState'
+import { performStashAction, applyPreviousStash } from './lib/gitStashActions'
 import {
   lazy,
   Suspense,
@@ -17,7 +17,14 @@ import {
   useState,
 } from 'react'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-import { api, errorCode, type GitBranch, type GitStashEntry, type GitActions } from './lib/ipc'
+import {
+  api,
+  errorCode,
+  type GitBranch,
+  type GitStashEntry,
+  type GitActions,
+  type GitCleanupKind,
+} from './lib/ipc'
 import { useGit, branchMutation } from './store/git'
 import { useUi } from './store/ui'
 import { useT, useLocale } from './i18n'
@@ -48,6 +55,7 @@ export type GitWorkspaceOptions = {
   onSettings: () => void
   onError?: (error: unknown) => void
 }
+const GitCleanupDialog = lazy(() => import('./components/GitCleanupDialog'))
 const GitNestedPanel = lazy(() => import('./components/GitNestedPanel'))
 const GitFetchDialog = lazy(() => import('./components/GitFetchDialog'))
 const GitFlowDialog = lazy(() => import('./components/GitFlowDialog'))
@@ -267,6 +275,17 @@ export function GitWorkspace({
         )
           refresh()
       }
+    void listen('git:refs-changed', () => {
+      if (alive) {
+        setStashRevision((value) => value + 1)
+        refresh()
+      }
+    })
+      .then((stop) => {
+        if (alive) stops.push(stop)
+        else stop()
+      })
+      .catch(() => {})
     void listen('git:config-changed', config)
       .then((stop) => {
         if (alive) stops.push(stop)
@@ -351,9 +370,34 @@ export function GitWorkspace({
       alive = false
     }
   }, [root, sections.stashes, status?.head, stashRevision])
+  const [cleanup, setCleanup] = useState<GitCleanupKind | null>(null)
+  const [utilityMenu, setUtilityMenu] = useState<{
+    x: number
+    y: number
+    kind: GitCleanupKind
+  } | null>(null)
+  const clearLabel = (kind: GitCleanupKind) =>
+    t(
+      kind === 'stashes'
+        ? 'git.clearStash'
+        : kind === 'tags'
+          ? 'git.clearTags'
+          : 'git.clearBranches',
+    )
+  const showUtility = (event: React.MouseEvent, kind: GitCleanupKind) => {
+    event.preventDefault()
+    setUtilityMenu({ x: event.clientX, y: event.clientY, kind })
+  }
   const resetPrimary = async () => {
     await useGit.getState().resetAll(root)
   }
+  useEffect(() => {
+    const locate = (event: Event) => {
+      if ((event as CustomEvent<{ root: string }>).detail.root === root) setPage('history')
+    }
+    window.addEventListener('git:graph-jump', locate)
+    return () => window.removeEventListener('git:graph-jump', locate)
+  }, [root])
   const [refreshing, setRefreshing] = useState(false)
   const refreshRunning = useRef(false),
     mounted = useRef(true)
@@ -438,6 +482,22 @@ export function GitWorkspace({
           if (!current?.operation)
             setWorkflow({ kind: 'stash', root, current: current?.branch ?? '' })
           break
+        case 'clear-stash':
+          setCleanup('stashes')
+          break
+        case 'clear-tags':
+          setCleanup('tags')
+          break
+        case 'clear-branches':
+          setCleanup('branches')
+          break
+        case 'undo':
+          void git.undoLastCommit(root)
+          break
+        case 'apply-stash':
+          if (!current?.operation) void applyPreviousStash(root)
+          break
+        case 'reset-all':
         case 'reset':
           void resetPrimary()
           break
@@ -570,8 +630,14 @@ export function GitWorkspace({
     const id = `branch-tip:${crypto.randomUUID()}`
     branchJump.current = id
     navigate('history')
+    previewGitBranch(root, branch.name, branch.kind)
     try {
-      const sha = await api.gitBranchTip(root, branch.name, id)
+      const sha = await api.gitBranchTip(
+        root,
+        branch.name,
+        id,
+        branch.kind === 'remote' ? 'remote' : undefined,
+      )
       if (branchJump.current !== id) return
       jumpToGitCommit(root, sha)
     } catch (error) {
@@ -590,12 +656,13 @@ export function GitWorkspace({
       }))
     )
       return
-    await branchMutation(
+    const changed = await branchMutation(
       root,
       'checkout',
       () => api.gitCheckout(root, branch.name, branch.kind),
       true,
     )
+    if (changed && !fromSidebar) setBranchPicker(null)
   }
   const branchItems = (branch: GitBranch, fromSidebar = false): MenuItem[] => [
     {
@@ -668,6 +735,13 @@ export function GitWorkspace({
           branch: branch,
         }),
     },
+    { type: 'separator' },
+    {
+      label: clearLabel('branches'),
+      danger: true,
+      disabled: Boolean(busy),
+      onClick: () => setCleanup('branches'),
+    },
   ]
   const toolbar: { action: string; icon: IconName; label: string; disabled?: boolean }[] = [
     { action: 'commit', icon: 'plus', label: t('git.graph.commitLabel') },
@@ -736,7 +810,13 @@ export function GitWorkspace({
       ['fetch', t('git.graph.fetchLabel')],
       ['branch', t('git.graph.branchLabel')],
       ['stash', t('git.graph.stashLabel')],
-      ['reset', t('git.graph.resetLabel')],
+      ['reset', t('git.resetAll')],
+      ['reset_all', t('git.resetAll')],
+      ['undo_commit', t('git.undoLastCommit')],
+      ['apply_stash', t('git.stash.previous')],
+      ['clear_stash', t('git.clearStash')],
+      ['clear_tags', t('git.clearTags')],
+      ['clear_branches', t('git.clearBranches')],
       ['tag', t('git.graph.tagLabel')],
       ['worktree', t('git.worktree')],
       ['refresh', t('git.graph.refreshLabel')],
@@ -764,6 +844,12 @@ export function GitWorkspace({
         'branch',
         'stash',
         'reset',
+        'reset-all',
+        'undo',
+        'apply-stash',
+        'clear-stash',
+        'clear-tags',
+        'clear-branches',
         'tag',
         'refresh',
         'pop',
@@ -801,6 +887,8 @@ export function GitWorkspace({
                   ? ready && !operation && changed
                   : [
                         'commit',
+                        'reset',
+                        'reset-all',
                         'refresh',
                         'repair',
                         'git-settings',
@@ -826,6 +914,10 @@ export function GitWorkspace({
   ) => (
     <button
       className="mt-4 flex h-8 w-full items-center gap-2 px-3 text-left text-xs font-semibold text-muted hover:text-fg"
+      onContextMenu={(event) => {
+        if (kind === 'branches' || kind === 'stashes')
+          showUtility(event, kind === 'branches' ? 'branches' : 'stashes')
+      }}
       aria-expanded={sections[kind]}
       onClick={() => setSections((current) => ({ ...current, [kind]: !current[kind] }))}
     >
@@ -1045,6 +1137,7 @@ export function GitWorkspace({
               className="flex h-8 w-full items-center gap-2 px-3 text-left text-xs font-semibold text-muted hover:bg-hover hover:text-fg"
               aria-label={t('git.tags.title')}
               disabled={!status?.head}
+              onContextMenu={(event) => showUtility(event, 'tags')}
               onClick={() => setTags('browse')}
             >
               <Icon name="git-tag" size={15} />
@@ -1115,6 +1208,7 @@ export function GitWorkspace({
         <button
           className="flex h-full min-w-0 items-center gap-1.5 rounded px-1 hover:bg-hover hover:text-fg"
           aria-label={t('branch.searchPlaceholder')}
+          onContextMenu={(event) => showUtility(event, 'branches')}
           aria-haspopup="dialog"
           onClick={(event) => {
             branchTrigger.current = event.currentTarget
@@ -1138,6 +1232,7 @@ export function GitWorkspace({
           aria-label={t('git.tags.title')}
           data-tip={t('git.tags.title')}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover hover:text-fg"
+          onContextMenu={(event) => showUtility(event, 'tags')}
           onClick={() => setTags('browse')}
         >
           <Icon name="git-tag" size={12} />
@@ -1146,6 +1241,7 @@ export function GitWorkspace({
           aria-label={t('git.stashes')}
           data-tip={t('git.stashes')}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover hover:text-fg"
+          onContextMenu={(event) => showUtility(event, 'stashes')}
           onClick={() => setStashBrowser(true)}
         >
           <Icon name="git-stash" size={12} />
@@ -1154,7 +1250,9 @@ export function GitWorkspace({
           <span
             className="min-w-0 cursor-text select-text truncate text-right"
             title={root}
-            onDoubleClick={() => void copyText(root)}
+            onDoubleClick={() =>
+              void api.projectOpenDirectory(root).catch((error) => reportGitError(error, root))
+            }
           >
             {root}
           </span>
@@ -1173,6 +1271,7 @@ export function GitWorkspace({
           root={root}
           onClose={closeBranchPicker}
           onPick={(branch) => void checkout(branch)}
+          onLocate={(branch) => void focusBranch(branch)}
           actions={branchItems}
         />
       ) : null}
@@ -1183,20 +1282,61 @@ export function GitWorkspace({
           onClose={() => setBranchMenu(null)}
         />
       ) : null}
+      {cleanup ? (
+        <Suspense fallback={null}>
+          <GitCleanupDialog root={root} kind={cleanup} onClose={() => setCleanup(null)} />
+        </Suspense>
+      ) : null}
+      {utilityMenu ? (
+        <ContextMenu
+          {...utilityMenu}
+          items={[
+            ...(utilityMenu.kind === 'stashes'
+              ? [
+                  {
+                    label: t('git.stash.previous'),
+                    disabled: Boolean(busy || status?.operation),
+                    onClick: () => void applyPreviousStash(root),
+                  },
+                ]
+              : []),
+            {
+              label: clearLabel(utilityMenu.kind),
+              danger: true,
+              disabled: Boolean(busy),
+              onClick: () => setCleanup(utilityMenu.kind),
+            },
+          ]}
+          onClose={() => setUtilityMenu(null)}
+        />
+      ) : null}
       {stashMenu ? (
         <ContextMenu
           x={stashMenu.x}
           y={stashMenu.y}
-          items={(['apply', 'delete'] as const).map((action) => ({
-            label: t(action === 'apply' ? 'git.stash.apply' : 'git.stash.delete'),
-            danger: action === 'delete',
-            disabled: Boolean(busy || status?.operation),
-            onClick: () => {
-              void performStashAction(root, stashMenu.entry, action).then((ok) => {
-                if (ok) setStashRevision((value) => value + 1)
-              })
+          items={[
+            {
+              label: t('git.stash.previous'),
+              disabled: Boolean(busy || status?.operation),
+              onClick: () => void applyPreviousStash(root),
             },
-          }))}
+            {
+              label: clearLabel('stashes'),
+              danger: true,
+              disabled: Boolean(busy),
+              onClick: () => setCleanup('stashes'),
+            },
+            ...(['apply', 'delete'] as const).map((action) => ({
+              label: t(action === 'apply' ? 'git.stash.apply' : 'git.stash.delete'),
+              danger: action === 'delete',
+              disabled: Boolean(busy || status?.operation),
+              onClick: () => {
+                void performStashAction(root, stashMenu.entry, action).then((ok) => {
+                  if (ok) setStashRevision((value) => value + 1)
+                })
+              },
+            })),
+          ]}
           onClose={() => setStashMenu(null)}
         />
       ) : null}

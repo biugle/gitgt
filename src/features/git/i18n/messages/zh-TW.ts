@@ -1,4 +1,16 @@
 export const zhTW: Record<string, string> = {
+  'git.graph.related': '所有本機分支及其遠端分支',
+  'git.graph.jump': '跳至此提交',
+  'git.searchRecent': '最近搜尋',
+  'git.clearTags': '清除所有本機標籤',
+  'git.clearBranches': '刪除其他本機分支',
+  'git.stash.previous': '套用上一個儲藏紀錄',
+  'git.cleanup.confirm': '確認刪除 {count} 個本機紀錄？此操作無法復原。',
+  'git.cleanup.forceBranches': '也刪除尚未合併的分支',
+  'git.cleanup.protected': '保留的分支',
+  'git.cleanup.unmerged': '將保留 {count} 個未合併分支。',
+  'error.git.cleanupChanged': '參照已變更，請重新確認清理範圍。',
+
   'git.stageFile': '暫存 {path}',
   'git.unstageFile': '取消暫存 {path}',
   'git.clearCommitMessage': '清空提交訊息',

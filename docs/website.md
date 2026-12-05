@@ -1,7 +1,7 @@
 # Product website
 
-Each platform card exposes one installer: Universal DMG for macOS, x64 EXE for Windows and x64
-AppImage for Linux. Historical releases with multiple formats keep their original assets, while the
+Each platform card exposes one installer: Universal DMG for macOS and x64 EXE for Windows.
+Historical releases with multiple formats keep their original assets, while the
 website selects only the preferred format. Update archives, signatures and metadata are not manual
 installer choices.
 
@@ -103,6 +103,6 @@ Existing verified downloads remain usable while the live metadata request is pen
 older release cannot replace a newer verified snapshot.
 
 Android, iOS and unknown systems start without an automatic desktop selection. The platform selector
-remains available for manual macOS/Windows/Linux choice. Without a verified package, the main download
+remains available for manual macOS/Windows choice. Without a verified package, the main download
 control is a disabled button with an explanatory tooltip and no fallback URL; choosing a platform
 with an available asset restores its real download link. Selecting platforms does not refetch metadata.

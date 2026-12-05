@@ -47,7 +47,6 @@ it('shows the complete preferences path and no historical changelog without an o
     updateNotes: '',
     updateProgress: '',
     transferBusy: false,
-    transferMessage: null,
     configurationUrl: '',
   })
   expect(root.querySelector('[data-preferences-path]')?.textContent).toBe(

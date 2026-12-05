@@ -211,7 +211,7 @@ it.each(['feature', 'origin/main'])('keeps picker checkout confirmation for %s',
     const branch = Array.from(
       host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
     ).find((button) => button.title.startsWith(name))!
-    await act(async () => branch.click())
+    await act(async () => branch.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
   }
   await pick()
   expect(api.gitCheckout).not.toHaveBeenCalled()

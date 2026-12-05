@@ -1,7 +1,7 @@
 # GitGT
 
 GitGT is a desktop Git GUI for people working across multiple repositories and parallel worktrees. The
-target platforms are macOS, Windows and Linux. The implementation uses a lightweight Tauri
+target platforms are macOS and Windows. The implementation uses a lightweight Tauri
 platform shell and an isolated Git rendering domain, with one shared desktop visual system.
 
 ## Operating context

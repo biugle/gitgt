@@ -1,4 +1,4 @@
-export const SAVED_SEARCH_LIMITS = { templates: 20, messageBytes: 512, recent: 0 } as const
+export const SAVED_SEARCH_LIMITS = { templates: 20, messageBytes: 512, recent: 5 } as const
 export function normalizeSavedSearches(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   const result: string[] = []
@@ -14,6 +14,15 @@ export function normalizeSavedSearches(value: unknown): string[] {
       !result.includes(text)
     )
       result.push(text)
+  }
+  return result
+}
+export function normalizeRecentSearches(value: unknown): string[] {
+  const result: string[] = []
+  for (const text of normalizeSavedSearches(value)) {
+    if (!result.some((item) => item.toLocaleLowerCase() === text.toLocaleLowerCase()))
+      result.push(text)
+    if (result.length === SAVED_SEARCH_LIMITS.recent) break
   }
   return result
 }

@@ -1,5 +1,3 @@
-@import './font-faces.css';
-
 @layer theme, base, components, utilities;
 
 :root {
@@ -140,6 +138,16 @@
     user-select: none;
     -webkit-user-select: none;
     cursor: default;
+  }
+  html,
+  body {
+    background: transparent;
+  }
+  #app {
+    border-radius: 12px;
+  }
+  html[data-window-maximized='true'] #app {
+    border-radius: 0;
   }
   @media (min-resolution: 1.5dppx) {
     body {

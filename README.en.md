@@ -4,7 +4,7 @@
 <p align="center"><strong>English</strong> · <a href="README.md">简体中文</a></p>
 <p align="center"><a href="https://github.com/biugle/gitgt/releases/latest">Download</a> · <a href="https://github.com/biugle/gitgt/releases/latest/download/CHANGELOG.en.md">Changelog</a> · <a href="https://github.com/biugle/gitgt/issues">Report an issue</a></p>
 
-GitGT is a lightweight Git desktop client for macOS, Windows and Linux. Manage repositories, branches, commits, diffs and worktrees in a clear workspace for everyday Git work.
+GitGT is a lightweight Git desktop client for macOS and Windows. Manage repositories, branches, commits, diffs and worktrees in a clear workspace for everyday Git work.
 
 ## Why GitGT
 
@@ -14,8 +14,9 @@ GitGT is a lightweight Git desktop client for macOS, Windows and Linux. Manage r
 - **History and diffs**: graph density, filters, branch-tip navigation and rename-following file history. Compare text, images and SVGs; resolve individual or remaining conflict blocks.
 - **File-type icons**: recognize common source, configuration, document, image and archive formats at a glance. Unknown types have a clear fallback, with change status shown separately.
 - **Parallel worktrees**: suggested branch names and directories, retained worktrees after tab close and easy reopening. Git-flow, optional Git LFS and macOS Quick Look are available when needed.
+- **Refined UI and UX**: aligned controls, rounded surfaces, smooth branch navigation and fast project switching across both systems and light/dark themes.
 - **Appearance and languages**: light/dark themes, 21 local palettes and separate interface/diff fonts. Choose shell and Git operation languages independently.
-- **One-step preference transfer**: export and import app preferences, optionally including safe common Git settings. Identities, SSH, credentials and signing keys are excluded.
+- **One-step preference transfer**: export and import app preferences, optionally including safe common Git settings. Include Git name/email, common text, groups and same-system scripts. Project paths, SSH, credentials and signing keys are excluded.
 - **Automatic updates**: optionally check for new releases automatically, then download, verify and install with a single restart action.
 
 ## See the interface
@@ -32,7 +33,7 @@ Screenshots use a fictional Demo repository with no real project or identity inf
 
 ## Get started
 
-Download the macOS Universal DMG, Windows x64 EXE or Linux x64 AppImage from Releases. **Git must be installed separately**; an existing working installation is sufficient. Install and enable Git LFS only if you need it.
+Download the macOS Universal DMG, Windows x64 EXE from Releases. **Git must be installed separately**; an existing working installation is sufficient. Install and enable Git LFS only if you need it.
 
 Open an existing repository, clone one or create a repository, then organize projects from Welcome and grouped tabs. Credentials and SSH unlocking remain with system Git, credential managers and agents.
 

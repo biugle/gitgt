@@ -41,7 +41,7 @@ rtk proxy pnpm app:build -- --bundles app,dmg
 The current-host app is emitted under `src-tauri/target/release/bundle/macos/`, with its disk image under
 `src-tauri/target/release/bundle/dmg/`. Universal builds also require both Apple Rust targets and
 `--target universal-apple-darwin`; a host ARM64 build does not establish Intel acceptance. Windows NSIS
-and Linux AppImage builds run on their own supported target environments. OS signing, notarization
+builds run on their own supported target environments. OS signing, notarization
 and two-version signed-update acceptance remain separate checks.
 
 Launch the built `.app` through Finder or `open`, then verify the visible window, repository-tab close, window close, and the native close button. With an independent repository window
@@ -60,10 +60,9 @@ or worktree as build cleanup.
 
 ## Automated pipeline
 
-Manual downloads use one installer for each platform: macOS Universal DMG, Windows x64 NSIS EXE,
-and Linux x64 AppImage. Local builds default to those same formats. macOS also builds the application
-bundle because its signed `.app.tar.gz` is required by the updater. Windows and Linux update using
-their EXE/AppImage directly. The `.sig` files and JSON/history/checksum metadata support verification
+Manual downloads use one installer for each platform: macOS Universal DMG, Windows x64 NSIS EXE. Local builds default to those same formats. macOS also builds the application
+bundle because its signed `.app.tar.gz` is required by the updater. Windows updates using
+its EXE directly. The `.sig` files and JSON/history/checksum metadata support verification
 and updates; they are not additional installers. Historical published packages remain unchanged.
 
 The selected `.github/workflows/release.yml` runs **only on pushed `v*` tags**. Branch pushes,
@@ -75,10 +74,10 @@ or push. Review `changes/unreleased.md`, run `pnpm verify`, then commit/push mai
 `vX.Y.Z` tag when authorized.
 
 1. Validate the version/key configuration, collect real notes and create a draft release.
-2. Build macOS Universal (Intel + Apple Silicon), Windows x64 NSIS, Linux x64 AppImage.
+2. Build macOS Universal (Intel + Apple Silicon), Windows x64 NSIS.
    A shared job runs TypeScript/script checks and the website build once. Each target keeps its
    Rust format/check/tests and builds its desktop frontend before packaging; no native gate is skipped.
-   macOS CI uses four compiler jobs, Windows/Linux use two; reusable crate caches survive failed builds.
+   macOS CI uses four compiler jobs, Windows uses two; reusable crate caches survive failed builds.
    Local compiler limits and release size/LTO settings remain unchanged.
 3. Wait for every target. Verify every updater archive's minisign signature against the configured
    public key. Generate one `latest.json`, `downloads.json` and `SHA256SUMS.txt` from actual artifacts.
@@ -175,7 +174,7 @@ stages only the authorized tested scope and leaves packaging/publication to the 
 
 Run `pnpm verify`, review [changes/unreleased.md](../changes/unreleased.md), check branding/key setup,
 and test installation/update between two signed versions on each target OS. Local checks here do not prove
-Windows/Linux packaging or real signed upgrades; those need their CI/OS test environments.
+Windows packaging or real signed upgrades; those need their CI/OS test environments.
 
 For a self-hosted feed, configure `--update-endpoint "https://example.com/latest.json"` and a signing public key. The manifest must contain a version, notes/date and per-platform actual URL/signature. Keep the stable endpoint HTTPS and credential-free. Never publish an unsigned update or a fabricated download manifest.
 

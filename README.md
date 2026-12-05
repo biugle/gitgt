@@ -4,7 +4,7 @@
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
 <p align="center"><a href="https://github.com/biugle/gitgt/releases/latest">下载</a> · <a href="https://github.com/biugle/gitgt/releases/latest/download/CHANGELOG.zh.md">更新日志</a> · <a href="https://github.com/biugle/gitgt/issues">问题反馈</a></p>
 
-GitGT 是适用于 macOS、Windows 和 Linux 的轻量 Git 图形客户端。在清晰的工作区里管理仓库、分支、提交、差异与工作树，完成日常 Git 操作。
+GitGT 是适用于 macOS 和 Windows 的轻量 Git 图形客户端。在清晰的工作区里管理仓库、分支、提交、差异与工作树，完成日常 Git 操作。
 
 ## 为什么选择 GitGT
 
@@ -14,8 +14,9 @@ GitGT 是适用于 macOS、Windows 和 Linux 的轻量 Git 图形客户端。在
 - **历史与差异**：提交图密度、筛选和分支定位，跟随重命名的文件历史；文本、图片与 SVG 对比，逐块或批量处理剩余冲突。
 - **文件类型图标**：常见代码、配置、文档、图片与归档类型各有对应图标，未知类型有清晰兜底；变动状态独立展示。
 - **并行工作树**：建议分支名称和目录，关闭标签保留工作树，随时重新打开；另有 Git-flow、可选 Git LFS 和 macOS 快速查看。
+- **精美界面与体验**：紧凑对齐、圆角控件、流畅分支定位和项目切换，兼容两种系统与浅深色主题。
 - **随心外观与语言**：浅色、深色与 21 套本地配色，独立界面和差异字体；通用界面与 Git 操作区可分别选择语言。
-- **一键配置迁移**：导出、导入软件偏好，可包含安全的通用 Git 配置；身份、SSH、凭据和签名密钥不随配置迁移。
+- **一键配置迁移**：导出、导入软件偏好，可包含安全的通用 Git 配置；包含 Git 姓名和邮箱、常用文本、分组结构与同系统脚本；项目路径、SSH、凭据和签名密钥不随配置迁移。
 - **自动更新**：可自动检查新版本，下载并校验签名后，一键安装重启。
 
 ## 看看界面
@@ -32,7 +33,7 @@ GitGT 是适用于 macOS、Windows 和 Linux 的轻量 Git 图形客户端。在
 
 ## 开始使用
 
-从 Releases 下载 macOS Universal DMG、Windows x64 EXE 或 Linux x64 AppImage。**需要另外安装 Git**；GitGT 使用系统 Git，已经安装可用的 Git 时无需重复安装。Git LFS 仅在需要时自行安装与开启。
+从 Releases 下载 macOS Universal DMG、Windows x64 EXE。**需要另外安装 Git**；GitGT 使用系统 Git，已经安装可用的 Git 时无需重复安装。Git LFS 仅在需要时自行安装与开启。
 
 打开现有仓库、克隆仓库或新建仓库，然后在欢迎页和分组标签中管理项目。Git 凭据与 SSH 解锁由系统 Git、凭据管理器和代理管理。
 

@@ -3,12 +3,33 @@ import { icon } from './lib/icons'
 import './runtime-status.css'
 import { translate } from './i18n'
 import type { Locale } from './lib/settings'
+import { clearNotice, currentNotice, type Notice } from './shared/notice'
 export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
   let memory: number | undefined,
     timer: ReturnType<typeof setTimeout> | undefined,
     toast: HTMLDivElement | undefined,
     reading = false,
-    lastRead = -Infinity
+    lastRead = -Infinity,
+    notice: Notice | null = currentNotice(),
+    noticeTimer: ReturnType<typeof setTimeout> | undefined,
+    operationText = ''
+  const title = () => {
+    const label = root.querySelector<HTMLElement>('.operation-title')
+    if (!label) return
+    label.textContent = notice?.message ?? operationText
+    label.title = label.textContent
+    label.dataset.noticeKind = notice?.kind ?? (operationText ? 'loading' : 'default')
+    label.setAttribute('role', notice?.kind === 'error' ? 'alert' : 'status')
+  }
+  const noticeChanged = () => {
+    clearTimeout(noticeTimer)
+    notice = currentNotice()
+    title()
+    if (notice && notice.kind !== 'loading') {
+      const id = notice.id
+      noticeTimer = setTimeout(() => clearNotice(id), 4000)
+    }
+  }
   const foreground = () => document.visibilityState === 'visible' && document.hasFocus()
   root.dataset.runtimeVisible = String(foreground())
   const display = () => {
@@ -55,6 +76,8 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
   }
   const operation = (event: Event) => {
     const text = (event as CustomEvent<string>).detail
+    operationText = text
+    title()
     toast?.remove()
     toast = undefined
     if (!text || signal.aborted) return
@@ -68,6 +91,8 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
     document.body.append(toast)
   }
   window.addEventListener('gitgt:operation', operation, { signal })
+  window.addEventListener('gitgt:notice', noticeChanged, { signal })
+  window.addEventListener('gitgt:rendered', title, { signal })
   window.addEventListener('gitgt:rendered', display, { signal })
   document.addEventListener('visibilitychange', wake, { signal })
   window.addEventListener('focus', wake, { signal })
@@ -78,6 +103,8 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
     'abort',
     () => {
       stop()
+      clearTimeout(noticeTimer)
+      if (notice) clearNotice(notice.id)
       delete root.dataset.runtimeVisible
       toast?.remove()
     },
@@ -95,4 +122,5 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
     { signal },
   )
   void read()
+  noticeChanged()
 }

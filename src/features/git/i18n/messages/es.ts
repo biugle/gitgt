@@ -1,4 +1,16 @@
 export const es: Record<string, string> = {
+  'git.graph.related': 'Ramas locales y sus remotas seguidas',
+  'git.graph.jump': 'Ir al commit',
+  'git.searchRecent': 'Búsquedas recientes',
+  'git.clearTags': 'Eliminar todas las etiquetas locales',
+  'git.clearBranches': 'Eliminar otras ramas locales',
+  'git.stash.previous': 'Aplicar el último stash',
+  'git.cleanup.confirm': '¿Eliminar {count} elementos locales? No se puede deshacer.',
+  'git.cleanup.forceBranches': 'Eliminar también ramas sin fusionar',
+  'git.cleanup.protected': 'Ramas conservadas',
+  'git.cleanup.unmerged': 'Se conservarán {count} ramas sin fusionar.',
+  'error.git.cleanupChanged': 'Las referencias cambiaron. Revise de nuevo la eliminación.',
+
   'git.stageFile': 'Preparar {path}',
   'git.unstageFile': 'Quitar {path} del área de preparación',
   'git.clearCommitMessage': 'Borrar mensaje del commit',

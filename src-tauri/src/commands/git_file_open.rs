@@ -12,8 +12,6 @@ pub(super) fn open_text(path: &Path) -> AppResult<()> {
         .args(["-t", "--"])
         .arg(path)
         .status()?;
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let status = crate::proc::command("xdg-open").arg(path).status()?;
     #[cfg(windows)]
     {
         return windows::open_text(path);
@@ -158,19 +156,6 @@ fn choose_application(app: &AppHandle, path: &Path, title: &str) -> AppResult<bo
 fn choose_application(_app: &AppHandle, path: &Path, _title: &str) -> AppResult<bool> {
     windows::choose(path)
 }
-#[cfg(all(unix, not(target_os = "macos")))]
-fn choose_application(app: &AppHandle, path: &Path, title: &str) -> AppResult<bool> {
-    let (send, receive) = std::sync::mpsc::sync_channel(1);
-    let path = path.to_path_buf();
-    let title = title.to_owned();
-    app.run_on_main_thread(move || {
-        let _ = send.send(linux::choose(&path, &title));
-    })
-    .map_err(|error| AppError::new(error.to_string()))?;
-    receive
-        .recv()
-        .map_err(|error| AppError::new(error.to_string()))?
-}
 
 #[cfg(windows)]
 mod windows {
@@ -275,82 +260,5 @@ mod windows {
             ));
         }
         Ok(true)
-    }
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-mod linux {
-    use super::*;
-    use std::ffi::{c_char, c_void, CString};
-    type Pointer = *mut c_void;
-    #[link(name = "gtk-3")]
-    unsafe extern "C" {
-        fn gtk_app_chooser_dialog_new(parent: Pointer, flags: i32, file: Pointer) -> Pointer;
-        fn gtk_app_chooser_get_app_info(chooser: Pointer) -> Pointer;
-        fn gtk_window_set_title(window: Pointer, title: *const c_char);
-        fn gtk_window_present(window: Pointer);
-        fn gtk_dialog_run(dialog: Pointer) -> i32;
-        fn gtk_widget_destroy(widget: Pointer);
-    }
-    #[link(name = "gio-2.0")]
-    unsafe extern "C" {
-        fn g_file_new_for_path(path: *const c_char) -> Pointer;
-        fn g_app_info_launch(
-            info: Pointer,
-            files: Pointer,
-            context: Pointer,
-            error: *mut Pointer,
-        ) -> i32;
-    }
-    #[link(name = "gobject-2.0")]
-    unsafe extern "C" {
-        fn g_object_unref(object: Pointer);
-    }
-    #[link(name = "glib-2.0")]
-    unsafe extern "C" {
-        fn g_list_append(list: Pointer, data: Pointer) -> Pointer;
-        fn g_list_free(list: Pointer);
-        fn g_error_free(error: Pointer);
-    }
-    pub(super) fn choose(path: &Path, title: &str) -> AppResult<bool> {
-        use std::os::unix::ffi::OsStrExt;
-        let path = CString::new(path.as_os_str().as_bytes())
-            .map_err(|_| AppError::c("git.invalidQuery"))?;
-        let title = CString::new(title).map_err(|_| AppError::c("git.invalidQuery"))?;
-        // GTK is already supplied by the Linux platform WebView. Run on its main thread,
-        // then release every GTK/GIO reference; no extra runtime dependency or watcher.
-        unsafe {
-            let file = g_file_new_for_path(path.as_ptr());
-            let dialog = gtk_app_chooser_dialog_new(std::ptr::null_mut(), 1, file);
-            if dialog.is_null() {
-                g_object_unref(file);
-                return Err(AppError::c("fs.revealStatus"));
-            }
-            gtk_window_set_title(dialog, title.as_ptr());
-            gtk_window_present(dialog);
-            let response = gtk_dialog_run(dialog);
-            let mut result = Ok(false);
-            if response == -5 {
-                let info = gtk_app_chooser_get_app_info(dialog);
-                if !info.is_null() {
-                    let files = g_list_append(std::ptr::null_mut(), file);
-                    let mut error = std::ptr::null_mut();
-                    let launched = g_app_info_launch(info, files, std::ptr::null_mut(), &mut error);
-                    result = if launched != 0 {
-                        Ok(true)
-                    } else {
-                        Err(AppError::c("fs.revealStatus"))
-                    };
-                    if !error.is_null() {
-                        g_error_free(error);
-                    }
-                    g_list_free(files);
-                    g_object_unref(info);
-                }
-            }
-            gtk_widget_destroy(dialog);
-            g_object_unref(file);
-            result
-        }
     }
 }

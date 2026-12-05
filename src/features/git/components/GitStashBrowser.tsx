@@ -13,15 +13,17 @@ import { GitGraphFiles } from './GitGraphFiles'
 import { GitPatchPreview } from './GitPatchPreview'
 import { Icon } from './Icon'
 import { settingsButton } from './SettingsControls'
-import { performStashAction } from '../lib/gitStashActions'
+import { performStashAction, applyPreviousStash } from '../lib/gitStashActions'
 
 import { isImagePath } from '../lib/gitImages'
+const GitCleanupDialog = lazy(() => import('./GitCleanupDialog'))
 const GitImagePreview = lazy(() => import('./GitImagePreview'))
 type Source = { sha: string; parent: string | null }
 type StashFile = { file: GitFile; source: Source }
 export function GitStashBrowser({ root, onClose }: { root: string; onClose: () => void }) {
   const t = useT(),
     busy = useGit((state) => Boolean(state.busy))
+  const [cleanup, setCleanup] = useState(false)
   const [keep, setKeep] = useState(true)
   const [entries, setEntries] = useState<GitStashEntry[]>([]),
     [selected, setSelected] = useState(''),
@@ -200,6 +202,17 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
   const items: MenuItem[] = menu
     ? [
         {
+          label: t('git.stash.previous'),
+          disabled: locked,
+          onClick: () => void applyPreviousStash(root).then(() => setReload((value) => value + 1)),
+        },
+        {
+          label: t('git.clearStash'),
+          danger: true,
+          disabled: locked,
+          onClick: () => setCleanup(true),
+        },
+        {
           label: t('git.stash.apply'),
           disabled: locked,
           onClick: () => void action(menu.entry, keep ? 'apply' : 'pop'),
@@ -320,6 +333,23 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
           )}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
+          <button
+            className={settingsButton}
+            disabled={locked}
+            onClick={() =>
+              void applyPreviousStash(root).then(() => setReload((value) => value + 1))
+            }
+          >
+            {t('git.stash.previous')}
+          </button>
+          <button
+            className={`${settingsButton} text-danger`}
+            disabled={locked || !entries.length}
+            onClick={() => setCleanup(true)}
+          >
+            {t('git.clearStash')}
+          </button>
+
           <button className={settingsButton} disabled={locked} onClick={onClose}>
             <span className="min-w-0 truncate" title={t('common.close')}>
               {t('common.close')}
@@ -349,6 +379,16 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
           </button>
         </div>
       </div>
+      {cleanup ? (
+        <Suspense fallback={null}>
+          <GitCleanupDialog
+            root={root}
+            kind="stashes"
+            onClose={() => setCleanup(false)}
+            onChanged={() => setReload((value) => value + 1)}
+          />
+        </Suspense>
+      ) : null}
       {menu ? <ContextMenu {...menu} items={items} onClose={() => setMenu(null)} /> : null}
     </div>
   )

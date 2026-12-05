@@ -58,6 +58,25 @@
   min-width: 0;
 }
 
+.operation-title[data-notice-kind='success'] {
+  color: var(--c-success);
+}
+.operation-title[data-notice-kind='warning'] {
+  color: var(--c-warning);
+}
+.operation-title[data-notice-kind='error'] {
+  color: var(--c-danger);
+}
+.operation-title[data-notice-kind='info'] {
+  color: var(--c-accent);
+}
+.operation-title[data-notice-kind='loading'] {
+  color: var(--c-muted);
+}
+.operation-title[data-notice-kind='default'] {
+  color: var(--c-fg);
+}
+
 [data-runtime-visible] [data-memory]:not(:empty) {
   display: inline-block;
   transform-origin: right center;

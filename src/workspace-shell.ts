@@ -6,7 +6,6 @@ import {
   moveRepository,
   normalizeWorkspace,
   rememberRepository,
-  WORKSPACE_LIMITS,
   type Repository,
   type Workspace,
 } from './lib/workspace'
@@ -505,19 +504,21 @@ export class WorkspaceShell {
     return close
   }
   private async chooseLocal() {
+    const groupId = this.state.activeGroupId
     try {
       const path = await nativeCall<string | null>('git_choose_directory')
-      if (path) await this.open({ root: path, groupId: this.state.activeGroupId })
+      if (path) await this.open({ root: path, groupId })
     } catch (error) {
       this.error(error)
     }
   }
   private async initializeRepository() {
+    const groupId = this.state.activeGroupId
     try {
       const path = await nativeCall<string | null>('git_choose_directory')
       if (!path) return
       const info = await nativeCall<RepositoryInfo>('git_init_repository', { path, branch: null })
-      await this.open({ ...info, groupId: this.state.activeGroupId })
+      await this.open({ ...info, groupId })
     } catch (error) {
       this.error(error)
     }
@@ -551,32 +552,22 @@ export class WorkspaceShell {
     ])
   }
   private editGroup(id?: string) {
-    const current = this.state.groups.find((g) => g.id === id)
-    this.show(
-      this.t(id ? '重命名' : '新建分组'),
-      `<label>${h(this.t('分组名称'))}<input class="text-input" name="name" required maxlength="100" value="${h(current?.name || '')}" autofocus></label>`,
-      async (form) => {
-        const name = String(new FormData(form).get('name') || '').trim()
-        if (!name) return
-        if (current) {
-          await this.save({
-            ...this.state,
-            groups: this.state.groups.map((g) => (g.id === id ? { ...g, name } : g)),
-          })
-        } else {
-          if (this.state.groups.length >= WORKSPACE_LIMITS.groups)
-            throw new Error('Maximum group count reached')
-          const group = { id: this.newId(), name }
-          await this.save({
-            ...this.state,
-            groups: [...this.state.groups, group],
-            activeGroupId: group.id,
-          })
-        }
-      },
-      this.common('应用配置'),
-    )
+    const epoch = this.menuEpoch
+    void import('./workspace-repository-menu')
+      .then(({ renderGroupEditor }) => {
+        if (this.disposed || epoch !== this.menuEpoch) return
+        renderGroupEditor(id, {
+          state: () => this.state,
+          t: this.t,
+          common: this.common,
+          show: (...args) => this.show(...args),
+          save: (state) => this.save(state),
+          newId: () => this.newId(),
+        })
+      })
+      .catch((error) => this.error(error))
   }
+
   private async groupMenu(id: string) {
     const epoch = this.menuEpoch
     try {
@@ -645,13 +636,14 @@ export class WorkspaceShell {
     await this.save(this.state)
   }
   private async cloneDialog() {
+    const groupId = this.state.activeGroupId
     try {
       const { openCloneDialog } = await import('./workspace-clone')
       if (this.disposed) return
       openCloneDialog({
         t: this.t,
         show: (...args) => this.show(...args),
-        open: (info) => this.open({ ...info, groupId: this.state.activeGroupId }),
+        open: (info) => this.open({ ...info, groupId }),
         alive: (form) => !this.disposed && form.isConnected,
         error: (error) => this.error(error),
         cancel: (fn) => {
@@ -684,10 +676,16 @@ export class WorkspaceShell {
       this.error(error)
     }
   }
-  private menu(title: string, items: import('./shell-menu').ShellMenuItem[], anchor?: PopupAnchor) {
+  menu(
+    title: string,
+    items: import('./shell-menu').ShellMenuItem[],
+    anchor?: PopupAnchor,
+    position?: { x: number; y: number },
+  ) {
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const rect = focused?.getBoundingClientRect()
-    const point = this.menuPoint ?? { x: rect?.left || 16, y: rect?.bottom ? rect.bottom + 4 : 120 }
+    const point = position ??
+      this.menuPoint ?? { x: rect?.left || 16, y: rect?.bottom ? rect.bottom + 4 : 120 }
     this.menuPoint = undefined
     const request = ++this.menuRequest
     const render = () => {
@@ -711,6 +709,7 @@ export class WorkspaceShell {
             this.nestedMenu = true
             action()
           },
+          open: (title, items) => this.menu(title, items),
         },
         title,
         items,
@@ -803,16 +802,9 @@ export class WorkspaceShell {
   }
   error(error: unknown) {
     const message = this.message(error)
-    this.menu(this.t('操作失败'), [
-      { label: message, action: () => {} },
-      {
-        label: this.t('复制错误'),
-        action: () =>
-          void import('./lib/clipboard')
-            .then(({ writeClipboard }) => writeClipboard(message))
-            .catch((error) => this.error(error)),
-      },
-    ])
+    void import('./shared/notice').then(({ notify }) => {
+      if (!this.disposed) notify(message, 'error')
+    })
   }
   private popMenu() {
     if (!this.parentMenus.length) {

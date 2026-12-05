@@ -57,9 +57,9 @@ pub async fn shell_new_window(
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true);
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
-        builder = builder.decorations(false);
+        builder = builder.decorations(false).transparent(true);
     }
     builder.build().map_err(|e| e.to_string())?;
     crate::window_cursor::install(&app, &label);

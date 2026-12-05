@@ -6,7 +6,6 @@ import { settingsButton, settingsInput } from './SettingsControls'
 export function GitShellDialogs() {
   const confirm = useUi((s) => s.confirmReq),
     prompt = useUi((s) => s.promptReq),
-    notice = useUi((s) => s.notice),
     request = prompt ?? confirm,
     t = useT()
   const ref = useRef<HTMLDivElement>(null),
@@ -41,14 +40,6 @@ export function GitShellDialogs() {
   }, [request, prompt])
   return (
     <>
-      {notice ? (
-        <div
-          role="status"
-          className={`fixed bottom-10 left-1/2 z-[120] max-w-[80vw] -translate-x-1/2 rounded border border-line bg-panel px-4 py-2 text-xs ${notice.kind === 'error' ? 'text-danger' : 'text-fg'}`}
-        >
-          {notice.message}
-        </div>
-      ) : null}
       {request ? (
         <div
           className="fixed inset-0 z-[110] flex items-center justify-center bg-black/35 p-6"

@@ -23,14 +23,18 @@ test('release notes retain human notes and actual commits', () => {
 })
 test('updates are versioned and signed for every supported desktop architecture', () => {
   const args = {
-    files: ['Box.app.tar.gz', 'Box_1.0.0_x64-setup.exe', 'Box_1.0.0_amd64.AppImage'],
+    files: ['Box.app.tar.gz', 'Box_1.0.0_x64-setup.exe'],
     signature: () => 'signed',
     repository: 'owner/box',
     version: '1.0.0',
     notes: 'This release',
   }
   const manifest = makeManifest(args)
-  assert.equal(Object.keys(manifest.platforms).length, 4)
+  assert.deepEqual(Object.keys(manifest.platforms).sort(), [
+    'darwin-aarch64',
+    'darwin-x86_64',
+    'windows-x86_64',
+  ])
   assert.equal(manifest.platforms['darwin-aarch64'].signature, 'signed')
   assert.match(manifest.platforms['windows-x86_64'].url, /releases\/download\/v1\.0\.0\//)
   assert.throws(() => makeManifest({ ...args, signature: () => '' }))

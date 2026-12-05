@@ -40,10 +40,10 @@ system's light/dark appearance. Explicit saved/imported choices take precedence.
 enhancer styles native values consistently and preserves change events, disabled fieldsets and keyboard
 focus; it introduces no runtime dependency.
 
-Configuration export contains `format`, product id, timestamp and complete preferences. Import accepts
+Configuration export contains `format`, product id, timestamp, portable preferences, groups and system-labeled Actions. Import accepts
 both that envelope and legacy plain JSON, validates known fields, defaults missing fields and preserves
 future fields. Unsupported formats, arrays, invalid JSON and oversized documents fail before application.
-A preview/confirmation applies the replacement; reset uses the same explicit confirmation boundary.
+A preview/confirmation merges portable fields and groups without replacing local projects or filesystem choices; reset keeps its explicit confirmation boundary.
 
 Native file import/export uses the official Rust dialog plugin through custom typed IPC. There is no new
 JavaScript dialog dependency or arbitrary filesystem API. Native writes are atomic; temporary names are
@@ -82,8 +82,7 @@ Pinned workspace group/tab booleans are normalized independently and retained wh
 
 Configuration optionally exports a separate `gitPreferences` object. Export and import include that safe object by default; the import preview lets the user deselect it. Missing safe values export the recommended defaults from `src/shared/git-config-defaults.json`. `src/shared/git-config-preferences.json` is the common frontend
 and native allowlist; invalid keys/values fail before writes. It covers merge/pull/fetch, line endings,
-submodule and large-file defaults, excluding identity, signing keys, SSH, credentials, executable
-aliases, URL rewrites and security-weakening overrides. Import merges selected values into the global
+submodule and large-file defaults, Git name/email, SSL validation, NTFS protection and signing format. Portable non-shell aliases and credential-free URL rewrites are included; signing keys, SSH, credentials, shell/executable aliases and machine-local rewrites are excluded. Import merges selected values into the global
 Git file under Git's standard lock, preserving other contents/permissions and replacing atomically.
 The final sync uses a writable handle on Windows and closes it before replacement; temporary sharing
 violations use the same bounded rename retry as application preferences. Worktree path checks compare
@@ -94,8 +93,8 @@ reported and is not an atomic cross-file transaction.
 The Git configuration window has one fixed Save/Close footer. Its Save applies all edited, visited
 groups, preserves drafts while navigating groups, and skips unchanged settings. Visited forms remain
 mounted only for the dialog lifetime; unvisited groups do not mount or fetch configuration data. Save snapshots the registered
-actions and serializes them; complete success shows a success toast, while a failed or incomplete
-save shows an error toast and retains unsaved drafts for retry. Persistence remains atomic per file,
+actions and serializes them; complete success shows a success title notice, while a failed or incomplete
+save shows an error title notice and retains unsaved drafts for retry. Persistence remains atomic per file,
 not an all-or-nothing transaction across application preferences and Git files. Current-project status refresh is a
 single explicit option (on by default) with a 5–3600-second interval. Default clone directory and a
 2-MiB image-preview limit share the preference schema. Clone validates the address before enabling OK
@@ -197,3 +196,28 @@ Only the offered version's bilingual notes render, without extra feed requests o
 Global ignore exposes a tooltip-labeled Clear selection icon after choosing a file. It saves an empty global `core.excludesFile` value, keeps the selected file intact, returns to Choose file only, and explicitly refreshes the current project status. Git local/URL/include precedence remains authoritative.
 
 SSH key and configuration file choices each expose their own Clear selection action. Clearing edits only the draft until the page Save action; clearing one keeps the other. Saving both empty restores default SSH resolution without deleting either file. Existing custom-command confirmation, environment overrides and stale-command validation remain in effect.
+
+## Portable content and title notices
+
+Exports include all supported portable application fields, common commit/search text, five recent
+searches and group names/order/pinning without project records. Repository-scoped view maps, clone
+and backup directories, update/backup timestamps, credentials and keys are excluded. Imports preserve
+current project assignments and local filesystem choices, merge group IDs within the 32-group limit,
+and retain non-sensitive future preference fields. Actions carry their source OS; same-system import
+uses the stored revision guard, while a different system leaves current Actions intact and reports
+that they were skipped. Legacy Linux source labels are read only for this skip behavior, not as a
+supported runtime. Malformed/oversized documents fail before application; the 128-KiB file cap remains.
+Each settings/Git/Actions file is atomic independently; partial multi-file failures remain visible and
+retryable, without claiming a cross-file transaction. Automatic local backups retain their existing
+local-recovery snapshot contract rather than exporting a portable device profile.
+
+All non-operation feedback uses the shared top title notice, with success, warning, error, info,
+loading and default semantic colors. Non-loading notices expire after four seconds; loading requires
+its owner to cancel it. An obsolete cancellation cannot remove a newer notice. Only active operations
+retain the centered progress toast. Config transfer no longer adds a separate inline status area.
+Fetch and store tags defaults off; saved project choices override global preferences, and an explicit
+existing global choice remains authoritative.
+
+Optional packaged font-face CSS loads only after a packaged font is selected; system/custom/installed fonts need no bundled font declaration. Appearance controls load with Settings, keeping the first shell render within its existing budget.
+
+Portable import restores exported group order/pinning, appends unmentioned local groups and preserves project membership. Imports without group data retain the local group order. Backup stays disabled on a device without a selected local backup folder.

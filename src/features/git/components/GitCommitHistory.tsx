@@ -77,10 +77,11 @@ export function GitCommitHistory({
   const [formError, setFormError] = useState('')
   const matches = (message: string) =>
     message.toLocaleLowerCase().includes(query.toLocaleLowerCase())
-  const recent = recentCommitMessages(
-    history?.messages ?? [],
-    templates,
-    history?.limit ?? limits.recent,
+  const recentSearches = useSettings((state) => state.gitRecentSearches)
+  const recent = (
+    kind === 'search'
+      ? recentSearches
+      : recentCommitMessages(history?.messages ?? [], templates, history?.limit ?? limits.recent)
   ).filter(matches)
   const orderedCommon = useMemo(
     () => sortCommitTemplates(templates, history?.messages ?? [], history?.usedTemplates ?? []),
@@ -89,9 +90,12 @@ export function GitCommitHistory({
   const common = orderedCommon.filter(matches)
   const messages = [...recent, ...common]
   const groups = [
-    ...(kind === 'commit'
-      ? [{ title: t('git.recentCommitMessages'), messages: recent, offset: 0, common: false }]
-      : []),
+    {
+      title: t(kind === 'search' ? 'git.searchRecent' : 'git.recentCommitMessages'),
+      messages: recent,
+      offset: 0,
+      common: false,
+    },
     { title: t('git.commonCommitMessages'), messages: common, offset: recent.length, common: true },
   ]
   useEffect(() => {

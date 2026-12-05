@@ -64,3 +64,15 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+
+.repository-menu-items button[aria-haspopup] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.repository-menu-items button[aria-haspopup]::after {
+  content: '›';
+  flex-shrink: 0;
+  color: var(--c-muted);
+}

@@ -24,15 +24,15 @@ repository is active; switching away disposes its view and heavy data.
 | `src-tauri/src/preferences.rs` | Bounded, serialized atomic settings writes                                       |
 | `src-tauri/src/native_menu.rs` | Application, input, window and real Git/workspace menu actions                   |
 | `site/`                        | Independent product website; bounded public release/Stars APIs, no native bridge |
-| `.github/workflows/`           | Selected tag-only three-platform release                                         |
+| `.github/workflows/`           | Selected tag-only two-platform release                                           |
 | `vercel.json`                  | Main-only Vercel website build/deployment configuration                          |
-| `templates/github/`            | Inactive three-platform check/release/deployment examples                        |
+| `templates/github/`            | Inactive two-platform check/release/deployment examples                          |
 
 ## Domain boundary
 
 Migration copies Git behavior from the source project without its code editor, AI, terminal sessions or unrelated file/project services. System terminal and file-manager actions are explicit native operations. Git uses the installed Git CLI, passed argument arrays rather than interpolated shell commands. Repository paths, references and file paths are validated natively.
 
-Git actions refresh affected status/references after completion. A tab stores compact identity/view preferences; hidden views do not retain full diff or history pages. Window disposal cancels feature reads and releases resources. Multiple worktree tabs represent separate working directories even when they share Git objects.
+Git actions refresh affected status/references after completion. A tab stores compact identity/view preferences; hidden views do not retain full diffs; at most two recent graph pages share the bounded, short presentation handoff described in performance.md. Window disposal cancels feature reads and releases resources. Multiple worktree tabs represent separate working directories even when they share Git objects.
 
 Native repository open results establish canonical path identity. Confirmed path aliases are remapped
 and deduplicated in tabs/recents while retaining group, pinning and linked worktree metadata. The alias
@@ -52,9 +52,9 @@ The shell owns official Tauri window/updater integrations. Business pages use ty
 
 ## Platforms
 
-macOS uses WKWebView and native traffic lights. Windows uses WebView2 and platform caption controls; Linux needs WebKitGTK and desktop libraries. Configure regenerates native metadata for the current host. Closing the last window exits the application; no hidden tray service remains. Separate repository windows share the same product settings namespace.
+macOS uses WKWebView and native traffic lights. Windows uses WebView2 and platform caption controls. Configure regenerates native metadata for the current host. Closing the last window exits the application; no hidden tray service remains. Separate repository windows share the same product settings namespace.
 
-GitGT does not register application shortcuts. Native text editing and OS window conventions remain available. If the main window closes while a repository
+GitGT does not register application shortcuts except the explicitly requested Windows F11 fullscreen control. Native text editing and OS window conventions remain available. If the main window closes while a repository
 window remains, macOS Dock activation or a subsequent single-instance launch activates a surviving
 window. This does not create a hidden main window or a background service.
 

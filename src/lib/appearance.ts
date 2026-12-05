@@ -33,7 +33,12 @@ export async function loadAppearance(preferences: Preferences): Promise<void> {
   const dark = matchMedia('(prefers-color-scheme: dark)').matches
   const side =
     preferences.appearance === 'system' ? (dark ? 'dark' : 'light') : preferences.appearance
-  await loadPalette(selectedTheme(preferences, dark), side)
+  await Promise.all([
+    loadPalette(selectedTheme(preferences, dark), side),
+    !['system', 'custom', 'consolas'].includes(preferences.fontFamily)
+      ? import('../font-faces.css')
+      : Promise.resolve(),
+  ])
 }
 export function applyPalette(preferences: Preferences, systemDark: boolean): boolean {
   const side =

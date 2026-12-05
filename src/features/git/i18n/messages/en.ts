@@ -1,4 +1,16 @@
 export const en: Record<string, string> = {
+  'git.graph.related': 'Local branches and their remotes',
+  'git.graph.jump': 'Jump to commit',
+  'git.searchRecent': 'Recent searches',
+  'git.clearTags': 'Clear all local tags',
+  'git.clearBranches': 'Delete other local branches',
+  'git.stash.previous': 'Apply previous stash',
+  'git.cleanup.confirm': 'Delete {count} local items? This cannot be undone.',
+  'git.cleanup.forceBranches': 'Also delete unmerged branches',
+  'git.cleanup.protected': 'Retained branches',
+  'git.cleanup.unmerged': '{count} unmerged branches will be kept.',
+  'error.git.cleanupChanged': 'References changed. Review cleanup again.',
+
   'git.stageFile': 'Stage {path}',
   'git.unstageFile': 'Unstage {path}',
   'git.clearCommitMessage': 'Clear commit message',

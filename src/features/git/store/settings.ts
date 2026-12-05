@@ -4,7 +4,7 @@ import { api as shellApi } from '../../../lib/api'
 import { applyLocale, isLocale } from '../i18n'
 import preview from '../lib/gitPreviewLimits.json'
 import { DEFAULT_PREFERENCES, normalizePreferences } from '../../../lib/settings'
-import { normalizeSavedSearches } from '../../../shared/saved-searches'
+import { normalizeSavedSearches, normalizeRecentSearches } from '../../../shared/saved-searches'
 import { normalizeCommitTemplates } from '../lib/commitMessages'
 import { useUi } from './ui'
 export type GraphDensity = 'compact' | 'default' | 'comfortable'
@@ -21,6 +21,7 @@ type Settings = {
   lightweightMode: boolean
   commitMessageTemplates: string[]
   gitSearchTemplates: string[]
+  gitRecentSearches: string[]
   sidebarVisible: boolean
   graphDensity: GraphDensity
   patch: (patch: Partial<Omit<Settings, 'patch'>>) => Promise<boolean>
@@ -38,6 +39,7 @@ const defaults = {
   lightweightMode: false,
   commitMessageTemplates: [] as string[],
   gitSearchTemplates: DEFAULT_PREFERENCES.gitSearchTemplates,
+  gitRecentSearches: DEFAULT_PREFERENCES.gitRecentSearches,
   sidebarVisible: true,
   graphDensity: 'default' as GraphDensity,
 }
@@ -62,6 +64,7 @@ function normalize(raw: Record<string, unknown>) {
     lightweightMode: false,
     commitMessageTemplates: normalizeCommitTemplates(raw.commitMessageTemplates),
     gitSearchTemplates: normalizeSavedSearches(raw.gitSearchTemplates),
+    gitRecentSearches: normalizeRecentSearches(raw.gitRecentSearches),
     sidebarVisible: true,
     graphDensity: ['compact', 'default', 'comfortable'].includes(String(raw.graphDensity))
       ? (raw.graphDensity as GraphDensity)

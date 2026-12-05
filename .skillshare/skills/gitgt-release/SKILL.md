@@ -46,7 +46,7 @@ any new edits before proceeding. Do not amend other commits or use `--no-verify`
 
 Recheck the target tag remotely, create only `v<version>` on the tested commit, and push `main` and
 that one tag atomically using explicit refspecs. Never use force, `--tags`, `--follow-tags`, move/delete
-tags or create a GitHub Release manually. The selected workflow owns draft, all three target builds,
+tags or create a GitHub Release manually. The selected workflow owns draft, both target builds,
 signature checks, publication and metadata archival.
 
 Verify remote main/tag commit identities and report the workflow link. Follow its completion when

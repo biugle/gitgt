@@ -80,8 +80,6 @@ pub(crate) fn open_directory(root: &Path) -> AppResult<()> {
     let status = proc::command("open").arg(&root).status();
     #[cfg(windows)]
     let status = proc::command("explorer").arg(&root).status();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let status = proc::command("xdg-open").arg(&root).status();
     let status = status?;
     if !cfg!(windows) && !status.success() {
         return Err(AppError::c("fs.revealStatus"));
@@ -261,8 +259,6 @@ pub fn git_open_remote(
     let status = proc::command("rundll32.exe")
         .args(["url.dll,FileProtocolHandler", url.as_str()])
         .status();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let status = proc::command("xdg-open").arg(url.as_str()).status();
     if !status?.success() {
         return Err(AppError::c("fs.revealStatus"));
     }

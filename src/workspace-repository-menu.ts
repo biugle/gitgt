@@ -1,7 +1,7 @@
 import { api as shellApi, native } from './lib/api'
 import { escapeHtml as h } from './lib/settings'
 import type { Repository, Workspace } from './lib/workspace'
-import { removeGroup } from './lib/workspace'
+import { removeGroup, WORKSPACE_LIMITS } from './lib/workspace'
 import type { RepositoryKey } from './repository-copy'
 import type { Key } from './i18n'
 import type { ShellMenuItem } from './shell-menu'
@@ -43,6 +43,23 @@ export function renderGroupMenu(
     void host.save({ ...host.state(), groups })
   }
   const group = host.state().groups.find((group) => group.id === id)
+  const projects = host.state().tabs.filter((repo) => repo.groupId === id)
+  const tools = (label: RepositoryKey, open: (root: string) => Promise<void>): ShellMenuItem => ({
+    label: host.t(label),
+    disabled: !native || !projects.length,
+    action: () => {
+      if (projects[0]) void open(projects[0].root).catch(host.error)
+    },
+    ...(projects.length > 1
+      ? {
+          children: projects.map((repo) => ({
+            label: repo.name,
+            hint: repo.root,
+            action: () => void open(repo.root).catch(host.error),
+          })),
+        }
+      : {}),
+  })
   host.menu(host.groupName(id), [
     {
       label: host.t('新窗口打开'),
@@ -59,20 +76,25 @@ export function renderGroupMenu(
             .groups.map((group) => (group.id === id ? { ...group, pinned: !group.pinned } : group)),
         }),
     },
-    { label: host.t('重命名'), action: () => host.editGroup(id), disabled: id === 'default' },
+    { label: host.t('重命名'), action: () => host.editGroup(id) },
+    tools('打开项目文件夹', openRepositoryDirectory),
+    tools('打开终端', openRepositoryTerminal),
     { label: host.t('移到左边'), action: () => reorder(-1) },
     { label: host.t('移到右边'), action: () => reorder(1) },
-    {
-      label: host.t('删除分组'),
-      action: () =>
-        host.show(
-          host.t('删除分组'),
-          `<p>${h(host.t('删除分组说明'))}</p>`,
-          () => host.save(removeGroup(host.state(), id)),
-          host.t('删除'),
-        ),
-      disabled: id === 'default',
-    },
+    ...(id === 'default'
+      ? []
+      : [
+          {
+            label: host.t('删除分组'),
+            action: () =>
+              host.show(
+                host.t('删除分组'),
+                `<p>${h(host.t('删除分组说明'))}</p>`,
+                () => host.save(removeGroup(host.state(), id)),
+                host.t('删除'),
+              ),
+          },
+        ]),
   ])
 }
 export function repositoryTabsToClose(
@@ -96,7 +118,8 @@ export function repositoryTabsToClose(
 }
 export function renderRepositoryMenu(repo: Repository, recent: boolean, host: Host) {
   const groupItems = host.state().groups.map((g) => ({
-    label: `${host.t('移至分组')} · ${host.groupName(g.id)}`,
+    label: host.groupName(g.id),
+    disabled: repo.groupId === g.id,
     action: () => {
       void host.moveTab(repo.id, g.id)
     },
@@ -191,7 +214,7 @@ export function renderRepositoryMenu(repo: Repository, recent: boolean, host: Ho
           .catch((error) => host.error(error))
       },
     },
-    ...groupItems,
+    { label: host.t('移至分组'), action: () => {}, children: groupItems },
     ...(recent
       ? [
           {
@@ -216,4 +239,32 @@ export function renderRepositoryMenu(repo: Repository, recent: boolean, host: Ho
           })),
         ]),
   ])
+}
+
+export function renderGroupEditor(
+  id: string | undefined,
+  host: Pick<Host, 'state' | 't' | 'common' | 'show' | 'save'> & { newId: () => string },
+) {
+  const current = host.state().groups.find((group) => group.id === id)
+  host.show(
+    host.t(id ? '重命名' : '新建分组'),
+    `<label>${h(host.t('分组名称'))}<input class="text-input" name="name" required maxlength="100" value="${h(current?.name || '')}" autofocus></label>`,
+    async (form) => {
+      const name = String(new FormData(form).get('name') || '').trim()
+      if (!name) return
+      const state = host.state()
+      if (current)
+        await host.save({
+          ...state,
+          groups: state.groups.map((group) => (group.id === id ? { ...group, name } : group)),
+        })
+      else {
+        if (state.groups.length >= WORKSPACE_LIMITS.groups)
+          throw new Error('Maximum group count reached')
+        const group = { id: host.newId(), name }
+        await host.save({ ...state, groups: [...state.groups, group], activeGroupId: group.id })
+      }
+    },
+    host.common('应用配置'),
+  )
 }

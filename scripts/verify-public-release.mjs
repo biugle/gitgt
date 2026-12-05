@@ -35,8 +35,10 @@ if (
 if (
   update.version !== version ||
   downloads.version !== version ||
-  downloads.assets.length !== 3 ||
-  new Set(downloads.assets.map((asset) => asset.platform)).size !== 3
+  downloads.assets.length !== 2 ||
+  !['macos', 'windows'].every((platform) =>
+    downloads.assets.some((asset) => asset.platform === platform),
+  )
 )
   throw new Error('Public downloads must contain one installer per platform')
 for (const language of ['en', 'zh']) {

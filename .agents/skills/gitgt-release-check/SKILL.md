@@ -17,7 +17,7 @@ known release tags. Do not silently change it or pretend local tags establish re
 
 Review both `changes/unreleased.md` and `changes/unreleased.zh.md` against the actual change range.
 Require meaningful Chinese and English notes, correct product/repository/updater metadata, and the
-existing tag-only three-target draft/signature/public-metadata workflow. Do not print signing secrets
+existing tag-only two-target draft/signature/public-metadata workflow. Do not print signing secrets
 or require private signing material for local source verification.
 
 On an explicit local preflight/release request, run `rtk proxy pnpm check:ai`, then complete

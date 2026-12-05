@@ -454,3 +454,42 @@ Copy button now share a right-aligned 4px-gap group with bounded, selectable, to
 These source/integration checks do not constitute an actual 0.1.6 signed upgrade or fresh
 Windows/Linux GUI and installer acceptance. Platform package results are established separately
 by the version's release workflow, not inferred from local source checks.
+
+## 0.1.7 local acceptance — 2026-12-05
+
+The local source gate covers both frontend builds, locale parity, script/release contracts and native
+Git tests. Explicit OpenPGP acceptance passed using an isolated temporary keyring. Five historical
+fixture-only native cases remain excluded from the normal gate; they require their named history
+fixture and are not claimed as newly exercised. Optional full UI/copy review was not run.
+
+An optimized macOS Apple Silicon GitGT Dev 0.1.7 application (8.64 MiB, ad-hoc signed) was built and
+walked with two invented Demo repositories and local bare remotes. Actual operations included branch
+sidebar locate/direct checkout, confirmed picker checkout, remote picker locate with the popup kept
+open, tab return, remote mixed state, recent search/result global locate, tag locate/cleanup preview,
+stash preview/controls, grouped folder submenus, dark configuration/title menu and aligned Push.
+A merge conflict plus ordinary README change were visible together. Confirmed Reset All removed merge
+state and left clean main without dropping its completed commit. A GUI push to the local bare origin
+completed and its branch tip matched main. The original development preferences were restored and
+the owned Demo directories removed. No user repository or global Git configuration was modified.
+
+Native RSS displayed roughly 74–85 MB during this short walkthrough, including settings and multiple
+modal visits. It excludes OS WebView helpers. This observation is not a heap/leak proof, a Windows
+latency benchmark or a whole-app memory measurement. Bounded reads, cache eviction, cancellation,
+tracking equality and disposal were checked separately in source/runtime regressions.
+
+Current distribution supports macOS Universal and Windows x64. Windows GUI speed/caption acceptance,
+Intel macOS GUI and a real signed two-version upgrade remain target-environment checks; source or CI
+packaging does not establish them. Published historical Linux packages remain historical evidence only.
+
+The final source results are 78 frontend suites / 287 tests, 31 script tests, and 174 regular native
+tests, plus the explicit OpenPGP acceptance above. The 32-KiB desktop startup, 512-KiB runtime,
+48-KiB website and 1-MiB screenshot gates passed. Local AI consistency passed; 42 advisory unused
+candidates were retained rather than deleting stable contracts to make the report empty.
+
+Requirement coverage: rounded surfaces/title notices and path opening; selected-group defaults,
+rename/nested group tools and default-group protection; Windows three-control/F11 state tests;
+bilingual product copy and two-target release contracts; Reset/Undo/previous-stash menu routes;
+Push mapping/tracking; fetch-tags default off; branch/tag/search navigation and recent searches;
+three-state/filter fallback; portable settings/identity/text/groups/system Actions; guarded clear
+operations and their entrypoints; title-menu integration; bounded history handoff/layout reuse and
+independent native tip verification. Implementation details live in spec.md and owning domain docs.

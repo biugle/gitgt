@@ -5,7 +5,7 @@ export function nativeMenuLabels(locale: Locale) {
   const t = (key: Key) => translate(locale, key)
   return {
     file: repositoryText(locale, '文件'),
-    repositories: repositoryText(locale, '仓库'),
+    repositories: t('主页'),
     open_local: repositoryText(locale, '打开本地仓库'),
     clone: repositoryText(locale, '克隆仓库'),
     init: repositoryText(locale, '创建本地仓库'),
@@ -17,6 +17,7 @@ export function nativeMenuLabels(locale: Locale) {
     files: repositoryText(locale, '文件状态'),
     history: repositoryText(locale, '历史'),
     settings: t('设置'),
+    restart: repositoryText(locale, '重启应用'),
     updates: t('检查更新'),
     about: t('关于'),
     quit: t('退出'),

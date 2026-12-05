@@ -44,6 +44,7 @@ let sharedPreferenceEpoch = 0
 let dismissDialog: (() => void) | undefined
 let disposeSelects: (() => void) | undefined
 let settingsRenderer: typeof import('./views/settings').renderSettings | undefined
+let settingsControls: typeof import('./views/settings').bindAppearanceControls | undefined
 let settingsLoading: Promise<void> | undefined
 let preferences = { ...DEFAULT_PREFERENCES }
 let info: AppInfo = {
@@ -69,7 +70,9 @@ let updaterLoading: Promise<import('./shell-updates').ShellUpdates> | undefined
 let configurationRenderer: typeof import('./configuration-dialog').configurationDialog | undefined
 let configurationUrl = ''
 let transferBusy = false
-let transferMessage: Key | null = null
+let importedDocument: unknown
+let importedActions: import('./lib/config-transfer').PortableActions | undefined
+let importedActionsRevision = ''
 let importedGitPreferences: Record<string, string> | undefined
 let importedPreferences: Preferences | null = null
 let resetRequested = false
@@ -299,7 +302,11 @@ function browserFullscreenSupported(): boolean {
   )
 }
 function windowButtons(): string {
-  return (['minimize', 'maximize', 'fullscreen', 'close'] as const)
+  return (
+    info.platform === 'windows'
+      ? (['minimize', 'maximize', 'close'] as const)
+      : (['minimize', 'maximize', 'fullscreen', 'close'] as const)
+  )
     .map((action) => {
       const disabled =
         !native &&
@@ -354,6 +361,7 @@ function render() {
     settingsLoading = import('./views/settings')
       .then((module) => {
         settingsRenderer = module.renderSettings
+        settingsControls = module.bindAppearanceControls
         if (!lifecycle.signal.aborted && page === 'settings') render()
       })
       .catch((error) => repositoryShell.error(error))
@@ -364,8 +372,8 @@ function render() {
   root.innerHTML = `<a class="skip-link" href="#main-content">${h(t('跳到内容'))}</a>
     <header class="titlebar ${info.platform === 'macos' ? 'mac' : ''}" data-tauri-drag-region><button class="window-title" data-title title="${h(repositoryText(preferences.locale, '标题操作'))}">${name}</button><span class="titlebar-page" data-tauri-drag-region>${h(t(PAGE_LABELS[page]))}</span><span class="operation-title" role="status" aria-live="polite"></span><div class="titlebar-actions"><button class="icon-button" data-home aria-label="${h(t('欢迎'))}" title="${h(t('欢迎'))}">${icon('home', 15)}</button><button class="icon-button" data-restart aria-label="${h(repositoryText(preferences.locale, '重启应用'))}" title="${h(native ? repositoryText(preferences.locale, '重启应用') : t('仅桌面可用'))}" ${native ? '' : 'disabled'}>${icon('refresh', 15)}</button><button class="icon-button" data-shell-settings aria-label="${h(t('设置'))}" title="${h(t('设置'))}">${icon('settings', 15)}</button></div>${info.platform !== 'macos' ? `<div class="window-controls">${windowButtons()}</div>` : ''}</header>
     ${repositoryShell.chrome(page)}
-    <div class="workspace"><main id="main-content" tabindex="-1" class="${page === 'repository' ? 'repository-main' : ''}">${page === 'welcome' ? repositoryShell.welcome() : page === 'repository' ? '<div id="git-host"></div>' : settingsRenderer ? settingsRenderer({ preferences, info, section: settingsPage, loadFailed, updateState, updateVersion, updateDate: updater?.date() ?? '', updateNotes: updater?.notes(preferences.locale) ?? '', updateProgress, transferBusy, transferMessage, configurationUrl }) : `<div class="git-loading" role="status">${h(repositoryText(preferences.locale, '加载中'))}</div>`}</main></div>
-    <footer class="statusbar"><div class="statusbar-left"><div id="save-status" role="status" aria-live="polite"></div><button class="button primary" data-install-update ${updateState === 'downloaded' ? '' : 'hidden'}>${h(repositoryText(preferences.locale, '安装更新'))}</button></div><div class="statusbar-right"><span>${info.platform === 'macos' ? 'macOS' : info.platform === 'windows' ? 'Windows' : info.platform === 'linux' ? 'Linux' : 'Web'}</span><span data-memory></span></div></footer>${configurationDialog()}`
+    <div class="workspace"><main id="main-content" tabindex="-1" class="${page === 'repository' ? 'repository-main' : ''}">${page === 'welcome' ? repositoryShell.welcome() : page === 'repository' ? '<div id="git-host"></div>' : settingsRenderer ? settingsRenderer({ preferences, info, section: settingsPage, loadFailed, updateState, updateVersion, updateDate: updater?.date() ?? '', updateNotes: updater?.notes(preferences.locale) ?? '', updateProgress, transferBusy, configurationUrl }) : `<div class="git-loading" role="status">${h(repositoryText(preferences.locale, '加载中'))}</div>`}</main></div>
+    <footer class="statusbar"><div class="statusbar-left"><div id="save-status" role="status" aria-live="polite"></div><button class="button primary" data-install-update ${updateState === 'downloaded' ? '' : 'hidden'}>${h(repositoryText(preferences.locale, '安装更新'))}</button></div><div class="statusbar-right"><span>${info.platform === 'macos' ? 'macOS' : info.platform === 'windows' ? 'Windows' : 'Web'}</span><span data-memory></span></div></footer>${configurationDialog()}`
   renderedSettingsSection = page === 'settings' ? settingsPage : null
   const restoreScroll = () => {
     const scroll = root.querySelector<HTMLElement>('.settings-scroll')
@@ -400,11 +408,6 @@ function render() {
     event.preventDefault()
     root.querySelector<HTMLElement>('#main-content')?.focus()
   })
-  root
-    .querySelectorAll<HTMLElement>('[data-page]')
-    .forEach((button) =>
-      button.addEventListener('click', () => navigate(button.dataset.page as Page)),
-    )
   root.querySelectorAll<HTMLElement>('[data-section]').forEach((button) =>
     button.addEventListener('click', () => {
       settingsPage = routeFromHash('#/settings/' + button.dataset.section).section
@@ -412,68 +415,7 @@ function render() {
       render()
     }),
   )
-  root.querySelectorAll<HTMLElement>('[data-theme-choice]').forEach((button) =>
-    button.addEventListener('click', () => {
-      void patch({ theme: button.dataset.themeChoice as Preferences['theme'] })
-    }),
-  )
-  root.querySelectorAll<HTMLElement>('[data-switch]').forEach((button) =>
-    button.addEventListener('click', () => {
-      if (!button.hasAttribute('disabled'))
-        void patch({ [button.dataset.switch!]: !preferences[button.dataset.switch!] })
-    }),
-  )
-  root
-    .querySelector<HTMLSelectElement>('[data-date-format]')
-    ?.addEventListener('change', (event) => {
-      void patch({ dateFormat: (event.target as HTMLSelectElement).value })
-    })
-  root.querySelector<HTMLSelectElement>('[data-language]')?.addEventListener('change', (event) => {
-    void patch({ locale: (event.target as HTMLSelectElement).value as Preferences['locale'] })
-  })
-  root.querySelectorAll<HTMLSelectElement>('[data-preference]').forEach((select) =>
-    select.addEventListener('change', () => {
-      const key = select.dataset.preference!
-      void patch({
-        [key]: ['fontSize', 'fontWeight', 'uiFontSize', 'uiFontWeight'].includes(key)
-          ? Number(select.value)
-          : select.value,
-      })
-    }),
-  )
-  root
-    .querySelectorAll<HTMLElement>('[data-font-choice]')
-    .forEach((button) =>
-      button.addEventListener(
-        'click',
-        () => void patch({ fontFamily: button.dataset.fontChoice! }),
-      ),
-    )
-  root.querySelectorAll<HTMLElement>('[data-palette]').forEach((button) =>
-    button.addEventListener(
-      'click',
-      () =>
-        void patch({
-          [button.dataset.paletteSide === 'dark' ? 'themeDark' : 'themeLight']:
-            button.dataset.palette!,
-          appearance: button.dataset.paletteSide === 'dark' ? 'dark' : 'light',
-        }),
-    ),
-  )
-  root.querySelectorAll<HTMLElement>('[data-stepper]').forEach((button) =>
-    button.addEventListener('click', () => {
-      const field = button.dataset.stepper as 'fontSize' | 'uiFontSize',
-        delta = Number(button.dataset.delta),
-        min = field === 'fontSize' ? 10 : 11,
-        max = field === 'fontSize' ? 24 : 16
-      void patch({ [field]: Math.max(min, Math.min(max, preferences[field] + delta)) })
-    }),
-  )
-  root
-    .querySelector<HTMLInputElement>('[data-custom-font]')
-    ?.addEventListener('change', (event) => {
-      void patch({ customFont: (event.target as HTMLInputElement).value })
-    })
+  settingsControls?.(root, preferences, patch)
   root.querySelector('[data-export]')?.addEventListener('click', () => {
     void exportSettings()
   })
@@ -496,30 +438,50 @@ function render() {
   })
   root.querySelector('[data-dialog-cancel]')?.addEventListener('click', closeConfigurationDialog)
   root.querySelector('[data-dialog-apply]')?.addEventListener('click', async () => {
+    if (transferBusy) return
     const wasReset = resetRequested
     const gitPreferences = root.querySelector<HTMLInputElement>('[name=importGit]')?.checked
       ? importedGitPreferences
       : undefined
-    const next = resetRequested
-      ? { ...DEFAULT_PREFERENCES, workspace: repositoryShell.state }
-      : importedPreferences
-    if (next) {
-      if (gitPreferences) {
-        try {
-          await api.importGitPreferences(gitPreferences)
-        } catch (error) {
-          repositoryShell.error(error)
-          return
-        }
-      }
+    transferBusy = true
+    try {
+      const { applyConfiguration } = await import('./configuration-apply')
+      const skipped = await applyConfiguration({
+        reset: wasReset,
+        document: importedDocument,
+        preferences,
+        workspace: repositoryShell.state,
+        git: gitPreferences,
+        actions: importedActions,
+        revision: importedActionsRevision,
+        actionsSaved: (revision) => {
+          importedActionsRevision = revision
+        },
+        platform: info.platform,
+        native,
+        loadFailed,
+        save: (next) => patch(next, true),
+        saveError: t('保存失败'),
+      })
       importedPreferences = null
       importedGitPreferences = undefined
+      importedActions = undefined
+      importedDocument = undefined
       resetRequested = false
-      transferMessage = null
-      const saved = await patch(next, true)
-      transferMessage = saved ? (wasReset ? null : '配置已导入') : '保存失败'
+      const { notify } = await import('./shared/notice')
+      notify(
+        t(skipped ? '配置已导入脚本已跳过' : wasReset ? '配置已恢复' : '配置已导入'),
+        skipped ? 'warning' : 'success',
+      )
       render()
       root.querySelector<HTMLElement>(dialogOrigin)?.focus({ preventScroll: true })
+    } catch (error) {
+      repositoryShell.error(error)
+    } finally {
+      transferBusy = false
+      render()
+      if (!importedPreferences && !resetRequested)
+        root.querySelector<HTMLElement>(dialogOrigin)?.focus({ preventScroll: true })
     }
   })
   let focusRestored = false
@@ -549,6 +511,25 @@ function render() {
     dialog.addEventListener('cancel', closeConfigurationDialog)
     dismissDialog = presentDialog(dialog)
   }
+  root.querySelector('[data-title]')?.addEventListener('contextmenu', (event) => {
+    event.preventDefault()
+    void import('./title-menu').then(({ titleMenu }) =>
+      titleMenu({
+        name: info.name,
+        locale: preferences.locale,
+        native,
+        git: page === 'repository',
+        labels: gitMenuLabels,
+        enabled: gitMenuEnabled,
+        action: handleMenuAction,
+        menu: (title, items) =>
+          repositoryShell.menu(title, items, undefined, {
+            x: (event as MouseEvent).clientX,
+            y: (event as MouseEvent).clientY,
+          }),
+      }),
+    )
+  })
   root.querySelector('[data-update]')?.addEventListener('click', () => {
     void (updateState === 'available' ? downloadUpdate() : checkUpdate())
   })
@@ -557,7 +538,8 @@ function render() {
     .forEach((button) => button.addEventListener('click', () => void installUpdate()))
   root.querySelectorAll<HTMLElement>('[data-window]').forEach((button) =>
     button.addEventListener('click', () => {
-      void windowAction(button.dataset.window as Icon)
+      if (info.platform !== 'windows' || button.dataset.window !== 'maximize')
+        void windowAction(button.dataset.window as Icon)
     }),
   )
 }
@@ -575,6 +557,8 @@ function configurationDialog(): string {
 function closeConfigurationDialog() {
   importedGitPreferences = undefined
   importedPreferences = null
+  importedDocument = undefined
+  importedActions = undefined
   resetRequested = false
   render()
   root.querySelector<HTMLElement>(dialogOrigin)?.focus({ preventScroll: true })
@@ -582,18 +566,23 @@ function closeConfigurationDialog() {
 async function stageImport(read: () => Promise<unknown | null>) {
   if (transferBusy) return
   transferBusy = true
-  transferMessage = null
   render()
   try {
-    const { importDocument, importGitPreferences } = await import('./lib/config-transfer')
+    const { mergeImportedPreferences, importGitPreferences, importActions } =
+      await import('./lib/config-transfer')
     configurationRenderer = (await import('./configuration-dialog')).configurationDialog
     const value = await read()
     if (value !== null) {
-      importedPreferences = importDocument(value)
+      importedDocument = value
+      importedPreferences = mergeImportedPreferences(value, preferences)
+      importedActions = importActions(value)
+      if (importedActions?.platform === info.platform && native)
+        importedActionsRevision = (await api.exportActions()).revision
       importedGitPreferences = importGitPreferences(value)
     }
   } catch {
-    transferMessage = '配置导入失败'
+    const { notify } = await import('./shared/notice')
+    notify(t('配置导入失败'), 'error')
   } finally {
     transferBusy = false
     render()
@@ -602,7 +591,6 @@ async function stageImport(read: () => Promise<unknown | null>) {
 async function exportSettings() {
   if (transferBusy) return
   transferBusy = true
-  transferMessage = null
   render()
   try {
     const { exportDocument } = await import('./lib/config-transfer')
@@ -615,13 +603,16 @@ async function exportSettings() {
           root.querySelector<HTMLInputElement>('[name=exportGit]')?.checked && native
             ? await api.exportGitPreferences()
             : undefined,
+          native
+            ? { platform: info.platform, actions: (await api.exportActions()).actions }
+            : undefined,
         ),
         t('导出配置'),
       )
     )
-      transferMessage = '配置已导出'
+      (await import('./shared/notice')).notify(t('配置已导出'), 'success')
   } catch {
-    transferMessage = '配置导出失败'
+    ;(await import('./shared/notice')).notify(t('配置导出失败'), 'error')
   } finally {
     transferBusy = false
     render()
@@ -647,28 +638,22 @@ async function restartApplication() {
 }
 
 async function windowAction(action: Icon) {
-  if (!native) {
-    if (action === 'fullscreen' && browserFullscreenSupported() && !browserFullscreenDenied) {
-      try {
-        if (document.fullscreenElement) await document.exitFullscreen()
-        else await document.documentElement.requestFullscreen()
-      } catch {
-        browserFullscreenDenied = true
-        render()
-        root.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
-      }
-    }
+  if (
+    !native &&
+    action === 'fullscreen' &&
+    (!browserFullscreenSupported() || browserFullscreenDenied)
+  )
     return
-  }
-  const { getCurrentWindow } = await import('@tauri-apps/api/window')
-  const window = getCurrentWindow()
-  if (action === 'minimize') await window.minimize()
-  if (action === 'maximize') await window.toggleMaximize()
-  if (action === 'close') {
-    await pendingSave.catch(() => {})
-    await window.close()
-  }
-  if (action === 'fullscreen') await window.setFullscreen(!(await window.isFullscreen()))
+  const controls = await import('./window-controls')
+  await controls.windowAction(
+    action,
+    () => pendingSave.catch(() => {}),
+    () => {
+      browserFullscreenDenied = true
+      render()
+      root.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
+    },
+  )
 }
 
 function updates() {
@@ -701,6 +686,22 @@ async function installUpdate() {
   await (await updates()).install()
 }
 
+function handleMenuAction(action: string) {
+  if (action === 'shell:restart') {
+    void restartApplication()
+    return
+  }
+  if (action === 'shell:about' || action === 'shell:update') {
+    settingsPage = 'about'
+    navigate('settings')
+    if (action === 'shell:update') void checkUpdate()
+  } else if (action === 'shell:new-window')
+    void api.newBlankWindow().catch((error) => repositoryShell.error(error))
+  else if (action === 'shell:hide')
+    void api.hideApplication().catch((error) => repositoryShell.error(error))
+  else if (action === 'shell:close-window') void windowAction('close')
+  else repositoryShell.handleMenu(action)
+}
 // Tauri owns drag and platform-specific double-click behavior for these regions.
 // Re-registering those gestures would drag/toggle the same native window twice.
 colorScheme.addEventListener(
@@ -759,6 +760,12 @@ async function start() {
   document.title = info.name
   applyAppearance()
   render()
+  if (native && info.platform === 'windows')
+    void import('./window-controls')
+      .then(({ installWindowsChrome }) =>
+        installWindowsChrome(lifecycle.signal, root, (action) => void windowAction(action)),
+      )
+      .catch((error) => repositoryShell.error(error))
   if (!loadFailed)
     void import('./configuration-runtime').then(({ installConfigurationRuntime }) => {
       if (!lifecycle.signal.aborted) installConfigurationRuntime(lifecycle.signal, root, patch)
@@ -804,18 +811,6 @@ window.addEventListener(
   (event) => repositoryShell.error((event as CustomEvent<string>).detail),
   { signal: lifecycle.signal },
 )
-window.addEventListener(
-  'gitgt:operation',
-  (event) => {
-    const text = (event as CustomEvent<string>).detail
-    const label = root.querySelector<HTMLElement>('.operation-title')
-    if (label) {
-      label.textContent = text
-      label.title = text
-    }
-  },
-  { signal: lifecycle.signal },
-)
 void import('./runtime-status').then(({ installRuntimeStatus }) => {
   if (!lifecycle.signal.aborted) installRuntimeStatus(lifecycle.signal, root)
 })
@@ -834,16 +829,7 @@ if (native)
     if (lifecycle.signal.aborted) offPreferences()
     else unlistenPreferences = offPreferences
     const off = await listen<string>('shell-menu', (event) => {
-      if (event.payload === 'shell:about' || event.payload === 'shell:update') {
-        settingsPage = 'about'
-        navigate('settings')
-        if (event.payload === 'shell:update') void checkUpdate()
-      } else if (event.payload === 'shell:new-window')
-        void api.newBlankWindow().catch((error) => repositoryShell.error(error))
-      else if (event.payload === 'shell:hide')
-        void api.hideApplication().catch((error) => repositoryShell.error(error))
-      else if (event.payload === 'shell:close-window') void windowAction('close')
-      else repositoryShell.handleMenu(event.payload)
+      handleMenuAction(event.payload)
     })
     if (lifecycle.signal.aborted) off()
     else unlistenMenu = off

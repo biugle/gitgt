@@ -1,4 +1,16 @@
 export const ru: Record<string, string> = {
+  'git.graph.related': 'Локальные ветки и отслеживаемые удалённые',
+  'git.graph.jump': 'Перейти к коммиту',
+  'git.searchRecent': 'Недавние поиски',
+  'git.clearTags': 'Удалить все локальные теги',
+  'git.clearBranches': 'Удалить остальные локальные ветки',
+  'git.stash.previous': 'Применить последний stash',
+  'git.cleanup.confirm': 'Удалить {count} локальных записей? Отменить нельзя.',
+  'git.cleanup.forceBranches': 'Также удалить неслитые ветки',
+  'git.cleanup.protected': 'Сохранённые ветки',
+  'git.cleanup.unmerged': 'Будет сохранено {count} неслитых веток.',
+  'error.git.cleanupChanged': 'Ссылки изменились. Проверьте очистку ещё раз.',
+
   'git.stageFile': 'Индексировать {path}',
   'git.unstageFile': 'Убрать {path} из индекса',
   'git.clearCommitMessage': 'Очистить сообщение коммита',
