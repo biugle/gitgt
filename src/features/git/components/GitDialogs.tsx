@@ -10,6 +10,7 @@ import { Checkbox } from './Checkbox'
 import { reportGitError } from '../lib/gitErrors'
 import { SettingsChoices, settingsInput as field } from './SettingsControls'
 import { GitStashBrowser } from './GitStashBrowser'
+import { dismissOnBackdrop } from './dialogBackdrop'
 
 export type GitDialog =
   | {
@@ -236,7 +237,7 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4"
-      onMouseDown={close}
+      onMouseDown={(event) => dismissOnBackdrop(event, close)}
     >
       <form
         ref={ref}

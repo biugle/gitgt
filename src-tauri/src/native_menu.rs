@@ -291,15 +291,6 @@ pub fn build(
             &action(
                 app,
                 labels,
-                "git:pop",
-                "pop",
-                "Pop stash",
-                git_enabled,
-                None,
-            )?,
-            &action(
-                app,
-                labels,
                 "git:continue",
                 "continue",
                 "Continue current operation",

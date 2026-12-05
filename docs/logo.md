@@ -56,3 +56,5 @@ platform size variants.
 Geometry checks cover equal padding, circle intersections, ratios and the centered crossbar.
 Visually inspect exports at 16, 32 and 128 pixels. Export checks validate icon assets, not a signed
 installer or platform GUI acceptance.
+
+After standard Tauri icon generation, run `pnpm icons:windows` with Python 3 and Pillow available as development tools. It preserves existing ICO frames and adds 20, 40, 56, 72, 80, 88, 96, 104, 112, 120, 128 and 192 pixel frames from the canonical 256-pixel PNG, covering common taskbar DPI scales. Source checks require these sizes. Pillow is not a desktop or website dependency.

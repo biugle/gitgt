@@ -1,6 +1,6 @@
 {
   "name": "gitgt",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -34,7 +34,8 @@
     "check:unused": "pnpm dlx knip@6.50.0 --no-progress",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "app:build:dev": "node scripts/native.mjs build --development"
+    "app:build:dev": "node scripts/native.mjs build --development",
+    "icons:windows": "python3 scripts/windows-icons.py"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.0",

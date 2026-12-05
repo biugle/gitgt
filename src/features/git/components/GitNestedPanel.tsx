@@ -8,6 +8,7 @@ import { reportGitError } from '../lib/gitErrors'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Icon } from './Icon'
 import { settingsButton, settingsInput } from './SettingsControls'
+import { dismissOnBackdrop } from './dialogBackdrop'
 
 export default function GitNestedPanel({
   root,
@@ -218,9 +219,7 @@ export default function GitNestedPanel({
       {draft ? (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4"
-          onMouseDown={() => {
-            if (!busy) setDraft(null)
-          }}
+          onMouseDown={(event) => dismissOnBackdrop(event, () => setDraft(null), !busy)}
         >
           <form
             role="dialog"

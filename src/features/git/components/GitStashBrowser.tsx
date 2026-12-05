@@ -1,5 +1,4 @@
 import { VirtualList } from './VirtualList'
-import { Checkbox } from './Checkbox'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, errorCode, type GitFile, type GitStashEntry } from '../lib/ipc'
 import { budget } from '../lib/memoryBudget'
@@ -16,6 +15,7 @@ import { settingsButton } from './SettingsControls'
 import { performStashAction, applyPreviousStash } from '../lib/gitStashActions'
 
 import { isImagePath } from '../lib/gitImages'
+import { dismissOnBackdrop } from './dialogBackdrop'
 const GitCleanupDialog = lazy(() => import('./GitCleanupDialog'))
 const GitImagePreview = lazy(() => import('./GitImagePreview'))
 type Source = { sha: string; parent: string | null }
@@ -24,7 +24,6 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
   const t = useT(),
     busy = useGit((state) => Boolean(state.busy))
   const [cleanup, setCleanup] = useState(false)
-  const [keep, setKeep] = useState(true)
   const [entries, setEntries] = useState<GitStashEntry[]>([]),
     [selected, setSelected] = useState(''),
     [more, setMore] = useState(false),
@@ -183,16 +182,15 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   }, [locked, onClose])
-  const action = async (entry: GitStashEntry, kind: 'apply' | 'delete' | 'pop') => {
+  const action = async (entry: GitStashEntry, kind: 'apply' | 'delete') => {
     if (locked) return
     setRunning(true)
     try {
-      if (kind === 'pop') {
-        if (await useGit.getState().popStash(root, entry.sha)) {
-          onClose()
-          return
-        }
-      } else if (!(await performStashAction(root, entry, kind))) return
+      if (!(await performStashAction(root, entry, kind))) return
+      if (kind === 'apply') {
+        onClose()
+        return
+      }
       setReload((value) => value + 1)
     } finally {
       setRunning(false)
@@ -215,7 +213,7 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
         {
           label: t('git.stash.apply'),
           disabled: locked,
-          onClick: () => void action(menu.entry, keep ? 'apply' : 'pop'),
+          onClick: () => void action(menu.entry, 'apply'),
         },
         {
           label: t('git.stash.delete'),
@@ -229,9 +227,7 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-5"
       data-shortcut-dialog
-      onMouseDown={() => {
-        if (!locked) onClose()
-      }}
+      onMouseDown={(event) => dismissOnBackdrop(event, onClose, !locked)}
     >
       <div
         role="dialog"
@@ -355,22 +351,11 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
               {t('common.close')}
             </span>
           </button>
-          <label className="mr-auto flex min-w-0 max-w-full items-center gap-2 text-xs">
-            <Checkbox
-              checked={keep}
-              onChange={setKeep}
-              label={t('git.stash.keepAfterApply')}
-              disabled={locked}
-            />
-            <span className="git-label-two min-w-0" title={t('git.stash.keepAfterApply')}>
-              {t('git.stash.keepAfterApply')}
-            </span>
-          </label>
           <button
             className={`${settingsButton} git-button-primary`}
             disabled={locked || !entry}
             onClick={() => {
-              if (entry) void action(entry, keep ? 'apply' : 'pop')
+              if (entry) void action(entry, 'apply')
             }}
           >
             <span className="min-w-0 truncate" title={t('git.stash.apply')}>

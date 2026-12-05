@@ -221,3 +221,5 @@ existing global choice remains authoritative.
 Optional packaged font-face CSS loads only after a packaged font is selected; system/custom/installed fonts need no bundled font declaration. Appearance controls load with Settings, keeping the first shell render within its existing budget.
 
 Portable import restores exported group order/pinning, appends unmentioned local groups and preserves project membership. Imports without group data retain the local group order. Backup stays disabled on a device without a selected local backup folder.
+
+Repository scanning has a three-column import table: selection, project identity/path and destination group. A second read-only summary is required before one preference save. Cancel leaves records untouched; no repositories are mounted or Git data modified. Existing projects are excluded by working-directory identity across tabs and saved records. The table header toggles all choices, with a mixed state for partial selection. Imports never regroup existing projects; a concurrent duplicate is refused before saving. Selection is bounded by the existing recent-record capacity.

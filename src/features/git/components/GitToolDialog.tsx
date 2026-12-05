@@ -3,6 +3,7 @@ import { useT } from '../i18n'
 import { useUi } from '../store/ui'
 import { Icon } from './Icon'
 import { settingsButton } from './SettingsControls'
+import { dismissOnBackdrop } from './dialogBackdrop'
 
 /** Transient tools share modal geometry and native keyboard conventions. */
 export function GitToolDialog({
@@ -34,7 +35,16 @@ export function GitToolDialog({
     }
   }, [])
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5"
+      onMouseDown={(event) =>
+        dismissOnBackdrop(
+          event,
+          onClose,
+          !busy && !useUi.getState().confirmReq && !useUi.getState().promptReq,
+        )
+      }
+    >
       <div
         ref={dialog}
         role="dialog"

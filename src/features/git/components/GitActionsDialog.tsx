@@ -8,6 +8,7 @@ import { reportGitError } from '../lib/gitErrors'
 import defaults from '../lib/gitActionDefaults.json'
 import { Icon } from './Icon'
 import { settingsInput, settingsButton } from './SettingsControls'
+import { dismissOnBackdrop } from './dialogBackdrop'
 
 export function GitActionsDialog({
   root,
@@ -103,6 +104,9 @@ export function GitActionsDialog({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5"
       data-shortcut-dialog
+      onMouseDown={(event) =>
+        dismissOnBackdrop(event, onClose, !locked && !useUi.getState().confirmReq)
+      }
     >
       <div
         role="dialog"

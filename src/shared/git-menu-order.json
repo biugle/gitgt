@@ -1,0 +1,131 @@
+[
+  {
+    "id": "git:commit",
+    "key": "commit"
+  },
+  {
+    "id": "git:pull",
+    "key": "pull"
+  },
+  {
+    "id": "git:push",
+    "key": "push"
+  },
+  {
+    "id": "git:fetch",
+    "key": "fetch"
+  },
+  {
+    "id": "",
+    "key": "",
+    "separator": true
+  },
+  {
+    "id": "git:branch",
+    "key": "branch"
+  },
+  {
+    "id": "git:stash",
+    "key": "stash"
+  },
+  {
+    "id": "git:reset",
+    "key": "reset"
+  },
+  {
+    "id": "git:tag",
+    "key": "tag"
+  },
+  {
+    "id": "shell:worktree",
+    "key": "worktree"
+  },
+  {
+    "id": "git:refresh",
+    "key": "refresh"
+  },
+  {
+    "id": "git:undo",
+    "key": "undo_commit"
+  },
+  {
+    "id": "git:apply-stash",
+    "key": "apply_stash"
+  },
+  {
+    "id": "git:clear-stash",
+    "key": "clear_stash"
+  },
+  {
+    "id": "git:clear-tags",
+    "key": "clear_tags"
+  },
+  {
+    "id": "git:clear-branches",
+    "key": "clear_branches"
+  },
+  {
+    "id": "",
+    "key": "",
+    "separator": true
+  },
+  {
+    "id": "git:continue",
+    "key": "continue"
+  },
+  {
+    "id": "git:skip",
+    "key": "skip"
+  },
+  {
+    "id": "git:abort",
+    "key": "abort"
+  },
+  {
+    "id": "git:conflicts",
+    "key": "conflicts",
+    "children": [
+      {
+        "id": "git:mark-resolved",
+        "key": "mark_resolved"
+      },
+      {
+        "id": "git:resolve-theirs",
+        "key": "resolve_theirs"
+      },
+      {
+        "id": "git:resolve-ours",
+        "key": "resolve_ours"
+      },
+      {
+        "id": "git:resolve-both",
+        "key": "resolve_both"
+      }
+    ]
+  },
+  {
+    "id": "git:flow",
+    "key": "flow"
+  },
+  {
+    "id": "git:lfs",
+    "key": "lfs"
+  },
+  {
+    "id": "git:repair",
+    "key": "repair"
+  },
+  {
+    "id": "git:recover",
+    "key": "recover"
+  },
+  {
+    "id": "",
+    "key": "",
+    "separator": true
+  },
+  {
+    "id": "git:git-settings",
+    "key": "git_settings"
+  }
+]

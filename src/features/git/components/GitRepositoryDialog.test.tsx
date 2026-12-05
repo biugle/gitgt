@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { GitRepositoryDialog } from './GitRepositoryDialog'
-import { api, type GitBranchPage } from '../lib/ipc'
+import { api, type GitBranchPage, type GitRepositoryRefs } from '../lib/ipc'
 import { useGit } from '../store/git'
 import { applyLocale, t } from '../i18n'
 it('keeps the same focused search input and caret through debounced branch reads', async () => {
@@ -75,6 +75,51 @@ it('keeps the same focused search input and caret through debounced branch reads
     expect(document.activeElement).toBe(input)
     expect(input.value).toBe('feature')
     expect(input.selectionStart).toBe(3)
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useGit.setState(initial, true)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('closes the push dialog on its backdrop but not when pressing inside the panel', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  const initial = useGit.getState()
+  useGit.setState({ busy: null })
+  const refs: GitRepositoryRefs = {
+    head: 'a'.repeat(40),
+    current: 'main',
+    tagSnapshot: '',
+    remotes: [],
+    refs: [{ name: 'main', kind: 'local', sha: 'a'.repeat(40), upstream: '' }],
+  }
+  vi.spyOn(api, 'gitRepositoryRefs').mockResolvedValue(refs)
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const close = vi.fn()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitRepositoryDialog root="/close-test" mode="push" onClose={close} onChanged={() => {}} />,
+      ),
+    )
+    const backdrop = host.querySelector<HTMLElement>('[data-shortcut-dialog]')!
+    const panel = host.querySelector<HTMLElement>('[role="dialog"]')!
+    await act(async () => panel.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+    expect(close).not.toHaveBeenCalled()
+    await act(async () => backdrop.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+    expect(close).toHaveBeenCalledOnce()
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

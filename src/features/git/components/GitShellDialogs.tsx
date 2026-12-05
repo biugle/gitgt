@@ -3,6 +3,7 @@ import { useUi } from '../store/ui'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
 import { settingsButton, settingsInput } from './SettingsControls'
+import { dismissOnBackdrop } from './dialogBackdrop'
 export function GitShellDialogs() {
   const confirm = useUi((s) => s.confirmReq),
     prompt = useUi((s) => s.promptReq),
@@ -44,6 +45,12 @@ export function GitShellDialogs() {
         <div
           className="fixed inset-0 z-[110] flex items-center justify-center bg-black/35 p-6"
           data-shortcut-dialog
+          onMouseDown={(event) =>
+            dismissOnBackdrop(event, () => {
+              if (prompt) useUi.getState().answerPrompt(null)
+              else useUi.getState().answerConfirm(false)
+            })
+          }
         >
           <div
             ref={ref}

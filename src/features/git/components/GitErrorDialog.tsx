@@ -4,6 +4,7 @@ import { useT } from '../i18n'
 import { copyText } from '../lib/clipboard'
 import { Icon } from './Icon'
 import { settingsButton } from './SettingsControls'
+import { dismissOnBackdrop } from './dialogBackdrop'
 
 export function GitErrorDialog() {
   const t = useT()
@@ -35,9 +36,7 @@ export function GitErrorDialog() {
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/35 p-6"
       data-shortcut-dialog
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) close()
-      }}
+      onMouseDown={(event) => dismissOnBackdrop(event, close)}
     >
       <div
         role="dialog"

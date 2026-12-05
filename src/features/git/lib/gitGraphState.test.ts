@@ -11,6 +11,9 @@ import {
   retainGitGraph,
   takeGitGraph,
   clearGitGraphHandoffs,
+  revealGitJumpRef,
+  gitGraphJumpRefs,
+  gitJumpFallbacks,
 } from './gitGraphState'
 import { budget } from './memoryBudget'
 import type { GitGraphPage } from './ipc'
@@ -28,6 +31,42 @@ const page = (offset: number, count: number, name = 'ref'): GitGraphPage => ({
   snapshot: '',
   hasMore: true,
   total: null,
+})
+it('keeps unrelated visibility unchanged while proving the smallest jump fallback', () => {
+  const current = {
+    scope: 'current' as const,
+    branch: '',
+    remoteSource: 'origin',
+    remoteMode: 'none' as const,
+    tagMode: 'none' as const,
+    search: '',
+  }
+  const local = gitJumpFallbacks(current, { name: 'feature', kind: 'local' })
+  expect(local).toEqual([{ ...current, scope: 'all' }])
+  const remote = gitJumpFallbacks(current, { name: 'upstream/feature', kind: 'remote' })
+  expect(remote.every((view) => view.tagMode === 'none')).toBe(true)
+  expect(remote.at(-1)?.remoteMode).toBe('all')
+  const tag = gitJumpFallbacks(current, { name: 'upstream/v1', kind: 'remote-tag' })
+  expect(tag.every((view) => view.remoteMode === 'none')).toBe(true)
+})
+it('reveals the requested reference independently of commit residency and retains compatible filters', () => {
+  const view = { scope: 'current' as const, remoteMode: 'none' as const, tagMode: 'none' as const }
+  expect(revealGitJumpRef(view, { name: 'v1', kind: 'tag' }, false)).toEqual({ tagMode: 'local' })
+  expect(revealGitJumpRef(view, { name: 'main', kind: 'local' }, false)).toEqual({})
+  expect(revealGitJumpRef(view, { name: 'origin/topic', kind: 'remote' }, false)).toEqual({
+    remoteMode: 'all',
+  })
+  expect(
+    revealGitJumpRef(
+      { ...view, remoteMode: 'all', tagMode: 'all' },
+      { name: 'origin/topic', kind: 'remote' },
+      true,
+    ),
+  ).toEqual({})
+  jumpToGitCommit('/intent', 'a'.repeat(40), false, { name: 'v1', kind: 'tag' })
+  expect(gitGraphJumpRefs.get('/intent')?.name).toBe('v1')
+  forgetGitGraph('/intent')
+  expect(gitGraphJumpRefs.has('/intent')).toBe(false)
 })
 
 it('bounds tab handoffs, consumes them once and never restores a different query or closed project', () => {

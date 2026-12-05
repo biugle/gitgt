@@ -527,12 +527,12 @@ export class WorkspaceShell {
     try {
       const { scanRepositories } = await import('./workspace-scan')
       await scanRepositories({
+        locale: this.options.locale(),
         t: this.t,
         state: () => this.state,
         save: (value) => this.save(value),
         show: (...args) => this.show(...args),
         alive: () => !this.disposed,
-        button: this.common('应用配置'),
       })
     } catch (error) {
       this.error(error)

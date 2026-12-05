@@ -22,6 +22,7 @@ import { GitSigningSettings } from './GitSigningSettings'
 import { GitApplicationSettings } from './GitApplicationSettings'
 import { GitGlobalSettings } from './GitGlobalSettings'
 import { reportGitError } from '../lib/gitErrors'
+import { dismissOnBackdrop } from './dialogBackdrop'
 
 const fields: [keyof GitPreferences, MessageKey][] = [
   ['backgroundFetch', 'git.settings.backgroundFetch'],
@@ -249,9 +250,13 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
     <GitSettingsSaveContext.Provider value={registerSave}>
       <div
         className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4"
-        onMouseDown={() => {
-          if (!savingSection && !running && !gitBusy && !useUi.getState().confirmReq) onClose()
-        }}
+        onMouseDown={(event) =>
+          dismissOnBackdrop(
+            event,
+            onClose,
+            !savingSection && !running && !gitBusy && !useUi.getState().confirmReq,
+          )
+        }
       >
         <div
           ref={ref}

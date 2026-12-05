@@ -747,4 +747,5 @@ export const ko: Record<string, string> = {
   'error.git.returnBranchInUse':
     '브랜치 {branch}는 {path}에서 사용 중입니다. 해당 워크트리를 닫거나 브랜치를 전환한 후 다시 재설정하세요.',
   'git.settings.clearIgnore': '선택 해제',
+  'error.workspace.notAuthorized': '이 창에서 프로젝트가 열려 있지 않습니다. 다시 열고 시도하세요.',
 }

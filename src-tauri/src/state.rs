@@ -161,6 +161,34 @@ impl AppState {
             Err(AppError::c("workspace.notAuthorized"))
         }
     }
+    /// Folder/terminal tools belong to an open logical tab, independently of its Git view.
+    pub fn authorize_project_window(&self, owner: &str, root: &str) -> AppResult<PathBuf> {
+        if !Path::new(root).is_absolute() || root.len() > 4096 || root.chars().any(char::is_control)
+        {
+            return Err(AppError::c("git.invalidQuery"));
+        }
+        let path =
+            paths::canon(Path::new(root)).map_err(|_| AppError::c("workspace.inaccessible"))?;
+        if !path.is_dir() {
+            return Err(AppError::c("fs.notAFolder"));
+        }
+        let granted = self
+            .grants
+            .lock()
+            .owners
+            .get(owner)
+            .is_some_and(|roots| roots.contains(&path));
+        let tab = self.logical_tabs.lock().get(owner).is_some_and(|roots| {
+            roots
+                .iter()
+                .any(|root| paths::canon(root).is_ok_and(|root| root == path))
+        });
+        if granted || tab {
+            Ok(path)
+        } else {
+            Err(AppError::c("workspace.notAuthorized"))
+        }
+    }
     pub fn open_roots(&self) -> Vec<PathBuf> {
         let mut roots: Vec<PathBuf> = self
             .grants

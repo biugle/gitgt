@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useGit } from '../store/git'
 import { useUi } from '../store/ui'
 import { createBranch } from '../lib/actions'
@@ -9,6 +9,7 @@ import type { GitBranch } from '../lib/ipc'
 import { useT } from '../i18n'
 import { useBranchPages } from '../lib/useBranchPages'
 import { VirtualList } from './VirtualList'
+import { dismissOnBackdrop } from './dialogBackdrop'
 
 /** A searchable, cursor-paged branch list. Only scrolling requests subsequent pages. */
 export function BranchMenu({
@@ -49,6 +50,11 @@ export function BranchMenu({
       ? shown.length
       : shown.findIndex((branch) => keyForBranch(branch) === highlight)
   const total = shown.length + (canCreate ? 1 : 0)
+  const dismiss = useCallback(() => {
+    if (busy !== null || creating || useUi.getState().confirmReq) return
+    setContext(null)
+    close()
+  }, [busy, close, creating])
   const rows = useMemo(() => {
     const result: (
       | { kind: 'heading'; label: string }
@@ -85,7 +91,7 @@ export function BranchMenu({
       if (!dialogRef.current?.contains(document.activeElement)) return
       if (event.key === 'Escape' && !context && !useUi.getState().confirmReq) {
         event.preventDefault()
-        close()
+        dismiss()
       }
       if (event.key === 'Tab') {
         const controls = [
@@ -99,7 +105,7 @@ export function BranchMenu({
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [close, context])
+  }, [context, dismiss])
   const pick = (branch: GitBranch) => {
     if (busy !== null) return
     close()
@@ -116,10 +122,7 @@ export function BranchMenu({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-4"
-      onMouseDown={() => {
-        setContext(null)
-        close()
-      }}
+      onMouseDown={(event) => dismissOnBackdrop(event, dismiss)}
     >
       <div
         ref={dialogRef}

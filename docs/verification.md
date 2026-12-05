@@ -10,19 +10,20 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
-The latest completed local gate on 2026-12-04 passed 75 frontend suites / 277 cases, 31 script cases
-and 171 native cases. Five explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain ignored in the ordinary
+The latest completed local gate on 2026-12-05 (0.1.8 source) passed 83 frontend suites / 302 cases,
+31 script cases and 175 native tests; six existing opt-in native cases remain ignored. The five
+explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain outside the ordinary
 gate. The 0.1.5 acceptance separately passed all five on a synthetic 1000-commit / 5002-ref / 2001-tag
 fixture and passed OpenPGP signing in an isolated temporary keyring. These six extra cases are not
-counted as part of the latest 171 passing cases. The first-release regression also reran all five successfully
+counted among the latest 175 passing native tests. The first-release regression also reran all five successfully
 against an isolated 7438-ref / 1951-tag copy, without mutating the source repository. Private raw logs
 remain outside published source.
 
 | Resource                      | Measured bytes | Approved ceiling |
 | ----------------------------- | -------------: | ---------------: |
-| Desktop startup JS/CSS gzip   |         32,669 |           32,768 |
-| Complete desktop JS/CSS gzip  |        380,632 |          524,288 |
-| Website JS/CSS gzip           |         43,213 |           49,152 |
+| Desktop startup JS/CSS gzip   |         32,765 |           32,768 |
+| Complete desktop JS/CSS gzip  |        397,836 |          524,288 |
+| Website JS/CSS gzip           |         43,572 |           49,152 |
 | Six reviewed Demo screenshots |        514,234 |        1,048,576 |
 
 These are compressed resource sizes, not process memory measurements. Re-run the production gate
@@ -493,3 +494,41 @@ Push mapping/tracking; fetch-tags default off; branch/tag/search navigation and 
 three-state/filter fallback; portable settings/identity/text/groups/system Actions; guarded clear
 operations and their entrypoints; title-menu integration; bounded history handoff/layout reuse and
 independent native tip verification. Implementation details live in spec.md and owning domain docs.
+
+## Navigation/menu/import follow-up — 2026-12-05
+
+The sequential source gate passed 82 frontend suites / 296 tests, 31 script tests and 175 regular
+native tests, with six existing opt-in cases ignored. Final frontend checks also passed after the
+minimal-reference proof-before-widen adjustment; unchanged native/website evidence was reused.
+The rebuilt current-host application passed local ad-hoc signing and retains its production settings
+namespace. Local acceptance disables updater-archive generation; CI still owns updater signing.
+
+Actual macOS checks verified an inactive project folder from Welcome without mounting its Git view,
+the complete title/Git menus with disabled operation/conflict actions, and directory scan selection
+with individual group assignment. The second confirmation listed only the selected project and its
+chosen group. Cancelling it imported nothing; the disposable scan directories were removed.
+The latest scan header keeps its label and checkbox on the same baseline as the other headings;
+row checkboxes are centered. Header selection cleared all five fixture choices, and scanning an
+already recorded project showed no importable repository with confirmation disabled. Actual title
+Git submenu inspection matched the native action order and exposed ready actions without reopening
+the project. In-place enablement changes and listener disposal are covered by shell-menu regressions.
+History regressions exercise resident tag/remote visibility, selected offscreen anchoring and
+scroll clamping after replacement rows render. They verify that branch navigation does not enable
+tags and that a hidden remote badge does not force an otherwise compatible branch range. These are
+rendered integration/source checks, not a Windows GUI latency measurement. ICO checks
+cover eighteen native size frames. Windows taskbar appearance and Windows GUI latency were not tested
+on a Windows machine in this follow-up.
+
+## Version 0.1.8 release gate — 2026-12-05
+
+The final `pnpm verify` passed after the outside-click and title-menu localization fixes: 83 frontend
+test suites / 302 cases, 31 script cases, 175 Rust tests passed with six existing opt-in tests ignored,
+plus formatting, TypeScript, native compilation and desktop/website production builds. Resource gates
+passed at 32,765 / 32,768 bytes for desktop startup, 397,836 / 524,288 bytes for all desktop runtime
+JS/CSS, 43,572 / 49,152 bytes for the website and 514,234 / 1,048,576 bytes for reviewed screenshots.
+
+The added regressions verify that menus and modal surfaces dismiss only when the backdrop itself is
+pressed, that branch dialogs remain open during Git work, and that the title Git submenu uses semantic
+English and Simplified Chinese translations. The local AI consistency check passed; Knip still reports
+advisory unused candidates that were retained. The release workflow builds and signs platform packages;
+this host run did not exercise Windows GUI behavior or signed target installers.

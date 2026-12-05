@@ -6,6 +6,7 @@ import { reportGitError } from '../lib/gitErrors'
 import { OperationOption, Row, settingsButton, settingsPicker } from './SettingsControls'
 import { Picker } from './Picker'
 import { useUi } from '../store/ui'
+import { dismissOnBackdrop } from './dialogBackdrop'
 
 export default function GitFetchDialog({ root, onClose }: { root: string; onClose: () => void }) {
   const t = useT()
@@ -99,9 +100,7 @@ export default function GitFetchDialog({ root, onClose }: { root: string; onClos
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4"
-      onMouseDown={() => {
-        if (!busy) onClose()
-      }}
+      onMouseDown={(event) => dismissOnBackdrop(event, onClose, !busy)}
     >
       <div
         ref={dialog}

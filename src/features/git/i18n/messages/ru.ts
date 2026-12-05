@@ -758,4 +758,6 @@ export const ru: Record<string, string> = {
   'error.git.returnBranchInUse':
     'Ветка {branch} используется в {path}. Закройте или переключите это рабочее дерево перед сбросом.',
   'git.settings.clearIgnore': 'Отменить выбор',
+  'error.workspace.notAuthorized':
+    'Проект не открыт в этом окне. Откройте его заново и повторите попытку.',
 }

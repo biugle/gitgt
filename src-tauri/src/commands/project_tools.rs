@@ -43,8 +43,12 @@ pub fn git_file_exists(
 }
 
 #[tauri::command(async)]
-pub fn project_open_directory(state: State<'_, AppState>, root: String) -> AppResult<()> {
-    let root = state.authorize(&root)?;
+pub fn project_open_directory(
+    state: State<'_, AppState>,
+    window: tauri::Window,
+    root: String,
+) -> AppResult<()> {
+    let root = state.authorize_project_window(window.label(), &root)?;
     open_directory(&root)
 }
 #[tauri::command(async)]
@@ -105,8 +109,12 @@ pub fn git_open_directory(state: State<'_, AppState>, root: String) -> AppResult
     open_directory(&git_directory(&state.authorize(&root)?)?)
 }
 #[tauri::command(async)]
-pub fn git_open_terminal(state: State<'_, AppState>, root: String) -> AppResult<()> {
-    let root = state.authorize(&root)?;
+pub fn git_open_terminal(
+    state: State<'_, AppState>,
+    window: tauri::Window,
+    root: String,
+) -> AppResult<()> {
+    let root = state.authorize_project_window(window.label(), &root)?;
     #[cfg(windows)]
     {
         // Prefer Git for Windows' native Git Bash, including non-default installations found on PATH.
@@ -135,8 +143,12 @@ pub fn git_open_terminal(state: State<'_, AppState>, root: String) -> AppResult<
     open_terminal(&root)
 }
 #[tauri::command(async)]
-pub fn project_open_terminal(state: State<'_, AppState>, root: String) -> AppResult<()> {
-    let root = state.authorize(&root)?;
+pub fn project_open_terminal(
+    state: State<'_, AppState>,
+    window: tauri::Window,
+    root: String,
+) -> AppResult<()> {
+    let root = state.authorize_project_window(window.label(), &root)?;
     open_terminal(&root)
 }
 #[cfg(target_os = "macos")]
@@ -330,6 +342,22 @@ pub fn git_open_config(state: State<'_, AppState>, path: String) -> AppResult<()
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn inactive_tab_tools_keep_window_authorization_without_a_git_view() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        let state = crate::state::AppState::default();
+        let root = repo.root.to_string_lossy().into_owned();
+        state
+            .sync_tabs("owner", std::slice::from_ref(&root))
+            .unwrap();
+        state.register_root("owner", &repo.root).unwrap();
+        state.unregister_root("owner", &root);
+        assert!(state.authorize_project_window("owner", &root).is_ok());
+        assert!(state.authorize(&root).is_err());
+        assert!(state.authorize_project_window("other", &root).is_err());
+        state.sync_tabs("owner", &[]).unwrap();
+        assert!(state.authorize_project_window("owner", &root).is_err());
+    }
     #[test]
     fn local_file_actions_reject_missing_files_and_outside_paths() {
         let repo = super::super::git_test_repo::TestRepo::new();

@@ -218,3 +218,9 @@ rendered query. It then resolves the branch tip natively and follows a changed r
 change filters, HEAD or Git state. Confirmed resident checkout targets can scroll during an epoch
 refresh, with a cancellable background revalidation around the target. Tracking counts participate
 in ref-array equality, so layout reuse never suppresses an ahead/behind change.
+
+Logical-tab folder/terminal authorization does not mount a renderer or spawn Git. Reference navigation adds only one small intent record per open root and clears it on completion, manual override and close. Filter changes locate a retained anchor with the existing cancellable bounded request; they do not increase page budgets or add polling.
+
+Scan-table CSS and its separate per-language catalog load with the scanner rather than the initial shell; selections keep the existing recent-record limit. Confirmation writes once and creates no Git renderer or background process.
+
+Open title menus keep one disposable state listener per menu and update only disabled properties. Reference fallback probes are bounded, cancellable and applied only after locating a page; known branch jumps never probe tag visibility. Filter positioning uses the existing layout effect/native scrolling after virtual-content height changes, avoiding old-height clamping. Scan selection uses one local form listener and excludes known projects without further native reads.

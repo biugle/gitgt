@@ -85,3 +85,14 @@ AI 工具的共享入口、可选 UI 评审、本地 Knip 报告和发布 skills
 按需读取、取消过期请求、限制历史/差异/进程输出；只在活动且前台的项目按配置刷新，默认间隔 180 秒。回收不会取消写操作。关闭标签不删除工作树，破坏性操作明确确认。除 Windows F11 全屏外没有应用快捷键，没有遥测、远程字体或隐藏 WebView 服务；保留系统编辑和选择操作。
 
 第三方来源及必要版权记录见 [NOTICE.md](../NOTICE.md)，使用 [MIT](../LICENSE)。
+
+For a local production-identity acceptance app with a configured updater public key, build only the
+application and disable updater archive generation in a temporary CLI overlay:
+
+```sh
+rtk proxy pnpm app:build -- --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+```
+
+This does not rewrite product configuration or disable the runtime updater. Release CI keeps updater
+archives enabled and signs them with its secrets. Preserve the current native app while cleaning
+obsolete local archives and frontend/site outputs.

@@ -352,3 +352,15 @@ developer's global Git defaults.
 - 最近项目切回使用小容量短时历史页面交接，后台仍读最新状态；相同提交序列复用图线布局，取消过时读取，避免无意义 Windows 进程启动。体验优先，容量和原生写校验不放宽。
 
 详细行为和验证边界见 Git、设置、性能、设计文档与验证记录；真实 Windows 界面速度不由 macOS 的源码测试代替。
+
+### Navigation and project-tool corrections
+
+Project/tab/group folder and terminal tools work for inactive logical tabs under their owning window. Title context menus include Hide, Fullscreen, Git-flow, LFS, diagnosis and original-tip recovery through the existing guarded action routes. Reference navigation reveals the requested tag/branch even when its commit is already resident. Filter changes locate the selected commit after rendering, including when it was offscreen; excluded selections fall back to the current or chosen branch tip within the selected range. Refresh/tab restoration preserves the viewport. Windows taskbar assets include exact high-DPI ICO frames without changing logo geometry.
+
+Title menus also include Stash, Refresh, Continue, Skip, Abort and conflict-resolution children under the existing state guards. Stash application retains the entry everywhere; Pop is removed as a duplicate user-facing action.
+
+Directory scan imports use a selected-project/group table followed by a complete confirmation summary; importing writes project records once and does not open or mutate every Git repository. Scan-specific styles and independent language files load only with scanning. The title menu includes Git configuration, Worktree, Check updates, New blank window and Scan directory.
+
+Title Git actions use the native menu order contract and refresh their enabled states in place while open. State publications carry the owning root; stale roots cannot disable another project. Reference jumps reveal the requested badge and probe the smallest necessary scope relaxation before changing that range. A hidden remote badge does not itself prove scope exclusion. Branch navigation preserves tag visibility, tag navigation preserves unrelated remote-branch visibility.
+
+Title, project and group context menus close on pointer input outside the active menu, including clicks on the native dialog backdrop. Modal backdrops dismiss idle or read-only dialogs and cancel confirmation prompts; in-flight Git mutations and settings saves retain their modal protection. Title Git menu labels fall back to the selected Git locale instead of exposing translation keys while a repository view is mounting. The blank-window command appears first, followed by grouped workspace, Git and application actions.

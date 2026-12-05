@@ -57,6 +57,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.repository-menu-items hr {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--c-border-soft);
+}
 .repository-menu-items small {
   display: -webkit-box;
   -webkit-box-orient: vertical;

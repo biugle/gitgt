@@ -68,3 +68,5 @@ Development/production selection is derived from `app.config.json` by `scripts/b
 `src/lib/product.ts`. Tauri runtime identity controls OS data paths and the single-instance boundary;
 frontend identity controls browser/first-paint storage. Development does not rewrite production config
 and cannot initialize the updater. Release builds keep the production identity.
+
+Explicit folder and terminal actions authorize the current window’s logical project tabs separately from disposable Git-view grants. Inactive tabs keep these tools available without mounting Git, changing the selected tab or permitting Git mutations. Closing a logical tab removes that tool authorization.

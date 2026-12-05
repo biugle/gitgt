@@ -45,6 +45,8 @@ it('keeps history position after detached checkout and omits the return-branch b
     branch: '',
     returnBranch: 'main',
     remote: false,
+    tags: false,
+    tagMode: 'none',
     ascending: false,
     search: '',
     selected: '',
@@ -168,6 +170,9 @@ it('keeps history position after detached checkout and omits the return-branch b
     )
     expect(table.scrollTop).toBeGreaterThan(0)
     expect(host.textContent).not.toContain('Current filters exclude')
+    expect(
+      host.querySelector(`[aria-label="${t('git.graph.tags')}"]`)?.getAttribute('aria-checked'),
+    ).toBe('false')
     const input = host.querySelector<HTMLInputElement>('input[maxlength="512"]')!
     const visibleRows = () =>
       [...host.querySelectorAll('[role="row"]')].map((row) => row.textContent)
@@ -348,7 +353,11 @@ it('locates resident commits during a pending page read and restores a deep tab 
   }))
   const page: GitGraphPage = {
     commits,
-    refs: [{ name: 'feature', kind: 'local', sha: commits[20].sha }],
+    refs: [
+      { name: 'feature', kind: 'local', sha: commits[20].sha },
+      { name: 'v1', kind: 'tag', sha: commits[30].sha },
+      { name: 'origin/feature', kind: 'remote', sha: commits[30].sha },
+    ],
     head: commits[0].sha,
     branch: 'main',
     snapshot: 'stable',
@@ -479,6 +488,59 @@ it('locates resident commits during a pending page read and restores a deep tab 
       expect.objectContaining({ offset: 1050 }),
     )
     await act(async () => finishNext({ ...page, offset: 1050, commits: [], hasMore: false }))
+    const tags = host.querySelector<HTMLElement>(`[aria-label="${t('git.graph.tags')}"]`)!
+    const beforeFilter = locate.mock.calls.length
+    await act(async () => {
+      tags.click()
+      await vi.waitFor(() => expect(tags.getAttribute('aria-checked')).toBe('false'))
+      await vi.waitFor(() => expect(locate.mock.calls.length).toBeGreaterThan(beforeFilter))
+    })
+    expect(locate).toHaveBeenLastCalledWith(
+      root,
+      expect.any(String),
+      expect.any(Object),
+      commits[30].sha,
+    )
+    await act(async () => {
+      jumpToGitCommit(root, commits[30].sha, false, { name: 'v1', kind: 'tag' })
+    })
+    await act(async () => {
+      await vi.waitFor(() => expect(tags.getAttribute('aria-checked')).toBe('mixed'))
+    })
+    const remote = host.querySelector<HTMLElement>(`[aria-label="${t('git.graph.remote')}"]`)!
+    await act(async () => {
+      remote.click()
+      await vi.waitFor(() => expect(remote.getAttribute('aria-checked')).toBe('false'))
+    })
+    await act(async () => {
+      jumpToGitCommit(root, commits[30].sha, false, { name: 'origin/feature', kind: 'remote' })
+    })
+    await act(async () => {
+      await vi.waitFor(() => expect(remote.getAttribute('aria-checked')).toBe('true'))
+    })
+    expect(tags.getAttribute('aria-checked')).toBe('mixed')
+    // A real browser clamps scrolling against the currently rendered content height.
+    let clampedTop = restoredTable.scrollTop
+    Object.defineProperty(restoredTable, 'scrollTop', {
+      configurable: true,
+      get: () => clampedTop,
+      set: (value: number) => {
+        const content = restoredTable.querySelector<HTMLElement>('div.relative[style]')!
+        const maximum = Math.max(0, parseFloat(content.style.height) - restoredTable.clientHeight)
+        clampedTop = Math.min(maximum, Math.max(0, value))
+      },
+    })
+    const prefix = Array.from({ length: 50 }, (_, index) => ({
+      ...commits[0],
+      sha: String(index + 200).padStart(40, '0'),
+      subject: `new-root-${index}`,
+    }))
+    locate.mockResolvedValue({ ...page, commits: [...prefix, ...commits] })
+    await act(async () => tags.click())
+    await act(async () => vi.waitFor(() => expect(restoredTable.scrollTop).toBe(2140)))
+    expect(host.querySelector('[role="row"][aria-selected="true"]')?.textContent).toContain(
+      'resident-30',
+    )
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

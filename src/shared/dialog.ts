@@ -1,9 +1,17 @@
 export function presentDialog(dialog: HTMLDialogElement): () => void {
+  let dismiss = () => {}
+  const outside = (event: MouseEvent) => {
+    if (event.target !== dialog) return
+    if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dismiss()
+  }
   if (typeof dialog.showModal === 'function') {
     dialog.showModal()
-    return () => {
+    dismiss = () => {
+      dialog.removeEventListener('click', outside)
       if (dialog.open) dialog.close()
     }
+    dialog.addEventListener('click', outside)
+    return dismiss
   }
   // Older system WebViews need a small modal fallback, not another UI dependency.
   dialog.setAttribute('open', '')
@@ -34,11 +42,14 @@ export function presentDialog(dialog: HTMLDialogElement): () => void {
       }
     }
   }
-  dialog.addEventListener('keydown', keydown)
-  controls()[0]?.focus()
-  return () => {
+  dismiss = () => {
+    dialog.removeEventListener('click', outside)
     dialog.removeEventListener('keydown', keydown)
     document.body.classList.remove('dialog-fallback-active')
     dialog.removeAttribute('open')
   }
+  dialog.addEventListener('keydown', keydown)
+  dialog.addEventListener('click', outside)
+  controls()[0]?.focus()
+  return dismiss
 }

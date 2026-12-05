@@ -94,6 +94,12 @@ export async function awaitCatalog(locale: Locale): Promise<void> {
   }
 }
 
+/** Read one non-plural label from a specific locale without changing the active Git language. */
+export function translateFor(locale: Locale, key: MessageKey): string {
+  const normalized = isLocale(locale) ? locale : DEFAULT_LOCALE
+  return (CATALOGS[normalized] ?? en)[key] ?? en[key] ?? key
+}
+
 /** Locale change subscription for non-React code (returns an unsubscribe function) */
 export function onLocaleChange(listener: () => void): () => void {
   listeners.add(listener)

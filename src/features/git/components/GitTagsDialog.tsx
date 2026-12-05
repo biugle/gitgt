@@ -14,6 +14,7 @@ import { Checkbox } from './Checkbox'
 import { SettingsChoices, settingsButton, settingsInput, settingsPicker } from './SettingsControls'
 import { GitCommitPicker } from './GitCommitPicker'
 import { jumpToGitCommit } from '../lib/gitGraphState'
+import { dismissOnBackdrop } from './dialogBackdrop'
 
 const GitCleanupDialog = lazy(() => import('./GitCleanupDialog'))
 
@@ -281,9 +282,7 @@ export function GitTagsDialog({
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-5"
       data-shortcut-dialog
-      onMouseDown={() => {
-        if (!locked && !picker) onClose()
-      }}
+      onMouseDown={(event) => dismissOnBackdrop(event, onClose, !locked && !picker)}
     >
       <div
         role="dialog"
@@ -423,9 +422,18 @@ export function GitTagsDialog({
                       role="button"
                       tabIndex={0}
                       onKeyDown={(event) => {
-                        if (event.key === 'Enter') jumpToGitCommit(root, tag.commit || tag.sha)
+                        if (event.key === 'Enter')
+                          jumpToGitCommit(root, tag.commit || tag.sha, false, {
+                            name: tag.name,
+                            kind: 'tag',
+                          })
                       }}
-                      onClick={() => jumpToGitCommit(root, tag.commit || tag.sha)}
+                      onClick={() =>
+                        jumpToGitCommit(root, tag.commit || tag.sha, false, {
+                          name: tag.name,
+                          kind: 'tag',
+                        })
+                      }
                       onDoubleClick={() => void tagAction(tag, 'checkout')}
                       onContextMenu={(event) => {
                         event.preventDefault()

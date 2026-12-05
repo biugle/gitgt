@@ -8,6 +8,7 @@ import { reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
 import { settingsButton } from './SettingsControls'
 import { Checkbox } from './Checkbox'
+import { dismissOnBackdrop } from './dialogBackdrop'
 export function GitRepairDialog({ root, onClose }: { root: string; onClose: () => void }) {
   const t = useT()
   const [data, setData] = useState<GitRepairPreview | null>(null)
@@ -105,7 +106,12 @@ export function GitRepairDialog({ root, onClose }: { root: string; onClose: () =
     }
   }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5"
+      onMouseDown={(event) =>
+        dismissOnBackdrop(event, onClose, !running && !useUi.getState().confirmReq)
+      }
+    >
       <div
         role="dialog"
         data-git-dialog

@@ -39,6 +39,7 @@ let unlistenPreferences: (() => void) | undefined
 let menuContext = ''
 let gitMenuLabels: Record<string, string> = {}
 let gitMenuEnabled: Record<string, boolean> = {}
+let gitMenuRoot = ''
 let renderingDeferred = false
 let sharedPreferenceEpoch = 0
 let dismissDialog: (() => void) | undefined
@@ -520,7 +521,7 @@ function render() {
         native,
         git: page === 'repository',
         labels: gitMenuLabels,
-        enabled: gitMenuEnabled,
+        enabled: () => (gitMenuRoot === repositoryShell.activeRoot ? gitMenuEnabled : {}),
         action: handleMenuAction,
         menu: (title, items) =>
           repositoryShell.menu(title, items, undefined, {
@@ -699,7 +700,8 @@ function handleMenuAction(action: string) {
     void api.newBlankWindow().catch((error) => repositoryShell.error(error))
   else if (action === 'shell:hide')
     void api.hideApplication().catch((error) => repositoryShell.error(error))
-  else if (action === 'shell:close-window') void windowAction('close')
+  else if (action === 'shell:close-window' || action === 'shell:fullscreen')
+    void windowAction(action === 'shell:fullscreen' ? 'fullscreen' : 'close')
   else repositoryShell.handleMenu(action)
 }
 // Tauri owns drag and platform-specific double-click behavior for these regions.
@@ -797,10 +799,17 @@ window.addEventListener(
   'gitgt:menu-state',
   (event) => {
     const detail = (
-      event as CustomEvent<{ labels: Record<string, string>; enabled: Record<string, boolean> }>
+      event as CustomEvent<{
+        root?: string
+        labels: Record<string, string>
+        enabled: Record<string, boolean>
+      }>
     ).detail
+    const active = repositoryShell.activeRoot
+    if (detail.root && active && detail.root !== active) return
+    gitMenuRoot = active || ''
     gitMenuLabels = detail.labels
-    gitMenuEnabled = detail.enabled
+    gitMenuEnabled = (active && detail.enabled) || {}
     syncNativeMenu(true)
   },
   { signal: lifecycle.signal },

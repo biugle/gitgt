@@ -774,4 +774,6 @@ export const fr: Record<string, string> = {
   'error.git.returnBranchInUse':
     'La branche {branch} est utilisée dans {path}. Fermez ou changez ce worktree avant de tout réinitialiser.',
   'git.settings.clearIgnore': 'Effacer la sélection',
+  'error.workspace.notAuthorized':
+    'Ce projet n’est pas ouvert dans cette fenêtre. Rouvrez-le et réessayez.',
 }

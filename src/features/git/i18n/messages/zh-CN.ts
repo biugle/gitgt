@@ -705,4 +705,5 @@ export const zhCN: Record<string, string> = {
   'error.git.returnBranchInUse':
     '分支 {branch} 正在 {path} 使用，请先关闭或切换该工作树，再重置所有。',
   'git.settings.clearIgnore': '清除选择',
+  'error.workspace.notAuthorized': '当前窗口未打开此项目，请重新打开项目后再试。',
 }

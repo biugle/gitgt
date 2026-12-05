@@ -29,6 +29,7 @@ export function forgetGitGraph(root: string, preserveHandoff = false) {
   gitGraphNavigation.delete(root)
   gitGraphJumpTargets.delete(root)
   gitGraphFollowTargets.delete(root)
+  gitGraphJumpRefs.delete(root)
 }
 
 type Handoff = { signature: string; page: GitGraphPage; time: number; bytes: number }
@@ -60,15 +61,70 @@ export function clearGitGraphHandoffs() {
 
 export const gitGraphJumpTargets = new Map<string, string>()
 export const gitGraphFollowTargets = new Map<string, string>()
+export type GitJumpRef = Pick<import('./ipc').GitGraphRef, 'name' | 'kind'>
+export type GitJumpFilters = Pick<GitGraphNavigation, 'scope' | 'branch' | 'search'> & {
+  remoteSource: string
+  remoteMode: import('../../../shared/repository-views').RefVisibility
+  tagMode: import('../../../shared/repository-views').RefVisibility
+}
+/** Probe each smallest relaxation before committing it; branch jumps never enable tags. */
+export function gitJumpFallbacks(current: GitJumpFilters, ref?: GitJumpRef): GitJumpFilters[] {
+  const candidates: GitJumpFilters[] = []
+  const seen = new Set([JSON.stringify(current)])
+  const add = (value: GitJumpFilters) => {
+    const key = JSON.stringify(value)
+    if (!seen.has(key)) {
+      seen.add(key)
+      candidates.push(value)
+    }
+  }
+  const clearSearch = { ...current, search: '' }
+  add(clearSearch)
+  const all: GitJumpFilters = { ...clearSearch, scope: 'all', branch: '' }
+  add(all)
+  if (ref?.kind === 'local' || ref?.kind === 'tag') return candidates
+  if (ref?.kind === 'remote-tag') {
+    add({ ...all, remoteSource: '', tagMode: 'all' })
+    return candidates
+  }
+  const remotes: GitJumpFilters = { ...all, remoteSource: '', remoteMode: 'all' }
+  add(remotes)
+  if (!ref) add({ ...remotes, tagMode: 'all' })
+  return candidates
+}
+export const gitGraphJumpRefs = new Map<string, GitJumpRef>()
+/** A visible commit does not prove that its requested reference is visible. */
+export function revealGitJumpRef(
+  view: Pick<GitGraphNavigation, 'scope' | 'remoteMode' | 'tagMode' | 'remoteSource'>,
+  ref: GitJumpRef,
+  visible: boolean,
+) {
+  const patch: Partial<GitGraphNavigation> = {}
+  if (ref.kind === 'tag' && view.tagMode === 'none') patch.tagMode = 'local'
+  if (ref.kind === 'remote-tag' && view.tagMode !== 'all') patch.tagMode = 'all'
+  // An unloaded page or hidden badge does not prove that the scope excludes its commit.
+  if (ref.kind === 'remote' && !visible) {
+    if (view.remoteMode !== 'all') patch.remoteMode = 'all'
+  }
+  if (
+    (ref.kind === 'remote' || ref.kind === 'remote-tag') &&
+    view.remoteSource &&
+    !ref.name.startsWith(`${view.remoteSource}/`)
+  )
+    patch.remoteSource = ''
+  return patch
+}
 /** Preview only an already rendered ref; authoritative resolution still runs independently. */
 export function previewGitBranch(root: string, name: string, kind: 'local' | 'remote') {
   window.dispatchEvent(new CustomEvent('git:graph-preview', { detail: { root, name, kind } }))
 }
-export function jumpToGitCommit(root: string, sha: string, follow = false) {
+export function jumpToGitCommit(root: string, sha: string, follow = false, ref?: GitJumpRef) {
+  if (ref) gitGraphJumpRefs.set(root, ref)
+  else gitGraphJumpRefs.delete(root)
   if (follow) gitGraphFollowTargets.set(root, sha)
   else gitGraphFollowTargets.delete(root)
   gitGraphJumpTargets.set(root, sha)
-  window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root, sha } }))
+  window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root, sha, ref } }))
 }
 
 /** Keep one reference budget across all resident pages, prioritizing branches, then recent pages. */
@@ -112,7 +168,14 @@ export function prioritizeGitRefs(
         : ref.kind === 'tag'
           ? 3
           : 4
+  const seen = new Set<string>()
   return refs
+    .filter((ref) => {
+      const key = `${ref.kind}\0${ref.name}\0${ref.sha}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
     .filter(
       (ref) =>
         (remote || ref.kind !== 'remote') &&

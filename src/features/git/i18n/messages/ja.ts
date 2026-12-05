@@ -755,4 +755,6 @@ export const ja: Record<string, string> = {
   'error.git.returnBranchInUse':
     'ブランチ {branch} は {path} で使用中です。そのワークツリーを閉じるか切り替えてからリセットしてください。',
   'git.settings.clearIgnore': '選択を解除',
+  'error.workspace.notAuthorized':
+    'このウィンドウでプロジェクトが開かれていません。開き直して再試行してください。',
 }

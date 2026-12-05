@@ -9,6 +9,8 @@ export type ShellMenuItem = {
   hint?: string
   onContext?: () => void
   children?: ShellMenuItem[]
+  separator?: boolean
+  isEnabled?: () => boolean
 }
 type Host = {
   current: () => HTMLDialogElement | undefined
@@ -31,7 +33,9 @@ export function renderMenu(
   dialog.className = 'repository-menu'
   dialog.setAttribute('aria-label', title)
   dialog.setAttribute('role', 'menu')
-  dialog.innerHTML = `<h2>${h(title)}</h2><div class="repository-menu-items">${items.map((item, i) => `<button type="button" role="menuitem" class="${item.danger ? 'danger' : ''}" data-menu="${i}" ${item.children ? 'aria-haspopup="menu"' : ''} ${item.disabled ? 'disabled' : ''} title="${h(item.hint ?? item.label)}"><span class="repository-menu-label" title="${h(item.label)}">${h(item.label)}</span>${item.hint ? `<small>${h(item.hint)}</small>` : ''}</button>`).join('')}</div>`
+  const disabled = (item: ShellMenuItem) =>
+    item.isEnabled ? !item.isEnabled() : Boolean(item.disabled)
+  dialog.innerHTML = `<h2>${h(title)}</h2><div class="repository-menu-items">${items.map((item, i) => (item.separator ? '<hr role="separator">' : `<button type="button" role="menuitem" class="${item.danger ? 'danger' : ''}" data-menu="${i}" ${item.children ? 'aria-haspopup="menu"' : ''} ${disabled(item) ? 'disabled' : ''} title="${h(item.hint ?? item.label)}"><span class="repository-menu-label" title="${h(item.label)}">${h(item.label)}</span>${item.hint ? `<small>${h(item.hint)}</small>` : ''}</button>`)).join('')}</div>`
   document.body.append(dialog)
   dialog.setAttribute('open', '')
   positionPopup(dialog, point, anchor ?? point.anchor)
@@ -65,7 +69,7 @@ export function renderMenu(
     if (
       host.current() !== dialog ||
       !(event.target instanceof Node) ||
-      dialog.contains(event.target)
+      (event.target !== dialog && dialog.contains(event.target))
     )
       return
     if (host.parent(event.target)) host.pop()
@@ -86,12 +90,20 @@ export function renderMenu(
   window.addEventListener('blur', blur)
   window.addEventListener('resize', blur)
   document.addEventListener('scroll', scroll, true)
+  const refresh = () => {
+    dialog.querySelectorAll<HTMLButtonElement>('[data-menu]').forEach((button) => {
+      const item = items[Number(button.dataset.menu)]
+      if (item.isEnabled) button.disabled = disabled(item)
+    })
+  }
+  if (items.some((item) => item.isEnabled)) window.addEventListener('gitgt:menu-state', refresh)
   host.register(dialog, () => {
     document.removeEventListener('pointerdown', outside, true)
     dialog.removeEventListener('keydown', keydown)
     window.removeEventListener('blur', blur)
     window.removeEventListener('resize', blur)
     document.removeEventListener('scroll', scroll, true)
+    window.removeEventListener('gitgt:menu-state', refresh)
     if (focused?.isConnected) focused.focus({ preventScroll: true })
   })
   controls()[0]?.focus()
@@ -99,7 +111,7 @@ export function renderMenu(
   dialog.querySelectorAll<HTMLElement>('[data-menu]').forEach((el) => {
     el.addEventListener('click', () => {
       const item = items[Number(el.dataset.menu)]
-      if (item.disabled) return
+      if (disabled(item)) return
       if (item.children) {
         const rect = el.getBoundingClientRect()
         host.nested({ x: rect.right, y: rect.top }, () => host.open?.(item.label, item.children!))

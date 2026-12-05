@@ -7,6 +7,7 @@ import { reportGitError } from '../lib/gitErrors'
 import { sanitizeGitText } from '../../../lib/redact'
 import { Picker } from './Picker'
 import { Icon } from './Icon'
+import { dismissOnBackdrop } from './dialogBackdrop'
 import {
   OperationOption,
   Row,
@@ -146,9 +147,7 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4"
-      onMouseDown={() => {
-        if (!busy) onClose()
-      }}
+      onMouseDown={(event) => dismissOnBackdrop(event, onClose, !busy)}
     >
       <div
         ref={dialog}

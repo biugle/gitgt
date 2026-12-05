@@ -12,6 +12,7 @@ import { Picker } from './Picker'
 import { Icon } from './Icon'
 import { SettingsChoices, settingsButton, settingsInput } from './SettingsControls'
 import { jumpToGitCommit } from '../lib/gitGraphState'
+import { dismissOnBackdrop } from './dialogBackdrop'
 
 type Draft = { selected: boolean; remote: string; track: boolean }
 const id = (ref: GitRepositoryRef) => `${ref.kind}:${ref.name}`
@@ -62,7 +63,8 @@ export function GitRepositoryDialog({
     locateRequest.current = request
     try {
       const sha = await api.gitBranchTip(root, branch.name, request, branch.kind)
-      if (locateRequest.current === request) jumpToGitCommit(root, sha)
+      if (locateRequest.current === request)
+        jumpToGitCommit(root, sha, false, { name: branch.name, kind: branch.kind })
     } catch (error) {
       if (locateRequest.current === request && errorCode(error) !== 'git.readCancelled')
         reportGitError(error, root)
@@ -326,6 +328,9 @@ export function GitRepositoryDialog({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5"
       data-shortcut-dialog
+      onMouseDown={(event) =>
+        dismissOnBackdrop(event, onClose, !locked && !useUi.getState().confirmReq)
+      }
     >
       <div
         role="dialog"

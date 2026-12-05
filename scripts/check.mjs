@@ -16,6 +16,16 @@ if (native.productName !== config.name || native.identifier !== config.identifie
   throw new Error('Native branding drifted')
 for (const path of native.bundle.icon)
   if (!existsSync('src-tauri/' + path)) throw new Error(`Missing icon: ${path}`)
+const ico = readFileSync('src-tauri/icons/icon.ico')
+const iconSizes = new Set(
+  Array.from({ length: ico.readUInt16LE(4) }, (_, index) => ico[6 + index * 16] || 256),
+)
+if (
+  ![16, 20, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 192, 256].every((size) =>
+    iconSizes.has(size),
+  )
+)
+  throw new Error('Windows ICO is missing high-DPI frames; regenerate Windows icons')
 for (const path of [
   'README.md',
   'AGENTS.md',

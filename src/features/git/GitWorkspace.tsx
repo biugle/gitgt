@@ -495,6 +495,7 @@ export function GitWorkspace({
           void git.undoLastCommit(root)
           break
         case 'apply-stash':
+        case 'pop':
           if (!current?.operation) void applyPreviousStash(root)
           break
         case 'reset-all':
@@ -513,9 +514,6 @@ export function GitWorkspace({
               container.current?.querySelector<HTMLElement>('[data-git-action="worktree"]') ??
               undefined,
           )
-          break
-        case 'pop':
-          if (!current?.operation) void git.popStash(root)
           break
         case 'recover':
           if (current?.head && !current.operation)
@@ -639,7 +637,7 @@ export function GitWorkspace({
         branch.kind === 'remote' ? 'remote' : undefined,
       )
       if (branchJump.current !== id) return
-      jumpToGitCommit(root, sha)
+      jumpToGitCommit(root, sha, false, { name: branch.name, kind: branch.kind })
     } catch (error) {
       if (branchJump.current === id) reportGitError(error, root)
     } finally {
@@ -821,7 +819,6 @@ export function GitWorkspace({
       ['worktree', t('git.worktree')],
       ['refresh', t('git.graph.refreshLabel')],
       ['git_settings', t('git.settings.title')],
-      ['pop', t('git.popStash')],
       ['continue', t('git.menu.continue')],
       ['skip', t('git.menu.skip')],
       ['abort', t('git.menu.abort')],
@@ -832,7 +829,7 @@ export function GitWorkspace({
       ['repair', t('git.repair.title')],
       ['flow', t('Git-flow 向导')],
       ['lfs', 'Git LFS'],
-      ['mark_resolved', t('标记为已解决')],
+      ['mark_resolved', t('git.markResolved')],
       ['recover', t('git.rebase.recover')],
     ])
     const enabled = Object.fromEntries(
@@ -852,7 +849,6 @@ export function GitWorkspace({
         'clear-branches',
         'tag',
         'refresh',
-        'pop',
         'continue',
         'skip',
         'abort',
@@ -900,13 +896,25 @@ export function GitWorkspace({
                     : ready && !operation,
       ]),
     )
-    window.dispatchEvent(new CustomEvent('gitgt:menu-state', { detail: { labels, enabled } }))
-    return () => {
+    window.dispatchEvent(new CustomEvent('gitgt:menu-state', { detail: { root, labels, enabled } }))
+  }, [
+    root,
+    busy,
+    status?.isRepo,
+    status?.head,
+    status?.operation,
+    status?.conflicts.length,
+    changed,
+    t,
+  ])
+  useEffect(
+    () => () => {
       window.dispatchEvent(
-        new CustomEvent('gitgt:menu-state', { detail: { labels: {}, enabled: {} } }),
+        new CustomEvent('gitgt:menu-state', { detail: { root, labels: {}, enabled: {} } }),
       )
-    }
-  }, [busy, status?.head, status?.operation, status?.conflicts.length, changed, t])
+    },
+    [root],
+  )
   const section = (
     kind: 'branches' | 'stashes' | 'submodules' | 'subtrees',
     icon: IconName,

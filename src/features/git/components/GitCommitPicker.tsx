@@ -5,6 +5,7 @@ import { useT } from '../i18n'
 import { reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
 import { settingsButton, settingsInput } from './SettingsControls'
+import { dismissOnBackdrop } from './dialogBackdrop'
 
 export function GitCommitPicker({
   root,
@@ -69,7 +70,7 @@ export function GitCommitPicker({
   return (
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/35 p-5"
-      onMouseDown={onClose}
+      onMouseDown={(event) => dismissOnBackdrop(event, onClose)}
       data-shortcut-dialog
     >
       <div

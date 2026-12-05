@@ -761,4 +761,6 @@ export const en: Record<string, string> = {
   'error.git.returnBranchInUse':
     'Branch {branch} is checked out in {path}. Close or switch that worktree before Reset All.',
   'git.settings.clearIgnore': 'Clear selection',
+  'error.workspace.notAuthorized':
+    'This project is not open in this window. Reopen it and try again.',
 }

@@ -760,4 +760,6 @@ export const es: Record<string, string> = {
   'error.git.returnBranchInUse':
     'La rama {branch} está en uso en {path}. Cierre o cambie ese worktree antes de restablecer todo.',
   'git.settings.clearIgnore': 'Borrar selección',
+  'error.workspace.notAuthorized':
+    'Este proyecto no está abierto en esta ventana. Vuelve a abrirlo e inténtalo de nuevo.',
 }

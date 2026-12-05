@@ -111,6 +111,10 @@ Pointer context menus stay at the pointer with edge clamping. Coordinate convers
 translated/scaled dialog containing blocks. Git picker, history/options/actions/ref menus and shell
 worktree/group/select menus share this contract. Resize or scrolling outside a popup dismisses it;
 dismissed or obsolete worktree reads cannot reopen a menu. Closing menus releases observers/listeners.
+Native title, project and group menus dismiss when pointer input lands on the dialog backdrop or another
+surface. Modal dialogs also dismiss from their backdrop when no Git mutation is running; confirmations
+cancel, and in-flight writes keep their dialog open. Git labels in the title menu use the selected Git
+locale even before the active repository publishes its current action-state snapshot.
 
 Branch-name search/creation disables system capitalization, spelling corrections and autocorrect
 so technical ref names retain the exact typed case.
@@ -324,7 +328,7 @@ remote visibility, source and ordering exposes the same relevant branch/tag comm
 
 Remote branches use warm emphasis above neutral local/source tags. Multiple source prefixes use subtly tinted blue/violet tones. Ahead and behind occupy separate contrasting bordered badges with direction arrows and spacing, including on the current branch.
 
-Branch/commit navigation first locates within the active filters. A full all-source lookup must find an excluded target before blocking filters are widened. Missing commits do not rewrite filters. No excluded-target banner is shown.
+Branch/commit navigation first locates within the active filters. Probe the smallest necessary relaxation and apply it only when the target is found. Branch jumps preserve tag visibility; tag jumps preserve unrelated remote-branch visibility. Missing commits do not rewrite filters. No excluded-target banner is shown.
 
 Current branch/HEAD badges lead local branches, then remote HEAD and other remote branches, then local/source tags. Names use adaptive middle ellipsis inside the existing column; short local names are protected and every full name is available on hover. First compress names to keep every branch visible. Only when even the smallest legal labels cannot fit may the lower-priority branches enter a separate branch +N counter; retain the leading HEAD/current badge. Tags have their own neutral +N counter, while branch overflow uses the branch lane hue. Hover and click expose only that counter's complete omitted names. References never expand the column or add an internal horizontal scroll strip.
 
@@ -482,8 +486,10 @@ checkboxes keep their separate selection behavior. Double-click/context checkout
 and closes after success, except the established direct sidebar-local checkout. Search-result click
 and its first context action Jump clear the search and reveal global history. Five distinct recent
 searches, case-insensitively deduplicated, precede saved searches; typing does not persist every key.
-Branch/tag/HEAD navigation selects immediately. Blocking filters widen only after an exact unfiltered
-lookup finds the target; a genuinely missing target cannot silently rewrite the user's filters.
+Branch/tag/HEAD navigation selects immediately. Reveal only the requested reference's visibility;
+blocking scope/source filters widen only after a minimally relaxed lookup finds the target. A hidden
+remote badge does not by itself require All branches. A genuinely missing target cannot silently
+rewrite the user's scope.
 All mutation paths retain actual status/ref refresh and checkout-follow synchronization.
 
 ## Explicit local cleanup
@@ -501,3 +507,11 @@ Branch deletion uses Git's ordinary -d or explicitly confirmed -D in bounded arg
 rechecks object IDs before each batch. Git's occupancy/merge protection still applies; a partial Git
 batch failure is reported and actual refs are refreshed. Inventory is capped at 2 MiB/10,000 refs,
 with 100 displayed names; no oversized inventory is silently cleared.
+
+## Reference navigation and filter anchors
+
+Reference navigation carries its full name and kind in addition to the commit SHA. A resident commit does not imply that its tag or remote badge is visible: reveal the requested reference and synchronize the controls and saved view before locating it. Keep compatible filters; widen the branch/source range only when it excludes the requested reference. Plain SHA navigation retains proof-before-widen fallback. Manual filter changes cancel obsolete reference intent and center the selected commit after the replacement page renders; background refresh and tab restoration retain the viewport anchor. If the anchor is excluded, use a valid row from the new range without undoing the user’s filter choice.
+
+All user-facing stash application uses the guarded apply operation and retains the stash. Double-click applies the selected entry and closes the browser after success; Apply previous stash selects the newest entry. The obsolete Pop menu entry is removed. Legacy menu events route to Apply previous stash; explicit deletion remains separately confirmed.
+
+Menu publications include their root and are cleared only on view disposal, not every status update. Open title submenus reevaluate enablement without rebuilding controls. `src/shared/git-menu-order.json` follows the native Git menu order; source regression requires exact action/child ordering. Filter-driven positioning runs after new rows are rendered, with the selected SHA preferred even offscreen. An excluded selection falls back to the current or chosen branch tip; automatic refresh keeps the viewport.

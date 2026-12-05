@@ -137,6 +137,11 @@ Actual UI checks and their scope belong in [verification](docs/verification.md).
 - Dropdown surfaces use the same muted border, radius, 28px row spacing, neutral selected fill and
   accent checkmark in shell and Git views. System settings controls the shell language. Git Configuration may follow it or use a separately saved Git language.
 
+Menus dismiss on pointer input outside the active surface, including native `<dialog>` backdrops whose
+event target is the dialog element itself. Modal backdrops dismiss idle/read-only dialogs and cancel
+confirmation prompts; active writes remain open until safe to close. Title Git labels always resolve
+through the selected Git locale, and the blank-window action leads the grouped title menu.
+
 ## Popup placement
 
 Dropdowns measure the trigger and their content rather than guessing an offset. They use a 4px gap,

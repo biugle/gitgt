@@ -17,6 +17,7 @@ import { budget } from '../lib/memoryBudget'
 import { reportGitError } from '../lib/gitErrors'
 import { GitPatchPreview } from './GitPatchPreview'
 import { settingsButton, settingsInput, settingsPicker } from './SettingsControls'
+import { dismissOnBackdrop } from './dialogBackdrop'
 import { Icon } from './Icon'
 import { Checkbox } from './Checkbox'
 import { Picker } from './Picker'
@@ -465,6 +466,9 @@ export function GitHistoryDialogs({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5"
       data-shortcut-dialog
+      onMouseDown={(event) =>
+        dismissOnBackdrop(event, onClose, !running && !useUi.getState().confirmReq)
+      }
     >
       <div
         role="dialog"
@@ -768,7 +772,10 @@ export function GitHistoryDialogs({
         </div>
       </div>
       {message ? (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/35 p-5">
+        <div
+          className="absolute inset-0 flex items-center justify-center bg-black/35 p-5"
+          onMouseDown={(event) => dismissOnBackdrop(event, () => setMessage(null))}
+        >
           <div
             role="dialog"
             data-git-dialog

@@ -1,0 +1,82 @@
+@layer components {
+  .scan-results {
+    max-height: min(52vh, calc(100vh - 220px));
+    overflow: auto;
+  }
+  .repository-dialog:has(.scan-results) {
+    width: min(840px, calc(100vw - 32px));
+    overflow: hidden;
+  }
+  .scan-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+  .scan-check-column {
+    width: 112px;
+  }
+  .scan-group-column {
+    width: 36%;
+  }
+  .scan-table th,
+  .scan-table td {
+    padding: 8px;
+    text-align: left;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--c-border-soft);
+  }
+  .scan-table th {
+    position: sticky;
+    top: 0;
+    background: var(--c-panel);
+    z-index: 1;
+  }
+  .scan-table strong,
+  .scan-table small,
+  .scan-table td > span:not(.checkbox-control) {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .scan-table th:first-child,
+  .scan-table td:first-child {
+    text-align: center;
+  }
+  .scan-select-all {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+  .scan-select-all > span:last-child {
+    min-width: 0;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .scan-select-all .checkbox-control:has(input:indeterminate)::after {
+    content: '';
+    position: absolute;
+    width: 8px;
+    height: 2px;
+    background: var(--c-accent-fg);
+    border-radius: 1px;
+    pointer-events: none;
+  }
+  .scan-select-all input:indeterminate {
+    border-color: var(--c-accent);
+    background: var(--c-accent);
+  }
+  .scan-results strong {
+    font-weight: var(--font-weight-medium);
+  }
+  .scan-results small {
+    display: block;
+    color: var(--c-muted);
+    font-size: var(--text-xs);
+  }
+}

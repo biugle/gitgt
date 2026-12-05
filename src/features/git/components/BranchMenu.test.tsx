@@ -109,6 +109,26 @@ it('opens remote-only search, does not offer local creation and preserves click/
   expect(pick).toHaveBeenCalledWith(expect.objectContaining({ name: 'origin/main' }))
   expect(close).toHaveBeenCalledOnce()
 })
+
+it('dismisses from the backdrop, keeps inside clicks isolated and protects an active Git operation', async () => {
+  const close = vi.fn()
+  await act(async () =>
+    renderer.render(
+      <BranchMenu root={root} onClose={close} onPick={() => {}} actions={() => []} />,
+    ),
+  )
+  const panel = host.querySelector<HTMLElement>('[role="dialog"]')!
+  const backdrop = panel.parentElement!
+  await act(async () => panel.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+  expect(close).not.toHaveBeenCalled()
+  await act(async () => backdrop.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+  expect(close).toHaveBeenCalledOnce()
+
+  close.mockClear()
+  await act(async () => useGit.setState({ busy: 'fetch' }))
+  await act(async () => backdrop.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+  expect(close).not.toHaveBeenCalled()
+})
 it('the workspace sidebar shows only local branches and routes bottom/all-branches/worktree entries correctly', async () => {
   const worktree = vi.fn()
   await act(async () =>

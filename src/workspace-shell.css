@@ -429,26 +429,6 @@
   .form-error.danger {
     color: var(--c-danger);
   }
-  .scan-results {
-    max-height: 50vh;
-    overflow: auto;
-  }
-  .scan-results label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--c-border-soft);
-  }
-  .scan-results strong {
-    font-weight: var(--font-weight-medium);
-  }
-  .scan-results small {
-    display: block;
-    color: var(--c-muted);
-    font-size: var(--text-xs);
-    overflow-wrap: anywhere;
-  }
   .worktree-path {
     font-family: var(--font-mono);
     overflow-wrap: anywhere;
