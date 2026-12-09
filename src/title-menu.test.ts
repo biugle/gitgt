@@ -24,6 +24,10 @@ it('routes title tools through existing actions and places the new-window action
   items.find((item: { label: string }) => item.label === 'Hide application').action()
   expect(action).toHaveBeenLastCalledWith('shell:hide')
   const git = items.find((item: { label: string }) => item.label === 'Git').children
+  const historyIndex = git.findIndex((item: { label: string }) => item.label === 'Command history')
+  const configIndex = git.findIndex((item: { label: string }) => item.label === 'Configuration')
+  expect(historyIndex).toBe(configIndex - 1)
+  expect(git[historyIndex].emphasis).toBe('accent')
   git.find((item: { label: string }) => item.label === 'Git-flow').action()
   expect(action).toHaveBeenLastCalledWith('git:flow')
   expect(git.find((item: { label: string }) => item.label === 'Restore tip').disabled).toBe(true)

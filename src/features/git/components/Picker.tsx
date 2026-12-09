@@ -2,7 +2,7 @@ import { type ReactNode, useRef, useState } from 'react'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Icon } from './Icon'
 
-export type PickerOption = {
+type PickerOption = {
   id: string
   label: string
   description?: string
@@ -25,6 +25,8 @@ export type PickerProps = {
   buttonLabel?: string
   className?: string
   searchable?: boolean
+  minMenuWidth?: number
+  maxMenuWidth?: number
 }
 
 /** Compact selector for references and fixed application choices. */
@@ -41,6 +43,8 @@ export function Picker({
   buttonLabel,
   className,
   searchable = false,
+  minMenuWidth = 190,
+  maxMenuWidth = 240,
 }: PickerProps) {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<{
@@ -50,6 +54,7 @@ export function Picker({
     context?: MenuItem[]
   } | null>(null)
   const current = options.find((option) => option.id === value)
+  const currentLabel = current?.label ?? value
   const items: MenuItem[] = options.map((option) => ({
     label: option.label,
     description: option.description,
@@ -58,7 +63,12 @@ export function Picker({
       if (option.id !== value) onPick(option.id)
     },
     onContextMenu: option.contextItems
-      ? (position) => setMenu({ ...position, width: 190, context: option.contextItems })
+      ? (position) =>
+          setMenu({
+            ...position,
+            width: Math.min(190, Math.max(0, window.innerWidth - 16)),
+            context: option.contextItems,
+          })
       : undefined,
   }))
   const accessibleLabel = buttonLabel ?? (label || current?.label || value)
@@ -69,7 +79,7 @@ export function Picker({
         ref={buttonRef}
         type="button"
         disabled={disabled}
-        data-tip={trigger ? accessibleLabel : tip}
+        data-tip={trigger ? accessibleLabel : (tip ?? currentLabel)}
         aria-label={accessibleLabel}
         aria-haspopup="menu"
         aria-expanded={Boolean(menu)}
@@ -79,7 +89,16 @@ export function Picker({
             return
           }
           const rect = buttonRef.current?.getBoundingClientRect()
-          if (rect) setMenu({ x: rect.left, y: rect.bottom + 4, width: Math.max(190, rect.width) })
+          if (rect) {
+            const available = Math.max(0, window.innerWidth - 16)
+            const maxWidth = Math.min(maxMenuWidth, available)
+            const minWidth = Math.min(minMenuWidth, maxWidth)
+            setMenu({
+              x: rect.left,
+              y: rect.bottom + 4,
+              width: Math.min(maxWidth, Math.max(minWidth, rect.width)),
+            })
+          }
         }}
         className={`git-picker ${
           className ??
@@ -96,7 +115,7 @@ export function Picker({
               </span>
             ) : null}
             {label && !hideLabel ? <span className="shrink-0 text-muted/70">{label}</span> : null}
-            <span className="min-w-0 truncate text-fg/80">{current?.label ?? value}</span>
+            <span className="min-w-0 truncate text-fg/80">{currentLabel}</span>
             <Icon name="chevron-down" size={10} className="shrink-0 text-muted/70" />
           </>
         )}
@@ -109,6 +128,7 @@ export function Picker({
           searchLabel={searchable && !menu.context ? label : undefined}
           maxHeight={300}
           pageSize={100}
+          width={menu.width}
           minWidth={menu.width}
           anchor={menu.context ? null : buttonRef.current}
           onClose={() => {

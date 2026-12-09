@@ -10,19 +10,19 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
-The latest completed local gate on 2026-12-05 (0.1.8 source) passed 83 frontend suites / 302 cases,
-31 script cases and 175 native tests; six existing opt-in native cases remain ignored. The five
+The latest completed local gate on 2026-12-09 (0.1.8 working tree) passed 85 frontend suites / 308 cases,
+31 script cases and 180 native tests; six existing opt-in native cases remain ignored. The five
 explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain outside the ordinary
 gate. The 0.1.5 acceptance separately passed all five on a synthetic 1000-commit / 5002-ref / 2001-tag
 fixture and passed OpenPGP signing in an isolated temporary keyring. These six extra cases are not
-counted among the latest 175 passing native tests. The first-release regression also reran all five successfully
+counted among the 180 passing native tests. The first-release regression also reran all five successfully
 against an isolated 7438-ref / 1951-tag copy, without mutating the source repository. Private raw logs
 remain outside published source.
 
 | Resource                      | Measured bytes | Approved ceiling |
 | ----------------------------- | -------------: | ---------------: |
-| Desktop startup JS/CSS gzip   |         32,765 |           32,768 |
-| Complete desktop JS/CSS gzip  |        397,836 |          524,288 |
+| Desktop startup JS/CSS gzip   |         32,760 |           32,768 |
+| Complete desktop JS/CSS gzip  |        400,044 |          524,288 |
 | Website JS/CSS gzip           |         43,572 |           49,152 |
 | Six reviewed Demo screenshots |        514,234 |        1,048,576 |
 
@@ -38,8 +38,8 @@ refs, index entries and working files, rather than merely checking command const
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | History             | Paging, filters, ordering, exact branch-tip location, ref priority/ellipsis, excessive refs and bounded retained pages                                                                     |
 | Files and commits   | Stage/unstage, selected-line patches, stale-preview refusal, batch operations, sign-off, author overrides, amend, hooks and configured signatures                                          |
-| Branches and tags   | Local/remote checkout, editable tracking branches, rename/delete, tag create/remove, local bare pushes and lease failures                                                                  |
-| Pull/Fetch          | Reference defaults, selected merge flags, actual two-parent merge logs, pruning, tag retention, safe conflicting-tag failure and remembered project overrides                              |
+| Branches and tags   | Local/remote checkout, editable tracking branches, rename/delete, paged local/remote tag sources, stale cache refusal, leased remote deletion and local bare pushes                        |
+| Pull/Fetch          | Ahead/behind native `git pull` with rebase, Fetch without integration, option-gated tags, pruning, local tag retention and remembered project overrides                                    |
 | Stashes and rebase  | Apply/pop/delete, stale stash SHA, conflicts preserving stash, cherry-pick, interactive multi-selection squash and operation recovery                                                      |
 | Conflicts and reset | Per-block current/incoming/both, remaining-block resolution, ordinary surrounding diff, CRLF/diff3, deletion/executable/binary variants, manual resolution and stale destructive preflight |
 | Worktrees           | New/existing branch modes, occupied/locked/open worktree refusal, retained directories on tab close, repair/prune and confirmed deletion                                                   |
@@ -75,9 +75,23 @@ identities. Development updates stayed disabled. Quick Look started an owned his
 application exit reaped the child and removed its directory. The system preview's contents were not
 visually inspected by automation.
 
-Current user preferences were restored byte-for-byte from a persistent private backup after the latest
+The 2026-12-09 source regression added a mounted graph-view test proving Oldest first requests the
+active query from offset zero after a previously saved page offset. The branch dialog regression
+verifies that the header selects eligible local branches only, “select loaded” also includes remote
+branches, and remote/force deletion choices start unchecked, render with danger text and leave Push
+Tags in normal text. Input fields use the theme foreground and medium weight. The isolated GitGT Dev
+application was restarted after the final source gate, with the Vite server returning HTTP 200. This
+restart is for human acceptance; it does not repeat visual OS inspection. The new UI behavior is
+covered by frontend regression, not automated visual acceptance.
+The same source run covers the tag refresh/filter placement and list alignment, source-qualified remote
+types, Push's searchable remote-branch picker (including a new destination), and checkbox palette
+contrast plus the history filter's explicit `--c-accent-fg`, 14px mark and 3.5-unit stroke. The source
+test catches its former undefined foreground fallback. These additions are source-level regressions;
+they do not substitute for visual acceptance of the restarted native app.
+
+Current user preferences were restored byte-for-byte from a persistent private backup after the earlier
 normal exit. Global Git configuration hashes were unchanged. Temporary fixtures and superseded build
-outputs were removed, and the current standalone App was relaunched for human acceptance.
+outputs were removed after that acceptance.
 
 The independent website exercised desktop/mobile and light/dark layouts, English/Chinese/French copy,
 actual Demo screenshots, looping previous/next navigation, retained zoom and one active image. The
@@ -532,3 +546,44 @@ pressed, that branch dialogs remain open during Git work, and that the title Git
 English and Simplified Chinese translations. The local AI consistency check passed; Knip still reports
 advisory unused candidates that were retained. The release workflow builds and signs platform packages;
 this host run did not exercise Windows GUI behavior or signed target installers.
+
+## Git operation and history filter follow-up — 2026-12-09
+
+The complete sequential `pnpm verify` passed: 89 frontend suites / 322 tests, 31 script tests and
+186 native tests passed with six opt-in fixture tests ignored. Formatting, TypeScript, Rust check,
+desktop production build, website build and the configured resource budgets all passed. Desktop
+startup measured 32,768 / 32,768 gzip bytes, full desktop JS/CSS 403,898 / 524,288 bytes, and the
+website 43,572 / 49,152 bytes with screenshots at 514,234 / 1,048,576 bytes.
+
+Disposable native Git fixtures verified upstream-only Push independent of `push.default`, ordinary
+branch Rebase independent of Pull's `pull.rebase=merges`, per-operation Merge commit/log choices,
+repository commit-hook execution, and the Stash guard during an unfinished conflict. Frontend
+regressions cover default/project Merge options, yielding a failed in-progress operation back to its
+recovery UI, history control order and distinct density icons. The Date sort control spans the full
+column header; right-clicking offers both sort orders and checks the active choice. The focused graph
+suite passed all four tests. GitGT Dev was rebuilt and restarted for human acceptance; this confirms
+startup, not a new automated visual walkthrough. No user repository or global Git configuration was
+used.
+
+The isolated demo repository also completed successful Merge, conflicted Merge, conflicted Rebase,
+Abort, Reset All, and Stash save/apply flows. The SourceTree-opened project was not used for Git writes.
+The Date sort control now spans the full column header; right-clicking the header opens both sort
+choices with the active order checked. Its focused graph-view regression suite passed all 4 tests
+after this adjustment; the complete source gate above includes this UI change.
+
+## Version 0.1.9 release gate — 2026-12-09
+
+The final sequential `pnpm verify` passed: 90 frontend suites / 329 tests, 31 script tests, and 195
+native tests passed with six existing opt-in tests ignored. Formatting, TypeScript, Rust check, desktop
+production build, website build and budgets all passed. Desktop startup gzip was 32,771 / 39,936 bytes;
+all desktop JS/CSS was 408,898 / 524,288 bytes; website JS/CSS was 43,572 / 49,152 bytes and reviewed
+screenshots were 514,234 / 1,048,576 bytes. The website build emitted Vite native-config compatibility
+warnings for extensionless imports and JSON import attributes, but completed successfully.
+
+`pnpm check:ai` passed skill metadata/link/synchronized-copy checks. Knip's one remaining candidate,
+`releaseHistoryMarkdown`, is consumed by `scripts/archive-release-bot.cjs` through a `pathToFileURL`
+dynamic import and is retained as a static-analysis false positive. The confirmed unused path utility
+file, dead helpers and orphaned header controls were removed without changing active workflows.
+
+Per the user's instruction, no additional UI walkthrough or target installer/upgrade acceptance was
+run during this release gate. This record covers source/build evidence only, not a new native GUI pass.

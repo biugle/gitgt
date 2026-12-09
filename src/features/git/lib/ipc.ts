@@ -20,7 +20,7 @@ export type GitFlowConfig = {
   release: string
   hotfix: string
 }
-export type GitFlowPlan = {
+type GitFlowPlan = {
   branch: string
   sha: string
   kind: GitFlowKind
@@ -73,7 +73,7 @@ export type GitBranchPage = GitBranches & {
 /** merge | cherry-pick | revert | rebase */
 export type GitOperationKind = 'merge' | 'cherry-pick' | 'revert' | 'rebase' | 'am'
 
-export type GitOperation = {
+type GitOperation = {
   kind: GitOperationKind
   label: string
   canSkip: boolean
@@ -105,6 +105,18 @@ export type GitStashEntry = { selector: string; sha: string; time: number; messa
 export type GitStashPage = { entries: GitStashEntry[]; hasMore: boolean }
 export type GitCommitResult = { output: string; historyError: CodedError | null }
 export type GitCommitHistory = { messages: string[]; usedTemplates?: string[]; limit: number }
+export type GitCommandHistoryEntry = {
+  id: string
+  startedAt: number
+  command: string
+  operationType: string
+  stdout: string
+  stderr: string
+  status: 'running' | 'success' | 'failure' | 'cancelled' | 'interrupted'
+  exitCode: number | null
+  durationMs: number
+  result: string
+}
 export type GitSigningConfig = { format: string; key: string; program: string; ready: boolean }
 export type GitSigningKey = {
   id: string
@@ -124,6 +136,7 @@ export type GitCommitOptions = {
   resetAuthor?: boolean
 }
 export type GitBranchTarget = { name: string; kind: 'local' | 'remote' }
+export type GitMergeDialogOptions = { commit: boolean; log: boolean }
 export type GitGraphRef = {
   name: string
   kind: 'local' | 'remote' | 'tag' | 'remote-tag'
@@ -221,7 +234,13 @@ export type GitRepositoryRef = {
   ahead?: number
   behind?: number
 }
-export type GitTag = { name: string; sha: string; commit: string }
+export type GitTag = {
+  name: string
+  sha: string
+  commit: string
+  kind: 'local' | 'remote'
+  remote?: string | null
+}
 export type GitAction = { id: string; name: string; command: string }
 export type GitActions = { revision: string; actions: GitAction[] }
 export type GitCleanupKind = 'stashes' | 'tags' | 'branches'
@@ -273,7 +292,7 @@ export type GitRebasePlan = {
   entries: GitRebaseEntry[]
   order: string[]
 }
-export type GitRemoteRepair = {
+type GitRemoteRepair = {
   name: string
   branchDifferences: number
   missingTags: string[]
@@ -292,7 +311,7 @@ export type GitRepairPreview = {
 }
 export type GitRepairResult = { removedLocks: string[]; reports: GitRemoteRepair[]; target: string }
 export type GitLock = { path: string; fingerprint: string; ageSeconds: number; eligible: boolean }
-export type GitConfigEntry = { key: string; value: string }
+type GitConfigEntry = { key: string; value: string }
 export type GitGlobalConfiguration = {
   options: Record<string, string>
   aliases: GitConfigEntry[]
@@ -313,7 +332,7 @@ export type GitAuthentication = {
   }[]
 }
 export type GitSshPaths = { keyPath: string; configPath: string }
-export type GitSshCommand = { command: string; paths: GitSshPaths | null }
+type GitSshCommand = { command: string; paths: GitSshPaths | null }
 export type GitSshInfo = {
   global: GitSshCommand
   effectiveCommand: string
@@ -350,7 +369,7 @@ export type GitStatus = {
   error: string | null
 }
 
-export type BlameRange = {
+type BlameRange = {
   startLine: number
   lineCount: number
   /** Line number of the range's first line in the commit that introduced it */
@@ -381,7 +400,7 @@ export type BlameResult = {
   version: number
 }
 
-export type CommitFile = {
+type CommitFile = {
   path: string
   additions: number
   deletions: number
@@ -403,7 +422,7 @@ export type CommitDetail = {
   merge: boolean
 }
 
-export type DiffLine = {
+type DiffLine = {
   /** context | add | del */
   kind: 'context' | 'add' | 'del'
   oldLine: number | null
@@ -412,7 +431,7 @@ export type DiffLine = {
   text: string
 }
 
-export type DiffHunk = {
+type DiffHunk = {
   oldStart: number
   oldCount: number
   newStart: number
@@ -721,6 +740,7 @@ export const api = {
     offset: number,
     limit: number,
     search: string,
+    sourceFilter: 'all' | 'local' | 'remote',
     light: boolean,
   ) =>
     invoke<{ tags: GitTag[]; hasMore: boolean }>('git_tag_page', {
@@ -729,6 +749,7 @@ export const api = {
       offset,
       limit,
       search,
+      sourceFilter,
       light,
     }),
   gitCreateTag: (
@@ -745,7 +766,8 @@ export const api = {
       remote,
       expectedHead,
     }),
-  gitDeleteTags: (root: string, tags: GitTag[]) => invoke<void>('git_delete_tags', { root, tags }),
+  gitDeleteTags: (root: string, tags: GitTag[], deleteRemote: boolean) =>
+    invoke<void>('git_delete_tags', { root, tags, deleteRemote }),
   gitTagAction: (
     root: string,
     tag: GitTag,
@@ -760,10 +782,16 @@ export const api = {
       root,
       request,
     }),
-  gitDeleteSelection: (root: string, targets: GitRepositoryRef[], force: boolean) =>
+  gitDeleteSelection: (
+    root: string,
+    targets: GitRepositoryRef[],
+    deleteRemote: boolean,
+    force: boolean,
+  ) =>
     invoke<{ completed: string[]; error: CodedError | null }>('git_delete_selection', {
       root,
       targets,
+      deleteRemote,
       force,
     }),
   projectOpenDirectory: (root: string) => invoke<void>('project_open_directory', { root }),
@@ -820,6 +848,8 @@ export const api = {
     invoke<GitCommitResult>('git_commit', { root, message, options }),
   gitIdentity: (root: string) => invoke<GitIdentityInfo>('git_identity', { root }),
   gitCommitHistory: (root: string) => invoke<GitCommitHistory>('git_commit_history', { root }),
+  gitCommandHistory: (root: string) =>
+    invoke<GitCommandHistoryEntry[]>('git_command_history', { root }),
   gitLastMessage: (root: string) => invoke<string>('git_last_message', { root }),
   gitProjectPreferences: (root: string) =>
     invoke<GitPreferences>('git_project_preferences', { root }),
@@ -861,7 +891,8 @@ export const api = {
     target: GitBranchTarget,
     rebase: boolean,
     identity?: GitIdentity | null,
-  ) => invoke<string>('git_integrate_branch', { root, target, rebase, identity }),
+    options?: GitMergeDialogOptions,
+  ) => invoke<string>('git_integrate_branch', { root, target, rebase, identity, options }),
   /** Undo the last commit (soft reset); returns that commit's message and, when available, fresh status */
   gitUndoCommit: (root: string) => invoke<GitUndoResult>('git_undo_commit', { root }),
   /** Stash tracked index + worktree changes; untracked files stay in place */
@@ -886,7 +917,8 @@ export const api = {
       remote: string
       expectedUrl: string
     },
-  ) => invoke<string>('git_fetch', { root, options }),
+    background?: boolean,
+  ) => invoke<string>('git_fetch', { root, options, background: background ?? false }),
   gitBlame: (root: string, rel: string, contents: string | null = null, version = 0) =>
     invoke<BlameResult>('git_blame', { root, rel, contents, version }),
   gitCommitDetail: (root: string, sha: string) =>

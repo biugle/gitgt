@@ -47,6 +47,9 @@ smallest coherent implementation that fulfills the requested behavior.
   native file picker can expose only the file the user selects, not arbitrary application filesystem APIs.
 - Every icon-only button needs an accessible action name and a hover/focus tooltip; ellipsized text
   must expose its complete value through the shared tooltip layer, including modal and disabled targets.
+- Dropdown and filter triggers must stay within a bounded width. Truncate long selected values on one
+  line and show the complete value with the shared tooltip. Keep full option labels readable in the
+  opened menu, and scroll long option lists within the viewport instead of expanding parent layout.
 - UI actions use pointer, text editing uses text, disabled actions use not-allowed, image inspection uses
   zoom-in, and split controls use resize cursors. Preserve focus, alignment, contrast and reduced motion.
 - Reuse the shared select control for shell and website dropdowns; keep native value/form/change behavior,
@@ -56,8 +59,12 @@ smallest coherent implementation that fulfills the requested behavior.
 
 Project AI workflows share the root policy and owning domain documents. Author skills in
 `.skillshare/skills/` and synchronize their checked-in Codex copies; see [AI workflow](ai-workflow.md).
-Full UI/copy polish requires user acceptance. Local opt-in Knip findings require caller evidence
-before deletion; do not add blanket ignores or remove stable contracts to satisfy a report.
+Full UI review is opt-in and uses GitGT's design system plus the Apple Design Skill and Impeccable
+references. Present a scoped, prioritized plan and wait for the user's selection before broad polish;
+perform exact, explicitly requested fixes directly. During an authorized Knip pass, clean findings
+autonomously only when real call sites, native registrations and compatibility contracts show they are
+unused and behavior can be preserved. Ask only when that evidence is ambiguous; never add blanket ignores
+or remove stable contracts to satisfy a report.
 AI consistency/unused-code checks stay outside Actions and the CI-used source gate.
 
 - Test user behavior, malformed inputs, schema compatibility, limits, races and release integrity. Avoid
@@ -66,8 +73,17 @@ AI consistency/unused-code checks stay outside Actions and the CI-used source ga
   builds; OS GUI acceptance and real signed two-version upgrades are separate validation.
 - Update the owning docs and `changes/unreleased.md` with behavior changes. Before release, require real
   notes; `pnpm release:prepare` backfills an empty fragment from the actual reachable commit range.
-- Pull with rebase before committing and recheck the remote before pushing. Preserve others' changes,
-  resolve conflicts deliberately, and do not introduce unnecessary merge commits or force shared history.
+- Pull with rebase before starting repository work and again before committing. Recheck the remote
+  before pushing, preserve others' changes, and avoid unnecessary merge commits or force shared history.
+- Keep small fixes local to their owning domain. For broad or cross-domain work, map affected behavior
+  and regression scope for user confirmation unless that scope is already authorized. Reuse shared
+  implementations when callers share a contract instead of maintaining drifting copies.
+- Convert each fixed bug into a regression property that checks its invariant across representative
+  inputs and states. Test visible behavior rather than mirroring implementation details.
+- Review memory/resource ownership and control flow explicitly: timers, listeners, subscriptions,
+  asynchronous tasks, subprocesses and pipe readers, cancellation, disposal, retained collections,
+  data/output bounds, races, failure handling, stale-state invalidation and recovery. Add a regression
+  property for each fixed defect.
 - Before acceptance restart or commit/push, remove owned obsolete outputs, accidental empty directories,
   unused scripts and redundant documents only after checking their callers and build/runtime contracts.
   Keep user data, licenses, necessary source records, useful build caches and the current deliverable.

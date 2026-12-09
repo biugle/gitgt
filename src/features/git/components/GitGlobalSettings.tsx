@@ -68,9 +68,12 @@ export function GitGlobalSettings({ root }: { root: string | null }) {
     if (running || useGit.getState().busy) return false
     if (
       warning &&
-      !(await useUi
-        .getState()
-        .confirm({ title: t('git.config.confirm'), message: warning, danger: true }))
+      !(await useUi.getState().confirm({
+        title: t('git.config.confirm'),
+        message: warning,
+        danger: true,
+        confirmText: t('common.save'),
+      }))
     )
       return false
     setRunning(true)

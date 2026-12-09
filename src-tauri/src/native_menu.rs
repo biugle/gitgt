@@ -1,6 +1,7 @@
 //! Menus expose the same Git and repository actions as the visible workspace.
 use std::collections::BTreeMap;
-use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::image::Image;
+use tauri::menu::{AboutMetadata, IconMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 #[derive(serde::Deserialize, Default)]
 pub struct MenuLabels {
     #[serde(flatten)]
@@ -21,6 +22,27 @@ fn action(
     shortcut: Option<&str>,
 ) -> tauri::Result<MenuItem<tauri::Wry>> {
     MenuItem::with_id(app, id, labels.text(key, fallback), enabled, shortcut)
+}
+fn command_history_icon() -> Image<'static> {
+    const SIZE: usize = 16;
+    let mut pixels = vec![0; SIZE * SIZE * 4];
+    for y in 1..15 {
+        for x in 1..15 {
+            let dx = x as i32 - 8;
+            let dy = y as i32 - 8;
+            if dx * dx + dy * dy <= 49 {
+                let offset = (y * SIZE + x) * 4;
+                pixels[offset..offset + 4].copy_from_slice(&[47, 129, 247, 255]);
+            }
+        }
+    }
+    for (row, length) in [(5, 6), (8, 8), (11, 5)] {
+        for x in 5..5 + length {
+            let offset = (row * SIZE + x) * 4;
+            pixels[offset..offset + 4].copy_from_slice(&[255, 255, 255, 255]);
+        }
+    }
+    Image::new_owned(pixels, SIZE as u32, SIZE as u32)
 }
 pub fn build(
     app: &tauri::AppHandle,
@@ -388,6 +410,14 @@ pub fn build(
                 None,
             )?,
             &PredefinedMenuItem::separator(app)?,
+            &IconMenuItem::with_id(
+                app,
+                "git:command-history",
+                labels.text("command_history", "Command history"),
+                git_enabled,
+                Some(command_history_icon()),
+                None::<&str>,
+            )?,
             &action(
                 app,
                 labels,

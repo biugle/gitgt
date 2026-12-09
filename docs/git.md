@@ -44,6 +44,33 @@ Conflict files carry a leading warning indicator. Moving one to the staged prese
 
 Destructive discard/reset/delete operations show their consequence and require confirmation. Confirmation does not silently add Git force flags.
 
+## Integration command behavior
+
+Fetch and Pull are separate actions. Fetch updates the selected remote's tracking refs and optional
+configured caches; it does not integrate into the worktree. Pull invokes Git's native Pull against the
+selected upstream, preserving ahead-and-behind histories and the effective project/global rebase,
+merge-log and merge-commit settings. Neither operation pushes.
+
+Branch Merge confirms the current target and offers two per-operation choices: commit the merge
+immediately and include source commit messages in the generated merge message. Both initially follow
+the current project's effective Git settings, falling back to global settings; the choices only
+override the current operation. Git's `merge.ff` configuration remains authoritative. Rebase uses
+Git's ordinary `rebase <validated-ref>` behavior; `pull.rebase=merges` applies only to Pull and does
+not silently change a direct branch Rebase. Push targets only the checked-out branch's configured
+upstream using an explicit full-ref refspec and verbose output, independent of `push.default`; the
+Push dialog continues to handle an explicitly selected destination or a first push.
+Neither Merge nor Rebase skips repository hooks. A hook failure or conflict leaves Git's operation
+state intact; the dialog yields back to the workspace so the user can resolve, continue or abort.
+Stash remains unavailable while an operation is active because a partially merged index and its
+operation metadata cannot be safely treated as an ordinary worktree snapshot. Completing or aborting
+the operation restores the usual Stash action. Merge is local and never implies Push.
+
+Git subprocesses normalize color and path quoting only for that invocation, disable optional index
+locks, and keep editor prompts non-interactive. They preserve the configured credential helper and
+repository hooks. Do not hard-code a helper name or silently bypass hooks to work around a missing
+hook dependency in the GUI process environment; report the hook's actual failure and leave recovery
+available.
+
 ## Worktrees
 
 Worktree creation uses a validated name with a UUID suffix by default; the name and destination can be edited. A created worktree opens as a tab in the original repository's group unless another group is chosen. Closing its tab unloads the view and leaves the worktree intact.
@@ -80,6 +107,12 @@ Open remote, reveal in file manager and launch terminal use explicit platform ad
 Directory scan stops at depth four, 10,000 visited directories or 1000 repositories; it does not follow directory symlinks and skips `.git`, `node_modules`, `target`, `dist` and `.cache`. Clone has bounded output, a 180-second deadline and cancellation; failed partial destinations remain for the user to inspect or remove rather than being silently deleted.
 
 Configured Git Actions retain an explicit script runner with output/exit/cancel events. The backend only runs a matching stored action. The editor task system and arbitrary user-supplied shell IPC are excluded; cancellation reaps its process group.
+
+## Per-project command history
+
+The Git menu, project-title menu and workspace status bar open the same on-demand command-history dialog. It shows the current project's latest 30 user-initiated records in start order, with the global date format, full time on hover, an operation badge, command/stdout/stderr/result colors, duration and exit code. UI refreshes and their silent status/diff/graph/reference reads are excluded, as is scheduled background fetch; explicit user operations such as Fetch remain visible. Running commands update in place; a persisted command left running by a previous application session is shown as interrupted. History changes from another project are ignored by the dialog. Both the native Git menu and project-title Git submenu place command history directly above repository configuration and distinguish it with the blue accent.
+
+The native recorder sits on the shared Git process runner, commit runner, project Git-configuration runner and saved Git Actions runner. Each repository uses a separate hashed path under the application config directory. Commands and each output stream are byte-capped, ANSI sequences are stripped, and common URL user info, sensitive command options and authorization headers are redacted before persistence. The JSON reader, in-memory project LRU and pending atomic-write queue are bounded by `gitUiLimits.json`; writes are coalesced off the Git operation path. The feature is local application data and is not synced or exported as project configuration.
 
 ## Branch navigation and anchored menus
 
@@ -151,8 +184,15 @@ remain protected. Legacy IPC defaults stay compatible.
 
 Pull presents remote, credential-redacted URL, remote branch, local target, refresh, operation options
 and OK/Cancel. Its sole dialog confirms the selected merge/rebase behavior.
-The native request rechecks URL, current/local heads and clean state, fetches that ref and integrates
-using Git's pull configuration. Actions confirm once, execute quietly and expose failure output.
+The native request rechecks URL, current/local heads and active-operation state, then runs Git's native
+`pull` for the selected remote and branch with the chosen commit/rebase/log/no-ff options. Git performs
+the fetch and integration as one Pull operation, including when local and remote commits have both
+advanced; ordinary Git conflict and refusal behavior remains authoritative. Actions confirm once,
+execute quietly and expose failure output.
+Push rows choose each local branch's destination from a searchable menu of the selected remote's
+existing branches. The local branch name remains available when it does not yet exist remotely, so
+the ordinary same-name first push remains possible. Changing remotes refreshes each row's upstream
+default.
 Submodule and subtree lists load only when expanded; registration paths, refs, clean state and heads
 are validated. Submodule init/update/sync/removal and subtree add/configure/pull/push/split/removal use
 the installed Git. Git subtree availability is checked; no tool or hook is installed automatically.
@@ -172,6 +212,16 @@ children. Selection stays scoped to staging or changes; editable fields keep nat
 
 Sidebar Tags sits below All branches and opens the tag browser. The top Tag action opens the shared
 Add/Remove tabs, preserving paged tag selection, creation, checkout/push and guarded deletion.
+
+The local branch sidebar defaults to flat names and can switch per repository to a slash-grouped tree.
+Only this sidebar view hides the displayed group prefix; checkout, delete, copy, history refs and all
+other branch surfaces keep the full Git branch name. Group rows collapse independently, and switching
+views does not change the branch set or history filters.
+
+Single tag deletion uses the shared Git confirmation shell without a current-branch row. Its selected
+count is emphasized separately from a bounded, scrollable list of full tag names. Bulk branch/tag and
+cleanup confirmations emphasize their counts and place selected names in an independent bounded list;
+the list scrolls within its dialog rather than stretching the parent.
 
 ## Current staging, history and workspace behavior
 
@@ -294,13 +344,33 @@ aborts operations and removes staged/working changes and untracked files, using 
 the confirmation preview. Changed HEAD, target or content blocks the destructive phase. Corruption,
 authentication and unsafe lock states are reported rather than force-cleared.
 
-Fetch updates `refs/remotes/<source>/*` and replaceable `refs/gitgt/remote-tags/<source>/*` caches,
-including remote HEAD. It never force-updates user local tags. History distinguishes local and remote
-tags; remote tags always retain their source prefix, including with one source. Multiple-source prefixes
-use subtly distinct colors. Local tags remain unprefixed; the tag-name limit and middle ellipsis remain.
+Fetch updates `refs/remotes/<source>/*` and the replaceable
+`refs/gitgt/remote-tags/<source>/*` cache when tag storage is enabled. The remote HEAD hint is refreshed
+best-effort. It never force-updates user local tags. History distinguishes local and remote tags;
+remote tags always retain their source prefix, including with one source. Multiple-source prefixes use
+subtly distinct colors. Local tags remain unprefixed; the tag-name limit and middle ellipsis remain.
 The visual hierarchy is current HEAD/branch, other local branches, remote HEAD, remote branches,
 local tags, then remote tags. Ahead and behind are both displayed with stronger current-branch contrast.
-Source selection now follows the date-order control.
+History filters place the remote source before branch scope. One configured source is displayed as a
+noninteractive name; multiple sources default to All. The whole Date column header toggles the
+newest/oldest sort order; its right-click menu lists both choices and checks the active order. History
+defaults to newest first. Graph density follows Show tags and uses a distinct icon for each of its
+three levels. When the filter bar narrows, the search field shrinks within its documented 120–280px
+range; controls retain readable minimum widths and the bar scrolls horizontally if they still do not
+fit. The primary toolbar reduces action widths and gaps between buttons to fit when possible while
+preserving icon size, label size and icon-to-label spacing; it keeps horizontal scrolling below its
+48px per-action minimum.
+
+Git invocations share stable presentation defaults: optional index locks are disabled, branch/diff/
+status color output is off, diff prefixes are stable and non-ASCII paths are printed directly. These
+are per-process settings; they do not rewrite repository or user Git configuration. The OS/user
+credential-helper chain remains untouched. Network and history operations use native Git commands
+and explicit argument arrays: Pull performs the selected integration, Fetch updates selected remote
+tracking refs without integrating, Push pins the selected source/destination refs, and force updates
+use leases. Reset All retains its separately confirmed recovery workflow. Stash uses `stash push` and
+SHA-validated `apply`; interactive rebase uses GitGT's bounded plan/editor integration rather than
+another product's installed editor. Submodule update remains an explicit operation or follows the
+user's repository settings; branch checkout does not trigger an unconditional extra network fetch.
 
 Pull exposes immediate merge commit, inclusion of merged messages, no-fast-forward and rebase choices.
 Defaults match the supplied reference: true/true/false/true. Fetch exposes all remotes, pruning stale
@@ -310,11 +380,25 @@ local choices take precedence over global values. Cancelling a dialog writes not
 are absent from the project configuration page; global defaults remain editable as Switches.
 Legacy IPC callers may omit operation options and retain their existing entry points.
 
-Explicit Fetch validates the selected remote URL before writes, respects its pruning choice and keeps
-source-tag caches separate from local tags. Storing tags uses ordinary non-forced Git fetch semantics:
-local-only tags remain and conflicting same-name tags report an error without replacement. Recovery
-retains its separately confirmed pruning behavior. Rebase ignores merge-only flags. Merge arguments
-explicitly follow the submitted choices; no-commit cannot stop Git's normal fast-forward without no-ff.
+Explicit Fetch validates the selected remote URL before writes and respects its pruning choice.
+Automatic tag following stays off by default. When the opt-in tag choice is enabled, Fetch uses Git's
+normal `--tags` behavior and writes remote tags to replaceable per-source caches; local-only tags are
+not pruned and same-name conflicts are never force-updated. With that choice off, it skips tag
+transfers. A missing or refused remote-HEAD hint update does not turn a successful Fetch into a
+failure. Recovery uses source caches while preserving local-only and conflicting tags. Rebase ignores
+merge-only flags. Merge arguments explicitly follow the submitted choices; no-commit cannot stop
+Git's normal fast-forward without no-ff.
+
+Branch and tag dialogs filter All/Local/Remote entries and add `source.Remote` to remote Type cells only
+when multiple remotes are configured. The tag toolbar places Refresh before the filter; its remote-tag
+deletion option aligns with list content. The dialogs keep source labels on remote tags. Their
+select-all action applies to currently loaded rows only; branch deletion excludes the current branch,
+remote deletion and force are separate unchecked confirmations with danger-colored labels. The
+ordinary Push Tags choice retains normal text styling. Local tag deletion can synchronize same-name
+remote tags only after the user opts in. Remote tag deletes revalidate the selected cache
+and live remote object ID, use a lease, then remove only the matching cached ref. Local tags and cache
+refs remain separate. Oldest-first history starts from offset zero for the complete active query; it
+does not reverse only the pages currently retained in the view.
 
 The requested Disable SSL certificate validation default is on. GitGT applies the default only to its
 managed Git network child when no explicit global/local/URL-specific SSL rule or environment override
@@ -478,8 +562,9 @@ Remote visibility is none (local only), local (local plus upstream refs tracked 
 or all (all remote branches). Tag visibility is none, local tags, or local plus source tags.
 Pointer single clicks toggle none/all, double clicks enter local; from local a single selects all
 and a double selects none. A delayed single prevents duplicate query changes during a double click;
-keyboard activation is immediate. The related scope selects all local branches and their upstream
-refs and sets the remote checkbox to mixed. Source selection composes with these modes.
+keyboard activation is immediate. The compact filter checkbox uses the palette's accessible accent
+foreground and a full-size bold mark, matching other checkboxes. The related scope selects all local
+branches and their upstream refs and sets the remote checkbox to mixed. Source selection composes with these modes.
 
 Single clicks in branch/tag browsers locate the commit and keep the browser open. Embedded selection
 checkboxes keep their separate selection behavior. Double-click/context checkout retains confirmation
@@ -500,6 +585,15 @@ Apply previous stash, which applies the latest stash without deleting it. Every 
 confirmation with its actual candidate count, bounded names and protected refs. Branch cleanup defaults
 to merged refs; including unmerged requires an extra checkbox. Current/recent detached-return and
 registered worktree branches are always protected; active Git operations block branch cleanup.
+
+The branch browser offers Delete other local branches in its header. Branch row context menus put
+Delete branch in a separate final section; the current local branch is disabled, and a selected local
+or remote ref opens the same guarded delete dialog used by other branch menus. Its remote-upstream
+option starts unchecked for a local branch; a remote branch is already the explicit target. Force
+delete remains a separate opt-in. Removing one local tag also offers an unchecked choice to delete
+matching remote tags in the confirmation; remote tag rows remain explicit remote targets. The stash
+browser puts Clear all stashes in its header, starts with no selected row, and enables Apply stash only
+after an explicit selection. Apply previous stash stays at the footer's left edge.
 
 Preview and execution recompute refs, worktrees, HEAD and stash reflog fingerprints. A changed plan
 refuses execution. Local tags/stashes use conditional atomic ref deletion; remote tag caches remain.

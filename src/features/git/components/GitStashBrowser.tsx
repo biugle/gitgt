@@ -69,7 +69,10 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
         ),
       )
       setMore(page.hasMore)
-      if (!next) setSelected(page.entries[0]?.sha ?? '')
+      if (!next)
+        setSelected((current) =>
+          current && page.entries.some((entry) => entry.sha === current) ? current : '',
+        )
     } catch (error) {
       if (stashVersion.current === version) reportGitError(error, root)
     } finally {
@@ -242,6 +245,14 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
             {t('git.stash.apply')}
           </h2>
           <button
+            className={`${settingsButton} mr-2 text-danger`}
+            disabled={locked || !entries.length}
+            onClick={() => setCleanup(true)}
+            title={t('git.clearStash')}
+          >
+            {t('git.clearStash')}
+          </button>
+          <button
             aria-label={t('common.close')}
             title={t('common.close')}
             disabled={locked}
@@ -328,7 +339,7 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
             <GitPatchPreview patch={patch} skipped={skipped} />
           )}
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3">
           <button
             className={settingsButton}
             disabled={locked}
@@ -338,30 +349,24 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
           >
             {t('git.stash.previous')}
           </button>
-          <button
-            className={`${settingsButton} text-danger`}
-            disabled={locked || !entries.length}
-            onClick={() => setCleanup(true)}
-          >
-            {t('git.clearStash')}
-          </button>
-
-          <button className={settingsButton} disabled={locked} onClick={onClose}>
-            <span className="min-w-0 truncate" title={t('common.close')}>
-              {t('common.close')}
-            </span>
-          </button>
-          <button
-            className={`${settingsButton} git-button-primary`}
-            disabled={locked || !entry}
-            onClick={() => {
-              if (entry) void action(entry, 'apply')
-            }}
-          >
-            <span className="min-w-0 truncate" title={t('git.stash.apply')}>
-              {t('git.stash.apply')}
-            </span>
-          </button>
+          <div className="flex min-w-0 flex-wrap justify-end gap-2">
+            <button className={settingsButton} disabled={locked} onClick={onClose}>
+              <span className="min-w-0 truncate" title={t('common.close')}>
+                {t('common.close')}
+              </span>
+            </button>
+            <button
+              className={`${settingsButton} git-button-primary`}
+              disabled={locked || !entry}
+              onClick={() => {
+                if (entry) void action(entry, 'apply')
+              }}
+            >
+              <span className="min-w-0 truncate" title={t('git.stash.apply')}>
+                {t('git.stash.apply')}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
       {cleanup ? (

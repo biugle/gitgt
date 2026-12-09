@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { api, errorCode, type GitRepositoryRef, type GitRepositoryRefs } from '../lib/ipc'
 import { useT } from '../i18n'
 import { useBranchPages } from '../lib/useBranchPages'
@@ -6,14 +15,22 @@ import { branchMutation, useGit } from '../store/git'
 import { useUi } from '../store/ui'
 import { reportGitError } from '../lib/gitErrors'
 import { copyText } from '../lib/clipboard'
-import { ContextMenu } from './ContextMenu'
+import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Checkbox } from './Checkbox'
 import { Picker } from './Picker'
 import { Icon } from './Icon'
-import { SettingsChoices, settingsButton, settingsInput } from './SettingsControls'
+import {
+  SettingsChoices,
+  filterPicker,
+  settingsButton,
+  settingsInput,
+  settingsPicker,
+} from './SettingsControls'
 import { jumpToGitCommit } from '../lib/gitGraphState'
 import { dismissOnBackdrop } from './dialogBackdrop'
+import { GitDialogs, type GitDialog } from './GitDialogs'
 
+const GitCleanupDialog = lazy(() => import('./GitCleanupDialog'))
 type Draft = { selected: boolean; remote: string; track: boolean }
 const id = (ref: GitRepositoryRef) => `${ref.kind}:${ref.name}`
 export function GitRepositoryDialog({
@@ -36,11 +53,15 @@ export function GitRepositoryDialog({
   const [tab, setTab] = useState<'create' | 'delete'>('create'),
     [name, setName] = useState(''),
     [checkout, setCheckout] = useState(true)
+  const [cleanup, setCleanup] = useState(false)
+  const [branchWorkflow, setBranchWorkflow] = useState<GitDialog | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({}),
     [selected, setSelected] = useState<Set<string>>(new Set()),
     [tags, setTags] = useState(false),
-    [force, setForce] = useState(false)
+    [force, setForce] = useState(false),
+    [deleteRemote, setDeleteRemote] = useState(false)
   const [search, setSearch] = useState(''),
+    [refFilter, setRefFilter] = useState<'all' | 'local' | 'remote'>('all'),
     [viewport, setViewport] = useState({ top: 0, height: 240 })
   const [menu, setMenu] = useState<{ x: number; y: number; branch: GitRepositoryRef } | null>(null)
   const branchPages = useBranchPages(
@@ -80,6 +101,16 @@ export function GitRepositoryDialog({
       onChanged()
       onClose()
     }
+  }
+  const requestBranchDelete = (ref: GitRepositoryRef) => {
+    const branch = branchPages.data?.branches.find((item) => id(item) === id(ref))
+    if (!branch || !eligible(ref)) return
+    setBranchWorkflow({
+      kind: 'delete',
+      root,
+      current: snapshot?.current ?? '',
+      branch,
+    })
   }
   const previousTop = useRef(0),
     previousRemoved = useRef(0),
@@ -178,7 +209,7 @@ export function GitRepositoryDialog({
   useEffect(() => {
     if (list.current) list.current.scrollTop = 0
     setViewport((current) => ({ ...current, top: 0 }))
-  }, [search, tab])
+  }, [search, tab, refFilter])
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (
@@ -210,17 +241,35 @@ export function GitRepositoryDialog({
       (snapshot?.refs ?? []).filter(
         (ref) =>
           (mode !== 'push' || ref.kind === 'local') &&
+          (mode !== 'branches' || refFilter === 'all' || ref.kind === refFilter) &&
           ref.name.toLowerCase().includes(search.toLowerCase()),
       ),
-    [snapshot, mode, search],
+    [snapshot, mode, search, refFilter],
   )
   const eligible = (ref: GitRepositoryRef) =>
     !(ref.kind === 'local' && ref.name === snapshot?.current)
+  const localRefs = refs.filter((ref) => ref.kind === 'local')
+  const headerRefs = mode === 'push' ? refs : localRefs
   const all =
-    refs.length > 0 &&
-    refs.every((ref) =>
+    headerRefs.length > 0 &&
+    headerRefs.every((ref) =>
       mode === 'push' ? drafts[ref.name]?.selected : !eligible(ref) || selected.has(id(ref)),
     )
+  const loadedAll = refs.length > 0 && refs.every((ref) => !eligible(ref) || selected.has(id(ref)))
+  const remoteBranches = (snapshot?.refs ?? [])
+    .filter((ref) => ref.kind === 'remote' && ref.name.startsWith(`${remote}/`))
+    .map((ref) => ref.name.slice(remote.length + 1))
+  const setAll = (targets: GitRepositoryRef[], checked: boolean) =>
+    setSelected((current) => {
+      const next = new Set(current)
+      for (const ref of targets.filter(eligible)) {
+        if (checked) {
+          next.add(id(ref))
+          selectedRecords.current.set(id(ref), ref)
+        } else next.delete(id(ref))
+      }
+      return next
+    })
   const update = (ref: GitRepositoryRef, change: Partial<Draft>) =>
     setDrafts((current) => ({ ...current, [ref.name]: { ...current[ref.name], ...change } }))
   const selection =
@@ -289,21 +338,24 @@ export function GitRepositoryDialog({
       if (
         !(await useUi.getState().confirm({
           title: t('git.repo.deleteBranches'),
-          message: t('git.repo.deleteConfirm', {
-            count: selection.length,
-            names: selection
-              .slice(0, 20)
-              .map((ref) => ref.name)
-              .join('\n'),
-          }),
+          message: `${t('git.repo.deleteConfirm', { count: '\u0000', names: '' })
+            .replace(/[ \t]*\n[ \t]*$/, '')
+            .replace(
+              '\u0000',
+              String(selection.length),
+            )}\n${t(deleteRemote ? 'git.repo.deleteRemoteBranches' : 'git.repo.keepRemoteBranches')}${force ? `\n${t('git.repo.forceDelete')}` : ''}`,
           danger: true,
+          emphasis: [{ value: String(selection.length), className: 'font-bold text-danger' }],
+          details: selection.map((ref) =>
+            ref.kind === 'remote' ? `${ref.name} (${t('git.repo.typeRemote')})` : ref.name,
+          ),
         }))
       )
         return
       setRunning(true)
       let failure = false
       const ok = await branchMutation(root, 'delete-branches', async () => {
-        const result = await api.gitDeleteSelection(root, selection, force)
+        const result = await api.gitDeleteSelection(root, selection, deleteRemote, force)
         setSelected(
           (current) => new Set([...current].filter((key) => !result.completed.includes(key))),
         )
@@ -343,6 +395,16 @@ export function GitRepositoryDialog({
           <h2 className="flex-1 font-semibold min-w-0 truncate" title={title}>
             {title}
           </h2>
+          {mode === 'branches' ? (
+            <button
+              className={`${settingsButton} mr-2 text-danger`}
+              disabled={locked}
+              onClick={() => setCleanup(true)}
+              title={t('git.clearBranches')}
+            >
+              {t('git.clearBranches')}
+            </button>
+          ) : null}
           <button
             className="shrink-0 rounded p-1 hover:bg-hover"
             disabled={locked}
@@ -364,6 +426,7 @@ export function GitRepositoryDialog({
               onChange={(value) => {
                 setTab(value)
                 setForce(false)
+                setDeleteRemote(false)
               }}
               label={t('git.graph.branchLabel')}
               disabled={locked}
@@ -422,7 +485,7 @@ export function GitRepositoryDialog({
             {mode === 'push' && !snapshot?.remotes.length ? (
               <p className="text-xs text-muted">{t('error.git.noRemote')}</p>
             ) : null}
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <button
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded hover:bg-hover"
                 disabled={locked}
@@ -432,23 +495,56 @@ export function GitRepositoryDialog({
               >
                 <Icon name="refresh" size={14} />
               </button>
+              {mode === 'branches' ? (
+                <Picker
+                  label={t('git.repo.refFilter')}
+                  hideLabel
+                  className={`${filterPicker} w-[104px] shrink-0`}
+                  value={refFilter}
+                  disabled={locked}
+                  onPick={(value) => setRefFilter(value as typeof refFilter)}
+                  options={(['all', 'local', 'remote'] as const).map((value) => ({
+                    id: value,
+                    label: t(
+                      value === 'all'
+                        ? 'git.repo.filterAll'
+                        : value === 'local'
+                          ? 'git.repo.typeLocal'
+                          : 'git.repo.typeRemote',
+                    ),
+                  }))}
+                />
+              ) : null}
               <input
-                className={settingsInput}
+                className={`${settingsInput} min-w-0 flex-1`}
                 value={search}
                 aria-label={t('branch.searchPlaceholder')}
                 placeholder={t('branch.searchPlaceholder')}
                 disabled={locked}
                 onChange={(event) => setSearch(event.target.value)}
               />
+              {mode === 'branches' && tab === 'delete' ? (
+                <button
+                  type="button"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={locked || !refs.some(eligible)}
+                  onClick={() => setAll(refs, !loadedAll)}
+                  aria-label={t('git.repo.selectLoaded')}
+                  data-tip={t('git.repo.selectLoaded')}
+                  title={t('git.repo.selectLoaded')}
+                >
+                  <Icon name="list-check" size={15} />
+                </button>
+              ) : null}
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-line">
               <div
                 className={`grid h-8 shrink-0 items-center gap-2 border-b border-line bg-panel-alt px-2 text-xs font-semibold text-muted ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'grid-cols-[22px_minmax(0,1fr)_minmax(80px,20%)]'}`}
               >
                 <Checkbox
-                  label={t('git.repo.selectAll')}
+                  label={t(mode === 'push' ? 'git.repo.selectAll' : 'git.repo.selectLocalRefs')}
                   checked={all}
-                  disabled={locked || !refs.length}
+                  disabled={locked || !headerRefs.length}
                   onChange={(checked) =>
                     mode === 'push'
                       ? setDrafts((current) => {
@@ -457,16 +553,7 @@ export function GitRepositoryDialog({
                             next[ref.name] = { ...next[ref.name], selected: checked }
                           return next
                         })
-                      : setSelected((current) => {
-                          const next = new Set(current)
-                          for (const ref of refs.filter(eligible)) {
-                            if (checked) {
-                              next.add(id(ref))
-                              selectedRecords.current.set(id(ref), ref)
-                            } else next.delete(id(ref))
-                          }
-                          return next
-                        })
+                      : setAll(localRefs, checked)
                   }
                 />
                 <span
@@ -520,94 +607,101 @@ export function GitRepositoryDialog({
               >
                 <div className="relative" style={{ height: refs.length * 28 }}>
                   <div className="absolute inset-x-0" style={{ top: start * 28 }}>
-                    {refs.slice(start, end).map((ref) => (
-                      <div
-                        key={id(ref)}
-                        onClick={(event) => {
-                          if (
-                            mode === 'branches' &&
-                            !(event.target as Element).closest('button,input')
-                          )
-                            void locate(ref)
-                        }}
-                        onDoubleClick={(event) => {
-                          if (
-                            mode === 'branches' &&
-                            !(event.target as Element).closest('button,input')
-                          )
-                            void switchBranch(ref)
-                        }}
-                        onContextMenu={(event) => {
-                          event.preventDefault()
-                          setMenu({ x: event.clientX, y: event.clientY, branch: ref })
-                        }}
-                        className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'cursor-pointer grid-cols-[22px_minmax(0,1fr)_minmax(80px,20%)]'}`}
-                      >
-                        <Checkbox
-                          label={ref.name}
-                          checked={
-                            mode === 'push'
-                              ? (drafts[ref.name]?.selected ?? false)
-                              : selected.has(id(ref))
-                          }
-                          disabled={locked || (mode === 'branches' && !eligible(ref))}
-                          onChange={(checked) =>
-                            mode === 'push'
-                              ? update(ref, { selected: checked })
-                              : setSelected((current) => {
-                                  const next = new Set(current)
-                                  if (checked) {
-                                    next.add(id(ref))
-                                    selectedRecords.current.set(id(ref), ref)
-                                  } else next.delete(id(ref))
-                                  return next
-                                })
-                          }
-                        />
-                        <span className="truncate" title={ref.name}>
-                          {ref.name}
-                        </span>
-                        {mode === 'push' ? (
-                          <>
-                            <input
-                              className={settingsInput
-                                .replace('h-8', 'h-6')
-                                .replace('text-sm', 'text-xs')}
-                              value={drafts[ref.name]?.remote ?? ref.name}
-                              aria-label={t('git.repo.destination', { branch: ref.name })}
-                              disabled={locked}
-                              onChange={(event) => update(ref, { remote: event.target.value })}
-                            />
-                            <span className="flex items-center justify-center">
-                              <Checkbox
-                                label={t('git.repo.trackBranch', { branch: ref.name })}
-                                checked={drafts[ref.name]?.track ?? false}
-                                disabled={locked}
-                                onChange={(checked) => update(ref, { track: checked })}
-                              />
-                            </span>
-                          </>
-                        ) : (
-                          <span
-                            className="min-w-0 truncate text-muted"
-                            title={
-                              ref.kind === 'remote' && (snapshot?.remotes.length ?? 0) > 1
-                                ? `${ref.name.split('/')[0]} · ${t('git.repo.typeRemote')}`
-                                : t(
-                                    ref.kind === 'local'
-                                      ? 'git.repo.typeLocal'
-                                      : 'git.repo.typeRemote',
-                                  )
+                    {refs.slice(start, end).map((ref) => {
+                      const type = t(
+                        ref.kind === 'local' ? 'git.repo.typeLocal' : 'git.repo.typeRemote',
+                      )
+                      const source =
+                        ref.kind === 'remote' && (snapshot?.remotes.length ?? 0) > 1
+                          ? `${ref.name.split('/')[0]}.`
+                          : ''
+                      const destination = drafts[ref.name]?.remote ?? ref.name
+                      const destinations = [...new Set([...remoteBranches, destination])]
+                      return (
+                        <div
+                          key={id(ref)}
+                          onClick={(event) => {
+                            if (
+                              mode === 'branches' &&
+                              !(event.target as Element).closest('button,input')
+                            )
+                              void locate(ref)
+                          }}
+                          onDoubleClick={(event) => {
+                            if (
+                              mode === 'branches' &&
+                              !(event.target as Element).closest('button,input')
+                            )
+                              void switchBranch(ref)
+                          }}
+                          onContextMenu={(event) => {
+                            event.preventDefault()
+                            setMenu({ x: event.clientX, y: event.clientY, branch: ref })
+                          }}
+                          className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'cursor-pointer grid-cols-[22px_minmax(0,1fr)_minmax(80px,20%)]'}`}
+                        >
+                          <Checkbox
+                            label={ref.name}
+                            checked={
+                              mode === 'push'
+                                ? (drafts[ref.name]?.selected ?? false)
+                                : selected.has(id(ref))
                             }
-                          >
-                            {ref.kind === 'remote' && (snapshot?.remotes.length ?? 0) > 1
-                              ? `${ref.name.split('/')[0]} · `
-                              : ''}
-                            {t(ref.kind === 'local' ? 'git.repo.typeLocal' : 'git.repo.typeRemote')}
+                            disabled={locked || (mode === 'branches' && !eligible(ref))}
+                            onChange={(checked) =>
+                              mode === 'push'
+                                ? update(ref, { selected: checked })
+                                : setSelected((current) => {
+                                    const next = new Set(current)
+                                    if (checked) {
+                                      next.add(id(ref))
+                                      selectedRecords.current.set(id(ref), ref)
+                                    } else next.delete(id(ref))
+                                    return next
+                                  })
+                            }
+                          />
+                          <span className="truncate" title={ref.name}>
+                            {ref.name}
                           </span>
-                        )}
-                      </div>
-                    ))}
+                          {mode === 'push' ? (
+                            <>
+                              <Picker
+                                label={t('git.repo.destination', { branch: ref.name })}
+                                searchable
+                                hideLabel
+                                className={`${settingsPicker
+                                  .replace('h-8', 'h-6')
+                                  .replace('text-sm', 'text-xs')} w-full`}
+                                value={destination}
+                                disabled={locked}
+                                onPick={(value) => update(ref, { remote: value })}
+                                options={destinations.map((branch) => ({
+                                  id: branch,
+                                  label: branch,
+                                }))}
+                              />
+                              <span className="flex items-center justify-center">
+                                <Checkbox
+                                  label={t('git.repo.trackBranch', { branch: ref.name })}
+                                  checked={drafts[ref.name]?.track ?? false}
+                                  disabled={locked}
+                                  onChange={(checked) => update(ref, { track: checked })}
+                                />
+                              </span>
+                            </>
+                          ) : (
+                            <span
+                              className="min-w-0 truncate text-muted"
+                              title={`${source}${type}`}
+                            >
+                              {source}
+                              {type}
+                            </span>
+                          )}
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
               </div>
@@ -623,10 +717,32 @@ export function GitRepositoryDialog({
                 {t('git.repo.pushTags')}
               </label>
             ) : null}
-            <label className="flex items-center gap-2 text-xs">
+            {mode === 'branches' && tab === 'delete' ? (
+              <label className="flex items-center gap-2 text-xs font-medium text-danger">
+                <Checkbox
+                  checked={deleteRemote}
+                  disabled={
+                    locked ||
+                    !selection.length ||
+                    !selection.some(
+                      (ref) => ref.kind === 'remote' || (ref.kind === 'local' && ref.upstream),
+                    )
+                  }
+                  label={t('git.repo.deleteRemoteBranches')}
+                  onChange={setDeleteRemote}
+                />
+                {t('git.repo.deleteRemoteBranches')}
+              </label>
+            ) : null}
+            <label className="flex items-center gap-2 text-xs font-medium text-danger">
               <Checkbox
                 checked={force}
-                disabled={locked}
+                disabled={
+                  locked ||
+                  (mode === 'branches' &&
+                    tab === 'delete' &&
+                    !selection.some((ref) => ref.kind === 'local'))
+                }
                 label={t(mode === 'push' ? 'git.forcePush' : 'git.repo.forceDelete')}
                 onChange={setForce}
               />
@@ -652,7 +768,8 @@ export function GitRepositoryDialog({
                   selection.some((ref) => !drafts[ref.name]?.remote.trim())
                 : tab === 'create'
                   ? !name.trim() || !snapshot.head
-                  : !selection.length)
+                  : !selection.length ||
+                    (selection.some((ref) => ref.kind === 'remote') && !deleteRemote))
             }
             onClick={() => void submit()}
           >
@@ -695,8 +812,52 @@ export function GitRepositoryDialog({
               label: t('git.copyBranchName'),
               onClick: () => void copyText(menu.branch.name, t('git.copyBranchName')),
             },
+            ...(mode === 'branches'
+              ? [
+                  { type: 'separator' } as MenuItem,
+                  {
+                    label: t('git.deleteBranch'),
+                    disabled: locked || !eligible(menu.branch),
+                    danger: true,
+                    onClick: () => requestBranchDelete(menu.branch),
+                  },
+                ]
+              : []),
           ]}
           onClose={() => setMenu(null)}
+        />
+      ) : null}
+      {cleanup ? (
+        <Suspense fallback={null}>
+          <GitCleanupDialog
+            root={root}
+            kind="branches"
+            onClose={() => setCleanup(false)}
+            onChanged={() => {
+              onChanged()
+              branchPages.refresh()
+            }}
+          />
+        </Suspense>
+      ) : null}
+      {branchWorkflow ? (
+        <GitDialogs
+          dialog={branchWorkflow}
+          onClose={() => setBranchWorkflow(null)}
+          onChanged={() => {
+            const branch = 'branch' in branchWorkflow ? branchWorkflow.branch : null
+            if (branch) {
+              const branchId = id(branch)
+              selectedRecords.current.delete(branchId)
+              setSelected((current) => {
+                const next = new Set(current)
+                next.delete(branchId)
+                return next
+              })
+            }
+            onChanged()
+            branchPages.refresh()
+          }}
         />
       ) : null}
     </div>

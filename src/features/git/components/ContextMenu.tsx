@@ -30,6 +30,8 @@ type Props = {
   /** Long reference lists scroll instead of running off the screen */
   maxHeight?: number
   minWidth?: number
+  /** Fixed width for picker option lists that must not expand to long labels. */
+  width?: number
   anchor?: HTMLElement | null
   align?: 'start' | 'end'
   searchLabel?: string
@@ -43,6 +45,7 @@ export function ContextMenu({
   onClose,
   maxHeight,
   minWidth,
+  width,
   anchor,
   align = 'start',
   searchLabel,
@@ -98,7 +101,7 @@ export function ContextMenu({
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
     observer?.observe(el)
     return () => observer?.disconnect()
-  }, [x, y, items, search, maxHeight, minWidth, anchor, align])
+  }, [x, y, items, search, maxHeight, minWidth, width, anchor, align])
 
   useEffect(() => {
     const topmost = () =>
@@ -135,13 +138,15 @@ export function ContextMenu({
   return createPortal(
     <div
       ref={ref}
-      className="fixed z-[80] flex flex-col min-w-[190px] max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-panel py-1 shadow-popup"
+      className="fixed z-[80] flex min-w-0 flex-col max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-panel py-1 shadow-popup"
       role="menu"
       data-context-menu
       style={{
         left: x,
         top: y,
-        minWidth,
+        width,
+        minWidth: Math.min(minWidth ?? 190, Math.max(0, window.innerWidth - 16)),
+        maxWidth: Math.max(0, window.innerWidth - 16),
         maxHeight,
         height: searchLabel ? maxHeight : undefined,
         overflow: 'hidden',
@@ -263,10 +268,10 @@ export function ContextMenu({
                     item.disabled
                       ? highlighted
                         ? item.danger
-                          ? 'cursor-default bg-danger/10 text-danger'
-                          : 'cursor-default bg-row-selected text-fg'
+                          ? 'cursor-not-allowed bg-danger/10 text-danger'
+                          : 'cursor-not-allowed bg-row-selected text-fg'
                         : 'cursor-not-allowed text-muted/50'
-                      : `hover:bg-hover ${highlighted ? (item.danger ? 'bg-danger/10 text-danger' : 'bg-row-selected text-fg') : item.danger ? 'text-danger' : 'text-fg'}`
+                      : `cursor-pointer hover:bg-hover ${highlighted ? (item.danger ? 'bg-danger/10 text-danger' : 'bg-row-selected text-fg') : item.danger ? 'text-danger' : 'text-fg'}`
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2">

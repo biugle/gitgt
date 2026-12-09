@@ -116,10 +116,377 @@ it('closes the push dialog on its backdrop but not when pressing inside the pane
     )
     const backdrop = host.querySelector<HTMLElement>('[data-shortcut-dialog]')!
     const panel = host.querySelector<HTMLElement>('[role="dialog"]')!
+    expect(
+      host
+        .querySelector<HTMLInputElement>(`input[aria-label="${t('git.repo.pushTags')}"]`)
+        ?.closest('label')?.className,
+    ).not.toContain('text-danger')
     await act(async () => panel.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
     expect(close).not.toHaveBeenCalled()
     await act(async () => backdrop.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
     expect(close).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useGit.setState(initial, true)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('selects local branches by default and requires explicit remote and force deletion choices', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  applyLocale('en')
+  const initial = useGit.getState()
+  useGit.setState({ busy: null })
+  const page: GitBranchPage = {
+    current: 'main',
+    detached: false,
+    head: 'a'.repeat(40),
+    remotes: [
+      { name: 'origin', url: '/remote.git' },
+      { name: 'backup', url: '/backup.git' },
+    ],
+    branches: [
+      {
+        name: 'main',
+        kind: 'local',
+        current: true,
+        upstream: 'origin/main',
+        sha: 'a'.repeat(40),
+        time: 3,
+        subject: 'main',
+      },
+      {
+        name: 'feature',
+        kind: 'local',
+        current: false,
+        upstream: 'origin/feature',
+        sha: 'b'.repeat(40),
+        time: 2,
+        subject: 'feature',
+      },
+      {
+        name: 'origin/feature',
+        kind: 'remote',
+        current: false,
+        upstream: '',
+        sha: 'b'.repeat(40),
+        time: 2,
+        subject: 'feature',
+      },
+      {
+        name: 'backup/feature',
+        kind: 'remote',
+        current: false,
+        upstream: '',
+        sha: 'b'.repeat(40),
+        time: 2,
+        subject: 'feature',
+      },
+    ],
+    hasMore: false,
+    nextCursor: '',
+  }
+  vi.spyOn(api, 'gitBranchPage').mockResolvedValue(page)
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitRepositoryDialog
+          root="/branch-selection-test"
+          mode="branches"
+          onClose={() => {}}
+          onChanged={() => {}}
+        />,
+      ),
+    )
+    await act(async () => vi.waitFor(() => expect(api.gitBranchPage).toHaveBeenCalledOnce()))
+    await act(async () =>
+      [...host.querySelectorAll<HTMLButtonElement>('[role="group"] button')]
+        .find((button) => button.textContent === t('git.repo.deleteBranches'))!
+        .click(),
+    )
+
+    const checkbox = (label: string) =>
+      host.querySelector<HTMLInputElement>(`input[type="checkbox"][aria-label="${label}"]`)!
+    const localHeader = checkbox(t('git.repo.selectLocalRefs'))
+    await act(async () => localHeader.click())
+    expect(checkbox('feature').checked).toBe(true)
+    expect(checkbox('origin/feature').checked).toBe(false)
+    expect(checkbox('backup/feature').checked).toBe(false)
+    expect(checkbox('main').disabled).toBe(true)
+    expect(checkbox('origin/feature').closest('.grid')?.textContent).toContain('origin.Remote')
+    expect(checkbox('backup/feature').closest('.grid')?.textContent).toContain('backup.Remote')
+
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(`button[aria-label="${t('git.repo.selectLoaded')}"]`)!
+        .click(),
+    )
+    expect(checkbox('feature').checked).toBe(true)
+    expect(checkbox('origin/feature').checked).toBe(true)
+    expect(checkbox('backup/feature').checked).toBe(true)
+    expect(checkbox(t('git.repo.deleteRemoteBranches')).checked).toBe(false)
+    expect(checkbox(t('git.repo.forceDelete')).checked).toBe(false)
+    expect(checkbox(t('git.repo.deleteRemoteBranches')).closest('label')?.className).toContain(
+      'text-danger',
+    )
+    expect(checkbox(t('git.repo.forceDelete')).closest('label')?.className).toContain('text-danger')
+    expect([...host.querySelectorAll<HTMLButtonElement>('button')].at(-1)?.disabled).toBe(true)
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useGit.setState(initial, true)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps branch deletion in its own context-menu section and protects the current branch', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  applyLocale('en')
+  const initial = useGit.getState()
+  useGit.setState({ busy: null })
+  const page: GitBranchPage = {
+    current: 'main',
+    detached: false,
+    head: 'a'.repeat(40),
+    remotes: [{ name: 'origin', url: '/origin.git' }],
+    branches: [
+      {
+        name: 'main',
+        kind: 'local',
+        current: true,
+        upstream: '',
+        sha: 'a'.repeat(40),
+        time: 3,
+        subject: 'main',
+      },
+      {
+        name: 'feature',
+        kind: 'local',
+        current: false,
+        upstream: 'origin/feature',
+        sha: 'b'.repeat(40),
+        time: 2,
+        subject: 'feature',
+      },
+      {
+        name: 'origin/feature',
+        kind: 'remote',
+        current: false,
+        upstream: '',
+        sha: 'b'.repeat(40),
+        time: 2,
+        subject: 'feature',
+      },
+    ],
+    hasMore: false,
+    nextCursor: '',
+  }
+  vi.spyOn(api, 'gitBranchPage').mockResolvedValue(page)
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitRepositoryDialog
+          root="/branch-context-test"
+          mode="branches"
+          onClose={() => {}}
+          onChanged={() => {}}
+        />,
+      ),
+    )
+    await act(async () => vi.waitFor(() => expect(api.gitBranchPage).toHaveBeenCalledOnce()))
+
+    const header = host.querySelector('[role="dialog"]')!.firstElementChild!
+    const cleanup = header.querySelector<HTMLButtonElement>(
+      `button[title="${t('git.clearBranches')}"]`,
+    )!
+    const close = header.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('common.close')}"]`,
+    )!
+    expect(cleanup.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await act(async () =>
+      [...host.querySelectorAll<HTMLButtonElement>('[role="group"] button')]
+        .find((button) => button.textContent === t('git.repo.deleteBranches'))!
+        .click(),
+    )
+    await act(async () =>
+      vi.waitFor(() => expect(host.querySelector('[title="feature"]')).not.toBeNull()),
+    )
+    const feature = host.querySelector<HTMLElement>('[title="feature"]')!.closest('.grid.h-7')!
+    await act(async () =>
+      feature.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, clientX: 30, clientY: 30 }),
+      ),
+    )
+    const menu = document.querySelector<HTMLElement>('[data-context-menu]')!
+    const actions = [...menu.querySelectorAll<HTMLButtonElement>('button')]
+    expect(actions.map((button) => button.textContent)).toEqual([
+      t('git.graph.jump'),
+      t('git.checkoutBranch'),
+      t('git.copyBranchName'),
+      t('git.deleteBranch'),
+    ])
+    expect(actions.at(-1)?.className).toContain('text-danger')
+    expect(actions.at(-1)?.previousElementSibling?.className).toContain('bg-line-soft')
+    await act(async () => actions.at(-1)!.click())
+    const remoteDelete = await vi.waitFor(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        `input[aria-label="${t('git.deleteRemoteBranch')}"]`,
+      )
+      expect(input).not.toBeNull()
+      return input!
+    })
+    expect(remoteDelete.checked).toBe(false)
+    expect(remoteDelete.disabled).toBe(false)
+    await act(async () =>
+      [
+        ...document.querySelectorAll<HTMLButtonElement>(
+          `[role="dialog"][aria-label="${t('git.deleteBranch')}"] button`,
+        ),
+      ]
+        .find((button) => button.textContent === t('common.cancel'))!
+        .click(),
+    )
+
+    await act(async () => {
+      const main = host.querySelector<HTMLElement>('[title="main"]')!.closest('.grid.h-7')!
+      main.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 30, clientY: 30 }))
+    })
+    const currentMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
+    expect([...currentMenu.querySelectorAll<HTMLButtonElement>('button')].at(-1)?.disabled).toBe(
+      true,
+    )
+
+    await act(async () => {
+      const remote = host
+        .querySelector<HTMLElement>('[title="origin/feature"]')!
+        .closest('.grid.h-7')!
+      remote.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+      remote.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, clientX: 30, clientY: 30 }),
+      )
+    })
+    const remoteMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
+    await act(async () =>
+      [...remoteMenu.querySelectorAll<HTMLButtonElement>('button')].at(-1)!.click(),
+    )
+    const remoteTargetChoice = await vi.waitFor(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        `input[aria-label="${t('git.deleteRemoteBranch')}"]`,
+      )
+      expect(input).not.toBeNull()
+      return input!
+    })
+    expect(remoteTargetChoice.checked).toBe(true)
+    expect(remoteTargetChoice.disabled).toBe(true)
+    expect(document.querySelector(`input[aria-label="${t('git.forceDeleteBranch')}"]`)).toBeNull()
+    await act(async () =>
+      [
+        ...document.querySelectorAll<HTMLButtonElement>(
+          `[role="dialog"][aria-label="${t('git.deleteBranch')}"] button`,
+        ),
+      ]
+        .find((button) => button.textContent === t('common.cancel'))!
+        .click(),
+    )
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useGit.setState(initial, true)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('chooses an existing push destination from a searchable remote branch menu', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  applyLocale('en')
+  const initial = useGit.getState()
+  useGit.setState({ busy: null })
+  const refs: GitRepositoryRefs = {
+    head: 'a'.repeat(40),
+    current: 'main',
+    tagSnapshot: '',
+    remotes: [{ name: 'origin', url: '/remote.git' }],
+    refs: [
+      { name: 'main', kind: 'local', sha: 'a'.repeat(40), upstream: 'origin/main' },
+      { name: 'feature', kind: 'local', sha: 'c'.repeat(40), upstream: '' },
+      { name: 'origin/main', kind: 'remote', sha: 'a'.repeat(40), upstream: '' },
+      { name: 'origin/release', kind: 'remote', sha: 'b'.repeat(40), upstream: '' },
+    ],
+  }
+  vi.spyOn(api, 'gitRepositoryRefs').mockResolvedValue(refs)
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitRepositoryDialog
+          root="/push-destination-test"
+          mode="push"
+          onClose={() => {}}
+          onChanged={() => {}}
+        />,
+      ),
+    )
+    await act(async () => vi.waitFor(() => expect(api.gitRepositoryRefs).toHaveBeenCalledOnce()))
+    const label = t('git.repo.destination', { branch: 'main' })
+    expect(host.querySelector(`input[aria-label="${label}"]`)).toBeNull()
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click(),
+    )
+    const release = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
+    ].find((button) => button.textContent?.includes('release'))!
+    await act(async () => release.click())
+    expect(
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)?.textContent,
+    ).toContain('release')
+    const newBranchLabel = t('git.repo.destination', { branch: 'feature' })
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${newBranchLabel}"]`)!.click(),
+    )
+    const feature = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
+    ].find((button) => button.textContent?.trim() === 'feature')!
+    await act(async () => feature.click())
+    expect(
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${newBranchLabel}"]`)?.textContent,
+    ).toContain('feature')
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

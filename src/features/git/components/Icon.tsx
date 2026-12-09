@@ -11,6 +11,9 @@ export type IconName =
   | 'git-graph'
   | 'files'
   | 'structure'
+  | 'folder-tree'
+  | 'list'
+  | 'folder'
   | 'submodule'
   | 'subtree'
   | 'git'
@@ -65,6 +68,7 @@ export type IconName =
   | 'palette'
   | 'format'
   | 'split-right'
+  | 'line-height'
   | 'pin'
   | 'sparkle'
   | 'list-check'
@@ -188,6 +192,12 @@ const shapes: Record<IconName, ReactNode> = {
       <path d="M4 18h13" />
     </>
   ),
+  'line-height': (
+    <>
+      <path d="M9 5h11M9 12h11M9 19h11" />
+      <path d="M4 7v10M2 9l2-2 2 2M2 15l2 2 2-2" />
+    </>
+  ),
   files: (
     <>
       <path d="M8.5 3.5h5L18 8v8.5a1.5 1.5 0 0 1-1.5 1.5H8.5A1.5 1.5 0 0 1 7 16.5v-11a1.5 1.5 0 0 1 1.5-2Z" />
@@ -202,6 +212,25 @@ const shapes: Record<IconName, ReactNode> = {
       <path d="M5 7.5h4M5 16.5h4" />
       <path d="M9 7.5h10M9 16.5h10" />
     </>
+  ),
+  'folder-tree': (
+    <>
+      <path d="M3.5 6.5V5A1.5 1.5 0 0 1 5 3.5h4l2 2h8A1.5 1.5 0 0 1 20.5 7v2" />
+      <path d="M3.5 8.5h7M7 8.5v11M7 11.5h4M7 16.5h4" />
+      <rect x="11" y="10" width="9.5" height="4" rx="1.2" />
+      <rect x="11" y="15" width="9.5" height="4" rx="1.2" />
+    </>
+  ),
+  list: (
+    <>
+      <path d="M9 6h11M9 12h11M9 18h11" />
+      <circle cx="4.5" cy="6" r=".75" />
+      <circle cx="4.5" cy="12" r=".75" />
+      <circle cx="4.5" cy="18" r=".75" />
+    </>
+  ),
+  folder: (
+    <path d="M3.5 6.5V5A1.5 1.5 0 0 1 5 3.5h4l2 2h8A1.5 1.5 0 0 1 20.5 7v12A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19Z" />
   ),
   git: (
     <>

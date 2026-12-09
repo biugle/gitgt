@@ -162,6 +162,7 @@ export function GitEnvironmentSettings({
         title: t('git.config.confirm'),
         message: t('git.config.storeWarning'),
         danger: true,
+        confirmText: t('common.save'),
       }))
     )
       return false
@@ -363,6 +364,7 @@ export function GitEnvironmentSettings({
                       title: t('git.config.confirm'),
                       message: t('git.config.storeWarning'),
                       danger: true,
+                      confirmText: t('common.add'),
                     }))
                   )
                     return

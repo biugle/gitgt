@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { Picker } from './Picker'
+import { filterPicker } from './SettingsControls'
 it('searches long branch lists and selects the matching complete name', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div')
@@ -40,6 +41,52 @@ it('searches long branch lists and selects the matching complete name', async ()
     await act(async () => match.click())
     expect(picked).toHaveBeenCalledWith('branch-249')
     expect(document.querySelector('[data-context-menu]')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps every selected filter value bounded while exposing its complete text', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const labels = Array.from(
+    { length: 32 },
+    (_, index) => `${'origin/'.repeat(index + 1)}${'功能分支-'.repeat(index + 1)}${index}`,
+  )
+  try {
+    for (const label of labels) {
+      await act(async () =>
+        root.render(
+          <Picker
+            label="Branch"
+            className={filterPicker}
+            value={label}
+            options={[{ id: label, label }]}
+            onPick={() => {}}
+          />,
+        ),
+      )
+      const button = host.querySelector<HTMLButtonElement>('button')!
+      expect(button.className).toContain('max-w-[240px]')
+      expect(button.dataset.tip).toBe(label)
+      expect(button.querySelector('.truncate')?.textContent).toBe(label)
+    }
+    const finalLabel = labels.at(-1)!
+    await act(async () => host.querySelector<HTMLButtonElement>('button')!.click())
+    const option = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
+    ].find((button) => button.textContent === finalLabel)!
+    expect(option).toBeTruthy()
+    expect(option.title).toBe(finalLabel)
+    expect(option.querySelector<HTMLElement>('.truncate')?.title).toBe(finalLabel)
+    expect(option.querySelector('.whitespace-normal')).toBeNull()
+    expect(
+      Number.parseFloat((document.querySelector('[data-context-menu]') as HTMLElement).style.width),
+    ).toBeLessThanOrEqual(240)
   } finally {
     await act(async () => root.unmount())
     host.remove()

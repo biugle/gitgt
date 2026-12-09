@@ -332,7 +332,7 @@ fn preview(root: &str, cancel: Option<&AtomicBool>) -> AppResult<RepairPreview> 
 }
 /// Tracking refs and per-source tag caches are replaceable; local tags are never forced or pruned here.
 pub(super) fn sync_remote(root: &str, remote: &str) -> AppResult<String> {
-    sync_remote_options(root, remote, true, false)
+    sync_remote_with_tag_targets(root, remote, true, true, false)
 }
 pub(super) fn sync_remote_options(
     root: &str,
@@ -340,26 +340,40 @@ pub(super) fn sync_remote_options(
     prune: bool,
     store_tags: bool,
 ) -> AppResult<String> {
+    sync_remote_with_tag_targets(root, remote, prune, store_tags, store_tags)
+}
+fn sync_remote_with_tag_targets(
+    root: &str,
+    remote: &str,
+    prune: bool,
+    cache_tags: bool,
+    store_local_tags: bool,
+) -> AppResult<String> {
     probe(
         root,
         &["check-ref-format", &format!("refs/remotes/{remote}/probe")],
     )?;
     let heads = format!("+refs/heads/*:refs/remotes/{remote}/*");
     let tags = format!("+refs/tags/*:refs/gitgt/remote-tags/{remote}/*");
-    let (ok, text) = git::run_with_timeout(
-        root,
-        &[
-            "fetch",
-            if prune { "--prune" } else { "--no-prune" },
-            "--no-prune-tags",
-            if store_tags { "--tags" } else { "--no-tags" },
-            "--",
-            remote,
-            &heads,
-            &tags,
-        ],
-        git::NET_TIMEOUT,
-    )?;
+    let mut args = vec![
+        "fetch".to_owned(),
+        if prune { "--prune" } else { "--no-prune" }.to_owned(),
+        "--no-prune-tags".to_owned(),
+        if store_local_tags {
+            "--tags"
+        } else {
+            "--no-tags"
+        }
+        .to_owned(),
+        "--".to_owned(),
+        remote.to_owned(),
+        heads,
+    ];
+    if cache_tags {
+        args.push(tags);
+    }
+    let refs = args.iter().map(String::as_str).collect::<Vec<_>>();
+    let (ok, text) = git::run_with_timeout(root, &refs, git::NET_TIMEOUT)?;
     if !ok {
         return Err(AppError::new(text));
     }
@@ -369,20 +383,18 @@ pub(super) fn sync_remote_options(
         &["ls-remote", "--symref", "--", remote, "HEAD"],
         git::NET_TIMEOUT,
     )?;
-    if !head_ok {
-        return Err(AppError::new(head_output));
-    }
-    if let Some(branch) = head_output.lines().find_map(|line| {
-        line.strip_prefix("ref: refs/heads/")
-            .and_then(|line| line.strip_suffix("\tHEAD"))
-    }) {
-        let (ok, error) = git::run_with_timeout(
-            root,
-            &["remote", "set-head", "--", remote, branch],
-            git::NET_TIMEOUT,
-        )?;
-        if !ok {
-            return Err(AppError::new(error));
+    if head_ok {
+        if let Some(branch) = head_output.lines().find_map(|line| {
+            line.strip_prefix("ref: refs/heads/")
+                .and_then(|line| line.strip_suffix("\tHEAD"))
+        }) {
+            // Symbolic remote HEAD is a convenience hint. It must not turn a successful fetch
+            // into a reported failure if a server omits HEAD or refuses this local metadata write.
+            let _ = git::run_with_timeout(
+                root,
+                &["remote", "set-head", "--", remote, branch],
+                git::NET_TIMEOUT,
+            );
         }
     }
     Ok(text)
@@ -576,6 +588,61 @@ mod tests {
             remote_head
         );
         assert!(local.git(&["tag", "--list"]).contains("local-only"));
+    }
+    #[test]
+    fn fetch_updates_refs_without_integrating_and_stores_tags_only_when_requested() {
+        let remote = TestRepo::new();
+        remote.write("remote", "base");
+        let remote_head = remote.commit("remote head");
+        remote.git(&["tag", "v1", &remote_head]);
+        remote.git(&["tag", "v2", &remote_head]);
+
+        let local = TestRepo::new();
+        local.write("local", "base");
+        let local_head = local.commit("local head");
+        local.git(&["remote", "add", "origin", remote.path()]);
+        sync_remote_options(local.path(), "origin", false, false).unwrap();
+        assert_eq!(local.git(&["rev-parse", "HEAD"]).trim(), local_head);
+        assert!(
+            !git::run_text_with_timeout(local.path(), &["show-ref", "--verify", "refs/tags/v1"])
+                .unwrap()
+                .0
+        );
+        assert_eq!(
+            local.git(&["rev-parse", "refs/remotes/origin/main"]).trim(),
+            remote_head
+        );
+        assert!(
+            !git::run_text_with_timeout(
+                local.path(),
+                &["show-ref", "--verify", "refs/gitgt/remote-tags/origin/v1"]
+            )
+            .unwrap()
+            .0
+        );
+
+        sync_remote_options(local.path(), "origin", false, true).unwrap();
+        assert_eq!(local.git(&["rev-parse", "HEAD"]).trim(), local_head);
+        assert_eq!(
+            local
+                .git(&["rev-parse", "refs/gitgt/remote-tags/origin/v1"])
+                .trim(),
+            remote_head
+        );
+        assert_eq!(
+            local
+                .git(&["rev-parse", "refs/gitgt/remote-tags/origin/v2"])
+                .trim(),
+            remote_head
+        );
+        assert_eq!(
+            local.git(&["rev-parse", "refs/tags/v1"]).trim(),
+            remote_head
+        );
+        assert_eq!(
+            local.git(&["rev-parse", "refs/tags/v2"]).trim(),
+            remote_head
+        );
     }
     #[test]
     fn reset_recovery_rejects_changes_after_confirmation_and_main_master_priority_is_explicit() {

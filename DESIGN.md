@@ -126,8 +126,10 @@ Actual UI checks and their scope belong in [verification](docs/verification.md).
 
 - Form inputs and selects use 32px frames; compact filters, picker chips and menu rows use 28px.
   Compact input/picker helpers replace the standard height instead of stacking conflicting Tailwind
-  height utilities. Checkbox tracks are 14×14px with zero browser margin/padding; the 10px mark shares
-  their center. Switches keep the 32×18px track and 14px thumb.
+  height utilities. Checkbox tracks and marks are 14×14px with zero browser margin/padding; the mark
+  uses a 3.5-unit SVG stroke and shares the track center. Unchecked borders retain at least 3:1 contrast against the panel and checked marks at
+  least 4.5:1 against the accent in every registered palette. History reference filters use the same
+  14×14px track, 3.5-unit mark and theme contrast foreground. Switches keep the 32×18px track and 14px thumb.
 - Toolbar actions share a responsive 64–84×48px grid (equal widths within the window), a 20px icon row and a 16px label row. Short localized labels
   keep this grid readable while accessible names/tooltips retain the complete action.
 - Font steppers and weight pickers occupy the same 92×28px control column. Theme and font choices
@@ -136,11 +138,32 @@ Actual UI checks and their scope belong in [verification](docs/verification.md).
   align through flex/grid centers rather than manual offsets or font baselines.
 - Dropdown surfaces use the same muted border, radius, 28px row spacing, neutral selected fill and
   accent checkmark in shell and Git views. System settings controls the shell language. Git Configuration may follow it or use a separately saved Git language.
+- Filter selectors and other compact value pickers have a bounded trigger width. Long selected values
+  stay on one line, truncate inside the control and expose the complete value through the shared
+  tooltip. Opening the selector keeps option labels readable and selectable; long option lists scroll
+  inside the available viewport instead of widening the page, toolbar or dialog.
+- History sorting uses the full Date column header as a tooltip-labeled toggle; clicking anywhere in
+  the header changes the order, and its context menu offers newest/oldest with the active order checked.
+  Newest-first is the default. The history filter sequence is source, branch scope, remote visibility and tags, with
+  graph density immediately after Show tags and a distinct icon for compact/default/comfortable.
+  Keep Locate and scroll-to-top directly after history search. On narrow windows, shrink history search
+  between 120px and 280px and compact the main Git action widths and gaps between buttons. Keep icon
+  size, label size and icon-to-label spacing unchanged. Preserve horizontal scrolling
+  whenever filter controls or toolbar actions cannot fit above their minimum width; never clip actions.
+- Dangerous batch confirmations emphasize the affected count and put selected names in a separate
+  bounded scrolling list. Tag deletion omits unrelated current-branch context; long Tag names wrap in
+  the list and remain fully selectable.
 
 Menus dismiss on pointer input outside the active surface, including native `<dialog>` backdrops whose
 event target is the dialog element itself. Modal backdrops dismiss idle/read-only dialogs and cancel
 confirmation prompts; active writes remain open until safe to close. Title Git labels always resolve
 through the selected Git locale, and the blank-window action leads the grouped title menu.
+
+In branch, tag and stash browsers, bulk cleanup sits beside the header close action. Row context menus
+separate destructive actions below a divider. The stash browser starts with no row selected; Apply
+remains disabled until a stash is explicitly selected, while Apply previous stash stays at the footer's
+leading edge. A confirmation can carry one explicit, unchecked destructive-scope option; its chosen
+value is returned with the user's confirmation and rendered with the shared theme-aware checkbox.
 
 ## Popup placement
 
@@ -181,6 +204,8 @@ Welcome uses two equal recent-project columns and at most six cards. More opens 
 local project record with name/path/group search; long values expose full text tooltips. Clickable
 labels and controls use pointer cursors, selectable/editable content uses text cursors. Search fields
 have no decorative magnifier and the WebView's default Back/Reload context menu is disabled.
+Enabled context-menu rows keep the pointer cursor, including the selected row; disabled rows retain
+the not-allowed cursor even when keyboard-highlighted.
 
 The title single-click opens the most recent workspace; double-click opens Home. An empty recent
 list uses the same brief heart feedback as the footer version. Git busy text appears brightly in the
@@ -269,9 +294,11 @@ and tag checkout keep their existing confirmation behavior. Native Git validatio
 When detached, selecting Current branch selects and reveals the actual HEAD row on its graph lane.
 It does not substitute an old local branch, select the first visible commit or check out a branch.
 
-Typed input/textarea values use the theme foreground independently of secondary parent labels;
-placeholders remain secondary. Commit message textareas have fixed dimensions and no native resize
-handle. Push-after-commit target text is semibold/accent, or danger for one-shot force push.
+Typed input/textarea values use the primary theme foreground and medium weight independently of
+secondary parent labels and native placeholder text. Commit message
+textareas have fixed dimensions and no native resize handle. Push-after-commit target text is
+semibold/accent, or danger for one-shot force push. Branch/tag remote-delete and force-delete choices
+use danger-colored labels; ordinary push-tag choices retain normal text.
 Linked worktree tabs have dashed frames and unchanged project-name text; their toolbar omits Worktree.
 Worktree creation selects fill their field row. Searches retain focus through loading.
 
@@ -311,5 +338,8 @@ flat actions. Empty groups disable folder/terminal actions; multi-project groups
 
 Push rows and header share column tracks; tracking checkboxes are centered beneath their header.
 Branch/tag browser single clicks locate without dismissal; selection checkboxes remain independent.
-All-branches dialogs have a top-right Close and refresh before search. Destructive cleanup uses red
-menu/control text and one explicit preview confirmation; unmerged branch inclusion is a separate choice.
+All-branches and tag dialogs have a top-right Close; refresh precedes filtering/search, and list-level
+checkboxes align with the corresponding list edge. Reference filters use short All/Local/Remote labels.
+Remote Type cells add `source.Remote` only when multiple remotes are configured. Destructive branch/tag
+choices use danger-colored text; cleanup uses red menu/control text and one explicit preview
+confirmation; unmerged branch inclusion is a separate choice.

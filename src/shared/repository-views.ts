@@ -10,6 +10,7 @@ export type RepositoryView = {
   ascending?: boolean
   stagedTree?: boolean
   changesTree?: boolean
+  branchTree?: boolean
 }
 export function normalizeRepositoryViews(value: unknown): Record<string, RepositoryView> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
@@ -26,7 +27,14 @@ export function normalizeRepositoryViews(value: unknown): Record<string, Reposit
       continue
     const source = raw as Record<string, unknown>,
       view: RepositoryView = {}
-    for (const key of ['remote', 'tags', 'ascending', 'stagedTree', 'changesTree'] as const)
+    for (const key of [
+      'remote',
+      'tags',
+      'ascending',
+      'stagedTree',
+      'changesTree',
+      'branchTree',
+    ] as const)
       if (typeof source[key] === 'boolean') view[key] = source[key]
     for (const key of ['remoteMode', 'tagMode'] as const)
       if (['none', 'local', 'all'].includes(String(source[key])))

@@ -119,6 +119,10 @@
 .git-workspace pre {
   margin: 0;
 }
+.git-toolbar,
+.git-history-filterbar {
+  container-type: inline-size;
+}
 .git-workspace input,
 .git-workspace textarea {
   box-sizing: border-box;
@@ -143,6 +147,34 @@
   align-items: center;
   gap: 4px;
   width: var(--git-input-action-width);
+}
+@media (max-width: 1500px) {
+  .git-toolbar {
+    gap: 2px;
+  }
+}
+@container (max-width: 1500px) {
+  .git-toolbar-action {
+    --git-toolbar-width: clamp(48px, calc((100cqi - 116px) / 15), 84px);
+  }
+  .git-toolbar-section-start {
+    margin-left: 4px;
+  }
+  .git-toolbar-extra {
+    gap: 0.125rem;
+    padding-left: 0.5rem;
+  }
+}
+.git-history-search {
+  width: clamp(120px, 22cqi, 280px);
+  min-width: 120px;
+  max-width: 280px;
+  flex: 0 1 clamp(120px, 22cqi, 280px);
+}
+.git-history-scope-picker {
+  width: clamp(120px, 16cqi, 190px);
+  min-width: 120px;
+  max-width: 190px;
 }
 .git-workspace button:disabled {
   cursor: not-allowed;
@@ -405,19 +437,34 @@ html[data-scheme='dark'] .git-workspace {
   border-color: color-mix(in srgb, var(--git-ref-color) 55%, transparent);
   background: color-mix(in srgb, var(--git-ref-color) 7%, transparent);
 }
+.git-tracking-badge {
+  border-color: color-mix(in srgb, var(--git-tracking-color) 48%, var(--c-border));
+  background: color-mix(in srgb, var(--git-tracking-color) 14%, var(--c-panel));
+  color: var(--c-input-fg, var(--c-fg));
+  font-weight: var(--font-weight-bold);
+}
+.git-tracking-ahead {
+  --git-tracking-color: var(--c-success);
+}
+.git-tracking-behind {
+  --git-tracking-color: var(--c-warning);
+}
+.git-tracking-arrow {
+  color: color-mix(in srgb, var(--git-tracking-color) 60%, var(--c-input-fg, var(--c-fg)));
+}
 /* Shared history visibility controls keep three states inside the compact checkbox box. */
 .git-ref-checkbox {
   display: flex;
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--c-border);
+  border: 1px solid color-mix(in srgb, var(--c-fg) 55%, var(--c-border));
   border-radius: 3px;
 }
 .git-ref-checkbox-checked {
   border-color: var(--c-accent);
   background: var(--c-accent);
-  color: var(--c-accent-contrast, var(--git-primary-fg));
+  color: var(--c-accent-fg);
 }

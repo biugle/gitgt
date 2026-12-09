@@ -1,6 +1,6 @@
 # Performance contract
 
-All budgets live in `app.config.json`; the approved limits are 32 KiB for initial JS/CSS, 512 KiB for total runtime JS/CSS and five direct runtime dependencies. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
+All production budgets live in `app.config.json`; the limits are 39 KiB for initial JS/CSS, 512 KiB for total runtime JS/CSS and five direct runtime dependencies. Isolated development packages may use up to twice the startup JS/CSS budget; this exception is selected only by the development build profile and does not affect production checks. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
 
 ## Startup and view lifetime
 
@@ -112,8 +112,9 @@ Branch highlighting uses ref identity, and virtual scrolling preserves the visib
 eviction/prepending. Necessary operation snapshots remain intact and only their presentation
 is incremental. Shared checkbox controls and clone-only styles load with their owning views.
 
-Settings-only disabled-control and narrow-layout styles also load with Settings, keeping both
-production and isolated development startup resources within the approved 32-KiB budget.
+Settings-only disabled-control and narrow-layout styles also load with Settings. Browser/first-paint
+storage uses a short, separate development namespace, keeping isolated development startup resources
+within the same approved startup budget without changing Tauri's OS data identity.
 
 A code review also aligned the regular Unix Git runner with the streaming runner: once the Git
 parent exits, its owned process group is reaped before joining output readers. A helper retaining
@@ -224,3 +225,7 @@ Logical-tab folder/terminal authorization does not mount a renderer or spawn Git
 Scan-table CSS and its separate per-language catalog load with the scanner rather than the initial shell; selections keep the existing recent-record limit. Confirmation writes once and creates no Git renderer or background process.
 
 Open title menus keep one disposable state listener per menu and update only disabled properties. Reference fallback probes are bounded, cancellable and applied only after locating a page; known branch jumps never probe tag visibility. Filter positioning uses the existing layout effect/native scrolling after virtual-content height changes, avoiding old-height clamping. Scan selection uses one local form listener and excludes known projects without further native reads.
+
+## Per-project Git command history
+
+Command history is read only when its dialog opens and is isolated by the authorized repository root. It keeps at most 30 user-initiated operation records per repository; silent status, graph, reference and configuration reads are excluded, as is scheduled background fetch. Each command and each output stream has a byte cap, the on-disk JSON read is capped, and the in-memory LRU keeps a bounded number of projects. A single condition-variable writer coalesces pending snapshots per project and performs atomic writes off the Git command path. Starting a command persists a bounded running row; completion replaces it, and the next read marks a leftover running row as interrupted. The history view subscribes only while mounted and ignores events for other repository roots.

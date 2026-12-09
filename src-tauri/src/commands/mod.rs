@@ -3,6 +3,7 @@ pub mod git;
 pub mod git_actions;
 pub mod git_branch_page;
 pub mod git_cleanup;
+pub mod git_command_history;
 pub mod git_config;
 pub mod git_environment;
 pub mod git_graph;

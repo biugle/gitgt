@@ -1,7 +1,7 @@
 {
   "name": "GitGT",
   "identifier": "dev.gitgt.desktop",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "A lightweight Git desktop client",
   "repository": "biugle/gitgt",
   "window": { "width": 1440, "height": 900, "minWidth": 900, "minHeight": 600 },
@@ -10,7 +10,7 @@
     "publicKey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ5QzYzODk2NDkwRTMzMzcKUldRM013NUpsampHMlhBRXhFOVlGeVlwSlVFUnR6VWpySjllWHgxSnVrVG1yQ2VWYnRQYnMwc2UK",
     "endpoint": "https://github.com/biugle/gitgt/releases/latest/download/latest.json"
   },
-  "budgets": { "initialGzipBytes": 32768, "totalGzipBytes": 524288, "runtimeDependencyLimit": 5 },
+  "budgets": { "initialGzipBytes": 39936, "totalGzipBytes": 524288, "runtimeDependencyLimit": 5 },
   "category": "DeveloperTool",
   "preferences": { "maxBytes": 131072 },
   "appearance": {

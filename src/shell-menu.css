@@ -48,6 +48,10 @@
   .repository-menu-items button:disabled {
     opacity: 0.4;
   }
+  .repository-menu-items button.emphasis-accent:not(:disabled) {
+    color: var(--c-accent);
+    font-weight: var(--font-weight-semibold);
+  }
 }
 
 .repository-menu-label {

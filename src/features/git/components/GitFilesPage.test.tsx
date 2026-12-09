@@ -146,7 +146,119 @@ async function click(element: Element | null) {
   expect(element).not.toBeNull()
   await act(async () => element?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 }
+function createDataTransfer(): DataTransfer {
+  const values = new Map<string, string>()
+  const transfer = {
+    types: [] as string[],
+    effectAllowed: 'all',
+    dropEffect: 'none',
+    setData(type: string, value: string) {
+      values.set(type, value)
+      if (!this.types.includes(type)) this.types.push(type)
+    },
+    getData: (type: string) => values.get(type) ?? '',
+  }
+  return transfer as unknown as DataTransfer
+}
+function dragEvent(type: string, dataTransfer: DataTransfer) {
+  const event = new Event(type, { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
+  return event
+}
+function fileRow(list: Element, path: string) {
+  return [...list.querySelectorAll<HTMLElement>('[role="option"]')].find((row) =>
+    row.textContent?.includes(path),
+  )!
+}
 describe('Git file status workflow', () => {
+  it('stages and unstages files by dragging them between the two status lists', async () => {
+    status = {
+      ...blank(),
+      staged: [{ path: 'already-staged.txt', status: 'M' }],
+      untracked: [{ path: 'new-file.txt', status: '?' }],
+    }
+    const stage = vi.spyOn(useGit.getState(), 'stage').mockResolvedValue(undefined)
+    const unstage = vi.spyOn(useGit.getState(), 'unstage').mockResolvedValue(undefined)
+    await render()
+    const [stagedList, changesList] = host.querySelectorAll('[role="listbox"]')
+    const stagedTransfer = createDataTransfer()
+    await act(async () => {
+      fileRow(changesList, 'new-file.txt').dispatchEvent(dragEvent('dragstart', stagedTransfer))
+      stagedList.dispatchEvent(dragEvent('drop', stagedTransfer))
+    })
+    expect(stage).toHaveBeenCalledWith(repository, ['new-file.txt'])
+
+    const changesTransfer = createDataTransfer()
+    await act(async () => {
+      fileRow(stagedList, 'already-staged.txt').dispatchEvent(
+        dragEvent('dragstart', changesTransfer),
+      )
+      changesList.dispatchEvent(dragEvent('drop', changesTransfer))
+    })
+    expect(unstage).toHaveBeenCalledWith(repository, ['already-staged.txt'])
+  })
+
+  it('drags the selected files together in visible list order', async () => {
+    status = {
+      ...blank(),
+      untracked: [
+        { path: 'one.txt', status: '?' },
+        { path: 'two.txt', status: '?' },
+        { path: 'three.txt', status: '?' },
+      ],
+    }
+    const stage = vi.spyOn(useGit.getState(), 'stage').mockResolvedValue(undefined)
+    await render()
+    const [stagedList, changesList] = host.querySelectorAll('[role="listbox"]')
+    const rows = changesList.querySelectorAll<HTMLElement>('[role="option"]')
+    await act(async () => rows[0].dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    await act(async () =>
+      rows[2].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })),
+    )
+    const transfer = createDataTransfer()
+    await act(async () => {
+      rows[1].dispatchEvent(dragEvent('dragstart', transfer))
+      stagedList.dispatchEvent(dragEvent('drop', transfer))
+    })
+    expect(JSON.parse(transfer.getData('application/x-gitgt-file-paths'))).toEqual({
+      sourceStaged: false,
+      paths: ['one.txt', 'two.txt', 'three.txt'],
+    })
+    expect(stage).toHaveBeenCalledWith(repository, ['one.txt', 'two.txt', 'three.txt'])
+  })
+
+  it('prevents dragging conflicted files and omits them from a mixed selection', async () => {
+    status = {
+      ...blank(),
+      untracked: [{ path: 'plain.txt', status: '?' }],
+      conflicts: [{ path: 'conflicted.txt', status: 'UU' }],
+    }
+    const stage = vi.spyOn(useGit.getState(), 'stage').mockResolvedValue(undefined)
+    await render()
+    const [stagedList, changesList] = host.querySelectorAll('[role="listbox"]')
+    const conflictRow = fileRow(changesList, 'conflicted.txt')
+    expect(conflictRow.draggable).toBe(false)
+    const blockedDrag = dragEvent('dragstart', createDataTransfer())
+    await act(async () => conflictRow.dispatchEvent(blockedDrag))
+    expect(blockedDrag.defaultPrevented).toBe(true)
+
+    await act(async () =>
+      changesList.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }),
+      ),
+    )
+    const transfer = createDataTransfer()
+    await act(async () => {
+      fileRow(changesList, 'plain.txt').dispatchEvent(dragEvent('dragstart', transfer))
+      stagedList.dispatchEvent(dragEvent('drop', transfer))
+    })
+    expect(JSON.parse(transfer.getData('application/x-gitgt-file-paths'))).toEqual({
+      sourceStaged: false,
+      paths: ['plain.txt'],
+    })
+    expect(stage).toHaveBeenCalledWith(repository, ['plain.txt'])
+  })
+
   it('keeps unresolved conflicts in the index until explicit resolution, including visual staging', async () => {
     status = {
       ...blank(),

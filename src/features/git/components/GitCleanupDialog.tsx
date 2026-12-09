@@ -6,6 +6,7 @@ import { reportGitError } from '../lib/gitErrors'
 import { GitToolDialog } from './GitToolDialog'
 import { Checkbox } from './Checkbox'
 import { settingsButton } from './SettingsControls'
+import { EmphasizedText } from './EmphasizedText'
 export default function GitCleanupDialog({
   root,
   kind,
@@ -76,7 +77,12 @@ export default function GitCleanupDialog({
       }
     >
       <p className="text-warning select-text">{root}</p>
-      <p>{t('git.cleanup.confirm', { count: preview?.count ?? 0 })}</p>
+      <p>
+        <EmphasizedText
+          text={t('git.cleanup.confirm', { count: preview?.count ?? 0 })}
+          emphasis={[{ value: String(preview?.count ?? 0), className: 'font-bold text-danger' }]}
+        />
+      </p>
       {kind === 'branches' ? (
         <label className="flex items-center gap-2">
           <Checkbox
@@ -101,7 +107,12 @@ export default function GitCleanupDialog({
             </p>
           ) : null}
           {kind === 'branches' && !force && preview?.unmerged ? (
-            <p className="text-warning">{t('git.cleanup.unmerged', { count: preview.unmerged })}</p>
+            <p className="text-warning">
+              <EmphasizedText
+                text={t('git.cleanup.unmerged', { count: preview.unmerged })}
+                emphasis={[{ value: String(preview.unmerged), className: 'font-bold text-danger' }]}
+              />
+            </p>
           ) : null}
         </>
       )}

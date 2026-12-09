@@ -97,6 +97,7 @@ fn main() {
             let _ = window_activation::activate(app, "main");
         }))
         .setup(|app| {
+            commands::git_command_history::initialize(app.handle());
             app.set_menu(native_menu::build(
                 app.handle(),
                 &native_menu::MenuLabels::default(),
@@ -129,6 +130,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             commands::git_file_history::git_file_history,
+            commands::git_command_history::git_command_history,
             commands::git_mark_resolved::git_mark_resolved,
             commands::git_flow::git_flow_info,
             commands::git_flow::git_flow_initialize,

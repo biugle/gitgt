@@ -4,7 +4,7 @@ import darkModern from './palettes/dark-modern.json'
 
 export type AppearanceMode = 'system' | 'light' | 'dark'
 export type ThemeSide = 'light' | 'dark'
-export type UiColors = typeof defaultLight.ui
+type UiColors = typeof defaultLight.ui
 export type Palette = {
   id: string
   label: string
@@ -15,8 +15,8 @@ export type Palette = {
 }
 export const THEME_GROUPS = registry.groups
 export const THEME_OPTIONS = registry.palettes
-export const DEFAULT_THEME = 'default-light'
-export const DEFAULT_DARK_THEME = 'dark-modern'
+const DEFAULT_THEME = 'default-light'
+const DEFAULT_DARK_THEME = 'dark-modern'
 const cache = new Map<string, Palette>([
   [defaultLight.id, defaultLight],
   [darkModern.id, darkModern],

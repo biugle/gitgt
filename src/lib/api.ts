@@ -1,4 +1,4 @@
-import { productIdentifier, productName, productVersion } from './product'
+import { productName, productStorageNamespace, productVersion } from './product'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import type { Workspace } from './workspace'
 import { preferences as productPreferences } from '../../app.config.json'
@@ -11,7 +11,7 @@ export function nativeCall<T>(command: string, args?: Record<string, unknown>): 
     return Promise.reject(new Error('Native Git operations require the desktop application'))
   return invoke<T>(command, args)
 }
-export const PREFERENCES_KEY = `${productIdentifier}.preferences`
+const PREFERENCES_KEY = `${productStorageNamespace}.preferences`
 export type AppInfo = {
   name: string
   version: string

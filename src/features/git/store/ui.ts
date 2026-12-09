@@ -1,6 +1,20 @@
 import { create } from 'zustand'
 import { notify, type NoticeKind } from '../../../shared/notice'
-type Confirm = { title: string; message: string; danger?: boolean; confirmText?: string }
+type Confirm = {
+  title: string
+  message: string
+  danger?: boolean
+  confirmText?: string
+  emphasis?: { value: string; className: string }[]
+  details?: string[]
+  choice?: {
+    label: string
+    checked?: boolean
+    required?: boolean
+    disabled?: boolean
+  }
+}
+type ConfirmResult = { confirmed: boolean; choiceChecked: boolean }
 type Prompt = Confirm & { value?: string; placeholder?: string }
 type Failure = {
   message: string
@@ -13,10 +27,13 @@ type Failure = {
 type UiState = {
   activityView: string
   confirmReq: Confirm | null
+  confirmChoiceChecked: boolean
   promptReq: Prompt | null
   gitFailure: Failure | null
   notice: { message: string; kind: NoticeKind } | null
   confirm: (request: Confirm) => Promise<boolean>
+  confirmWithChoice: (request: Confirm) => Promise<ConfirmResult>
+  setConfirmChoiceChecked: (checked: boolean) => void
   prompt: (request: Prompt) => Promise<string | null>
   answerConfirm: (answer: boolean) => void
   answerPrompt: (answer: string | null) => void
@@ -26,24 +43,31 @@ type UiState = {
   closeGitFailure: () => void
   clearTransient: () => void
 }
-let confirmAnswer: ((value: boolean) => void) | null = null,
+let confirmAnswer: ((value: ConfirmResult) => void) | null = null,
   promptAnswer: ((value: string | null) => void) | null = null,
   noticeTimer: ReturnType<typeof setTimeout> | undefined,
   cancelNotice: (() => void) | undefined
 export const useUi = create<UiState>((set, get) => ({
   activityView: 'history',
   confirmReq: null,
+  confirmChoiceChecked: false,
   promptReq: null,
   gitFailure: null,
   notice: null,
   setActivityView: (activityView) => set({ activityView }),
-  confirm: (request) => {
-    if (get().confirmReq) return Promise.resolve(false)
+  confirm: (request) =>
+    get()
+      .confirmWithChoice(request)
+      .then((result) => result.confirmed),
+  confirmWithChoice: (request) => {
+    if (get().confirmReq)
+      return Promise.resolve({ confirmed: false, choiceChecked: Boolean(request.choice?.checked) })
     return new Promise((resolve) => {
       confirmAnswer = resolve
-      set({ confirmReq: request })
+      set({ confirmReq: request, confirmChoiceChecked: Boolean(request.choice?.checked) })
     })
   },
+  setConfirmChoiceChecked: (confirmChoiceChecked) => set({ confirmChoiceChecked }),
   prompt: (request) => {
     if (get().promptReq) return Promise.resolve(null)
     return new Promise((resolve) => {
@@ -54,8 +78,9 @@ export const useUi = create<UiState>((set, get) => ({
   answerConfirm: (answer) => {
     const resolve = confirmAnswer
     confirmAnswer = null
-    set({ confirmReq: null })
-    resolve?.(answer)
+    const choiceChecked = get().confirmChoiceChecked
+    set({ confirmReq: null, confirmChoiceChecked: false })
+    resolve?.({ confirmed: answer, choiceChecked })
   },
   answerPrompt: (answer) => {
     const resolve = promptAnswer

@@ -83,8 +83,23 @@ impl GitStatus {
 pub(super) fn git_cmd(root: &str) -> Command {
     let mut cmd = proc::command("git");
     cmd.arg("-C").arg(root);
-    // git must never open an editor: --continue / commit would hang on it
-    cmd.args(["-c", "core.editor=true"]);
+    // Keep Git's CLI output stable for UI parsing/presentation, without taking over the user's
+    // credential helper. GIT_OPTIONAL_LOCKS=0 below is the environment equivalent of the
+    // Git frontends' --no-optional-locks flag.
+    cmd.args([
+        "-c",
+        "core.editor=true",
+        "-c",
+        "color.branch=false",
+        "-c",
+        "color.diff=false",
+        "-c",
+        "color.status=false",
+        "-c",
+        "diff.mnemonicprefix=false",
+        "-c",
+        "core.quotepath=false",
+    ]);
     if super::git_config::cached_for(root).disable_submodule_recursion {
         cmd.args([
             "-c",
@@ -210,17 +225,31 @@ fn run_bytes_with_deadline_cancel(
     }
     let mut command = git_cmd(root);
     command.args(args);
-    super::git_transport::prepare(
+    let mut command_log = super::git_command_history::start_command(root, &command);
+    if let Err(error) = super::git_transport::prepare(
         &mut command,
         root,
         &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(),
         cancel,
-    )?;
-    let mut child = command
+    ) {
+        if let Some(log) = command_log.take() {
+            log.fail(error.to_string());
+        }
+        return Err(error);
+    }
+    let mut child = match command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(spawn_error)?;
+    {
+        Ok(child) => child,
+        Err(error) => {
+            if let Some(log) = command_log.take() {
+                log.fail(error.to_string());
+            }
+            return Err(spawn_error(error));
+        }
+    };
 
     let mut stdout_pipe = child
         .stdout
@@ -259,15 +288,25 @@ fn run_bytes_with_deadline_cancel(
                 {
                     kill_process_tree(&mut child);
                     let _ = child.wait();
-                    let _ = stdout_reader.join();
-                    let _ = stderr_reader.join();
-                    return Err(AppError::c(
-                        if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
-                            "git.readCancelled"
-                        } else {
-                            timeout_code
-                        },
-                    ));
+                    let stdout = stdout_reader
+                        .join()
+                        .ok()
+                        .and_then(Result::ok)
+                        .unwrap_or_default();
+                    let stderr = stderr_reader
+                        .join()
+                        .ok()
+                        .and_then(Result::ok)
+                        .unwrap_or_default();
+                    let code = if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
+                        "git.readCancelled"
+                    } else {
+                        timeout_code
+                    };
+                    if let Some(log) = command_log.take() {
+                        log.finish(false, None, &stdout, &stderr, Some(code));
+                    }
+                    return Err(AppError::c(code));
                 }
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -276,6 +315,9 @@ fn run_bytes_with_deadline_cancel(
                 let _ = child.wait();
                 let _ = stdout_reader.join();
                 let _ = stderr_reader.join();
+                if let Some(log) = command_log.take() {
+                    log.fail(error.to_string());
+                }
                 return Err(AppError::from(error));
             }
         }
@@ -291,6 +333,17 @@ fn run_bytes_with_deadline_cancel(
     let stderr = stderr_reader
         .join()
         .map_err(|_| AppError::new("Git stderr reader failed"))??;
+    if let Some(log) = command_log.take() {
+        log.finish(
+            status.success(),
+            status.code(),
+            &stdout,
+            &stderr,
+            (!status.success())
+                .then(|| format!("Git exited with code {:?}", status.code()))
+                .as_deref(),
+        );
+    }
     Ok((
         status.success(),
         stdout,
@@ -1934,6 +1987,7 @@ pub(super) fn commit_with_options(
     if options.amend && options.reset_author {
         command.arg("--reset-author");
     }
+    let mut command_log = super::git_command_history::start_command(&root_str, &command);
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -1960,6 +2014,17 @@ pub(super) fn commit_with_options(
     let out = child.wait_with_output().map_err(AppError::from)?;
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
     let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    if let Some(log) = command_log.take() {
+        let detail = (!out.status.success())
+            .then(|| format!("Git exited with code {:?}", out.status.code()));
+        log.finish(
+            out.status.success(),
+            out.status.code(),
+            &out.stdout,
+            &out.stderr,
+            detail.as_deref(),
+        );
+    }
     if !out.status.success() {
         let msg = if stderr.trim().is_empty() {
             stdout
@@ -2344,7 +2409,6 @@ pub fn git_pull(
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy();
     let preferences = super::git_config::load_project(&root_str)?;
-    // Frontend fetches first; integrate the actual upstream without a second network phase.
     let (ok, upstream) = run_text_with_timeout(
         &root_str,
         &["rev-parse", "--symbolic-full-name", "@{upstream}"],
@@ -2356,31 +2420,78 @@ pub fn git_pull(
         .trim()
         .strip_prefix("refs/remotes/")
         .ok_or_else(|| AppError::c("git.noUpstream"))?;
+    let mut remotes = super::git_config::remotes(&root_str)?;
+    remotes.sort_by_key(|remote| std::cmp::Reverse(remote.name.len()));
+    let (remote, branch) = remotes
+        .iter()
+        .find_map(|remote| {
+            name.strip_prefix(&format!("{}/", remote.name))
+                .map(|branch| (remote.name.as_str(), branch))
+        })
+        .ok_or_else(|| AppError::c("git.noUpstream"))?;
     let (ok, mode) = run_text_with_timeout(&root_str, &["config", "--get", "pull.rebase"])?;
-    // Preserve Git's merge.ff / merge.log and rebase modes rather than rewriting them.
     let rebase = if ok {
         matches!(mode.trim(), "true" | "merges" | "interactive" | "preserve")
     } else {
         preferences.pull_rebase
     };
-    super::git_ui::integrate_branch(
-        &root_path,
-        &super::git_ui::BranchTarget {
-            name: name.to_owned(),
-            kind: "remote".into(),
-        },
-        rebase,
-        identity.as_ref(),
-    )
+    let options = super::git_ui::PullOptions {
+        merge_auto_commit: preferences.merge_auto_commit,
+        merge_log: preferences.merge_log,
+        merge_no_ff: preferences.merge_no_ff,
+        pull_rebase: rebase,
+    };
+    super::git_ui::pull_branch(&root_str, remote, branch, &options, identity.as_ref())
 }
 
 #[tauri::command(async)]
 pub fn git_push(state: State<'_, AppState>, root: String) -> AppResult<String> {
     let _write = crate::state::begin_git_write()?;
     let root_path = state.authorize(&root)?;
-    let root_str = root_path.to_string_lossy().to_string();
+    push_current(&root_path)
+}
+fn push_current(root: &Path) -> AppResult<String> {
+    let root_str = root.to_string_lossy().to_string();
+    ensure_no_operation(&root_str)?;
+    let (_, local) =
+        run_text_with_timeout(&root_str, &["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+    let local = local.trim();
+    if local.is_empty() {
+        return Err(AppError::c("git.noUpstream"));
+    }
+    super::git_ui::validate_name(&root_str, local)?;
+    let (ok, upstream) = run_text_with_timeout(
+        &root_str,
+        &["rev-parse", "--symbolic-full-name", "@{upstream}"],
+    )?;
+    if !ok {
+        return Err(AppError::c("git.noUpstream"));
+    }
+    let upstream = upstream
+        .trim()
+        .strip_prefix("refs/remotes/")
+        .ok_or_else(|| AppError::c("git.noUpstream"))?;
+    let mut remotes = super::git_config::remotes(&root_str)?;
+    remotes.sort_by_key(|remote| std::cmp::Reverse(remote.name.len()));
+    let (remote, destination) = remotes
+        .iter()
+        .find_map(|remote| {
+            upstream
+                .strip_prefix(&format!("{}/", remote.name))
+                .map(|branch| (remote.name.as_str(), branch))
+        })
+        .ok_or_else(|| AppError::c("git.noUpstream"))?;
+    super::git_ui::validate_name(&root_str, destination)?;
+
+    let refspec = format!("refs/heads/{local}:refs/heads/{destination}");
     let mut args = submodule_push_prefix(&root_str)?;
-    args.push("push".into());
+    args.extend([
+        "push".into(),
+        "-v".into(),
+        "--".into(),
+        remote.into(),
+        refspec,
+    ]);
     let borrowed: Vec<_> = args.iter().map(String::as_str).collect();
     let (ok, text) = run_with_timeout(&root_str, &borrowed, NET_TIMEOUT)?;
     if !ok {
@@ -2466,10 +2577,12 @@ pub fn git_fetch(
     state: State<'_, AppState>,
     root: String,
     options: Option<FetchOptions>,
+    background: bool,
 ) -> AppResult<String> {
     let _write = crate::state::begin_git_write()?;
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy().to_string();
+    let _history_suppression = background.then(super::git_command_history::suppress);
     let result = fetch_remotes(&root_str, options.as_ref());
     if options.is_some() {
         let _ = tauri::Emitter::emit(&app, "git:config-changed", ());
@@ -3283,6 +3396,41 @@ pub fn git_conflict_reset(state: State<'_, AppState>, root: String, rel: String)
 #[cfg(test)]
 mod tests {
     use super::{fetch_remotes, FetchOptions};
+    #[test]
+    fn command_output_is_stable_without_replacing_the_users_credential_helper() {
+        use super::super::git_test_repo::TestRepo;
+
+        let repo = TestRepo::new();
+        let global = repo.root.join("git-global-config");
+        std::fs::write(
+            &global,
+            "[color]\n\tbranch = true\n\tdiff = true\n\tstatus = true\n[diff]\n\tmnemonicprefix = true\n[core]\n\tquotepath = true\n[credential]\n\thelper = fixture-helper\n",
+        )
+        .unwrap();
+        let value = |key: &str| {
+            let output = super::git_cmd(repo.path())
+                .env("GIT_CONFIG_GLOBAL", &global)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .args(["config", "--get", key])
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{key}: {:?}", output.stderr);
+            String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        };
+
+        assert_eq!(value("color.branch"), "false");
+        assert_eq!(value("color.diff"), "false");
+        assert_eq!(value("color.status"), "false");
+        assert_eq!(value("diff.mnemonicprefix"), "false");
+        assert_eq!(value("core.quotepath"), "false");
+        assert_eq!(value("credential.helper"), "fixture-helper");
+
+        let command = super::git_cmd(repo.path());
+        assert!(command.get_envs().any(|(key, value)| {
+            key == "GIT_OPTIONAL_LOCKS" && value.is_some_and(|value| value == "0")
+        }));
+    }
+
     #[cfg(unix)]
     #[test]
     fn exited_git_helpers_cannot_hold_pipes_or_reader_threads() {
@@ -3441,8 +3589,8 @@ mod tests {
     }
     use super::{
         apply_discard_change, discard_changes, discard_changes_with, discard_paths, git_cmd,
-        local_repo_paths, read_branches, read_status, read_status_cancel, repo_paths, reset_all,
-        run_bytes_with_deadline_cancel, run_text, stash_count, stash_pop, stash_push,
+        local_repo_paths, push_current, read_branches, read_status, read_status_cancel, repo_paths,
+        reset_all, run_bytes_with_deadline_cancel, run_text, stash_count, stash_pop, stash_push,
         truncate_patch, undo_commit, AtomicBool, Duration, Instant,
     };
     use std::io::Write;
@@ -4049,6 +4197,64 @@ mod tests {
         stash_pop(&repo.root).unwrap();
         assert_eq!(repo.read("a.txt"), "work\n");
         assert_eq!(stash_count(&repo.root).unwrap(), 0);
+    }
+
+    #[test]
+    fn stash_is_blocked_during_a_conflicted_merge_and_available_after_abort() {
+        let repo = TestRepo::new();
+        repo.write("shared.txt", "base\n");
+        repo.commit();
+        repo.git(&["switch", "-c", "incoming"]);
+        repo.write("shared.txt", "incoming\n");
+        repo.commit();
+        repo.git(&["switch", "main"]);
+        repo.write("shared.txt", "current\n");
+        repo.commit();
+        let (ok, _) = run_text(repo.path(), &["merge", "incoming"]).unwrap();
+        assert!(!ok);
+        assert_eq!(
+            stash_push(&repo.root).unwrap_err().code,
+            "git.mergeInProgress"
+        );
+
+        repo.git(&["merge", "--abort"]);
+        repo.write("shared.txt", "ordinary work\n");
+        stash_push(&repo.root).unwrap();
+        assert_eq!(stash_count(&repo.root).unwrap(), 1);
+    }
+
+    #[test]
+    fn push_targets_the_current_branch_upstream_without_relying_on_push_default() {
+        let remote = TestRepo::new();
+        remote.write("base.txt", "base\n");
+        remote.commit();
+        remote.git(&["branch", "release/next"]);
+        let initial_branch = remote.git(&["branch", "--show-current"]);
+        remote.git(&["switch", "release/next"]);
+        remote.git(&["branch", "-D", initial_branch.trim()]);
+        remote.git(&["config", "core.bare", "true"]);
+        let repo = TestRepo::new();
+        repo.git(&["remote", "add", "origin", remote.path()]);
+        repo.git(&["fetch", "origin"]);
+        repo.git(&["reset", "--hard", "origin/release/next"]);
+        let current = repo.git(&["branch", "--show-current"]);
+        repo.git(&[
+            "branch",
+            "--set-upstream-to=origin/release/next",
+            current.trim(),
+        ]);
+        repo.git(&["config", "push.default", "matching"]);
+        repo.write("next.txt", "next\n");
+        repo.commit();
+        let expected = repo.git(&["rev-parse", "HEAD"]);
+
+        push_current(&repo.root).unwrap();
+        let remote_refs = repo.git(&["ls-remote", "--heads", remote.path()]);
+        assert!(remote_refs.lines().any(|line| {
+            line.split_whitespace().next() == Some(expected.trim())
+                && line.ends_with("refs/heads/release/next")
+        }));
+        assert!(!remote_refs.contains("refs/heads/main"));
     }
 
     #[test]

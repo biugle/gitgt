@@ -3,7 +3,7 @@ import { en } from './messages/en'
 import type { Messages } from './types'
 import { DEFAULT_LOCALE, isLocale, type Locale, type MessageKey } from './types'
 
-export { DEFAULT_LOCALE, LOCALES, LOCALE_ENGLISH_NAMES, LOCALE_LABELS, isLocale } from './types'
+export { LOCALES, LOCALE_LABELS, isLocale } from './types'
 export type { Locale, MessageKey } from './types'
 
 export type TranslateParams = Record<string, string | number>
@@ -41,7 +41,6 @@ function loadCatalog(locale: Locale) {
       CATALOGS[locale] = mod.default
       // Another locale may have been chosen meanwhile: bumping the counter re-renders either way
       localeStore.setState({ locale: localeStore.getState().locale, version: nextVersion++ })
-      for (const listener of [...listeners]) listener()
     })
     .catch(() => {
       /* Keep English: a missing catalog must not blank the UI */
@@ -61,8 +60,6 @@ const localeStore = create<{ locale: Locale; version: number }>(() => ({
   version: 0,
 }))
 
-const listeners = new Set<() => void>()
-
 export function currentLocale(): Locale {
   return localeStore.getState().locale
 }
@@ -74,7 +71,6 @@ export function applyLocale(next: Locale): void {
   if (changed) localeStore.setState({ locale: normalized, version: nextVersion++ })
   loadCatalog(normalized)
   if (!changed) return
-  for (const listener of [...listeners]) listener()
 }
 
 /**
@@ -98,14 +94,6 @@ export async function awaitCatalog(locale: Locale): Promise<void> {
 export function translateFor(locale: Locale, key: MessageKey): string {
   const normalized = isLocale(locale) ? locale : DEFAULT_LOCALE
   return (CATALOGS[normalized] ?? en)[key] ?? en[key] ?? key
-}
-
-/** Locale change subscription for non-React code (returns an unsubscribe function) */
-export function onLocaleChange(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
 }
 
 /** Plural/singular separator: `'{count} file | {count} files'` */
@@ -164,18 +152,6 @@ export function tp(key: MessageKey, count: number, params?: TranslateParams): st
 /** Can an external string (e.g. a backend error code) be translated? If not, don't force it into t() */
 export function hasMessage(key: string): key is MessageKey {
   return Object.prototype.hasOwnProperty.call(en, key)
-}
-
-const numberFormatters = new Map<string, Intl.NumberFormat>()
-
-export function formatNumber(value: number): string {
-  const locale = currentLocale()
-  let formatter = numberFormatters.get(locale)
-  if (!formatter) {
-    formatter = new Intl.NumberFormat(locale)
-    numberFormatters.set(locale, formatter)
-  }
-  return formatter.format(value)
 }
 
 /** For components: returns the current locale and subscribes to changes */

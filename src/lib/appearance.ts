@@ -1,9 +1,9 @@
 import { appearance as productAppearance } from '../../app.config.json'
-import { productIdentifier } from './product'
+import { productStorageNamespace } from './product'
 import type { Preferences } from './settings'
 import { cssVars, loadPalette, paletteForId, selectedTheme } from '../theme/palettes'
 
-export function fontFamily(preferences: Preferences): string {
+function fontFamily(preferences: Preferences): string {
   const system = productAppearance.fontFamilies.find((font) => font.id === 'system')!.family
   if (preferences.fontFamily === 'custom')
     return preferences.customFont ? `"${preferences.customFont}", ${system}` : system
@@ -52,7 +52,7 @@ export function applyPalette(preferences: Preferences, systemDark: boolean): boo
   window.dispatchEvent(new Event('gitgt:palette'))
   try {
     localStorage.setItem(
-      `${productIdentifier}.appearance`,
+      `${productStorageNamespace}.appearance`,
       JSON.stringify({
         id: palette.id,
         mode: preferences.appearance,

@@ -2,11 +2,13 @@ import type { ReactNode } from 'react'
 import { Checkbox } from './Checkbox'
 
 export const settingsInput =
-  'h-8 w-full rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm text-fg outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40'
+  'h-8 w-full rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40'
 export const settingsPicker =
   'flex h-8 min-w-0 items-center justify-between gap-2 rounded-[var(--r-control)] border border-line bg-bg px-2 text-sm text-fg outline-none hover:bg-hover focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-40'
 export const compactInput = settingsInput.replace('h-8', 'h-7').replace('text-sm', 'text-xs')
-export const compactPicker = settingsPicker.replace('h-8', 'h-7').replace('text-sm', 'text-xs')
+/** Bounded selectors for filters/toolbars; long selected values truncate in the trigger. */
+export const filterPicker = `${settingsPicker} min-w-0 max-w-[240px]`
+export const compactFilterPicker = filterPicker.replace('h-8', 'h-7').replace('text-sm', 'text-xs')
 export function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-8 border-b border-line/60 px-4 py-3 last:border-b-0">

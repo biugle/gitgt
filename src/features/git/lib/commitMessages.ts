@@ -33,7 +33,7 @@ export function sortCommitTemplates(
 }
 
 /** Ordering marker only: equality/de-duplication always compares the complete message. */
-export function commitMessageKey(message: string): string {
+function commitMessageKey(message: string): string {
   let hash = 0x811c9dc5
   for (const byte of new TextEncoder().encode(message.trim()))
     hash = Math.imul(hash ^ byte, 0x01000193) >>> 0

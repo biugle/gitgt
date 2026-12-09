@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { copyText } from './clipboard'
 import { reportGitError } from './gitErrors'
 import type { MenuItem } from '../components/ContextMenu'
-export const absoluteGitPath = (root: string, rel: string) =>
+const absoluteGitPath = (root: string, rel: string) =>
   `${root.replace(/[\\/]$/, '')}${root.includes('\\') ? '\\' : '/'}${root.includes('\\') ? rel.replaceAll('/', '\\') : rel}`
 export function gitFileMenu(
   root: string,

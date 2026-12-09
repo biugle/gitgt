@@ -52,7 +52,9 @@ export function RefVisibilityCheckbox({
       }}
     >
       <span className={`git-ref-checkbox ${shown !== 'none' ? 'git-ref-checkbox-checked' : ''}`}>
-        {shown !== 'none' ? <Icon name={shown === 'local' ? 'minus' : 'check'} size={10} /> : null}
+        {shown !== 'none' ? (
+          <Icon name={shown === 'local' ? 'minus' : 'check'} size={14} strokeWidth={3.5} />
+        ) : null}
       </span>
       {label}
     </button>

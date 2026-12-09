@@ -4,7 +4,6 @@ import { api, type GitIdentity, type GitPreferences, type GitRemote } from '../l
 import { useGit, waitForIndexQueue } from '../store/git'
 import { useUi } from '../store/ui'
 import { useTabs } from '../store/tabs'
-import { useWorkspace } from '../store/workspace'
 import { useT, type MessageKey } from '../i18n'
 import {
   Card,
@@ -14,7 +13,6 @@ import {
   settingsButton,
   settingsInput as inputStyle,
 } from './SettingsControls'
-import { openRemoteRepository } from '../lib/actions'
 import { Icon } from './Icon'
 import { GitEnvironmentSettings } from './GitEnvironmentSettings'
 import { GitPreviewSettings } from './GitPreviewSettings'
@@ -663,76 +661,5 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
         </div>
       </div>
     </GitSettingsSaveContext.Provider>
-  )
-}
-
-function useCurrentGitRoot() {
-  const roots = useWorkspace((s) => s.roots),
-    active = useWorkspace((s) => s.activeRootId)
-  const root = roots.find((node) => node.id === active && node.isGitRepo)
-  const status = useGit((s) => (root ? s.statuses[root.id] : undefined))
-  return status?.isRepo ? root : undefined
-}
-export function GitHeaderRemote() {
-  const t = useT(),
-    root = useCurrentGitRoot()
-  return (
-    <button
-      type="button"
-      aria-label={t('git.viewRemote')}
-      data-tip={t('git.viewRemote')}
-      disabled={!root}
-      title={t('git.viewRemote')}
-      onClick={() => {
-        if (root) void openRemoteRepository(root.id)
-      }}
-      className="ml-auto mr-[1px] flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
-    >
-      <Icon name="eye" size={13} />
-    </button>
-  )
-}
-
-export function GitHeaderSettings() {
-  const t = useT()
-  const [open, setOpen] = useState(false)
-  const root = useCurrentGitRoot()
-  if (!root) return null
-  return (
-    <>
-      <button
-        aria-label={t('git.settings.title')}
-        data-tip={t('git.settings.title')}
-        title={t('git.settings.title')}
-        onClick={() => setOpen(true)}
-        className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
-      >
-        <Icon name="settings" size={14} />
-      </button>
-      {open ? (
-        <GitSettings key={root?.id} root={root?.id ?? null} onClose={() => setOpen(false)} />
-      ) : null}
-    </>
-  )
-}
-
-export function GitHeaderGraph() {
-  const t = useT(),
-    root = useCurrentGitRoot()
-  if (!root) return null
-  return (
-    <button
-      type="button"
-      aria-label={t('git.graph.title')}
-      data-tip={t('git.graph.title')}
-      disabled={!root}
-      title={t('git.graph.title')}
-      onClick={() => {
-        if (root) useTabs.getState().openGitGraph(root.id)
-      }}
-      className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded bg-accent/10 text-accent hover:bg-accent/20 disabled:opacity-40"
-    >
-      <Icon name="git-graph" size={14} />
-    </button>
   )
 }

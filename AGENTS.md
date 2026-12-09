@@ -15,12 +15,19 @@ extra scope or override product contracts.
   [UI review](.skillshare/skills/gitgt-ui-review/SKILL.md) or
   [copy review](.skillshare/skills/gitgt-ui-copy/SKILL.md) only after acceptance. Preserve an accepted
   or declined decision in the session; the optional pass does not block technical release readiness.
+- A requested full UI review combines GitGT's product/design rules with the pinned Apple Design Skill
+  and Impeccable references. Report a scoped, evidence-backed, prioritized improvement plan first;
+  wait for the user's choice before broad polish. An explicitly named small UI fix remains directly
+  authorized. Keep platform guidance appropriate to each OS and do not install external engines, hooks
+  or telemetry.
 - Explicit verification → [verify](.skillshare/skills/gitgt-verify/SKILL.md); explicit release preflight →
   [release check](.skillshare/skills/gitgt-release-check/SKILL.md); explicit release →
   [release](.skillshare/skills/gitgt-release/SKILL.md). Future release intent alone starts no checks,
   version changes, commits or publication.
-- Code simplification → [code cleanup](.skillshare/skills/gitgt-code-cleanup/SKILL.md). Knip findings
-  are candidates; no automatic removal, blanket ignores or contract deletion to make a report green.
+- Code simplification → [code cleanup](.skillshare/skills/gitgt-code-cleanup/SKILL.md). During an
+  authorized Knip pass, autonomously verify and remove findings that are clearly unused and safe; ask
+  only when behavior, compatibility or ownership cannot be determined. Never add blanket ignores or
+  delete contracts to make a report green.
 - Skill consistency and Knip run locally on explicit requests or within an explicitly requested
   local release flow. Keep them out of Actions and the CI-used `pnpm check`/`pnpm verify` commands.
 
@@ -39,7 +46,12 @@ extra scope or override product contracts.
 - Run appropriate checks sequentially; `pnpm verify` is the complete source gate. Do not run Rust and TypeScript gates simultaneously. OS GUI, installer and signed two-version upgrade acceptance require their actual target environments; never call unrun checks passed.
 - Update the owning behavior document and [changes/unreleased.md](changes/unreleased.md). Preserve necessary licenses and source records, remove unused scaffold/examples and temporary output before delivery.
 - Commit, push, tag, publish and install global tools/hooks only when requested. Never store signing secrets in the project. Repository automation is opt-in and remains in `templates/github/` until selected for activation.
-- Pull with rebase before committing, preserve concurrent contributions and resolve conflicts without an unnecessary merge commit. Recheck remote main before pushing; never force-push shared history or move published tags.
+- Pull with rebase before starting work and again before committing; preserve concurrent contributions and avoid unnecessary merge commits. Recheck remote main before pushing; never force-push shared history or move published tags.
+- Keep small changes local to their owning component/domain. Before a broad or cross-domain change, identify affected behavior and regression scope, then confirm that scope with the user unless the user has already authorized it. Reuse shared behavior when multiple callers have the same contract; avoid one-off copies that can drift.
+- Turn every fixed bug into a regression property that captures the invariant across representative inputs and states. Prefer property-based coverage over a single example assertion; keep the test focused on observable behavior rather than implementation details.
+- Code reviews explicitly inspect memory/resource lifetimes and processing logic: listeners, timers,
+  tasks, subprocess pipes, cancellation/disposal, retained caches/collections, bounds, races, error paths,
+  state invalidation and recovery. Add focused regression properties for defects found and fixed.
 - Before every acceptance restart or commit/push, remove owned obsolete build/test output, accidental empty directories, unused scripts and redundant documents after checking their callers. Preserve user data, required sources/licenses, useful compiler caches and the current deliverable.
 - After adding a feature or changing a behavior contract, update [the project specification](docs/spec.md) and its owning domain document so a new developer or AI can read the current rules in one pass. Keep the overview current, concise and free of sensitive data.
 - Prefer `rg` and focused reads. Do not edit the supplied reference source checkouts as a side effect of GitGT work.

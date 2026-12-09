@@ -28,18 +28,6 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   fr: 'Français',
 }
 
-/** English names of the locales (for aria labels and hints) */
-export const LOCALE_ENGLISH_NAMES: Record<Locale, string> = {
-  en: 'English',
-  'zh-CN': 'Chinese (Simplified)',
-  'zh-TW': 'Chinese (Traditional)',
-  ja: 'Japanese',
-  ko: 'Korean',
-  es: 'Spanish',
-  ru: 'Russian',
-  fr: 'French',
-}
-
 /** Dynamic Git/error keys are checked against the complete English schema in the source gate. */
 export type MessageKey = string
 

@@ -403,6 +403,15 @@ export function GitFilesPage({ root }: { root: string }) {
         ? useGit.getState().unstage(root, normal)
         : useGit.getState().stage(root, normal))
   }
+  const dropFiles = (targetStaged: boolean, sourceStaged: boolean, paths: string[]) => {
+    if (locked || sourceStaged === targetStaged) return
+    const sourceFiles = sourceStaged ? staged : changes
+    const requested = new Set(paths)
+    const transferable = sourceFiles.filter(
+      (file) => requested.has(file.path) && !conflictPaths.has(file.path),
+    )
+    if (transferable.length) toggle(transferable, sourceStaged)
+  }
   const toggleFile = (file: GitFile, isStaged: boolean) =>
     toggle(
       selection.staged === isStaged && selection.paths.includes(file.path)
@@ -702,6 +711,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   onSelectAll={() => selectAll(true)}
                   onToggle={(file) => toggleFile(file, true)}
                   onMenu={(file, x, y, anchor) => openMenu(file, true, x, y, anchor)}
+                  onDropFiles={(sourceStaged, paths) => dropFiles(true, sourceStaged, paths)}
                 />
               </section>
               <Splitter
@@ -762,6 +772,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   onSelectAll={() => selectAll(false)}
                   onToggle={(file) => toggleFile(file, false)}
                   onMenu={(file, x, y, anchor) => openMenu(file, false, x, y, anchor)}
+                  onDropFiles={(sourceStaged, paths) => dropFiles(false, sourceStaged, paths)}
                 />
               </section>
             </div>

@@ -5,6 +5,7 @@ use crate::{
     error::{AppError, AppResult},
     state::AppState,
 };
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -41,6 +42,17 @@ pub(super) struct GitLimits {
     pub hash_buffer_bytes: usize,
     pub rebase_message_bytes: usize,
     pub rebase_plan_bytes: usize,
+    pub command_history: CommandHistoryLimits,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct CommandHistoryLimits {
+    pub max_entries: usize,
+    pub command_bytes: usize,
+    pub output_bytes: usize,
+    pub storage_bytes: u64,
+    pub memory_projects: usize,
+    pub pending_writes: usize,
 }
 pub(super) fn limits() -> &'static GitLimits {
     static LIMITS: std::sync::OnceLock<GitLimits> = std::sync::OnceLock::new();
@@ -150,6 +162,22 @@ fn capped<R: Read>(mut pipe: R, cap: usize) -> std::io::Result<Vec<u8>> {
     std::io::copy(&mut pipe, &mut std::io::sink())?;
     Ok(data)
 }
+pub(super) struct CaptureReader {
+    inner: std::process::ChildStdout,
+    captured: Arc<Mutex<Vec<u8>>>,
+}
+impl Read for CaptureReader {
+    fn read(&mut self, output: &mut [u8]) -> std::io::Result<usize> {
+        let count = self.inner.read(output)?;
+        if count > 0 {
+            let mut captured = self.captured.lock();
+            let remaining =
+                super::git_command_history::capture_limit().saturating_sub(captured.len());
+            captured.extend_from_slice(&output[..count.min(remaining)]);
+        }
+        Ok(count)
+    }
+}
 pub(super) fn bounded(
     root: &str,
     args: &[String],
@@ -190,9 +218,15 @@ pub(super) fn stream<T: Send + 'static>(
     input: Option<&[u8]>,
     seconds: u64,
     enough: Arc<AtomicBool>,
-    reader: impl FnOnce(std::process::ChildStdout) -> std::io::Result<T> + Send + 'static,
+    reader: impl FnOnce(CaptureReader) -> std::io::Result<T> + Send + 'static,
 ) -> AppResult<T> {
-    super::git_transport::prepare(command, root, args, cancel)?;
+    let mut command_log = super::git_command_history::start_command(root, command);
+    if let Err(error) = super::git_transport::prepare(command, root, args, cancel) {
+        if let Some(log) = command_log.take() {
+            log.fail(error.to_string());
+        }
+        return Err(error);
+    }
     isolate(command);
     command.stdin(if input.is_some() {
         Stdio::piped()
@@ -211,7 +245,16 @@ pub(super) fn stream<T: Send + 'static>(
         .stderr
         .take()
         .ok_or_else(|| AppError::c("git.spawnFailed"))?;
-    let out = std::thread::spawn(move || reader(stdout));
+    let captured_stdout = Arc::new(Mutex::new(Vec::with_capacity(
+        super::git_command_history::capture_limit(),
+    )));
+    let reader_capture = captured_stdout.clone();
+    let out = std::thread::spawn(move || {
+        reader(CaptureReader {
+            inner: stdout,
+            captured: reader_capture,
+        })
+    });
     let err = std::thread::spawn(move || capped(stderr, limits().stderr_bytes));
     let writer = input.map(|input| {
         let input = input.to_vec();
@@ -264,9 +307,41 @@ pub(super) fn stream<T: Send + 'static>(
         let _ = writer.join();
     }
     if let Some(code) = stopped {
+        if let Some(log) = command_log.take() {
+            let stdout_capture = captured_stdout.lock().clone();
+            log.finish(false, None, &stdout_capture, &error, Some(code));
+        }
         return Err(AppError::c(code));
     }
-    let status = status?;
+    let status = match status {
+        Ok(status) => status,
+        Err(error) => {
+            if let Some(log) = command_log.take() {
+                let stdout_capture = captured_stdout.lock().clone();
+                let detail = error.to_string();
+                log.finish(
+                    false,
+                    None,
+                    &stdout_capture,
+                    detail.as_bytes(),
+                    Some(&detail),
+                );
+            }
+            return Err(AppError::from(error));
+        }
+    };
+    if let Some(log) = command_log.take() {
+        let detail =
+            (!status.success()).then(|| format!("Git exited with code {:?}", status.code()));
+        let stdout_capture = captured_stdout.lock().clone();
+        log.finish(
+            status.success(),
+            status.code(),
+            &stdout_capture,
+            &error,
+            detail.as_deref(),
+        );
+    }
     if !status.success() && !enough.load(Ordering::Relaxed) {
         return Err(AppError::git(
             root,

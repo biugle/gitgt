@@ -5,6 +5,8 @@ import { useSettings } from './store/settings'
 import { useTabs } from './store/tabs'
 import { orderedGitActions, runGitAction } from './lib/gitActions'
 import { jumpToGitCommit, previewGitBranch } from './lib/gitGraphState'
+import { branchSidebarRows } from './lib/branchTree'
+import { patchRepositoryView } from './lib/repositoryView'
 import { performStashAction, applyPreviousStash } from './lib/gitStashActions'
 import {
   lazy,
@@ -41,6 +43,7 @@ import { GitTagsDialog } from './components/GitTagsDialog'
 import { GitStashBrowser } from './components/GitStashBrowser'
 import { GitActionsDialog } from './components/GitActionsDialog'
 import { GitRepairDialog } from './components/GitRepairDialog'
+import { GitCommandHistoryDialog } from './components/GitCommandHistoryDialog'
 import { GitShellDialogs } from './components/GitShellDialogs'
 import { GitErrorDialog } from './components/GitErrorDialog'
 import { ContextMenu, type MenuItem } from './components/ContextMenu'
@@ -83,6 +86,7 @@ const sidebarNavigation = new Map<
   {
     width: number
     sections: { branches: boolean; stashes: boolean; submodules: boolean; subtrees: boolean }
+    collapsedBranchGroups: string[]
     branchScroll: number
     stashScroll: number
     scroll?: number
@@ -108,7 +112,8 @@ export function GitWorkspace({
     status = useGit((s) => s.statuses[root]),
     busy = useGit((s) => s.busy)
   const autoRefresh = useSettings((s) => s.gitAutoRefresh),
-    refreshInterval = useSettings((s) => s.gitRefreshIntervalSeconds)
+    refreshInterval = useSettings((s) => s.gitRefreshIntervalSeconds),
+    branchTreeView = useSettings((s) => s.gitRepositoryViews[root]?.branchTree === true)
   const branches = useGit((s) => s.branches[root]),
     [sidebarWidth, setSidebarWidth] = useState(savedSidebar?.width ?? 216),
     [sections, setSections] = useState(
@@ -119,19 +124,28 @@ export function GitWorkspace({
         subtrees: false,
       },
     )
+  const [collapsedBranchGroups, setCollapsedBranchGroups] = useState(
+    () => new Set(savedSidebar?.collapsedBranchGroups ?? []),
+  )
   const localBranches = useMemo(
     () => (branches?.branches ?? []).filter((branch) => branch.kind === 'local'),
     [branches],
   )
+  const branchRows = useMemo(
+    () => branchSidebarRows(localBranches, branchTreeView, collapsedBranchGroups),
+    [localBranches, branchTreeView, collapsedBranchGroups],
+  )
   const sidebarState = useRef({
     width: sidebarWidth,
     sections,
+    collapsedBranchGroups: savedSidebar?.collapsedBranchGroups ?? [],
     branchScroll: savedSidebar?.branchScroll ?? 0,
     stashScroll: savedSidebar?.stashScroll ?? 0,
     scroll: savedSidebar?.scroll ?? 0,
   })
   sidebarState.current.width = sidebarWidth
   sidebarState.current.sections = sections
+  sidebarState.current.collapsedBranchGroups = [...collapsedBranchGroups].slice(-256)
   useEffect(
     () => () => {
       sidebarNavigation.delete(root)
@@ -211,6 +225,7 @@ export function GitWorkspace({
     [settings, setSettings] = useState(false),
     [tags, setTags] = useState<'manage' | 'browse' | null>(null),
     [stashBrowser, setStashBrowser] = useState(false),
+    [commandHistory, setCommandHistory] = useState(false),
     [repair, setRepair] = useState(false)
   const [actions, setActions] = useState<GitActions | null>(null),
     [actionDialog, setActionDialog] = useState<{ initial?: string; autoRun?: boolean } | null>(null)
@@ -375,6 +390,7 @@ export function GitWorkspace({
     x: number
     y: number
     kind: GitCleanupKind
+    branchView?: boolean
   } | null>(null)
   const clearLabel = (kind: GitCleanupKind) =>
     t(
@@ -384,9 +400,20 @@ export function GitWorkspace({
           ? 'git.clearTags'
           : 'git.clearBranches',
     )
-  const showUtility = (event: React.MouseEvent, kind: GitCleanupKind) => {
+  const showUtility = (event: React.MouseEvent, kind: GitCleanupKind, branchView = false) => {
     event.preventDefault()
-    setUtilityMenu({ x: event.clientX, y: event.clientY, kind })
+    setUtilityMenu({ x: event.clientX, y: event.clientY, kind, branchView })
+  }
+  const setBranchTreeView = (grouped: boolean) => patchRepositoryView(root, { branchTree: grouped })
+  const toggleBranchGroup = (path: string) => {
+    setCollapsedBranchGroups((current) => {
+      const next = new Set(current)
+      if (next.has(path)) next.delete(path)
+      else next.add(path)
+      if (next.size > 256) next.delete(next.values().next().value!)
+      sidebarState.current.collapsedBranchGroups = [...next]
+      return next
+    })
   }
   const resetPrimary = async () => {
     await useGit.getState().resetAll(root)
@@ -462,6 +489,10 @@ export function GitWorkspace({
       }
       if (action === 'git-settings') {
         setSettings(true)
+        return
+      }
+      if (action === 'command-history') {
+        setCommandHistory(true)
         return
       }
       if (git.busy) return
@@ -831,6 +862,7 @@ export function GitWorkspace({
       ['lfs', 'Git LFS'],
       ['mark_resolved', t('git.markResolved')],
       ['recover', t('git.rebase.recover')],
+      ['command_history', t('git.commandHistory.title')],
     ])
     const enabled = Object.fromEntries(
       [
@@ -863,37 +895,40 @@ export function GitWorkspace({
         'mark-resolved',
         'recover',
         'git-settings',
+        'command-history',
       ].map((id) => [
         `${id === 'worktree' ? 'shell' : 'git'}:${id}`,
-        id === 'continue'
-          ? ready && operation && !status?.conflicts.length
-          : id === 'skip'
-            ? ready && Boolean(status?.operation?.canSkip)
-            : id === 'abort'
-              ? ready && operation
-              : [
-                    'conflicts',
-                    'resolve-ours',
-                    'resolve-theirs',
-                    'resolve-both',
-                    'mark-resolved',
-                  ].includes(id)
-                ? ready && Boolean(status?.conflicts.length)
-                : id === 'stash'
-                  ? ready && !operation && changed
-                  : [
-                        'commit',
-                        'reset',
-                        'reset-all',
-                        'refresh',
-                        'repair',
-                        'git-settings',
-                        'fetch',
-                        'flow',
-                        'lfs',
-                      ].includes(id)
-                    ? ready
-                    : ready && !operation,
+        id === 'command-history'
+          ? Boolean(status?.isRepo)
+          : id === 'continue'
+            ? ready && operation && !status?.conflicts.length
+            : id === 'skip'
+              ? ready && Boolean(status?.operation?.canSkip)
+              : id === 'abort'
+                ? ready && operation
+                : [
+                      'conflicts',
+                      'resolve-ours',
+                      'resolve-theirs',
+                      'resolve-both',
+                      'mark-resolved',
+                    ].includes(id)
+                  ? ready && Boolean(status?.conflicts.length)
+                  : id === 'stash'
+                    ? ready && !operation && changed
+                    : [
+                          'commit',
+                          'reset',
+                          'reset-all',
+                          'refresh',
+                          'repair',
+                          'git-settings',
+                          'fetch',
+                          'flow',
+                          'lfs',
+                        ].includes(id)
+                      ? ready
+                      : ready && !operation,
       ]),
     )
     window.dispatchEvent(new CustomEvent('gitgt:menu-state', { detail: { root, labels, enabled } }))
@@ -919,26 +954,68 @@ export function GitWorkspace({
     kind: 'branches' | 'stashes' | 'submodules' | 'subtrees',
     icon: IconName,
     label: string,
-  ) => (
-    <button
-      className="mt-4 flex h-8 w-full items-center gap-2 px-3 text-left text-xs font-semibold text-muted hover:text-fg"
-      onContextMenu={(event) => {
-        if (kind === 'branches' || kind === 'stashes')
-          showUtility(event, kind === 'branches' ? 'branches' : 'stashes')
-      }}
-      aria-expanded={sections[kind]}
-      onClick={() => setSections((current) => ({ ...current, [kind]: !current[kind] }))}
-    >
-      <Icon name={icon} size={15} />
-      <span className="flex-1">{label}</span>
-      <Icon name={sections[kind] ? 'chevron-down' : 'chevron-right'} size={11} />
-    </button>
-  )
+  ) =>
+    kind === 'branches' ? (
+      <div
+        className="mt-4 flex h-8 w-full items-center gap-1 px-2 text-xs font-semibold text-muted hover:text-fg"
+        onContextMenu={(event) => showUtility(event, 'branches', true)}
+      >
+        <button
+          className="flex h-full min-w-0 flex-1 items-center gap-2 px-1 text-left"
+          aria-expanded={sections.branches}
+          onClick={() => setSections((current) => ({ ...current, branches: !current.branches }))}
+        >
+          <Icon name={icon} size={15} />
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+        </button>
+        <button
+          type="button"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
+          aria-label={t(
+            branchTreeView
+              ? 'git.sidebar.switchToFlatBranches'
+              : 'git.sidebar.switchToGroupedBranches',
+          )}
+          aria-pressed={branchTreeView}
+          title={t(branchTreeView ? 'git.sidebar.groupedBranches' : 'git.sidebar.flatBranches')}
+          onClick={() => setBranchTreeView(!branchTreeView)}
+        >
+          <Icon name={branchTreeView ? 'folder-tree' : 'list'} size={14} />
+        </button>
+        <button
+          type="button"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
+          aria-label={t(
+            sections.branches ? 'git.sidebar.collapseBranches' : 'git.sidebar.expandBranches',
+          )}
+          aria-expanded={sections.branches}
+          title={t(
+            sections.branches ? 'git.sidebar.collapseBranches' : 'git.sidebar.expandBranches',
+          )}
+          onClick={() => setSections((current) => ({ ...current, branches: !current.branches }))}
+        >
+          <Icon name={sections.branches ? 'chevron-down' : 'chevron-right'} size={11} />
+        </button>
+      </div>
+    ) : (
+      <button
+        className="mt-4 flex h-8 w-full items-center gap-2 px-3 text-left text-xs font-semibold text-muted hover:text-fg"
+        onContextMenu={(event) => {
+          if (kind === 'stashes') showUtility(event, 'stashes')
+        }}
+        aria-expanded={sections[kind]}
+        onClick={() => setSections((current) => ({ ...current, [kind]: !current[kind] }))}
+      >
+        <Icon name={icon} size={15} />
+        <span className="flex-1">{label}</span>
+        <Icon name={sections[kind] ? 'chevron-down' : 'chevron-right'} size={11} />
+      </button>
+    )
   return (
     <div lang={locale} className="git-workspace flex h-full min-h-0 flex-col" ref={container}>
       <FileIconSprite />
       <div
-        className="flex h-[64px] shrink-0 items-center gap-1 overflow-x-auto border-b border-line-soft bg-panel px-3"
+        className="git-toolbar flex h-[64px] shrink-0 items-center gap-1 overflow-x-auto border-b border-line-soft bg-panel px-3"
         role="toolbar"
         aria-label={name}
       >
@@ -948,7 +1025,7 @@ export function GitWorkspace({
             <button
               key={item.action}
               data-git-action={item.action}
-              className={`git-toolbar-action ${index === 1 || index === 4 || index === 9 ? 'ml-3' : ''} ${item.action === 'commit' && page === 'files' ? 'bg-row-selected text-accent' : ''}`}
+              className={`git-toolbar-action ${index === 1 || index === 4 || index === 9 ? 'git-toolbar-section-start' : ''} ${item.action === 'commit' && page === 'files' ? 'bg-row-selected text-accent' : ''}`}
               title={item.label}
               aria-label={item.label}
               aria-pressed={item.action === 'commit' ? page === 'files' : undefined}
@@ -976,7 +1053,7 @@ export function GitWorkspace({
               ) : null}
             </button>
           ))}
-        <div className="ml-auto flex shrink-0 items-center gap-1 pl-6">
+        <div className="git-toolbar-extra ml-auto flex shrink-0 items-center gap-1 pl-6">
           <button
             className="git-toolbar-action"
             onClick={(event) => {
@@ -1084,21 +1161,51 @@ export function GitWorkspace({
             ) : null}
             {sections.branches ? (
               <VirtualList
-                count={localBranches.length}
+                count={branchRows.length}
                 scrollParent={sidebarScroll}
                 onScroll={(top) => {
                   sidebarState.current.branchScroll = top
                 }}
                 rowHeight={28}
-                selectedIndex={localBranches.findIndex((branch) => branch.current)}
+                selectedIndex={branchRows.findIndex(
+                  (row) => row.kind === 'branch' && row.branch.current,
+                )}
                 label={t('git.branches')}
               >
                 {(index) => {
-                  const branch = localBranches[index]
+                  const row = branchRows[index]
+                  if (row.kind === 'group') {
+                    const collapsed = collapsedBranchGroups.has(row.path)
+                    return (
+                      <button
+                        key={`group:${row.path}`}
+                        className="flex h-7 w-full items-center gap-1.5 truncate text-left text-xs font-medium text-muted hover:bg-hover hover:text-fg"
+                        style={{ paddingLeft: `${12 + row.depth * 14}px`, paddingRight: 12 }}
+                        aria-expanded={!collapsed}
+                        title={row.path}
+                        onClick={() => toggleBranchGroup(row.path)}
+                        onContextMenu={(event) => event.preventDefault()}
+                      >
+                        <Icon
+                          name={collapsed ? 'chevron-right' : 'chevron-down'}
+                          size={11}
+                          className="shrink-0"
+                        />
+                        <Icon
+                          name={collapsed ? 'folder' : 'folder-open'}
+                          size={14}
+                          className="shrink-0 text-accent"
+                        />
+                        <span className="min-w-0 truncate">{row.label}</span>
+                      </button>
+                    )
+                  }
+                  const branch = row.branch
                   return (
                     <button
                       key={`${branch.kind}:${branch.name}`}
-                      className={`flex h-7 w-full items-center gap-2 px-5 text-left text-xs ${branch.current ? 'font-semibold text-fg' : 'text-muted hover:bg-hover hover:text-fg'}`}
+                      className={`flex h-7 w-full items-center gap-2 text-left text-xs ${branch.current ? 'font-semibold text-fg' : 'text-muted hover:bg-hover hover:text-fg'}`}
+                      style={{ paddingLeft: `${20 + row.depth * 14}px`, paddingRight: 12 }}
                       title={branch.name}
                       onClick={() => void focusBranch(branch)}
                       onDoubleClick={() => void checkout(branch, true)}
@@ -1110,19 +1217,21 @@ export function GitWorkspace({
                       <span
                         className={`h-1.5 w-1.5 shrink-0 rounded-full ${branch.current ? 'bg-accent' : 'bg-transparent'}`}
                       />
-                      <span className="min-w-0 flex-1 truncate">{branch.name}</span>
+                      <span className="min-w-0 flex-1 truncate">{row.label}</span>
                       {branch.ahead ? (
-                        <span
-                          className={`rounded px-1 text-2xs ${branch.current ? 'bg-accent/20 font-bold text-fg' : 'text-muted'}`}
-                        >
-                          ↑{branch.ahead}
+                        <span className="git-tracking-badge git-tracking-ahead inline-flex items-center gap-0.5 rounded border px-1 text-2xs tabular-nums">
+                          <span className="git-tracking-arrow" aria-hidden="true">
+                            ↑
+                          </span>
+                          {branch.ahead}
                         </span>
                       ) : null}
                       {branch.behind ? (
-                        <span
-                          className={`rounded px-1 text-2xs ${branch.current ? 'bg-accent/20 font-bold text-fg' : 'text-muted'}`}
-                        >
-                          ↓{branch.behind}
+                        <span className="git-tracking-badge git-tracking-behind inline-flex items-center gap-0.5 rounded border px-1 text-2xs tabular-nums">
+                          <span className="git-tracking-arrow" aria-hidden="true">
+                            ↓
+                          </span>
+                          {branch.behind}
                         </span>
                       ) : null}
                     </button>
@@ -1214,6 +1323,15 @@ export function GitWorkspace({
       </div>
       <div className="flex h-6 shrink-0 items-center gap-3 border-t border-line-soft bg-panel pl-3 pr-1 text-2xs text-muted">
         <button
+          type="button"
+          aria-label={t('git.commandHistory.title')}
+          data-tip={t('git.commandHistory.title')}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover hover:text-fg"
+          onClick={() => setCommandHistory(true)}
+        >
+          <Icon name="terminal-panel" size={12} />
+        </button>
+        <button
           className="flex h-full min-w-0 items-center gap-1.5 rounded px-1 hover:bg-hover hover:text-fg"
           aria-label={t('branch.searchPlaceholder')}
           onContextMenu={(event) => showUtility(event, 'branches')}
@@ -1299,6 +1417,25 @@ export function GitWorkspace({
         <ContextMenu
           {...utilityMenu}
           items={[
+            ...(utilityMenu.kind === 'branches' && utilityMenu.branchView
+              ? [
+                  {
+                    label: t('git.sidebar.flatBranches'),
+                    icon: 'list' as const,
+                    checked: !branchTreeView,
+                    checkOnly: true,
+                    onClick: () => setBranchTreeView(false),
+                  },
+                  {
+                    label: t('git.sidebar.groupBranches'),
+                    icon: 'folder-tree' as const,
+                    checked: branchTreeView,
+                    checkOnly: true,
+                    onClick: () => setBranchTreeView(true),
+                  },
+                  { type: 'separator' as const },
+                ]
+              : []),
             ...(utilityMenu.kind === 'stashes'
               ? [
                   {
@@ -1421,6 +1558,9 @@ export function GitWorkspace({
         />
       ) : null}
       {stashBrowser ? <GitStashBrowser root={root} onClose={() => setStashBrowser(false)} /> : null}
+      {commandHistory ? (
+        <GitCommandHistoryDialog root={root} onClose={() => setCommandHistory(false)} />
+      ) : null}
       {repair ? <GitRepairDialog root={root} onClose={() => setRepair(false)} /> : null}
       <Suspense fallback={null}>
         {tool === 'flow' ? <GitFlowDialog root={root} onClose={() => setTool(null)} /> : null}

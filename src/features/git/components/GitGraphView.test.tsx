@@ -27,6 +27,203 @@ vi.mock('./GitHistoryDialogs', () => ({
     </button>
   ),
 }))
+it('starts oldest-first history at the beginning of the active query', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+  const root = '/oldest-first-test'
+  const longBranch = `feature/${'wide-menu-branch-name-'.repeat(3)}tail`
+  gitGraphNavigation.set(root, {
+    scope: 'branch',
+    branch: longBranch,
+    returnBranch: '',
+    remote: false,
+    tags: false,
+    tagMode: 'none',
+    ascending: false,
+    search: '',
+    selected: '',
+    offset: 240,
+  })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'History', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, statuses: {}, identities: {} })
+  useSettings.setState({ graphDensity: 'default' })
+  const commits = Array.from({ length: 8 }, (_, index) => ({
+    sha: String(index + 1).padStart(40, '0'),
+    parents: index < 7 ? [String(index + 2).padStart(40, '0')] : [],
+    subject: `commit-${index}`,
+    author: 'Author',
+    email: 'author@example.invalid',
+    time: 1000 - index,
+  }))
+  const page: GitGraphPage = {
+    commits,
+    refs: [],
+    head: commits[0].sha,
+    branch: 'main',
+    snapshot: 'oldest-first',
+    offset: 0,
+    hasMore: false,
+    branches: [longBranch, 'main'],
+    sources: ['origin', 'upstream'],
+    total: 8,
+  }
+  vi.spyOn(api, 'gitGraphPage').mockResolvedValue(page)
+  vi.spyOn(api, 'gitGraphLocate').mockResolvedValue(page)
+  vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => ({
+    ...(commits.find((commit) => commit.sha === sha) ?? { ...commits[0], sha }),
+    body: '',
+    authorTime: 1000,
+  }))
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () => renderer.render(<GitGraphView root={root} />))
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(api.gitGraphPage).toHaveBeenCalledWith(
+          root,
+          expect.any(String),
+          expect.objectContaining({ offset: 240 }),
+        ),
+      ),
+    )
+    const sourcePicker = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.settings.remoteName')}"]`,
+    )!
+    const scopePicker = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.graph.graph')}"]`,
+    )!
+    const tagsFilter = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.graph.tags')}"]`,
+    )!
+    const densityPicker = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.graph.density')}"]`,
+    )!
+    expect(
+      sourcePicker.compareDocumentPosition(scopePicker) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      tagsFilter.compareDocumentPosition(densityPicker) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    const scopePickerClass = scopePicker.className
+    await act(async () => scopePicker.click())
+    const scopeMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
+    expect(scopeMenu.style.width).toBe('400px')
+    expect(scopePicker.className).toBe(scopePickerClass)
+    const longBranchOption = [...scopeMenu.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.title === longBranch,
+    )!
+    expect(longBranchOption).toBeTruthy()
+    expect(longBranchOption.querySelector<HTMLElement>('.truncate')?.title).toBe(longBranch)
+    await act(async () =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    )
+    const locate = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.graph.locateCurrent')}"]`,
+    )
+    const top = host.querySelector<HTMLButtonElement>(`button[aria-label="${t('git.graph.top')}"]`)
+    expect(top?.previousElementSibling).toBe(locate)
+    const newest = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.graph.newest')}"]`,
+    )!
+    expect(newest).not.toBeNull()
+    expect(newest.parentElement?.textContent).toContain(t('git.graph.date'))
+    expect(newest.parentElement?.getAttribute('aria-sort')).toBe('descending')
+    expect(newest.parentElement?.classList.contains('relative')).toBe(true)
+    expect(newest.classList.contains('absolute')).toBe(true)
+    expect(newest.classList.contains('inset-0')).toBe(true)
+    expect(newest.querySelector('svg path')?.getAttribute('d')).toBe(
+      'M12 19V5M5.5 11.5 12 5l6.5 6.5',
+    )
+    await act(async () => newest.click())
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(api.gitGraphPage).toHaveBeenLastCalledWith(
+          root,
+          expect.any(String),
+          expect.objectContaining({ ascending: true, offset: 0 }),
+        ),
+      ),
+    )
+    const oldest = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.graph.oldest')}"]`,
+    )!
+    expect(oldest.parentElement?.getAttribute('aria-sort')).toBe('ascending')
+    expect(oldest.querySelector('svg path')?.getAttribute('d')).toBe(
+      'M12 5v14M5.5 12.5 12 19l6.5-6.5',
+    )
+    await act(async () =>
+      oldest.parentElement?.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 50 }),
+      ),
+    )
+    const newestOption = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]'),
+    ].find((button) => button.textContent?.trim() === t('git.graph.newest'))!
+    expect(newestOption).toBeTruthy()
+    const oldestOption = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]'),
+    ].find((button) => button.textContent?.trim() === t('git.graph.oldest'))!
+    expect(newestOption.getAttribute('aria-pressed')).toBe('false')
+    expect(oldestOption.getAttribute('aria-pressed')).toBe('true')
+    expect(newestOption.querySelector('svg path')?.getAttribute('d')).toBe(
+      'M12 19V5M5.5 11.5 12 5l6.5 6.5',
+    )
+    expect(oldestOption.querySelector('svg path')?.getAttribute('d')).toBe(
+      'M12 5v14M5.5 12.5 12 19l6.5-6.5',
+    )
+    await act(async () => newestOption.click())
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(api.gitGraphPage).toHaveBeenLastCalledWith(
+          root,
+          expect.any(String),
+          expect.objectContaining({ ascending: false, offset: 0 }),
+        ),
+      ),
+    )
+    const densityIcons: string[] = [densityPicker.querySelector('svg')!.innerHTML]
+    for (const label of [t('git.graph.compact'), t('git.graph.comfortable')]) {
+      const trigger = host.querySelector<HTMLButtonElement>(
+        `button[aria-label="${t('git.graph.density')}"]`,
+      )!
+      await act(async () => trigger!.click())
+      const option = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')].find(
+        (button) => button.textContent?.trim() === label,
+      )!
+      await act(async () => option.click())
+      const nextTrigger = host.querySelector<HTMLButtonElement>(
+        `button[aria-label="${t('git.graph.density')}"]`,
+      )!
+      densityIcons.push(nextTrigger.querySelector('svg')!.innerHTML)
+    }
+    expect(new Set(densityIcons).size).toBe(3)
+    expect(densityIcons[2]).toContain('M9 5h11M9 12h11M9 19h11')
+    expect(densityIcons[2]).not.toContain('M4 9h5V4M20 15h-5v5')
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useSettings.getState().patch({ graphDensity: 'default' })
+    gitGraphNavigation.delete(root)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
 it('keeps history position after detached checkout and omits the return-branch button', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(

@@ -41,9 +41,9 @@ rtk proxy pnpm skills:check
 
 | Skill                 | 用户触发                           | 执行范围                                               |
 | --------------------- | ---------------------------------- | ------------------------------------------------------ |
-| `gitgt-ui-review`     | UI 评审、审美/布局优化，或接受提议 | 评审只报告；润色只修改同意的 UI 范围                   |
+| `gitgt-ui-review`     | UI 评审、审美/布局优化，或接受提议 | 联合两类设计参考提出方案；修改前由用户选择范围         |
 | `gitgt-ui-copy`       | 精简文案、去掉多余提示，或接受提议 | 保留风险、错误、恢复、可访问名称和所有翻译             |
-| `gitgt-code-cleanup`  | 死代码分析、依赖清理、代码精简     | 报告候选；清理前核实真实调用和稳定协议                 |
+| `gitgt-code-cleanup`  | 死代码分析、依赖清理、代码精简     | Knip 候选由 AI 核实；无风险的行为保持型清理可自主完成  |
 | `gitgt-verify`        | 验证、校验、verify                 | 完整现有源码门禁，按顺序执行                           |
 | `gitgt-release-check` | 发布前检查、release check          | 本地 AI 检查、版本/双语说明/流程检查、源码验证         |
 | `gitgt-release`       | 明确发布版本、发版                 | 现有版本准备、精确范围提交、新标签与推送，交给 CI 发包 |
@@ -60,6 +60,22 @@ UI review/copy 的 Codex metadata 禁止隐式调用，其他工具由 `AGENTS.m
 本地门禁失败可以修复授权范围内的根因；不得降低检查或把别人的修改一起提交。
 用户只问发布方案时提供方案，不把提问当成发版授权。
 
+## UI review 的组合方法
+
+接受一次完整 UI review 后，先查看实际目标界面和 GitGT 的 `PRODUCT.md`、所属 `DESIGN.md`、
+共享 tokens 与控件，再组合两种互补的参考：固定快照的 Apple Design Skill 用于相关平台的
+HIG、可访问性、键盘/指针和系统交互检查；GitGT 已改写的 Impeccable design lens 用于信息层级、
+布局节奏、视觉细节、响应式边界和成品感。只按目标加载少量相关资料，不扫描全站。
+
+Apple 的 macOS 建议只用于 macOS 对应行为；跨平台原则可转译到 Tauri/WebView，不能把 macOS
+控件模式硬套到 Windows。GitGT 的行为、密度、颜色、交互和无障碍规范优先于外部风格建议。
+输出按影响排序的发现和具体优化方案，注明界面证据、适用原则、受影响任务、建议改动及风险；
+review 保持只读，广泛润色须由用户选择方案后再做。用户明确指定的小范围 UI 修复仍可直接执行。
+
+本地只读引用 Apple Design Skill 快照 `f3379aca87f2c25ce934a121aefc7c1d2e8b0cdb` 与现有
+Impeccable 适配快照；不安装其运行引擎、hooks、在线目录或遥测，不自动抓取指南，也不复制
+Apple HIG 原文。升级或加入其他上游资产要单独审阅版本与许可证。
+
 ## Knip 的使用边界
 
 [Knip](https://knip.dev/) 通过 `pnpm dlx knip@6.50.0` 固定版本按需运行，首次运行需网络，
@@ -73,10 +89,11 @@ rtk proxy pnpm check:unused   # 有未使用候选就返回失败
 rtk proxy pnpm check:ai       # 本地 skill 一致性 + Knip 报告
 ```
 
-`report:unused` 使用 Knip 的 `--no-exit-code`，仅把候选保留为建议；配置加载/执行错误
-仍返回失败。不要使用 `--fix`、`--allow-remove-files`，不要为了通过而扩大 ignore。
-核实动态 import、locale 注册、HTML/public 入口、Tauri 注册与 Rust include、工作流命令
-后再做用户授权的清理；本次接入只建立规则和报告，不删除业务代码。
+`report:unused` 使用 Knip 的 `--no-exit-code`，将候选交给 AI 逐项核实；配置加载/执行错误
+仍返回失败。不要使用 `--fix`、`--allow-remove-files`，不要为了通过而扩大 ignore。显式 Knip
+走查或发布流程中，核实动态 import、locale 注册、HTML/public 入口、Tauri 注册与 Rust include、
+工作流命令及兼容协议后，可自主清理证据充分且不改变行为的死代码。无法确认真实调用、兼容性、
+所有权或用户期望时才暂停询问。报告本身不代表必须删除全部候选。
 
 `knip.json` 显式补充 Vercel handlers 和 workflow 通过 `require` 调用的 archive bot。
 package scripts、桌面/网站 HTML 入口、首屏 bootstrap、Vite/Vitest 和其他 workflow
@@ -84,6 +101,7 @@ package scripts、桌面/网站 HTML 入口、首屏 bootstrap、Vite/Vitest 和
 
 - `@tauri-apps/cli`：`scripts/native.mjs` 通过固定 node_modules 路径调用原生 CLI。
 - `lipo`、`skillshare`：Apple 系统工具和开发者 CLI，非 npm binary。
+- `releaseHistoryMarkdown`：`scripts/archive-release-bot.cjs` 通过 `pathToFileURL` 动态导入，Knip 无法静态识别；它由归档 workflow 实际调用，必须保留。
 
 新增入口或例外必须对应真实外部调用并更新这段记录。未使用候选不会成为新产品需求。
 
@@ -96,6 +114,7 @@ AI skill 同步/一致性检查、Knip 报告和 UI 评审均不加入 Actions�
 开发 skills、许可证、同步配置与 CLI 不进入桌面或网站产物；Vite 开发服务器拒绝这些
 目录的文件访问。运行 UI 评审不新增产品 hooks、运行时引擎、后台服务、遥测或远程字体。
 
-Impeccable 仅作为 `gitgt-ui-review` 的固定版本设计参考，针对 GitGT 的紧凑原生界面
-重新编写。保留 Apache-2.0 许可证和来源；不安装它的 engine、live overlay、hooks、遥测
-或在线目录。现有 `PRODUCT.md`、两份 `DESIGN.md`、语义 tokens 与共享控件优先。
+Impeccable 仅以固定版本的改写设计参考参与 `gitgt-ui-review`；保留 Apache-2.0 许可证和来源，
+不安装 engine、live overlay、hooks、遥测或在线目录。Apple Design Skill 以固定版本作为只读
+HIG/无障碍参考，技能源为 MIT，HIG 原文仍属 Apple 且不复制到仓库。现有 `PRODUCT.md`、两份
+`DESIGN.md`、语义 tokens 与共享控件优先。

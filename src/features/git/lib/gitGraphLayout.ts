@@ -1,6 +1,6 @@
 import type { GitGraphCommit } from './ipc'
 
-export type GraphEdge = { from: number; to: number; dashed: boolean; fromNode?: boolean }
+type GraphEdge = { from: number; to: number; dashed: boolean; fromNode?: boolean }
 export type GraphLayoutRow = {
   commit: GitGraphCommit
   lane: number

@@ -3,13 +3,13 @@ import { gitLaneColor } from '../lib/gitGraphColors'
 import type { GitGraphRef } from '../lib/ipc'
 import { useT } from '../i18n'
 
-export function shortenGitRef(name: string, limit = 25) {
+function shortenGitRef(name: string, limit = 25) {
   const letters = [...name]
   return letters.length <= limit
     ? name
     : `${letters.slice(0, Math.ceil((limit - 1) / 2)).join('')}…${letters.slice(-Math.floor((limit - 1) / 2)).join('')}`
 }
-export const isBranchRef = (ref: GitGraphRef) => ref.kind === 'local' || ref.kind === 'remote'
+const isBranchRef = (ref: GitGraphRef) => ref.kind === 'local' || ref.kind === 'remote'
 function branchLabelWidth(
   ref: GitGraphRef,
   name: string,
@@ -265,9 +265,11 @@ export function GitRefBadges({
                 data-tracking={direction}
                 title={`${ref[direction]} ${direction}`}
                 aria-label={`${ref[direction]} ${direction}`}
-                className={`inline-flex items-center gap-1 rounded border px-1 font-bold tabular-nums ${head && ref.name === branch ? 'border-accent-fg/35 bg-panel text-fg' : 'border-line bg-panel-alt text-fg'}`}
+                className={`git-tracking-badge git-tracking-${direction} inline-flex items-center gap-1 rounded border px-1 tabular-nums`}
               >
-                <span aria-hidden="true">{direction === 'ahead' ? '↑' : '↓'}</span>
+                <span className="git-tracking-arrow" aria-hidden="true">
+                  {direction === 'ahead' ? '↑' : '↓'}
+                </span>
                 {ref[direction]}
                 {layout.compact ? '' : ` ${direction}`}
               </span>

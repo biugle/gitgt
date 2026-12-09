@@ -36,8 +36,3 @@ export function relativeTime(unixSeconds: number): string {
   }
   return t('time.justNow')
 }
-
-/** Digit grouping etc.: left to Intl instead of hand-written separators per locale */
-export function formatNumber(value: number): string {
-  return new Intl.NumberFormat(currentLocale()).format(value)
-}

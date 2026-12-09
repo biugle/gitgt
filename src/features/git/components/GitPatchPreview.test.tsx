@@ -96,7 +96,9 @@ it('adds a highlighted HEAD only when detached without changing local branch ord
   )
   expect(host.querySelector('[title="HEAD"]')).toBeNull()
   expect(host.querySelector('[title="main"]')?.textContent).toContain('1 behind')
-  expect(host.querySelector('[data-tracking="behind"]')?.className).toContain('bg-panel')
+  const behind = host.querySelector('[data-tracking="behind"]')!
+  expect(behind.className).toContain('git-tracking-behind')
+  expect(behind.querySelector('.git-tracking-arrow')?.textContent).toBe('↓')
 })
 
 it('shows ahead and behind together and uses source colors only for multiple remotes', async () => {

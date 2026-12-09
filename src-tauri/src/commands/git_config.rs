@@ -89,6 +89,8 @@ fn context_git(
     if let Some(file) = file {
         command.env("GIT_CONFIG_GLOBAL", file);
     }
+    let mut command_log =
+        root.and_then(|root| super::git_command_history::start_command(root, &command));
     let mut child = command
         .spawn()
         .map_err(|e| AppError::p("git.spawnFailed", [("error", e.to_string())]))?;
@@ -102,6 +104,17 @@ fn context_git(
         std::thread::sleep(Duration::from_millis(16));
     }
     let output = child.wait_with_output()?;
+    if let Some(log) = command_log.take() {
+        let detail = (!output.status.success())
+            .then(|| format!("Git exited with code {:?}", output.status.code()));
+        log.finish(
+            output.status.success(),
+            output.status.code(),
+            &output.stdout,
+            &output.stderr,
+            detail.as_deref(),
+        );
+    }
     let text = if output.status.success() {
         &output.stdout
     } else {

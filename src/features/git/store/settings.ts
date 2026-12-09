@@ -7,7 +7,7 @@ import { DEFAULT_PREFERENCES, normalizePreferences } from '../../../lib/settings
 import { normalizeSavedSearches, normalizeRecentSearches } from '../../../shared/saved-searches'
 import { normalizeCommitTemplates } from '../lib/commitMessages'
 import { useUi } from './ui'
-export type GraphDensity = 'compact' | 'default' | 'comfortable'
+type GraphDensity = 'compact' | 'default' | 'comfortable'
 type Settings = {
   gitLocale: string
   gitRepositoryViews: Record<string, RepositoryView>

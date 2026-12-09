@@ -243,7 +243,16 @@ fn ds_web_graph_pages_filters_and_real_tags() {
         .commits
         .iter()
         .any(|commit| commit.sha == head(&fixture.root)));
-    let tag_page = git_tags::page(&job.root, 0, 200, String::new(), false, None).unwrap();
+    let tag_page = git_tags::page(
+        &job.root,
+        0,
+        200,
+        String::new(),
+        "local".into(),
+        false,
+        None,
+    )
+    .unwrap();
     let tag_page = serde_json::to_value(tag_page).unwrap();
     assert_eq!(tag_page["tags"].as_array().unwrap().len(), 200);
     assert_eq!(tag_page["hasMore"], true);
@@ -394,7 +403,7 @@ fn ds_web_status_lines_commit_stash_tags_and_branches() {
     )
     .unwrap();
     assert!(tag.push_error.is_none());
-    git_tags::delete_tags(&fixture.root.to_string_lossy(), &[tag.tag]).unwrap();
+    git_tags::delete_tags(&fixture.root.to_string_lossy(), &[tag.tag], true).unwrap();
     assert!(
         !git::run_text(
             &fixture.root.to_string_lossy(),

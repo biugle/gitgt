@@ -109,6 +109,7 @@
     background: transparent;
     box-shadow: none;
     color: var(--c-fg);
+    font-weight: var(--font-weight-medium);
   }
   input:where(:not([type='checkbox'], [type='radio'], [type='range'])):focus,
   textarea:focus {
@@ -437,12 +438,7 @@
     border: 1px solid var(--c-border);
     border-radius: var(--r-control);
     background: var(--c-bg);
-    color: var(--c-fg);
     font-size: var(--text-sm);
-  }
-  .text-input:focus {
-    border-color: var(--c-accent);
-    outline: none;
   }
   .text-input:disabled {
     opacity: 0.4;

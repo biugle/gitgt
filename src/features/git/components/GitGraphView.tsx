@@ -78,11 +78,11 @@ import { GitHistoryDialogs, type GitHistoryDialog } from './GitHistoryDialogs'
 import { RefVisibilityCheckbox } from './RefVisibilityCheckbox'
 import type { RefVisibility } from '../../../shared/repository-views'
 import { Picker } from './Picker'
-import { compactInput, compactPicker } from './SettingsControls'
+import { compactFilterPicker, compactInput } from './SettingsControls'
 import { onMemoryReclaim } from '../lib/memory'
 
-const control = `${compactInput} shrink-0`
-const dropdown = `${compactPicker} shrink-0`
+const control = compactInput
+const dropdown = compactFilterPicker
 const iconButton =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
 
@@ -253,6 +253,7 @@ export function GitGraphView({
   const [toolsMenu, setToolsMenu] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(
     null,
   )
+  const [dateSortMenu, setDateSortMenu] = useState<{ x: number; y: number } | null>(null)
   const [extraRefs, setExtraRefs] = useState<{
     x: number
     y: number
@@ -686,7 +687,12 @@ export function GitGraphView({
       scrollOffset.current = null
     }
   }, [pages, scrollTarget, ROW_HEIGHT])
-  const priorQuery = useRef<{ signature: string; epoch: number; reload: number } | null>(null)
+  const priorQuery = useRef<{
+    signature: string
+    epoch: number
+    reload: number
+    ascending: boolean
+  } | null>(null)
   const restoredJumpRoot = useRef('')
   useEffect(() => {
     if (suspended) return
@@ -706,12 +712,14 @@ export function GitGraphView({
       resolvedQuery.current?.signature === querySignature ? resolvedQuery.current.page : undefined
     resolvedQuery.current = null
     const prior = priorQuery.current
+    const orderChanged = Boolean(prior && prior.ascending !== ascending)
     const filterChanged =
       Boolean(prior && prior.signature !== signature) &&
+      !orderChanged &&
       !search.trim() &&
       !gitGraphJumpTargets.has(root)
-    const preserve = Boolean(prior) && !search.trim()
-    priorQuery.current = { signature, epoch, reload }
+    const preserve = Boolean(prior) && !orderChanged && !search.trim()
+    priorQuery.current = { signature, epoch, reload, ascending }
     const top = table.current?.scrollTop ?? 0
     const row = rows[Math.floor(top / ROW_HEIGHT)]
     const anchor =
@@ -727,7 +735,7 @@ export function GitGraphView({
     const timer = setTimeout(
       () => {
         void load(
-          prefetched?.offset ?? restoredNavigation.current?.offset ?? 0,
+          orderChanged ? 0 : (prefetched?.offset ?? restoredNavigation.current?.offset ?? 0),
           false,
           anchor,
           prefetched,
@@ -1207,6 +1215,13 @@ export function GitGraphView({
         Array.from(header.current?.children ?? []).map((cell) => cell.getBoundingClientRect().width)
       return resizeGitGraphColumn(widths, index, delta)
     })
+  const setHistoryOrder = (oldestFirst: boolean) => {
+    gitGraphJumpTargets.delete(root)
+    gitGraphJumpRefs.delete(root)
+    gitGraphFollowTargets.delete(root)
+    setAscending(oldestFirst)
+    rememberView({ ascending: oldestFirst })
+  }
 
   const closeDialog = useCallback(() => setDialog(null), [])
   if (!validRoot) return null
@@ -1332,9 +1347,9 @@ export function GitGraphView({
           </div>
         </div>
       )}
-      <div className="flex h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line-soft bg-panel px-1">
+      <div className="git-history-filterbar flex h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line-soft bg-panel px-1">
         <div
-          className={`git-input-with-actions w-[280px] shrink-0${search ? ' git-input-with-actions-two' : ''}`}
+          className={`git-input-with-actions git-history-search${search ? ' git-input-with-actions-two' : ''}`}
         >
           <input
             ref={searchInput}
@@ -1401,37 +1416,49 @@ export function GitGraphView({
         >
           <Icon name="locate" size={14} />
         </button>
+        <button
+          type="button"
+          className={iconButton}
+          aria-label={t('git.graph.top')}
+          data-tip={t('git.graph.top')}
+          onClick={() => {
+            moveViewport(0, true)
+          }}
+        >
+          <Icon name="chevron-down" className="rotate-180" size={14} />
+        </button>
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            className={iconButton}
-            aria-label={t('git.graph.top')}
-            data-tip={t('git.graph.top')}
-            onClick={() => {
-              moveViewport(0, true)
-            }}
-          >
-            <Icon name="chevron-down" className="rotate-180" size={14} />
-          </button>
-          <Picker
-            label={t('git.graph.density')}
-            hideLabel
-            className={dropdown}
-            value={density}
-            onPick={(value) =>
-              useSettings.getState().patch({ graphDensity: value as typeof density })
-            }
-            options={[
-              { id: 'compact', label: t('git.graph.compact') },
-              { id: 'default', label: t('git.graph.default') },
-              { id: 'comfortable', label: t('git.graph.comfortable') },
-            ]}
-          />
+          {sources.length > 1 ? (
+            <Picker
+              label={t('git.settings.remoteName')}
+              hideLabel
+              searchable
+              className={dropdown}
+              value={remoteSource}
+              onPick={(value) => {
+                gitGraphJumpTargets.delete(root)
+                gitGraphJumpRefs.delete(root)
+                gitGraphFollowTargets.delete(root)
+                setSource(value)
+                rememberView({ remoteSource: value })
+              }}
+              options={[
+                { id: '', label: t('git.graph.allSources') },
+                ...sources.map((name) => ({ id: name, label: name })),
+              ]}
+            />
+          ) : sources.length === 1 ? (
+            <span className="max-w-[160px] truncate text-xs text-muted" title={sources[0]}>
+              {sources[0]}
+            </span>
+          ) : null}
           <Picker
             label={t('git.graph.graph')}
             searchable
             hideLabel
-            className={`${dropdown} max-w-[240px]`}
+            className={`${dropdown} git-history-scope-picker`}
+            minMenuWidth={400}
+            maxMenuWidth={400}
             value={
               scope === 'branch'
                 ? `branch:${branch}`
@@ -1480,47 +1507,6 @@ export function GitGraphView({
               })),
             ]}
           />
-          <Picker
-            label={t('git.graph.date')}
-            className={dropdown}
-            hideLabel
-            value={ascending ? 'old' : 'new'}
-            onPick={(value) => {
-              gitGraphJumpTargets.delete(root)
-              gitGraphJumpRefs.delete(root)
-              gitGraphFollowTargets.delete(root)
-              setAscending(value === 'old')
-              rememberView({ ascending: value === 'old' })
-            }}
-            options={[
-              { id: 'new', label: t('git.graph.newest') },
-              { id: 'old', label: t('git.graph.oldest') },
-            ]}
-          />
-          {sources.length > 1 ? (
-            <Picker
-              label={t('git.settings.remoteName')}
-              hideLabel
-              searchable
-              className={dropdown}
-              value={remoteSource}
-              onPick={(value) => {
-                gitGraphJumpTargets.delete(root)
-                gitGraphJumpRefs.delete(root)
-                gitGraphFollowTargets.delete(root)
-                setSource(value)
-                rememberView({ remoteSource: value })
-              }}
-              options={[
-                { id: '', label: t('git.graph.allSources') },
-                ...sources.map((name) => ({ id: name, label: name })),
-              ]}
-            />
-          ) : sources.length === 1 ? (
-            <span className="max-w-[160px] truncate text-xs text-muted" title={sources[0]}>
-              {sources[0]}
-            </span>
-          ) : null}
           <RefVisibilityCheckbox
             label={t('git.graph.remote')}
             value={remoteMode}
@@ -1542,6 +1528,27 @@ export function GitGraphView({
               setTagMode(value)
               rememberView({ tagMode: value, tags: value !== 'none' })
             }}
+          />
+          <Picker
+            label={t('git.graph.density')}
+            value={density}
+            trigger={
+              <Icon
+                name={
+                  density === 'compact' ? 'list' : density === 'default' ? 'format' : 'line-height'
+                }
+                size={15}
+              />
+            }
+            className={iconButton}
+            onPick={(value) =>
+              useSettings.getState().patch({ graphDensity: value as typeof density })
+            }
+            options={[
+              { id: 'compact', label: t('git.graph.compact') },
+              { id: 'default', label: t('git.graph.default') },
+              { id: 'comfortable', label: t('git.graph.comfortable') },
+            ]}
           />
         </div>
       </div>
@@ -1609,6 +1616,7 @@ export function GitGraphView({
             <div
               ref={header}
               className="sticky top-0 z-10 grid h-7 items-center border-b border-line-soft bg-panel text-2xs font-semibold text-muted"
+              role="row"
               style={{ gridTemplateColumns: columns }}
             >
               {[
@@ -1618,8 +1626,40 @@ export function GitGraphView({
                 t('git.graph.author'),
                 t('git.graph.date'),
               ].map((label, index) => (
-                <span key={label} className="relative min-w-0 px-2">
-                  <span className="block truncate">{label}</span>
+                <span
+                  key={label}
+                  role="columnheader"
+                  aria-sort={index === 4 ? (ascending ? 'ascending' : 'descending') : undefined}
+                  className={`relative min-w-0 ${index === 4 ? 'h-full p-0' : 'px-2'}`}
+                  onContextMenu={
+                    index === 4
+                      ? (event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          setDateSortMenu({ x: event.clientX, y: event.clientY })
+                        }
+                      : undefined
+                  }
+                >
+                  {index === 4 ? (
+                    <button
+                      type="button"
+                      className="absolute inset-0 flex min-w-0 items-center justify-between gap-1 rounded px-2 text-left text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
+                      aria-label={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')}
+                      data-tip={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')}
+                      title={t(ascending ? 'git.graph.oldest' : 'git.graph.newest')}
+                      onClick={() => setHistoryOrder(!ascending)}
+                    >
+                      <span className="min-w-0 truncate" title={label}>
+                        {label}
+                      </span>
+                      <Icon name={ascending ? 'arrow-down' : 'arrow-up'} size={14} />
+                    </button>
+                  ) : (
+                    <span className="block min-w-0 truncate" title={label}>
+                      {label}
+                    </span>
+                  )}
                   {index < 4 ? (
                     <div
                       role="separator"
@@ -2041,6 +2081,28 @@ export function GitGraphView({
           onClose={() => setToolsMenu(null)}
         />
       ) : null}
+      {dateSortMenu ? (
+        <ContextMenu
+          {...dateSortMenu}
+          items={[
+            {
+              label: t('git.graph.newest'),
+              icon: 'arrow-up',
+              checked: !ascending,
+              checkOnly: true,
+              onClick: () => setHistoryOrder(false),
+            },
+            {
+              label: t('git.graph.oldest'),
+              icon: 'arrow-down',
+              checked: ascending,
+              checkOnly: true,
+              onClick: () => setHistoryOrder(true),
+            },
+          ]}
+          onClose={() => setDateSortMenu(null)}
+        />
+      ) : null}
       {menu ? (
         <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />
       ) : null}
@@ -2120,4 +2182,3 @@ export function GitGraphView({
     </div>
   )
 }
-export default GitGraphView

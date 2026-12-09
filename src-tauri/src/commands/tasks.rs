@@ -135,9 +135,17 @@ fn emit_reader(
     owner: String,
     id: String,
     reader: impl Read + Send + 'static,
+    capture: Arc<Mutex<Vec<u8>>>,
 ) -> JoinHandle<()> {
     std::thread::spawn(move || {
         read_output(reader, |data| {
+            {
+                let bytes = data.as_bytes();
+                let mut captured = capture.lock();
+                let remaining =
+                    super::git_command_history::capture_limit().saturating_sub(captured.len());
+                captured.extend_from_slice(&bytes[..bytes.len().min(remaining)]);
+            }
             let _ = app.emit_to(
                 owner.as_str(),
                 "task:data",
@@ -272,13 +280,24 @@ pub fn task_run(
     }
     let cwd = task_cwd(&root_path, &cwd)?;
     let (mut process, script) = prepare_shell_command(command, &cwd)?;
+    let root_for_log = root_path.to_string_lossy().into_owned();
+    let mut command_log = super::git_command_history::start_text(&root_for_log, command.to_owned());
     process
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = process
-        .spawn()
-        .map_err(|error| AppError::p("task.spawnFailed", [("error", error.to_string())]))?;
+    let mut child = match process.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            if let Some(log) = command_log.take() {
+                log.fail(error.to_string());
+            }
+            return Err(AppError::p(
+                "task.spawnFailed",
+                [("error", error.to_string())],
+            ));
+        }
+    };
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let owner = window.label().to_owned();
@@ -293,11 +312,29 @@ pub fn task_run(
     running.insert(id.clone(), task.clone());
     drop(running);
     let mut readers = Vec::new();
+    let stdout_capture = Arc::new(Mutex::new(Vec::with_capacity(
+        super::git_command_history::capture_limit(),
+    )));
+    let stderr_capture = Arc::new(Mutex::new(Vec::with_capacity(
+        super::git_command_history::capture_limit(),
+    )));
     if let Some(reader) = stdout {
-        readers.push(emit_reader(app.clone(), owner.clone(), id.clone(), reader));
+        readers.push(emit_reader(
+            app.clone(),
+            owner.clone(),
+            id.clone(),
+            reader,
+            stdout_capture.clone(),
+        ));
     }
     if let Some(reader) = stderr {
-        readers.push(emit_reader(app.clone(), owner.clone(), id.clone(), reader));
+        readers.push(emit_reader(
+            app.clone(),
+            owner.clone(),
+            id.clone(),
+            reader,
+            stderr_capture.clone(),
+        ));
     }
     std::thread::spawn(move || {
         let status = loop {
@@ -318,6 +355,17 @@ pub fn task_run(
         }
         let code = status.as_ref().and_then(std::process::ExitStatus::code);
         let success = status.map(|value| value.success()).unwrap_or(false);
+        if let Some(log) = command_log.take() {
+            let stdout = stdout_capture.lock().clone();
+            let stderr = stderr_capture.lock().clone();
+            let result = (!success).then(|| {
+                code.map_or_else(
+                    || "Action was stopped or its result could not be read".to_owned(),
+                    |code| format!("Action exited with code {code}"),
+                )
+            });
+            log.finish(success, code, &stdout, &stderr, result.as_deref());
+        }
         app.state::<AppState>().tasks.lock().remove(&id);
         crate::state::ACTION_RUNNING.store(false, Ordering::Release);
         let _ = app.emit_to(

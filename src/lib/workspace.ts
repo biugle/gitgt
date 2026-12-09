@@ -7,8 +7,8 @@ export type Repository = {
   parentRoot?: string
   pinned?: boolean
 }
-export type RepositoryGroup = { id: string; name: string; pinned?: boolean }
-export type RecentRepository = Repository & { openedAt: number }
+type RepositoryGroup = { id: string; name: string; pinned?: boolean }
+type RecentRepository = Repository & { openedAt: number }
 export type Workspace = {
   groups: RepositoryGroup[]
   tabs: Repository[]

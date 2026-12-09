@@ -12,6 +12,7 @@ import {
   type GitIdentityInfo,
   type GitPreferences,
   type GitBranchTarget,
+  type GitMergeDialogOptions,
   type GitCommitOptions,
 } from '../lib/ipc'
 import { useWorkspace } from './workspace'
@@ -22,7 +23,6 @@ import defaults from '../lib/gitPreferenceDefaults.json'
 import { forgetGitGraph, jumpToGitCommit } from '../lib/gitGraphState'
 import { reportGitError } from '../lib/gitErrors'
 import type { GitLineSelection } from '../lib/gitLineSelection'
-export const DEFAULT_GIT_PREFERENCES: GitPreferences = defaults
 const readEpochs = new Map<string, object>()
 function readEpoch(root: string) {
   const epoch = readEpochs.get(root) ?? {}
@@ -191,7 +191,12 @@ type State = {
     remote: boolean,
     force: boolean,
   ) => Promise<boolean>
-  integrateBranch: (root: string, target: GitBranchTarget, rebase: boolean) => Promise<boolean>
+  integrateBranch: (
+    root: string,
+    target: GitBranchTarget,
+    rebase: boolean,
+    options?: GitMergeDialogOptions,
+  ) => Promise<boolean>
 }
 export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) => ({
   statuses: {},
@@ -664,7 +669,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       if (get().busy || get().isIndexPending(root)) return
       get().setBusy('fetch')
       try {
-        await api.gitFetch(root)
+        await api.gitFetch(root, undefined, true)
         const before = useTabs.getState().diffEpoch[root] ?? 0
         get().invalidateBranches(root)
         await Promise.allSettled([get().refresh(root, true), get().loadBranches(root, true)])
@@ -687,11 +692,11 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       const result = await api.gitDeleteBranch(root, target, remote, force)
       if (result.error) throw result.error
     }),
-  integrateBranch: (root, target, rebase) =>
+  integrateBranch: (root, target, rebase, options) =>
     branchMutation(
       root,
       rebase ? 'rebase' : 'merge',
-      () => api.gitIntegrateBranch(root, target, rebase, commitIdentity(root)),
+      () => api.gitIntegrateBranch(root, target, rebase, commitIdentity(root), options),
       true,
     ),
 }))

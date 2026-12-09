@@ -11,12 +11,24 @@ import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Icon } from './Icon'
 import { Picker } from './Picker'
 import { Checkbox } from './Checkbox'
-import { SettingsChoices, settingsButton, settingsInput, settingsPicker } from './SettingsControls'
+import {
+  SettingsChoices,
+  filterPicker,
+  settingsButton,
+  settingsInput,
+  settingsPicker,
+} from './SettingsControls'
 import { GitCommitPicker } from './GitCommitPicker'
-import { jumpToGitCommit } from '../lib/gitGraphState'
+import { jumpToGitCommit, type GitJumpRef } from '../lib/gitGraphState'
 import { dismissOnBackdrop } from './dialogBackdrop'
+import { GitDialogs, type GitDialog } from './GitDialogs'
 
 const GitCleanupDialog = lazy(() => import('./GitCleanupDialog'))
+const tagId = (tag: GitTag) => `${tag.kind}:${tag.remote ?? ''}:${tag.name}`
+const tagJumpRef = (tag: GitTag): GitJumpRef =>
+  tag.kind === 'remote'
+    ? { name: `${tag.remote}/${tag.name}`, kind: 'remote-tag' }
+    : { name: tag.name, kind: 'tag' }
 
 export function GitTagsDialog({
   root,
@@ -36,6 +48,10 @@ export function GitTagsDialog({
   const t = useT(),
     busy = useGit((state) => Boolean(state.busy))
   const [cleanup, setCleanup] = useState(false)
+  const [deleteDialog, setDeleteDialog] = useState<Extract<
+    GitDialog,
+    { kind: 'deleteTag' }
+  > | null>(null)
   const [tab, setTab] = useState<'add' | 'remove'>(browse ? 'remove' : 'add'),
     [name, setName] = useState(''),
     [target, setTarget] = useState(initialTarget ?? head),
@@ -46,6 +62,7 @@ export function GitTagsDialog({
   const [tags, setTags] = useState<GitTag[]>([]),
     [selected, setSelected] = useState<Record<string, GitTag>>({}),
     [search, setSearch] = useState(''),
+    [sourceFilter, setSourceFilter] = useState<'all' | 'local' | 'remote'>('all'),
     [more, setMore] = useState(false),
     [loading, setLoading] = useState(false),
     [running, setRunning] = useState(false),
@@ -95,6 +112,7 @@ export function GitTagsDialog({
         start,
         budget.gitGraphPage(),
         search,
+        sourceFilter,
         lightMemory(),
       )
       if (generation.current !== version) return
@@ -143,7 +161,7 @@ export function GitTagsDialog({
         request.current = ''
       }
     }
-  }, [root, search, tab, reload])
+  }, [root, search, sourceFilter, tab, reload])
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (
@@ -166,20 +184,48 @@ export function GitTagsDialog({
     onChanged()
   }
   const remove = async (items: GitTag[]) => {
-    if (
-      !items.length ||
-      locked ||
-      !(await useUi.getState().confirm({
-        title: t('git.tags.remove'),
-        message: items.map((item) => item.name).join('\n'),
-        danger: true,
-      }))
-    )
+    if (!items.length || locked) return
+    if (items.length === 1) {
+      const tag = items[0]
+      setDeleteDialog({
+        kind: 'deleteTag',
+        root,
+        tag,
+        deleteRemote: tag.kind === 'remote',
+        remoteAvailable: tag.kind === 'remote' || remotes.length > 0,
+      })
       return
+    }
+    const names = items.map((item) =>
+      item.kind === 'remote' ? `${item.remote}/${item.name}` : item.name,
+    )
+    const summary = t('git.tags.removeConfirm', { count: '\u0000', names: '' })
+      .replace(/[ \t]*\n[ \t]*$/, '')
+      .replace('\u0000', String(items.length))
+    const confirmation = await useUi.getState().confirmWithChoice({
+      title: t('git.tags.remove'),
+      message: summary,
+      danger: true,
+      confirmText: t('common.delete'),
+      emphasis: [{ value: String(items.length), className: 'font-bold text-danger' }],
+      details: names,
+      choice: {
+        label: t('git.tags.deleteRemote'),
+        checked: false,
+        required: items.some((item) => item.kind === 'remote'),
+        disabled: remotes.length === 0,
+      },
+    })
+    if (!confirmation.confirmed) return
     setRunning(true)
     try {
       if (
-        await branchMutation(root, t('git.tags.remove'), () => api.gitDeleteTags(root, items), true)
+        await branchMutation(
+          root,
+          t('git.tags.remove'),
+          () => api.gitDeleteTags(root, items, confirmation.choiceChecked),
+          true,
+        )
       )
         changed()
     } finally {
@@ -278,6 +324,10 @@ export function GitTagsDialog({
         },
       ]
     : []
+  const tagType = (tag: GitTag) => {
+    const source = tag.kind === 'remote' && remotes.length > 1 ? `${tag.remote ?? ''}.` : ''
+    return `${source}${t(tag.kind === 'local' ? 'git.repo.typeLocal' : 'git.repo.typeRemote')}`
+  }
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-5"
@@ -389,16 +439,105 @@ export function GitTagsDialog({
           </div>
         ) : (
           <>
-            <div className="px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2 px-4 py-3">
+              <button
+                type="button"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                disabled={locked || loading}
+                onClick={() => setReload((value) => value + 1)}
+                title={t('git.refreshTip')}
+                aria-label={t('git.refreshTip')}
+              >
+                <Icon name="refresh" size={14} className={loading ? 'animate-spin' : ''} />
+              </button>
+              <Picker
+                label={t('git.repo.refFilter')}
+                hideLabel
+                className={`${filterPicker} w-[104px] shrink-0`}
+                value={sourceFilter}
+                disabled={locked}
+                onPick={(value) => setSourceFilter(value as typeof sourceFilter)}
+                options={(['all', 'local', 'remote'] as const).map((value) => ({
+                  id: value,
+                  label: t(
+                    value === 'all'
+                      ? 'git.repo.filterAll'
+                      : value === 'local'
+                        ? 'git.repo.typeLocal'
+                        : 'git.repo.typeRemote',
+                  ),
+                }))}
+              />
               <input
-                className={settingsInput}
+                className={`${settingsInput} min-w-0 flex-1`}
                 aria-label={t('git.tags.search')}
                 placeholder={t('git.tags.search')}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
+              {!browse ? (
+                <button
+                  type="button"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                  disabled={locked || !tags.length}
+                  aria-pressed={tags.length > 0 && tags.every((tag) => selected[tagId(tag)])}
+                  aria-label={t('git.repo.selectLoaded')}
+                  data-tip={t('git.repo.selectLoaded')}
+                  title={t('git.repo.selectLoaded')}
+                  onClick={() => {
+                    const checked = !tags.every((tag) => selected[tagId(tag)])
+                    setSelected((current) => {
+                      const next = { ...current }
+                      for (const tag of tags) {
+                        const key = tagId(tag)
+                        if (checked) next[key] = tag
+                        else delete next[key]
+                      }
+                      return next
+                    })
+                  }}
+                >
+                  <Icon name="list-check" size={15} />
+                </button>
+              ) : null}
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="grid h-8 shrink-0 grid-cols-[22px_minmax(0,1fr)_minmax(80px,22%)_72px] items-center gap-2 border-y border-line bg-panel-alt px-4 text-xs font-semibold text-muted">
+                {browse ? (
+                  <span aria-hidden="true" />
+                ) : (
+                  <Checkbox
+                    label={t('git.repo.selectLocalRefs')}
+                    checked={
+                      tags.some((tag) => tag.kind === 'local') &&
+                      tags
+                        .filter((tag) => tag.kind === 'local')
+                        .every((tag) => Boolean(selected[tagId(tag)]))
+                    }
+                    disabled={locked || !tags.some((tag) => tag.kind === 'local')}
+                    onChange={(checked) => {
+                      setSelected((current) => {
+                        const next = { ...current }
+                        for (const tag of tags.filter((tag) => tag.kind === 'local')) {
+                          const key = tagId(tag)
+                          if (checked) next[key] = tag
+                          else delete next[key]
+                        }
+                        return next
+                      })
+                    }}
+                  />
+                )}
+                <span className="min-w-0 truncate" title={t('git.graph.tagName')}>
+                  {t('git.graph.tagName')}
+                </span>
+                <span className="min-w-0 truncate" title={t('git.repo.type')}>
+                  {t('git.repo.type')}
+                </span>
+                <span className="truncate text-right" title="SHA">
+                  SHA
+                </span>
+              </div>
               <VirtualList
                 count={tags.length}
                 rowHeight={28}
@@ -417,21 +556,19 @@ export function GitTagsDialog({
                   const tag = tags[index]
                   return (
                     <div
-                      key={tag.name}
-                      className="flex h-7 cursor-pointer items-center gap-2 px-4 hover:bg-hover"
+                      key={tagId(tag)}
+                      className="grid h-7 cursor-pointer grid-cols-[22px_minmax(0,1fr)_minmax(80px,22%)_72px] items-center gap-2 px-4 hover:bg-hover"
                       role="button"
                       tabIndex={0}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter')
                           jumpToGitCommit(root, tag.commit || tag.sha, false, {
-                            name: tag.name,
-                            kind: 'tag',
+                            ...tagJumpRef(tag),
                           })
                       }}
                       onClick={() =>
                         jumpToGitCommit(root, tag.commit || tag.sha, false, {
-                          name: tag.name,
-                          kind: 'tag',
+                          ...tagJumpRef(tag),
                         })
                       }
                       onDoubleClick={() => void tagAction(tag, 'checkout')}
@@ -443,13 +580,14 @@ export function GitTagsDialog({
                       {!browse ? (
                         <Checkbox
                           label={tag.name}
-                          checked={Boolean(selected[tag.name])}
+                          checked={Boolean(selected[tagId(tag)])}
                           disabled={locked}
                           onChange={(checked) =>
                             setSelected((current) => {
                               const next = { ...current }
-                              if (checked) next[tag.name] = tag
-                              else delete next[tag.name]
+                              const key = tagId(tag)
+                              if (checked) next[key] = tag
+                              else delete next[key]
                               return next
                             })
                           }
@@ -457,10 +595,16 @@ export function GitTagsDialog({
                       ) : (
                         <Icon name="git-tag" size={13} className="text-warning" />
                       )}
-                      <span className="min-w-0 flex-1 truncate text-xs" title={tag.name}>
+                      <span className="min-w-0 truncate text-xs" title={tag.name}>
                         {tag.name}
                       </span>
-                      <span className="font-mono text-2xs text-muted" title={tag.commit || tag.sha}>
+                      <span className="min-w-0 truncate text-2xs text-muted" title={tagType(tag)}>
+                        {tagType(tag)}
+                      </span>
+                      <span
+                        className="truncate text-right font-mono text-2xs text-muted"
+                        title={tag.commit || tag.sha}
+                      >
                         {(tag.commit || tag.sha).slice(0, 8)}
                       </span>
                     </div>
@@ -551,6 +695,16 @@ export function GitTagsDialog({
           onPick={(commit) => {
             setTarget(commit.sha)
             setPicker(false)
+          }}
+        />
+      ) : null}
+      {deleteDialog ? (
+        <GitDialogs
+          dialog={deleteDialog}
+          onClose={() => setDeleteDialog(null)}
+          onChanged={() => {
+            setSelected({})
+            changed()
           }}
         />
       ) : null}

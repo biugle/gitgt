@@ -34,6 +34,7 @@ const gitMenuMessages: Record<string, MessageKey> = {
   repair: 'git.repair.title',
   recover: 'git.rebase.recover',
   git_settings: 'git.settings.title',
+  command_history: 'git.commandHistory.title',
 }
 
 export async function titleMenu(host: {
@@ -84,6 +85,7 @@ export async function titleMenu(host: {
             definition.id.startsWith('git:clear-') || definition.id === 'git:reset',
           ),
           isEnabled: () => Boolean(enabled()[definition.id]),
+          ...(definition.id === 'git:command-history' ? { emphasis: 'accent' as const } : {}),
           ...(definition.children ? { children: definition.children.map(item) } : {}),
         }
   const separator: ShellMenuItem = { label: '', separator: true, action: () => {} }

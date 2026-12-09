@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useGit, branchMutation } from '../store/git'
 import { createBranch } from '../lib/actions'
-import { api, errorText, type GitBranch, type GitStashEntry } from '../lib/ipc'
+import { api, errorText, type GitBranch, type GitStashEntry, type GitTag } from '../lib/ipc'
 import { useUi } from '../store/ui'
 import { absoluteTime } from '../lib/format'
 import { useT } from '../i18n'
@@ -11,6 +11,7 @@ import { reportGitError } from '../lib/gitErrors'
 import { SettingsChoices, settingsInput as field } from './SettingsControls'
 import { GitStashBrowser } from './GitStashBrowser'
 import { dismissOnBackdrop } from './dialogBackdrop'
+import { EmphasizedText } from './EmphasizedText'
 
 export type GitDialog =
   | {
@@ -20,6 +21,13 @@ export type GitDialog =
     }
   | { kind: 'identity'; root: string }
   | {
+      kind: 'deleteTag'
+      root: string
+      tag: GitTag
+      deleteRemote?: boolean
+      remoteAvailable: boolean
+    }
+  | {
       kind: 'rename' | 'delete' | 'merge' | 'rebase' | 'checkoutAs'
       root: string
       current: string
@@ -28,19 +36,49 @@ export type GitDialog =
     }
 
 /** Git-specific forms retain the backdrop until mutations finish, keeping background edits out. */
-export function GitDialogs({ dialog, onClose }: { dialog: GitDialog; onClose: () => void }) {
+export function GitDialogs({
+  dialog,
+  onClose,
+  onChanged,
+}: {
+  dialog: GitDialog
+  onClose: () => void
+  onChanged?: () => void
+}) {
   if (dialog.kind === 'popStash') return <GitStashBrowser root={dialog.root} onClose={onClose} />
-  return <GitDialogForm dialog={dialog} onClose={onClose} />
+  const key = `${dialog.root}:${dialog.kind}:${'branch' in dialog ? dialog.branch.name : ''}`
+  return <GitDialogForm key={key} dialog={dialog} onClose={onClose} onChanged={onChanged} />
 }
-function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => void }) {
+function GitDialogForm({
+  dialog,
+  onClose,
+  onChanged,
+}: {
+  dialog: GitDialog
+  onClose: () => void
+  onChanged?: () => void
+}) {
   const [keepIndex, setKeepIndex] = useState(false)
   const t = useT()
   const busy = useGit((s) => s.busy) !== null
+  const mergeDefaults = useGit((s) => s.projectPreferences[dialog.root] ?? s.preferences)
   const info = useGit((s) => s.identities[dialog.root])
   const temporary = useGit((s) => s.temporaryIdentity)
   const defaultIdentity = info?.effective
   const [mode, setMode] = useState<'default' | 'temporary'>(temporary ? 'temporary' : 'default')
   const branch = 'branch' in dialog ? dialog.branch : null
+  const tag = dialog.kind === 'deleteTag' ? dialog.tag : null
+  const tagDisplayName = tag ? (tag.kind === 'remote' ? `${tag.remote}/${tag.name}` : tag.name) : ''
+  const tagPromptTemplate = tag
+    ? t('git.tags.removeConfirm', { count: '\u0000', names: '\u0001' })
+    : ''
+  const tagNameSlot = tagPromptTemplate.indexOf('\u0001')
+  const tagPrompt =
+    tagNameSlot >= 0
+      ? `${tagPromptTemplate.slice(0, tagNameSlot)}${tagPromptTemplate.slice(tagNameSlot + 1)}`
+          .replace(/[ \t]*\n[ \t]*$/, '')
+          .replace('\u0000', '1')
+      : tagPromptTemplate
   const [name, setName] = useState(
     dialog.kind === 'identity'
       ? (temporary?.name ?? defaultIdentity?.name ?? '')
@@ -52,7 +90,14 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
   )
   const [email, setEmail] = useState(temporary?.email ?? defaultIdentity?.email ?? '')
   const [checkout, setCheckout] = useState(true)
-  const [deleteRemote, setDeleteRemote] = useState(branch?.kind === 'remote')
+  const [mergeAutoCommit, setMergeAutoCommit] = useState(mergeDefaults.mergeAutoCommit)
+  const [mergeLog, setMergeLog] = useState(mergeDefaults.mergeLog)
+  const [deleteRemote, setDeleteRemote] = useState(
+    () =>
+      branch?.kind === 'remote' ||
+      tag?.kind === 'remote' ||
+      (dialog.kind === 'deleteTag' && Boolean(dialog.deleteRemote)),
+  )
   const [force, setForce] = useState('force' in dialog && Boolean(dialog.force))
   const [entries, setEntries] = useState<GitStashEntry[]>([])
   const [selected, setSelected] = useState('')
@@ -112,10 +157,11 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
     stash: 'git.stashChanges',
     popStash: 'git.popStash',
     clearStash: 'git.clearStash',
+    deleteTag: 'git.tags.remove',
   } as const
   const current = 'current' in dialog ? dialog.current : ''
   const danger =
-    ['delete', 'forcePush', 'rebase', 'clearStash'].includes(dialog.kind) ||
+    ['delete', 'deleteTag', 'forcePush', 'rebase', 'clearStash'].includes(dialog.kind) ||
     (['rename', 'checkoutAs'].includes(dialog.kind) && branch?.kind === 'remote')
   const identityValid = Boolean(
     name.trim() && /^[^\s<>@]+@[^\s<>@]+$/.test(email.trim()) && !/[<>]/.test(name),
@@ -205,18 +251,35 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
         if (await git.renameBranch(dialog.root, target, name.trim())) onClose()
         return
       }
-      if (
-        dialog.kind === 'delete' &&
-        target &&
-        !(await git.deleteBranch(dialog.root, target, deleteRemote, force))
-      )
-        return
+      if (dialog.kind === 'delete' && target) {
+        if (!(await git.deleteBranch(dialog.root, target, deleteRemote, force))) return
+        onChanged?.()
+      }
+      if (dialog.kind === 'deleteTag' && tag) {
+        if (
+          !(await branchMutation(
+            dialog.root,
+            t('git.tags.remove'),
+            () => api.gitDeleteTags(dialog.root, [tag], deleteRemote),
+            true,
+          ))
+        )
+          return
+        onChanged?.()
+      }
       if (
         (dialog.kind === 'merge' || dialog.kind === 'rebase') &&
         target &&
-        !(await git.integrateBranch(dialog.root, target, dialog.kind === 'rebase'))
-      )
+        !(await git.integrateBranch(
+          dialog.root,
+          target,
+          dialog.kind === 'rebase',
+          dialog.kind === 'merge' ? { commit: mergeAutoCommit, log: mergeLog } : undefined,
+        ))
+      ) {
+        if (useGit.getState().statuses[dialog.root]?.operation) onClose()
         return
+      }
       if (dialog.kind === 'forcePush' && !(await git.forcePush(dialog.root))) return
       if (
         dialog.kind === 'stash' &&
@@ -246,7 +309,7 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
         aria-modal="true"
         data-shortcut-dialog
         aria-label={t(titles[dialog.kind])}
-        className={`${dialog.kind === 'identity' ? 'flex h-[480px] w-[760px] max-h-[88vh] flex-col' : 'flex w-[420px] max-h-[88vh] flex-col'} max-w-full overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog`}
+        className={`${dialog.kind === 'identity' ? 'flex h-[480px] w-[760px] max-h-[88vh] flex-col' : dialog.kind === 'merge' || dialog.kind === 'rebase' ? 'flex w-[680px] max-h-[88vh] flex-col' : 'flex w-[420px] max-h-[88vh] flex-col'} max-w-full overflow-hidden rounded-dialog border border-line-soft bg-panel shadow-dialog`}
         onMouseDown={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault()
@@ -324,23 +387,33 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
             </>
           ) : (
             <>
-              <div
-                className="truncate rounded border border-line-soft bg-bg/50 px-2 py-2 text-xs text-muted"
-                title={current}
-              >
-                {t('git.currentBranchLabel')} <span className="text-fg">{current}</span>
-              </div>
+              {dialog.kind !== 'deleteTag' ? (
+                <div
+                  className="truncate rounded border border-line-soft bg-bg/50 px-2 py-2 text-xs text-muted"
+                  title={current}
+                >
+                  {t('git.currentBranchLabel')} <span className="text-fg">{current}</span>
+                </div>
+              ) : null}
               {['create', 'rename', 'checkoutAs'].includes(dialog.kind) ? (
                 <>
                   {['rename', 'checkoutAs'].includes(dialog.kind) && branch ? (
-                    <p className="truncate text-xs text-muted" title={branch.name}>
-                      {branch.name}
-                    </p>
+                    <div className="space-y-1">
+                      <p className="text-xs text-muted">{t('git.originalBranchName')}</p>
+                      <p
+                        className="min-w-0 break-all rounded border border-line-soft bg-bg/50 px-2 py-2 text-sm font-semibold text-accent"
+                        title={branch.name}
+                      >
+                        {branch.name}
+                      </p>
+                    </div>
                   ) : null}
                   <label className="block text-xs text-muted">
-                    {t('git.newBranchName')}
+                    {t(dialog.kind === 'create' ? 'git.newBranchName' : 'git.renameNewName')}
                     <input
-                      aria-label={t('git.newBranchName')}
+                      aria-label={t(
+                        dialog.kind === 'create' ? 'git.newBranchName' : 'git.renameNewName',
+                      )}
                       value={name}
                       onChange={(event) => setName(event.target.value)}
                       disabled={locked}
@@ -365,24 +438,56 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
                   ) : null}
                 </>
               ) : null}
-              {dialog.kind === 'delete' && branch ? (
+              {(dialog.kind === 'delete' && branch) || tag ? (
                 <>
-                  <p className="break-words text-right text-sm text-fg/80" title={branch.name}>
-                    {t('git.deleteBranchConfirm', { name: '\u0000' }).split('\u0000')[0]}
-                    <strong className="mx-1 text-md font-bold text-warning">{branch.name}</strong>
-                    {t('git.deleteBranchConfirm', { name: '\u0000' }).split('\u0000')[1]}
-                  </p>
-                  <label className="flex cursor-pointer items-center gap-2 text-sm">
-                    <Checkbox
-                      label={t('git.deleteRemoteBranch')}
-                      checked={deleteRemote}
-                      disabled={locked || branch.kind === 'remote' || !branch.upstream}
-                      onChange={setDeleteRemote}
-                    />
-                    {t('git.deleteRemoteBranch')}
-                  </label>
-                  {branch.kind === 'local' ? (
-                    <label className="flex cursor-pointer items-center gap-2 text-sm text-danger">
+                  {branch ? (
+                    <p className="break-words text-right text-sm text-fg/80" title={branch.name}>
+                      {t('git.deleteBranchConfirm', { name: '\u0000' }).split('\u0000')[0]}
+                      <strong className="mx-1 text-md font-bold text-warning">{branch.name}</strong>
+                      {t('git.deleteBranchConfirm', { name: '\u0000' }).split('\u0000')[1]}
+                    </p>
+                  ) : tag ? (
+                    <>
+                      <p className="break-words text-left text-sm text-fg/85">
+                        <EmphasizedText
+                          text={tagPrompt}
+                          emphasis={[{ value: '1', className: 'font-bold text-danger' }]}
+                        />
+                      </p>
+                      <div
+                        role="list"
+                        aria-label={t('git.graph.tagName')}
+                        className="max-h-32 overflow-y-auto rounded border border-line-soft bg-bg/50 px-3 py-2"
+                      >
+                        <div
+                          role="listitem"
+                          className="break-all text-sm font-semibold text-warning"
+                          data-tip={tagDisplayName}
+                          title={tagDisplayName}
+                        >
+                          {tagDisplayName}
+                        </div>
+                      </div>
+                    </>
+                  ) : null}
+                  {branch || (tag && (dialog.kind !== 'deleteTag' || dialog.remoteAvailable)) ? (
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-danger">
+                      <Checkbox
+                        label={t(branch ? 'git.deleteRemoteBranch' : 'git.tags.deleteRemote')}
+                        checked={deleteRemote}
+                        disabled={
+                          locked ||
+                          (branch
+                            ? branch.kind === 'remote' || !branch.upstream
+                            : tag?.kind === 'remote')
+                        }
+                        onChange={setDeleteRemote}
+                      />
+                      {t(branch ? 'git.deleteRemoteBranch' : 'git.tags.deleteRemote')}
+                    </label>
+                  ) : null}
+                  {branch?.kind === 'local' ? (
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-danger">
                       <Checkbox
                         label={t('git.forceDeleteBranch')}
                         checked={force}
@@ -395,12 +500,59 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
                 </>
               ) : null}
               {(dialog.kind === 'merge' || dialog.kind === 'rebase') && branch ? (
-                <p className="break-words text-sm leading-relaxed text-muted">
-                  {t(dialog.kind === 'merge' ? 'git.mergeConfirm' : 'git.rebaseConfirm', {
-                    branch: branch.name,
-                    current,
-                  })}
-                </p>
+                <>
+                  <div
+                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded border border-line-soft bg-bg/50 px-3 py-2"
+                    role="group"
+                    aria-label={t(titles[dialog.kind])}
+                  >
+                    <span
+                      data-branch-direction-source
+                      className="min-w-0 break-all rounded bg-accent/10 px-2 py-1 font-semibold text-accent"
+                      title={dialog.kind === 'merge' ? branch.name : current}
+                    >
+                      {dialog.kind === 'merge' ? branch.name : current}
+                    </span>
+                    <span aria-hidden="true" className="px-1 text-lg font-bold text-muted">
+                      →
+                    </span>
+                    <span
+                      data-branch-direction-target
+                      className="min-w-0 break-all rounded bg-success/10 px-2 py-1 font-semibold text-success"
+                      title={dialog.kind === 'merge' ? current : branch.name}
+                    >
+                      {dialog.kind === 'merge' ? current : branch.name}
+                    </span>
+                  </div>
+                  <p className="break-words text-sm leading-relaxed text-muted">
+                    {t(dialog.kind === 'merge' ? 'git.mergeConfirm' : 'git.rebaseConfirm', {
+                      branch: branch.name,
+                      current,
+                    })}
+                  </p>
+                  {dialog.kind === 'merge' ? (
+                    <div className="space-y-2">
+                      <label className="flex cursor-pointer items-start gap-2 text-sm text-fg">
+                        <Checkbox
+                          label={t('git.settings.mergeAutoCommit')}
+                          checked={mergeAutoCommit}
+                          disabled={locked}
+                          onChange={setMergeAutoCommit}
+                        />
+                        <span className="min-w-0">{t('git.settings.mergeAutoCommit')}</span>
+                      </label>
+                      <label className="flex cursor-pointer items-start gap-2 text-sm text-fg">
+                        <Checkbox
+                          label={t('git.settings.mergeLog')}
+                          checked={mergeLog}
+                          disabled={locked}
+                          onChange={setMergeLog}
+                        />
+                        <span className="min-w-0">{t('git.settings.mergeLog')}</span>
+                      </label>
+                    </div>
+                  ) : null}
+                </>
               ) : null}
               {dialog.kind === 'stash' ? (
                 <label className="block text-xs text-muted">
@@ -496,7 +648,7 @@ function GitDialogForm({ dialog, onClose }: { dialog: GitDialog; onClose: () => 
             {locked
               ? t('git.processing')
               : t(
-                  dialog.kind === 'delete'
+                  dialog.kind === 'delete' || dialog.kind === 'deleteTag'
                     ? 'common.delete'
                     : dialog.kind === 'identity'
                       ? 'common.save'

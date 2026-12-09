@@ -34,7 +34,7 @@ export function Checkbox({
           if (!disabled) onChange(event.target.checked)
         }}
       />
-      <Icon name="check" size={10} className="checkbox-mark" />
+      <Icon name="check" size={12} strokeWidth={2.5} className="checkbox-mark" />
     </span>
   )
 }

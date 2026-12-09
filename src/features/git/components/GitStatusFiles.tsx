@@ -5,6 +5,7 @@ import { useLocale, useT } from '../i18n'
 import { Icon } from './Icon'
 import { FileIcon, fileStatusClass } from './FileIcon'
 import { Checkbox } from './Checkbox'
+const gitFileDragType = 'application/x-gitgt-file-paths'
 export function GitStatusFiles({
   files,
   tree,
@@ -16,6 +17,7 @@ export function GitStatusFiles({
   onToggle,
   onSelectAll,
   onMenu,
+  onDropFiles,
   initialScrollTop = 0,
   onScrollPosition,
 }: {
@@ -35,11 +37,13 @@ export function GitStatusFiles({
   onToggle: (file: GitFile) => void
   onSelectAll: () => void
   onMenu: (file: GitFile, x: number, y: number, anchor?: HTMLElement) => void
+  onDropFiles: (sourceStaged: boolean, paths: string[]) => void
 }) {
   const locale = useLocale()
   const t = useT(),
     [collapsed, setCollapsed] = useState<Set<string>>(new Set()),
     [viewport, setViewport] = useState({ top: 0, height: 240 }),
+    [dropActive, setDropActive] = useState(false),
     container = useRef<HTMLDivElement>(null)
   const rows = useMemo(
     () => gitFileRows(files, tree, collapsed, locale),
@@ -90,7 +94,38 @@ export function GitStatusFiles({
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) event.currentTarget.focus({ preventScroll: true })
       }}
-      className="min-h-0 flex-1 overflow-auto"
+      onDragOver={(event) => {
+        if (disabled || !Array.from(event.dataTransfer.types).includes(gitFileDragType)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+        setDropActive(true)
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropActive(false)
+      }}
+      onDragEnd={() => setDropActive(false)}
+      onDrop={(event) => {
+        if (disabled || !Array.from(event.dataTransfer.types).includes(gitFileDragType)) return
+        event.preventDefault()
+        event.stopPropagation()
+        setDropActive(false)
+        try {
+          const payload: unknown = JSON.parse(event.dataTransfer.getData(gitFileDragType))
+          if (
+            typeof payload === 'object' &&
+            payload !== null &&
+            'sourceStaged' in payload &&
+            typeof payload.sourceStaged === 'boolean' &&
+            'paths' in payload &&
+            Array.isArray(payload.paths) &&
+            payload.paths.every((path) => typeof path === 'string')
+          )
+            onDropFiles(payload.sourceStaged, payload.paths)
+        } catch {
+          // Ignore stale or malformed drag data without disturbing the file lists.
+        }
+      }}
+      className={`min-h-0 flex-1 overflow-auto ${dropActive ? 'bg-accent/10 outline outline-1 outline-accent/40' : ''}`}
       onScroll={(event) => {
         const top = event.currentTarget.scrollTop
         onScrollPosition?.(top)
@@ -112,9 +147,29 @@ export function GitStatusFiles({
                 aria-selected={file ? selected.has(row.path) : undefined}
                 aria-expanded={!file ? !collapsed.has(row.path) : undefined}
                 tabIndex={0}
-                className={`git-file-row flex h-7 items-center gap-1 pr-2 text-xs ${selected.has(row.path) ? 'bg-row-selected' : 'hover:bg-hover'}`}
+                draggable={Boolean(file && !disabled && !conflict)}
+                className={`git-file-row flex h-7 items-center gap-1 pr-2 text-xs ${file && !disabled && !conflict ? 'cursor-grab active:cursor-grabbing' : ''} ${selected.has(row.path) ? 'bg-row-selected' : 'hover:bg-hover'}`}
                 style={{ paddingLeft: 12 + row.depth * 14 }}
                 title={row.file?.originalPath ? `${row.file.originalPath} → ${row.path}` : row.path}
+                onDragStart={(event) => {
+                  if (!file || disabled || conflict) {
+                    event.preventDefault()
+                    return
+                  }
+                  const paths = selected.has(file.path)
+                    ? files
+                        .filter(
+                          (candidate) =>
+                            selected.has(candidate.path) && !conflicts.has(candidate.path),
+                        )
+                        .map((candidate) => candidate.path)
+                    : [file.path]
+                  event.dataTransfer.effectAllowed = 'move'
+                  event.dataTransfer.setData(
+                    gitFileDragType,
+                    JSON.stringify({ sourceStaged: staged, paths }),
+                  )
+                }}
                 onMouseDown={(event) => {
                   if (!(event.target as Element).closest('button,input'))
                     event.currentTarget.focus({ preventScroll: true })

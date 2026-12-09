@@ -20,7 +20,7 @@ type Host = {
   error: (error: unknown) => void
   cancel: (fn: () => void) => void
 }
-export function cloneName(value: string): string | null {
+function cloneName(value: string): string | null {
   const text = value.trim()
   if (!text || text.length > 4096 || /[\x00-\x20]/.test(text) || text.startsWith('-')) return null
   let path: string

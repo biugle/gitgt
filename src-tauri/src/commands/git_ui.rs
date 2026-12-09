@@ -103,6 +103,18 @@ pub struct PullOptions {
     pub merge_no_ff: bool,
     pub pull_rebase: bool,
 }
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeDialogOptions {
+    pub commit: bool,
+    pub log: bool,
+}
+#[derive(Clone, Copy)]
+struct MergeOverrides {
+    commit: Option<bool>,
+    log: Option<bool>,
+    no_ff: Option<bool>,
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PullSelection {
@@ -116,6 +128,52 @@ pub struct PullSelection {
     identity: Option<GitIdentity>,
     #[serde(default)]
     options: Option<PullOptions>,
+}
+pub(super) fn pull_branch(
+    root: &str,
+    remote: &str,
+    branch: &str,
+    options: &PullOptions,
+    identity: Option<&GitIdentity>,
+) -> AppResult<String> {
+    if !super::git_config::remotes(root)?
+        .iter()
+        .any(|item| item.name == remote)
+    {
+        return Err(AppError::c("git.unknownRemote"));
+    }
+    validate_name(root, branch)?;
+    let status = read_status(Path::new(root))?;
+    if status.operation.is_some() {
+        return Err(AppError::c("git.operationInProgress"));
+    }
+    let mut args = Vec::new();
+    if let Some(identity) = identity {
+        validate_identity(identity)?;
+        args.extend([
+            "-c".into(),
+            format!("user.name={}", identity.name),
+            "-c".into(),
+            format!("user.email={}", identity.email),
+        ]);
+    }
+    args.push("pull".into());
+    args.push(if options.merge_auto_commit {
+        "--commit".into()
+    } else {
+        "--no-commit".into()
+    });
+    args.push(format!("--rebase={}", options.pull_rebase));
+    args.push(if options.merge_log {
+        "--log".into()
+    } else {
+        "--no-log".into()
+    });
+    if options.merge_no_ff {
+        args.push("--no-ff".into());
+    }
+    args.extend([remote.to_owned(), branch.to_owned()]);
+    run(root, args)
 }
 fn pull_selection(root: &Path, request: &PullSelection) -> AppResult<String> {
     let text = root.to_string_lossy();
@@ -140,13 +198,6 @@ fn pull_selection(root: &Path, request: &PullSelection) -> AppResult<String> {
     if status.operation.is_some() {
         return Err(AppError::c("git.operationInProgress"));
     }
-    if !status.changes.is_empty() || !status.staged.is_empty() || !status.conflicts.is_empty() {
-        return Err(AppError::c("git.branchDirty"));
-    }
-    let target = BranchTarget {
-        name: format!("{}/{}", request.remote, request.remote_branch),
-        kind: "remote".into(),
-    };
     if let Some(options) = &request.options {
         super::git_config::remember_project_options(
             &text,
@@ -158,7 +209,6 @@ fn pull_selection(root: &Path, request: &PullSelection) -> AppResult<String> {
             ],
         )?;
     }
-    fetch_branch(&text, &target)?;
     if current(&text)? != request.expected_current
         || read_status(root)?.head != request.expected_head
         || oid(&text, &format!("refs/heads/{}", request.local_branch))?
@@ -177,20 +227,26 @@ fn pull_selection(root: &Path, request: &PullSelection) -> AppResult<String> {
             ],
         )?;
     }
+    if current(&text)? != request.local_branch
+        || oid(&text, &format!("refs/heads/{}", request.local_branch))?
+            != request.expected_local_head
+    {
+        return Err(AppError::c("git.graphChanged"));
+    }
     let preferences = super::git_config::load_project(&text)?;
-    let mode = config(&text, "pull.rebase", false)?;
-    integrate_branch_options(
-        root,
-        &target,
-        if let Some(options) = &request.options {
-            options.pull_rebase
-        } else if mode.is_empty() {
-            preferences.pull_rebase
-        } else {
-            matches!(mode.as_str(), "true" | "merges" | "interactive")
-        },
+    let fallback = PullOptions {
+        merge_auto_commit: preferences.merge_auto_commit,
+        merge_log: preferences.merge_log,
+        merge_no_ff: preferences.merge_no_ff,
+        pull_rebase: preferences.pull_rebase,
+    };
+    let options = request.options.as_ref().unwrap_or(&fallback);
+    pull_branch(
+        &text,
+        &request.remote,
+        &request.remote_branch,
+        options,
         request.identity.as_ref(),
-        request.options.as_ref(),
     )
 }
 #[tauri::command(async)]
@@ -255,7 +311,6 @@ fn push_selection(root: &str, request: &PushSelection) -> AppResult<PushSelectio
         "-c",
         "push.followTags=false",
         "push",
-        "--atomic",
         "--porcelain",
     ]));
     let mut destinations = std::collections::HashSet::new();
@@ -381,6 +436,7 @@ pub struct DeleteSelectionResult {
 fn delete_selection(
     root: &str,
     targets: &[DeleteRef],
+    delete_remote: bool,
     force: bool,
 ) -> AppResult<DeleteSelectionResult> {
     if let Some(operation) = read_status(Path::new(root))?.operation {
@@ -394,6 +450,9 @@ fn delete_selection(
     }
     let mut seen = std::collections::HashSet::new();
     for target in targets {
+        if target.kind == "remote" && !delete_remote {
+            return Err(AppError::c("git.invalidQuery"));
+        }
         let full = full_ref(
             root,
             &BranchTarget {
@@ -416,13 +475,20 @@ fn delete_selection(
         error: None,
     };
     for target in targets {
+        let delete_upstream = if target.kind == "local" && delete_remote {
+            upstream(root, &target.name)
+                .map(|full| !seen.contains(&full))
+                .unwrap_or(false)
+        } else {
+            false
+        };
         match delete_branch(
             root,
             &BranchTarget {
                 name: target.name.clone(),
                 kind: target.kind.clone(),
             },
-            false,
+            target.kind == "remote" || delete_upstream,
             force,
         ) {
             Ok(deleted) if deleted.error.is_none() => result
@@ -445,10 +511,16 @@ pub fn git_delete_selection(
     state: State<'_, AppState>,
     root: String,
     targets: Vec<DeleteRef>,
+    delete_remote: bool,
     force: bool,
 ) -> AppResult<DeleteSelectionResult> {
     let _write = crate::state::begin_git_write()?;
-    delete_selection(&state.authorize(&root)?.to_string_lossy(), &targets, force)
+    delete_selection(
+        &state.authorize(&root)?.to_string_lossy(),
+        &targets,
+        delete_remote,
+        force,
+    )
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -925,6 +997,20 @@ fn integrate_branch_options(
     identity: Option<&GitIdentity>,
     options: Option<&PullOptions>,
 ) -> AppResult<String> {
+    let overrides = options.map(|options| MergeOverrides {
+        commit: Some(options.merge_auto_commit),
+        log: Some(options.merge_log),
+        no_ff: Some(options.merge_no_ff),
+    });
+    integrate_branch_with_overrides(root, target, rebase, identity, overrides)
+}
+fn integrate_branch_with_overrides(
+    root: &Path,
+    target: &BranchTarget,
+    rebase: bool,
+    identity: Option<&GitIdentity>,
+    overrides: Option<MergeOverrides>,
+) -> AppResult<String> {
     let root_str = root.to_string_lossy();
     let preferences = super::git_config::load_project(&root_str)?;
     current(&root_str)?;
@@ -951,36 +1037,18 @@ fn integrate_branch_options(
     } else {
         "merge".into()
     });
-    if rebase && config(&root_str, "pull.rebase", false)? == "merges" {
-        args.push("--rebase-merges".into());
-    }
     if !rebase {
         args.push("--no-edit".into());
-        if let Some(options) = options {
-            args.push(
-                if options.merge_log {
-                    "--log"
-                } else {
-                    "--no-log"
-                }
-                .into(),
-            );
-            args.push(
-                if options.merge_auto_commit {
-                    "--commit"
-                } else {
-                    "--no-commit"
-                }
-                .into(),
-            );
-            args.push(
-                if options.merge_no_ff {
-                    "--no-ff"
-                } else {
-                    "--ff"
-                }
-                .into(),
-            );
+        if let Some(options) = overrides {
+            if let Some(log) = options.log {
+                args.push(if log { "--log" } else { "--no-log" }.into());
+            }
+            if let Some(commit) = options.commit {
+                args.push(if commit { "--commit" } else { "--no-commit" }.into());
+            }
+            if let Some(no_ff) = options.no_ff {
+                args.push(if no_ff { "--no-ff" } else { "--ff" }.into());
+            }
         } else {
             if config(&root_str, "merge.log", false)?.is_empty() && preferences.merge_log {
                 args.push("--log".into());
@@ -993,6 +1061,24 @@ fn integrate_branch_options(
     args.extend(["--".into(), target]);
     run(&root_str, args)
 }
+fn integrate_branch_dialog(
+    root: &Path,
+    target: &BranchTarget,
+    identity: Option<&GitIdentity>,
+    options: MergeDialogOptions,
+) -> AppResult<String> {
+    integrate_branch_with_overrides(
+        root,
+        target,
+        false,
+        identity,
+        Some(MergeOverrides {
+            commit: Some(options.commit),
+            log: Some(options.log),
+            no_ff: None,
+        }),
+    )
+}
 #[tauri::command(async)]
 pub fn git_integrate_branch(
     state: State<'_, AppState>,
@@ -1000,9 +1086,15 @@ pub fn git_integrate_branch(
     target: BranchTarget,
     rebase: bool,
     identity: Option<GitIdentity>,
+    options: Option<MergeDialogOptions>,
 ) -> AppResult<String> {
     let _write = crate::state::begin_git_write()?;
     let root = state.authorize(&root)?;
+    if !rebase {
+        if let Some(options) = options {
+            return integrate_branch_dialog(&root, &target, identity.as_ref(), options);
+        }
+    }
     integrate_branch(&root, &target, rebase, identity.as_ref())
 }
 
@@ -1058,6 +1150,10 @@ mod selection_tests {
         assert_eq!(
             remote.git(&["rev-parse", "refs/heads/review"]).trim(),
             feature
+        );
+        assert_eq!(
+            local.git(&["rev-parse", "refs/remotes/origin/main"]).trim(),
+            base
         );
         assert_eq!(remote.git(&["rev-parse", "refs/tags/v1"]).trim(), base);
         assert_eq!(
@@ -1118,7 +1214,7 @@ mod selection_tests {
                 sha: base.clone(),
             },
         ];
-        assert!(delete_selection(repo.path(), &targets, true).is_err());
+        assert!(delete_selection(repo.path(), &targets, false, true).is_err());
         assert!(
             run_text_with_timeout(repo.path(), &["show-ref", "--verify", "refs/heads/merged"])
                 .unwrap()
@@ -1136,14 +1232,48 @@ mod selection_tests {
                 sha: feature,
             },
         ];
-        let result = delete_selection(repo.path(), &targets, false).unwrap();
+        let result = delete_selection(repo.path(), &targets, false, false).unwrap();
         assert_eq!(result.completed, ["local:merged"]);
         assert!(result.error.is_some());
         assert_eq!(
-            delete_selection(repo.path(), &targets[1..], true)
+            delete_selection(repo.path(), &targets[1..], false, true)
                 .unwrap()
                 .completed,
             ["local:unmerged"]
+        );
+    }
+    #[test]
+    fn batch_delete_does_not_delete_a_tracking_remote_twice() {
+        let remote = TestRepo::new();
+        remote.write("a", "base");
+        let base = remote.commit("base");
+        remote.git(&["branch", "feature"]);
+        let local = TestRepo::new();
+        local.git(&["remote", "add", "origin", remote.path()]);
+        local.git(&["fetch", "origin"]);
+        local.git(&["branch", "--track", "feature", "origin/feature"]);
+        let targets = [
+            DeleteRef {
+                name: "feature".into(),
+                kind: "local".into(),
+                sha: base.clone(),
+            },
+            DeleteRef {
+                name: "origin/feature".into(),
+                kind: "remote".into(),
+                sha: base,
+            },
+        ];
+        let result = delete_selection(local.path(), &targets, true, false).unwrap();
+        assert!(result.error.is_none());
+        assert_eq!(result.completed, ["local:feature", "remote:origin/feature"]);
+        assert!(
+            !run_text_with_timeout(
+                remote.path(),
+                &["show-ref", "--verify", "refs/heads/feature"]
+            )
+            .unwrap()
+            .0
         );
     }
     #[test]
@@ -1194,6 +1324,126 @@ mod selection_tests {
         }
     }
     #[test]
+    fn merge_dialog_options_match_commit_and_log_choices() {
+        for (commit, log) in [(true, true), (true, false), (false, false)] {
+            let repo = TestRepo::new();
+            repo.write("base", "base");
+            repo.commit("base");
+            repo.git(&["switch", "-c", "incoming"]);
+            repo.write("incoming", "incoming");
+            repo.commit("incoming change");
+            repo.git(&["switch", "main"]);
+            repo.write("main", "main");
+            repo.commit("main change");
+            let before = repo.git(&["rev-parse", "HEAD"]);
+            integrate_branch_dialog(
+                &repo.root,
+                &BranchTarget {
+                    name: "incoming".into(),
+                    kind: "local".into(),
+                },
+                None,
+                MergeDialogOptions { commit, log },
+            )
+            .unwrap();
+            if commit {
+                assert_ne!(repo.git(&["rev-parse", "HEAD"]), before);
+                let message = repo.git(&["log", "-1", "--format=%B"]);
+                assert_eq!(message.contains("incoming change"), log);
+            } else {
+                assert_eq!(repo.git(&["rev-parse", "HEAD"]), before);
+                assert!(repo.root.join(".git/MERGE_HEAD").is_file());
+                let message = std::fs::read_to_string(repo.root.join(".git/MERGE_MSG")).unwrap();
+                assert_eq!(message.contains("incoming change"), log);
+            }
+        }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn merge_runs_commit_hooks_and_keeps_failed_operations_recoverable() {
+        use std::os::unix::fs::PermissionsExt;
+        let repo = TestRepo::new();
+        repo.write("base", "base");
+        repo.commit("base");
+        repo.git(&["switch", "-c", "incoming"]);
+        repo.write("incoming", "incoming");
+        repo.commit("incoming change");
+        repo.git(&["switch", "main"]);
+        repo.write("main", "main");
+        repo.commit("main change");
+        let hooks = repo.root.join(".git/no-hooks");
+        std::fs::create_dir_all(&hooks).unwrap();
+        let marker = hooks.join("merge-hook-ran");
+        let hook = hooks.join("commit-msg");
+        std::fs::write(
+            &hook,
+            "#!/bin/sh\nprintf invoked > .git/no-hooks/merge-hook-ran\nexit 1\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert!(integrate_branch_dialog(
+            &repo.root,
+            &BranchTarget {
+                name: "incoming".into(),
+                kind: "local".into(),
+            },
+            None,
+            MergeDialogOptions {
+                commit: true,
+                log: true,
+            },
+        )
+        .is_err());
+        assert!(marker.is_file());
+        assert!(repo.root.join(".git/MERGE_HEAD").is_file());
+        assert_eq!(
+            super::super::git::read_status(&repo.root)
+                .unwrap()
+                .operation
+                .unwrap()
+                .kind,
+            "merge"
+        );
+    }
+    #[test]
+    fn direct_rebase_uses_plain_git_rebase_even_when_pull_preserves_merges() {
+        let repo = TestRepo::new();
+        repo.write("base.txt", "base\n");
+        repo.commit("base");
+        repo.git(&["switch", "-c", "topic"]);
+        repo.write("topic.txt", "topic\n");
+        repo.commit("topic change");
+        repo.git(&["switch", "-c", "side"]);
+        repo.write("side.txt", "side\n");
+        repo.commit("side change");
+        repo.git(&["switch", "topic"]);
+        repo.git(&["merge", "--no-ff", "--no-edit", "side"]);
+        repo.git(&["switch", "main"]);
+        repo.write("upstream.txt", "upstream\n");
+        repo.commit("upstream change");
+        repo.git(&["config", "pull.rebase", "merges"]);
+        repo.git(&["switch", "topic"]);
+
+        integrate_branch(
+            &repo.root,
+            &BranchTarget {
+                name: "main".into(),
+                kind: "local".into(),
+            },
+            true,
+            None,
+        )
+        .unwrap();
+        assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "topic");
+        assert!(repo
+            .git(&["rev-list", "--merges", "HEAD"])
+            .trim()
+            .is_empty());
+        assert!(repo.root.join("side.txt").is_file());
+        assert!(repo.root.join("topic.txt").is_file());
+    }
+    #[test]
     fn selected_pull_fetches_only_local_test_remote_and_rejects_stale_url() {
         let remote = super::super::git_test_repo::TestRepo::new();
         remote.write("base", "one");
@@ -1228,6 +1478,64 @@ mod selection_tests {
         assert_eq!(
             pull_selection(&repo.root, &request).unwrap_err().code,
             "git.graphChanged"
+        );
+    }
+    #[test]
+    fn pull_uses_git_pull_for_ahead_and_behind_rebase() {
+        let remote = super::super::git_test_repo::TestRepo::new();
+        remote.write("base", "shared");
+        remote.commit("base");
+        let local = super::super::git_test_repo::TestRepo::new();
+        local.git(&["remote", "add", "origin", remote.path()]);
+        local.git(&["fetch", "origin"]);
+        local.git(&["reset", "--hard", "origin/main"]);
+
+        local.write("local-only", "ahead");
+        let local_commit = local.commit("local ahead");
+        remote.write("remote-only", "behind");
+        let remote_commit = remote.commit("remote behind");
+        local.git(&["fetch", "origin"]);
+        assert_eq!(
+            local
+                .git(&["rev-list", "--left-right", "--count", "HEAD...origin/main"])
+                .split_whitespace()
+                .collect::<Vec<_>>(),
+            ["1", "1"]
+        );
+        assert_ne!(local_commit, remote_commit);
+
+        pull_branch(
+            local.path(),
+            "origin",
+            "main",
+            &PullOptions {
+                merge_auto_commit: true,
+                merge_log: true,
+                merge_no_ff: false,
+                pull_rebase: true,
+            },
+            None,
+        )
+        .unwrap();
+
+        assert!(local.root.join("local-only").is_file());
+        assert!(local.root.join("remote-only").is_file());
+        assert_eq!(
+            local
+                .git(&["rev-list", "--left-right", "--count", "HEAD...origin/main"])
+                .split_whitespace()
+                .collect::<Vec<_>>(),
+            ["1", "0"]
+        );
+        assert_eq!(
+            local.git(&["log", "-1", "--format=%s"]).trim(),
+            "local ahead"
+        );
+        assert_eq!(
+            local
+                .git(&["rev-list", "--count", "--merges", "HEAD"])
+                .trim(),
+            "0"
         );
     }
 }

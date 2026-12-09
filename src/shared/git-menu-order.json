@@ -125,6 +125,10 @@
     "separator": true
   },
   {
+    "id": "git:command-history",
+    "key": "command_history"
+  },
+  {
     "id": "git:git-settings",
     "key": "git_settings"
   }
