@@ -22,3 +22,4 @@
 - Add an on-demand per-project command history from the Git menu, project-title menu and workspace status bar. Show the latest 30 user-initiated Git operations, excluding UI refreshes, their silent reads and scheduled background fetch. Use the configured date format, a compact operation badge and denser output styling; place the highlighted history entry above Git configuration in both menus. Cap and redact recorded process data.
 - Distinguish the comfortable history density with a line-spacing icon instead of the fullscreen icon.
 - Remove confirmed unused path helpers, stale exports and orphaned header controls without changing active workflows.
+- Make disposable Git tests return to the branch Git actually initialized, so CI does not depend on the runner's `init.defaultBranch`.

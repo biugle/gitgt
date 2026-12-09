@@ -587,3 +587,13 @@ file, dead helpers and orphaned header controls were removed without changing ac
 
 Per the user's instruction, no additional UI walkthrough or target installer/upgrade acceptance was
 run during this release gate. This record covers source/build evidence only, not a new native GUI pass.
+
+## Version 0.1.9 cross-platform Rust test follow-up — 2026-12-09
+
+The first tag workflow passed preparation, source checks and Rust compilation, but the macOS and
+Windows jobs failed the same isolated stash/merge test: it switched to a hard-coded `main` even though
+those runners initialized the disposable repository on a different default branch. The test now
+captures the branch created by `git init` and switches back to that exact ref. The complete Rust suite
+passed locally with `init.defaultBranch=master` forced for child Git processes (195 passed, 6 opt-in
+tests ignored), exercising the CI-specific case. The original tag workflow did not reach packaging or
+publication; target rerun evidence is pending.

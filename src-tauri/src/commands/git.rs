@@ -4204,10 +4204,11 @@ mod tests {
         let repo = TestRepo::new();
         repo.write("shared.txt", "base\n");
         repo.commit();
+        let initial_branch = repo.git(&["branch", "--show-current"]);
         repo.git(&["switch", "-c", "incoming"]);
         repo.write("shared.txt", "incoming\n");
         repo.commit();
-        repo.git(&["switch", "main"]);
+        repo.git(&["switch", initial_branch.trim()]);
         repo.write("shared.txt", "current\n");
         repo.commit();
         let (ok, _) = run_text(repo.path(), &["merge", "incoming"]).unwrap();
