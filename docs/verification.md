@@ -595,5 +595,7 @@ Windows jobs failed the same isolated stash/merge test: it switched to a hard-co
 those runners initialized the disposable repository on a different default branch. The test now
 captures the branch created by `git init` and switches back to that exact ref. The complete Rust suite
 passed locally with `init.defaultBranch=master` forced for child Git processes (195 passed, 6 opt-in
-tests ignored), exercising the CI-specific case. The original tag workflow did not reach packaging or
-publication; target rerun evidence is pending.
+tests ignored), exercising the CI-specific case. Retry workflow [#16](https://github.com/biugle/gitgt/actions/runs/48305177275)
+passed preparation, source checks, Windows x64, macOS Universal and publication. The `v0.1.9` Latest
+release is public with 18 assets. This confirms CI packaging/signature/publication gates; it does not
+replace interactive installation or upgrade acceptance on each target OS.
