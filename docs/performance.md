@@ -15,6 +15,12 @@ Welcome and settings do not instantiate Git pages. The settings renderer and its
 
 Git history is paged with a retained-page ceiling, and changed-file/diff/process output uses bounded limits from the migrated native feature. Writes serialize and validate arguments. Large requests expose truncation or pagination instead of silently retaining unlimited output. Git children are cancelled or waited when abandoned. No idle status polling, permanent watcher or background worker is introduced. The explicit active-project refresh option defaults on. A completion-scheduled timeout runs every 5–3600 seconds only while the active view is visible/focused and Git is idle; disposal cancels it.
 
+Explicit Fetch keeps the busy state until the remote ref snapshot is refreshed. It skips the unrelated
+working-tree status read and does not start an early history load. Pull refreshes status and refs
+concurrently. Requested history refreshes wait for those snapshots, avoiding an early graph request
+against stale refs followed by a second request against fresh refs. A changed branch snapshot already
+requests that refresh; unchanged refs use one fallback so tag-only Fetch changes remain visible.
+
 ## Shell resources
 
 - Official window/updater bridges load on demand. Updates register only when configured for releases; the automatic-check preference defaults on for configured releases and checks run at most once per startup/day, never on an interval.
@@ -36,7 +42,7 @@ Website CSS, screenshots, downloadable packages and docs never enter the desktop
 
 ## Measurements
 
-Measure production builds, not Vite/HMR/debug binaries. Include native process and OS WebView helpers when reporting app memory; native RSS alone does not include the WebView. Record baseline, active-repository and post-close states with the platform and data size. Compressed bundle bytes do not determine GPU/WebView allocations. Do not reuse reference-project measurements as GitGT results.
+Measure release artifact budgets on production builds, not Vite/HMR/debug binaries. When diagnosing a user's Dev slowdown, reproduce with source Dev and report that environment separately from packaged startup. Include native process and OS WebView helpers when reporting app memory; native RSS alone does not include the WebView. Record baseline, active-repository and post-close states with the platform and data size. Compressed bundle bytes do not determine GPU/WebView allocations. Do not reuse reference-project measurements as GitGT results. For Windows source-Dev diagnosis, follow the [Windows performance checklist](windows-performance-checklist.md), which separates Git, input, paint, automation-capture and host-load timings and keeps Git mutations in isolated repositories.
 
 Build caches are local optimization only. The product never depends on another checkout, machine-specific path or symlinked node_modules. Source native portability does not prove corresponding OS installer/update acceptance.
 
@@ -128,11 +134,34 @@ The streaming Git runner no longer starts taskkill after an already-exited Windo
 Cancellation, timeout and early-stop still terminate live process trees; Unix helper cleanup remains.
 History queries read remote names without spawning get-url for every source. A jump to an exact SHA
 in the current fully loaded query scrolls resident rows directly; changed queries and nonresident
-commits keep cancellable native location and the same filter fallback. The short bounded presentation handoff below is independent of authoritative Git reads. This source review identifies redundant process launches, not proof of a
-Windows memory leak or measured latency; target profiling still needs that Windows machine.
+commits keep cancellable native location and the same filter fallback. The short bounded presentation handoff below is independent of authoritative Git reads. The source review also identified redundant Git process launches.
+
+The Windows source Dev session measured ordinary Git process startup at about 100 ms (`git --version`
+median, three runs). On a 35-commit repository with 12 working changes, the exact porcelain status
+command took 240–372 ms across five direct runs. GUI activation also showed the optional background
+Fetch setting the app-wide busy state: toolbar actions were disabled until the remote request ended.
+That request now stays quiet without locking the workspace; explicit Fetch keeps its progress state.
+Identity loading batches name/email by local, global and effective config scope (six Git launches to
+three), and attached branch loading takes its current name from the already-read ref snapshot (two
+launches to one). Detached and unborn repositories retain the `rev-parse` fallback. These measurements
+are Windows-only evidence; this host cannot provide an interactive macOS comparison.
+
+On the user's ds-web history workspace (about 32k reachable commits; no writes during these selection and size-query measurements), a cold selected-row preview
+measured 118 ms for the changed-file query, 341 ms median for two sequential cat-file size checks,
+and 134 ms median for the patch query. The row-selection input returned in about 121 ms while the
+native reads were still pending, so this wait was Git child-process startup rather than a blocked
+WebView. The size guard now checks the selected blob and parent with one NUL-delimited cat-file batch
+process; a five-run direct measurement was 196.5 ms median, about 145 ms less than the previous pair.
+Git versions without -Z retain the prior per-object path. These command timings isolate subprocess
+work; they are not frame or total interaction benchmarks.
 
 The Actions runner also skips Windows tree termination after a confirmed normal exit. Explicit
 stop still terminates a running script, and Unix descendant cleanup remains unchanged.
+
+Windows Git/read-job cancellation rechecks the owned child handle before asking `taskkill` to terminate
+its tree, and discards the helper's standard streams. Normal exit racing with cancellation no longer
+starts a redundant process or writes PID-not-found noise into the Dev terminal; live children still
+receive explicit tree termination.
 
 ## History navigation and tab-return cost
 

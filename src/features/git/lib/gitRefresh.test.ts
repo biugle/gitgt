@@ -6,6 +6,8 @@ import { useWorkspace } from '../store/workspace'
 import { gitGraphJumpTargets, gitGraphFollowTargets } from './gitGraphState'
 import { useUi } from '../store/ui'
 const actualRefresh = useGit.getState().refresh
+const actualLoadBranches = useGit.getState().loadBranches
+const actualBump = useTabs.getState().bump
 const root = '/test/ref-refresh'
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -18,6 +20,10 @@ afterEach(() => {
   useGit.getState().forget(root)
   useGit.getState().forget(`${root}/other`)
   vi.restoreAllMocks()
+  // Zustand replaces its state object on updates, so restored spies may still be
+  // present on the current snapshot. Explicitly restore methods used by this file.
+  useGit.setState({ refresh: actualRefresh, loadBranches: actualLoadBranches })
+  useTabs.setState({ bump: actualBump })
 })
 
 it('coalesces forced branch refreshes behind an older read and awaits the fresh snapshot', async () => {
@@ -183,6 +189,160 @@ it('reloads history after background fetch even when only tag metadata changed',
   expect(bump).toHaveBeenCalledWith(root)
   expect(useGit.getState().branches[root]).toBe(branches)
   expect(useGit.getState().busy).toBeNull()
+})
+it('keeps the workspace interactive while an optional background fetch is pending', async () => {
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Refresh', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, indexPending: {} })
+  let finishFetch!: (value: string) => void
+  const pendingFetch = new Promise<string>((resolve) => {
+    finishFetch = resolve
+  })
+  vi.spyOn(api, 'gitFetch').mockReturnValue(pendingFetch)
+  vi.spyOn(api, 'gitBranches').mockResolvedValue({ current: 'main', detached: false, branches: [] })
+  vi.spyOn(useGit.getState(), 'refresh').mockResolvedValue(undefined)
+
+  const fetch = useGit.getState().fetch(root, true)
+  await vi.waitFor(() => expect(api.gitFetch).toHaveBeenCalledOnce())
+  expect(useGit.getState().busy).toBeNull()
+  finishFetch('')
+  await fetch
+  expect(useGit.getState().busy).toBeNull()
+})
+it('keeps explicit Fetch progress through ref refresh without rereading worktree status', async () => {
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Refresh', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, indexPending: {} })
+  let finishFetch!: (value: string) => void
+  const pendingFetch = new Promise<string>((resolve) => {
+    finishFetch = resolve
+  })
+  const branchesRead = deferred<void>()
+  vi.spyOn(api, 'gitFetch').mockReturnValue(pendingFetch)
+  const refresh = vi.spyOn(useGit.getState(), 'refresh').mockResolvedValue(undefined)
+  const loadBranches = vi
+    .spyOn(useGit.getState(), 'loadBranches')
+    .mockReturnValue(branchesRead.promise)
+
+  const fetch = useGit.getState().fetch(root)
+  await vi.waitFor(() => expect(api.gitFetch).toHaveBeenCalledOnce())
+  expect(useGit.getState().busy).toBe('fetch')
+  finishFetch('')
+  await vi.waitFor(() => expect(loadBranches).toHaveBeenCalledWith(root, true))
+  expect(refresh).not.toHaveBeenCalled()
+  expect(useGit.getState().busy).toBe('fetch')
+  branchesRead.resolve()
+  await fetch
+  expect(useGit.getState().busy).toBeNull()
+})
+
+it('refreshes Fetch history once after updated remote refs are loaded', async () => {
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Refresh', isGitRepo: true }],
+    activeRootId: root,
+  })
+  const before: GitBranches = { current: 'main', detached: false, branches: [] }
+  const after: GitBranches = {
+    ...before,
+    branches: [
+      {
+        name: 'origin/main',
+        kind: 'remote',
+        sha: 'b'.repeat(40),
+        current: false,
+        upstream: '',
+        ahead: 0,
+        behind: 0,
+        time: 2,
+        subject: 'remote update',
+      },
+    ],
+  }
+  useGit.setState({
+    busy: null,
+    indexPending: {},
+    branches: { [root]: before },
+    branchesAt: {},
+    branchesLoading: {},
+  })
+  useTabs.setState({ diffEpoch: { [root]: 0 } })
+  vi.spyOn(api, 'gitFetch').mockResolvedValue('')
+  vi.spyOn(api, 'gitBranches').mockResolvedValue(after)
+  const refresh = vi.spyOn(useGit.getState(), 'refresh')
+  const bump = vi.spyOn(useTabs.getState(), 'bump')
+
+  await useGit.getState().fetch(root)
+
+  expect(refresh).not.toHaveBeenCalled()
+  expect(useGit.getState().branches[root]).toBe(after)
+  expect(bump).toHaveBeenCalledOnce()
+  expect(bump).toHaveBeenCalledWith(root)
+})
+
+it('refreshes Pull status and invalidates history once when branch refs change', async () => {
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Refresh', isGitRepo: true }],
+    activeRootId: root,
+  })
+  const before: GitBranches = {
+    current: 'main',
+    detached: false,
+    branches: [
+      {
+        name: 'main',
+        kind: 'local',
+        sha: 'a'.repeat(40),
+        current: true,
+        upstream: 'origin/main',
+        ahead: 0,
+        behind: 0,
+        time: 1,
+        subject: 'before pull',
+      },
+    ],
+  }
+  const after: GitBranches = {
+    ...before,
+    branches: [{ ...before.branches[0], sha: 'b'.repeat(40), time: 2, subject: 'after pull' }],
+  }
+  const status: GitStatus = {
+    isRepo: true,
+    branch: 'main',
+    head: 'b'.repeat(40),
+    ahead: 0,
+    behind: 0,
+    staged: [],
+    changes: [],
+    untracked: [],
+    conflicts: [],
+    operation: null,
+    pendingMessage: '',
+    error: null,
+  }
+  useGit.setState({
+    busy: null,
+    indexPending: {},
+    branches: { [root]: before },
+    branchesAt: {},
+    branchesLoading: {},
+    statuses: { [root]: status },
+    refresh: actualRefresh,
+  })
+  vi.spyOn(api, 'gitPull').mockResolvedValue('')
+  const readStatus = vi.spyOn(api, 'gitStatus').mockResolvedValue(status)
+  vi.spyOn(api, 'gitBranches').mockResolvedValue(after)
+  const bump = vi.spyOn(useTabs.getState(), 'bump')
+
+  await useGit.getState().pull(root)
+
+  expect(readStatus).toHaveBeenCalledOnce()
+  expect(api.gitBranches).toHaveBeenCalledOnce()
+  expect(bump).toHaveBeenCalledOnce()
+  expect(bump).toHaveBeenCalledWith(root)
 })
 it('uses one confirmed reset-and-return flow for Reset All and includes untracked files', async () => {
   useWorkspace.setState({

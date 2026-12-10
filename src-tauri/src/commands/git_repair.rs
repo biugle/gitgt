@@ -1,8 +1,9 @@
 //! Diagnosis is read-only. Cleanup re-scans known Git locks and matches their exact fingerprints.
 use super::{git, git_config};
+#[cfg(not(windows))]
+use crate::proc;
 use crate::{
     error::{AppError, AppResult},
-    proc,
     state::AppState,
 };
 use serde::{Deserialize, Serialize};

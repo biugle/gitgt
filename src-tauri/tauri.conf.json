@@ -20,11 +20,10 @@
         "minHeight": 600,
         "center": true,
         "resizable": true,
-        "decorations": true,
-        "dragDropEnabled": false,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
-        "trafficLightPosition": { "x": 16, "y": 16 }
+        "decorations": false,
+        "transparent": true,
+        "backgroundColor": "#00000000",
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -33,7 +32,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"],
+    "targets": ["nsis"],
     "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",

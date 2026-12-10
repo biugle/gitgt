@@ -10,24 +10,80 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
-The latest completed local gate on 2026-12-09 (0.1.8 working tree) passed 85 frontend suites / 308 cases,
-31 script cases and 180 native tests; six existing opt-in native cases remain ignored. The five
-explicitly enabled large-history cases plus the opt-in OpenPGP acceptance remain outside the ordinary
-gate. The 0.1.5 acceptance separately passed all five on a synthetic 1000-commit / 5002-ref / 2001-tag
-fixture and passed OpenPGP signing in an isolated temporary keyring. These six extra cases are not
-counted among the 180 passing native tests. The first-release regression also reran all five successfully
+The latest completed local gate on 2026-12-09 (v0.1.9) passed 90 frontend suites / 331 tests,
+37 script tests and 185 native tests; five existing conditional native cases remain ignored. Five
+large-history cases and OpenPGP acceptance remain outside the ordinary gate. The 0.1.5 acceptance
+separately passed all five on a synthetic 1000-commit / 5002-ref / 2001-tag fixture and passed OpenPGP
+signing in an isolated temporary keyring. The first-release regression also reran all five successfully
 against an isolated 7438-ref / 1951-tag copy, without mutating the source repository. Private raw logs
 remain outside published source.
 
 | Resource                      | Measured bytes | Approved ceiling |
 | ----------------------------- | -------------: | ---------------: |
-| Desktop startup JS/CSS gzip   |         32,760 |           32,768 |
-| Complete desktop JS/CSS gzip  |        400,044 |          524,288 |
+| Desktop startup JS/CSS gzip   |         32,774 |           39,936 |
+| Complete desktop JS/CSS gzip  |        408,914 |          524,288 |
 | Website JS/CSS gzip           |         43,572 |           49,152 |
 | Six reviewed Demo screenshots |        514,234 |        1,048,576 |
 
 These are compressed resource sizes, not process memory measurements. Re-run the production gate
 for the exact release commit; CI runs it on every release target before publication.
+
+The disposable Git acceptance fixture keeps its bare local origin isolated from network remotes.
+When Git is configured with `safe.bareRepository=explicit`, access that owned bare directory with
+`git --git-dir=<path>`; do not weaken user-level bare-repository trust to prepare a fixture.
+
+## Windows source development
+
+Start the application from the current source with `pnpm app:dev`; a prebuilt installer does not verify
+the working tree. Native commands require the Node range in `package.json` and its pinned pnpm version.
+Tauri also launches the frontend through a nested `pnpm dev`, so the caller and child must resolve the
+same Node runtime. `scripts/native.mjs` checks the running Node/pnpm pair before `configure` can rewrite
+host-specific Tauri metadata, then puts the validated Node directory first in the child `PATH`.
+On Windows, `pnpm.ps1` and `pnpm.cmd` can invoke the `node.exe` beside the launcher, even when another
+Node directory appears earlier in `PATH`. Check `where.exe node`, `where.exe pnpm`, and their versions;
+use Corepack through the intended Node runtime or keep the launcher and Node installation aligned.
+The x64 linker is resolved from `VCToolsInstallDir\bin\Hostx64\x64` first, then from `PATH`; the
+Windows SDK `rc.exe` is resolved from `WindowsSdkDir\bin\WindowsSDKVersion\x64`. Both directories
+are added to the child `PATH`. Some valid VS 2022 installations expose the toolchain variables
+without adding their tools to `PATH`.
+Use nvm or another version manager if needed; adding Node only to pnpm's launcher runtime does not
+make it available to Tauri's nested `pnpm dev` process.
+
+Windows Rust builds need Visual Studio 2022 Build Tools with the C++ x64 tools and a Windows SDK.
+Launch `pnpm app:dev` from an x64 Native Tools prompt or after calling `VsDevCmd.bat -arch=x64`;
+`VCToolsInstallDir`, `WindowsSdkDir`, and `WindowsSDKVersion` must resolve to installed toolchains. If a check fails, compare
+`node --version`, `pnpm --version`, `where.exe node` and `where.exe pnpm` before retrying. A host-specific
+`src-tauri/tauri.conf.json` diff after a successful `configure` is generated platform metadata; review
+it separately from product/source changes.
+
+The Rust test command uses four test threads. Native cases spawn local Git processes and isolated repos;
+the default high-core Windows test parallelism saturated process and disk I/O enough to trip the same
+20-second read deadline under test, even though the large-reference cases passed individually. This
+test-runner cap keeps those fixtures representative without weakening the application timeout.
+
+### Windows source runtime smoke
+
+The verified source session used `pnpm app:dev`, not an installer. Vite became ready in 556 ms and
+the incremental native Dev build completed in 13.36 seconds. In the running app, a disposable
+37-commit repository loaded its history, two local branches, status and diff. Switching to
+`feature/windows-check` completed in 840 ms and preserved the existing modified and untracked files.
+Creating a local tag completed in 460 ms (exit code 0). Manual Fetch against that fixture's local bare
+origin completed in 909 ms, followed by `remote set-head` in 239 ms (both exit code 0); no network
+remote was used. Settings appearance, general and configuration pages loaded. Observed native-process
+RSS while the repository was open ranged from 95.4–102.6 MB; this excludes WebView2 helper processes.
+
+The first status/history screen captures took 523–552 ms through the computer-use screenshot and
+accessibility pipeline; the content was complete on the next capture. Those figures include capture
+overhead and are not UI frame or standalone interaction latency. This host has no comparable macOS
+run, so Windows-to-Mac parity remains unmeasured. Use the process counts and Git timings in
+[performance](performance.md) as evidence for reduced startup overhead, not as a claimed end-to-end
+percentage improvement.
+
+After the complete source gate passed, the final Windows source restart again used Node 24.22.3,
+pnpm 10.20.0 and VS 2022 Build Tools 17.14.46 x64. Vite was ready in 490 ms and the incremental
+native Dev build completed in 7.79 seconds. The visible `GitGT Dev` welcome screen displayed version
+0.1.9 and 47.2 MB native-process RSS (excluding WebView2); the source Dev window remains open for
+human acceptance.
 
 ## Actual Git regression
 
@@ -599,3 +655,69 @@ tests ignored), exercising the CI-specific case. Retry workflow [#16](https://gi
 passed preparation, source checks, Windows x64, macOS Universal and publication. The `v0.1.9` Latest
 release is public with 18 assets. This confirms CI packaging/signature/publication gates; it does not
 replace interactive installation or upgrade acceptance on each target OS.
+
+## Windows Dev post-restart smoke recheck — 2026-12-10
+
+Started the source Dev app with `corepack pnpm app:dev` (Node 24.22.3, project-pinned pnpm 10.20.0,
+and the VS 2022 x64 Build Tools environment); this was not an installed package. Reopened the isolated
+acceptance repository and confirmed all 35 history entries, commit metadata, changed-file list and
+patch render. Selecting another commit showed the explicit file/diff loading state in the immediate
+capture; a capture after a 1-second wait showed the file list and patch populated. The automation
+captures include their own overhead and are not frame-timing measurements. The app remained
+interactive while switching commits.
+
+After selecting a multi-file release commit, the Dev process tree contained the native app and six
+WebView2 processes. Working set/private bytes were 557.4/292.3 MB at the first sample and 552.7/287.5
+MB after 30 seconds idle; the native process changed from 52.8/27.4 MB to 53.0/27.5 MB. This short,
+idle, point-in-time sample showed no continuing growth, but does not prove the absence of a long-term
+leak. It is a Windows host observation and has no same-machine macOS comparison.
+
+## Windows large-repository follow-up and full source gate — 2026-12-10
+
+The complete sequential `corepack pnpm verify` passed: 90 frontend suites / 334 tests, 37 script tests,
+and 186 native tests passed with five opt-in history-fixture tests ignored. Rust formatting/checks,
+desktop and website builds, and their budgets passed. Desktop startup JS/CSS gzip was 32,770 / 39,936
+bytes and total runtime JS/CSS was 409,286 / 524,288 bytes; website JS/CSS gzip was 43,572 / 49,152
+bytes with screenshots at 514,234 / 1,048,576 bytes. The Windows regression confirms that an exited
+child is not sent to process-tree termination. Git tree cleanup no longer launches `taskkill` after
+the owned child has exited, and its output is suppressed. The site build still reports Vite native
+config warnings for extensionless imports and JSON import attributes; the build and budgets pass.
+
+On this host (13th Gen i5-13500H, 16 logical processors, 15.5 GiB visible RAM), available memory was
+1.5 GiB and CPU load 83% while the first source-gate run and Dev were active; after stopping Dev and
+finishing verification, a later sample showed 2.7 GiB available and 40% CPU load. These are system
+snapshots, not a controlled hardware benchmark. A read-only walk of an already-open large repository
+showed 32k reachable commits and 5.5k refs; status took about 1.1 seconds, ref enumeration 2.8 seconds,
+and a full history count 5.5 seconds during the loaded sample. Selecting a visible history row returned
+from UI input in 118 ms, the following accessibility capture took 227 ms, and file/diff content was
+present in the capture after a 1-second wait. Those are automation timings, not frame timings or a
+macOS comparison. A Pull on that highly divergent branch ended after 25.5 seconds in a paused rebase
+while replaying 225 commits; this is Git/network/integration work, distinct from history rendering.
+The app's short process samples do not establish a long-term no-leak guarantee.
+
+## Windows ds-web interaction follow-up — 2026-12-10
+
+Rechecked the running source Dev window on the user's `ds-web` repository. The visible history page
+showed the commit table, branch graph, selected commit metadata, changed-file list and diff. Selecting
+`8e7d800c` and `53c5e52e` populated their file and diff panes; returning to `ada115e1` restored its
+five-file view. The Windows input calls returned in 116–129 ms for history rows and 140 ms for the
+File Status navigation. Accessibility snapshots take about 211 ms and can capture the previous
+selection while the new native Git read is pending; a later screenshot showed the new commit's file
+and diff content. Screenshots take about 1.3 seconds to capture and are not paint-time measurements.
+The project remained interactive. These observations do not provide frame-time data or a same-machine
+macOS comparison.
+
+A separate 30-second idle sample of this Dev process tree (native app plus six WebView2 processes)
+was 579.7 to 579.0 MB working set and 297.8 to 296.7 MB private bytes; native working set was
+65.6 to 65.5 MB. Tree CPU increased by 1.4 seconds. At a later system snapshot, CPU samples ranged
+from 7.4% to 15.6% with 2.0 GiB free RAM on this 16-logical-processor, 15.5-GiB host. This shows no
+growth during the short idle sample; it cannot rule out a longer-term leak. Earlier source-gate
+contention reached 83% CPU and 1.5 GiB free RAM, so measurements taken while building should not be
+compared directly with the idle UI sample.
+
+The Pull experiment stopped with a rebase paused after one todo command and 224 remaining. The saved
+rebase original tip matched `refs/heads/test`, and the working tree was clean with no unmerged paths.
+The experiment was then aborted to restore the exact pre-Pull tip (`9bddca49`); final status is clean
+on `test`, still 257 commits ahead and 3038 behind `origin/test`. No user file changes were present
+or discarded. A successful Pull on this deeply divergent user branch remains unverified; use a
+disposable repository for Git integration acceptance. The Dev window is open on History.

@@ -18,6 +18,15 @@ def git(root, *arguments):
     )
 
 
+def git_bare(root, *arguments):
+    """Address an owned bare repository explicitly without weakening Git trust settings."""
+    return subprocess.check_output(
+        ["git", "--git-dir", str(root), *arguments],
+        env=dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0"),
+        stderr=subprocess.PIPE,
+    )
+
+
 def digest_file(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -60,11 +69,11 @@ def prepare(source):
             check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             env=dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0"),
         )
-        git(origin, "remote", "remove", "origin")
+        git_bare(origin, "remote", "remove", "origin")
         (origin / "gitgt-acceptance-no-hooks").mkdir()
-        git(origin, "config", "--local", "core.hooksPath", str(origin / "gitgt-acceptance-no-hooks"))
-        git(origin, "config", "--local", "protocol.allow", "never")
-        git(origin, "config", "--local", "protocol.file.allow", "always")
+        git_bare(origin, "config", "--local", "core.hooksPath", str(origin / "gitgt-acceptance-no-hooks"))
+        git_bare(origin, "config", "--local", "protocol.allow", "never")
+        git_bare(origin, "config", "--local", "protocol.file.allow", "always")
         repository.mkdir()
         if sys.platform == "darwin":
             subprocess.run(["cp", "-cR", str(origin), str(repository / ".git")], check=True)

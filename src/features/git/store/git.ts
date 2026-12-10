@@ -61,10 +61,12 @@ export async function branchMutation(
   root: string,
   action: string,
   run: () => Promise<unknown>,
-  worktree = false,
+  bumpGraph = false,
+  refreshStatus = true,
 ): Promise<boolean> {
   const git = useGit.getState()
   if (git.busy) return false
+  const graphEpoch = useTabs.getState().diffEpoch[root] ?? 0
   git.setBusy(action)
   try {
     await waitForIndexQueue(root)
@@ -77,8 +79,11 @@ export async function branchMutation(
   } finally {
     if (open(root)) {
       git.invalidateBranches(root)
-      if (worktree) useTabs.getState().bump(root)
-      await Promise.allSettled([git.refresh(root, true), git.loadBranches(root, true)])
+      const refreshes = [git.loadBranches(root, true)]
+      if (refreshStatus) refreshes.push(git.refresh(root, true))
+      await Promise.allSettled(refreshes)
+      if (bumpGraph && (useTabs.getState().diffEpoch[root] ?? 0) === graphEpoch)
+        useTabs.getState().bump(root)
     }
     git.setBusy(null)
   }
@@ -667,7 +672,6 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   fetch: async (root, quiet = false) => {
     if (quiet) {
       if (get().busy || get().isIndexPending(root)) return
-      get().setBusy('fetch')
       try {
         await api.gitFetch(root, undefined, true)
         const before = useTabs.getState().diffEpoch[root] ?? 0
@@ -677,10 +681,8 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
           useTabs.getState().bump(root)
       } catch {
         /* Optional background fetch retains no error state. */
-      } finally {
-        get().setBusy(null)
       }
-    } else await branchMutation(root, 'fetch', () => api.gitFetch(root), true)
+    } else await branchMutation(root, 'fetch', () => api.gitFetch(root), true, false)
   },
   forcePush: (root) => branchMutation(root, 'force-push', () => api.gitForcePush(root)),
   fetchBranch: (root, target) =>

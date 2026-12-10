@@ -18,6 +18,12 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     cmd
 }
 
+/// A process-tree kill is still useful if `try_wait` itself fails, but an exited PID must never be
+/// handed to taskkill: Windows may have already reused that PID for an unrelated child.
+pub fn may_still_be_running(child: &mut std::process::Child) -> bool {
+    !matches!(child.try_wait(), Ok(Some(_)))
+}
+
 /// Add "no console popup" to an already built Command (for cases that wire up their own pipes)
 pub fn hide_console(cmd: &mut Command) {
     #[cfg(windows)]
@@ -28,5 +34,20 @@ pub fn hide_console(cmd: &mut Command) {
     #[cfg(not(windows))]
     {
         let _ = cmd;
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::{command, may_still_be_running};
+
+    #[test]
+    fn exited_child_is_not_sent_to_windows_tree_termination() {
+        let mut child = command("cmd.exe")
+            .args(["/C", "exit", "0"])
+            .spawn()
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+        assert!(!may_still_be_running(&mut child));
     }
 }

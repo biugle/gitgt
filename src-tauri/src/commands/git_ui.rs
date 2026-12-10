@@ -602,6 +602,47 @@ fn config(root: &str, key: &str, global: bool) -> AppResult<String> {
         String::new()
     })
 }
+struct ConfigIdentity {
+    name: String,
+    email: String,
+    has_local_identity: bool,
+}
+fn config_identity(root: &str, scope: Option<&str>) -> AppResult<ConfigIdentity> {
+    // Windows process startup dominates these tiny lookups; read both keys per scope together.
+    let mut args = vec!["config"];
+    if let Some(scope) = scope {
+        args.push(scope);
+    }
+    args.extend([
+        "--includes",
+        "--null",
+        "--get-regexp",
+        r"^user\.(name|email)$",
+    ]);
+    let (ok, output) = run_text_with_timeout(root, &args)?;
+    let mut identity = ConfigIdentity {
+        name: String::new(),
+        email: String::new(),
+        has_local_identity: false,
+    };
+    if !ok {
+        return Ok(identity);
+    }
+    for entry in output.split('\0') {
+        let Some((key, value)) = entry.split_once('\n') else {
+            continue;
+        };
+        let value = value.trim().to_owned();
+        if key.eq_ignore_ascii_case("user.name") {
+            identity.name = value;
+            identity.has_local_identity = true;
+        } else if key.eq_ignore_ascii_case("user.email") {
+            identity.email = value;
+            identity.has_local_identity = true;
+        }
+    }
+    Ok(identity)
+}
 fn run(root: &str, args: Vec<String>) -> AppResult<String> {
     let refs: Vec<_> = args.iter().map(String::as_str).collect();
     let (ok, text) = run_with_timeout(root, &refs, NET_TIMEOUT)?;
@@ -736,24 +777,19 @@ fn upstream(root: &str, name: &str) -> AppResult<String> {
 }
 
 pub(super) fn read_identity(root: &str) -> AppResult<GitIdentityInfo> {
-    let local_name = run_text_with_timeout(
-        root,
-        &["config", "--local", "--includes", "--get", "user.name"],
-    )?;
-    let local_email = run_text_with_timeout(
-        root,
-        &["config", "--local", "--includes", "--get", "user.email"],
-    )?;
+    let local = config_identity(root, Some("--local"))?;
+    let global = config_identity(root, Some("--global"))?;
+    let effective = config_identity(root, None)?;
     Ok(GitIdentityInfo {
         global: GitIdentity {
-            name: config(root, "user.name", true)?,
-            email: config(root, "user.email", true)?,
+            name: global.name,
+            email: global.email,
         },
         effective: GitIdentity {
-            name: config(root, "user.name", false)?,
-            email: config(root, "user.email", false)?,
+            name: effective.name,
+            email: effective.email,
         },
-        use_global: !local_name.0 && !local_email.0,
+        use_global: !local.has_local_identity,
     })
 }
 #[tauri::command(async)]

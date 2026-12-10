@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, Cursor, Read, Write},
     process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -195,6 +195,8 @@ fn isolate(command: &mut Command) {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
+    #[cfg(not(unix))]
+    let _ = command;
 }
 fn kill_group(child: &mut std::process::Child) {
     #[cfg(unix)]
@@ -203,8 +205,14 @@ fn kill_group(child: &mut std::process::Child) {
     }
     #[cfg(windows)]
     {
+        if !crate::proc::may_still_be_running(child) {
+            return;
+        }
         let _ = crate::proc::command("taskkill")
             .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .status();
     }
     let _ = child.kill();
@@ -1442,6 +1450,110 @@ pub fn git_graph_files(
     })
 }
 
+fn graph_blob_size(
+    root: &str,
+    spec: &str,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<Option<usize>> {
+    let args = strings(&["cat-file", "-s", spec]);
+    match bounded(root, &args, 1024, cancel) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes)
+            .trim()
+            .parse::<usize>()
+            .map(Some)
+            .map_err(|_| AppError::c("git.readFailed")),
+        Err(error)
+            if error
+                .params
+                .get("exitCode")
+                .is_some_and(|code| code == "128")
+                && error.params.get("message").is_some_and(|message| {
+                    message.contains("does not exist")
+                        || message.contains("exists on disk, but not in")
+                }) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn batch_check_nul_unsupported(error: &AppError) -> bool {
+    if !error.params.contains_key("exitCode") {
+        return false;
+    }
+    error.params.get("message").is_some_and(|message| {
+        let message = message.to_ascii_lowercase();
+        (message.contains("unknown switch")
+            || message.contains("unknown option")
+            || message.contains("unrecognized option"))
+            && message.contains('z')
+    })
+}
+
+/// Check current and parent blob sizes in one process. NUL input keeps unusual Git paths intact.
+fn graph_blob_sizes(
+    root: &str,
+    sha: &str,
+    parent: Option<&str>,
+    rel: &str,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<Vec<Option<usize>>> {
+    let specs: Vec<_> = std::iter::once(sha)
+        .chain(parent)
+        .map(|revision| format!("{revision}:{rel}"))
+        .collect();
+    let mut input = Vec::new();
+    for spec in &specs {
+        input.extend_from_slice(spec.as_bytes());
+        input.push(0);
+    }
+
+    let args = strings(&["cat-file", "--batch-check=%(objectsize)", "-Z"]);
+    let mut command = git_cmd(root);
+    command.args(&args);
+    let output_cap = specs
+        .iter()
+        .map(|spec| spec.len().saturating_add(64))
+        .fold(1024usize, usize::saturating_add)
+        .min(64 * 1024);
+    let output = match stream(
+        &mut command,
+        root,
+        &args,
+        cancel,
+        Some(&input),
+        limits().read_timeout_seconds,
+        Arc::new(AtomicBool::new(false)),
+        move |stdout| capped(stdout, output_cap),
+    ) {
+        Ok(output) => output,
+        Err(error) if batch_check_nul_unsupported(&error) => {
+            return specs
+                .iter()
+                .map(|spec| graph_blob_size(root, spec, cancel))
+                .collect()
+        }
+        Err(error) => return Err(error),
+    };
+
+    let mut reader = Cursor::new(output);
+    let mut sizes = Vec::with_capacity(specs.len());
+    for spec in &specs {
+        let entry = record(&mut reader, 0, spec.len().saturating_add(64))?
+            .ok_or_else(|| AppError::c("git.readFailed"))?;
+        let entry = String::from_utf8_lossy(&entry);
+        if let Ok(size) = entry.parse::<usize>() {
+            sizes.push(Some(size));
+        } else if entry == format!("{spec} missing") {
+            sizes.push(None);
+        } else {
+            return Err(AppError::c("git.readFailed"));
+        }
+    }
+    Ok(sizes)
+}
+
 #[tauri::command(async)]
 pub fn git_graph_diff(
     state: State<'_, AppState>,
@@ -1462,34 +1574,22 @@ pub fn git_graph_diff(
     if let Some(parent) = &parent {
         valid_sha(parent)?;
     }
-    for revision in std::iter::once(&sha).chain(parent.iter()) {
-        let size_args = strings(&["cat-file", "-s", &format!("{revision}:{rel}")]);
-        match bounded(&root, &size_args, 1024, Some(&guard.job.cancel)) {
-            Ok(bytes) => {
-                if String::from_utf8_lossy(&bytes)
-                    .trim()
-                    .parse::<usize>()
-                    .unwrap_or(0)
-                    > profile(false).output_bytes
-                {
-                    return Ok(super::git::GitDiffFull {
-                        patch: String::new(),
-                        binary: false,
-                        truncated: true,
-                    });
-                }
-            }
-            Err(error)
-                if error
-                    .params
-                    .get("exitCode")
-                    .is_some_and(|code| code == "128")
-                    && error.params.get("message").is_some_and(|message| {
-                        message.contains("does not exist")
-                            || message.contains("exists on disk, but not in")
-                    }) => {}
-            Err(error) => return Err(error),
-        }
+    if graph_blob_sizes(
+        &root,
+        &sha,
+        parent.as_deref(),
+        &rel,
+        Some(&guard.job.cancel),
+    )?
+    .into_iter()
+    .flatten()
+    .any(|size| size > profile(false).output_bytes)
+    {
+        return Ok(super::git::GitDiffFull {
+            patch: String::new(),
+            binary: false,
+            truncated: true,
+        });
     }
     let mut args = strings(&[
         "--literal-pathspecs",
@@ -1682,6 +1782,67 @@ mod tests {
         assert_eq!(record(&mut input, 0x1e, 3).unwrap(), Some(b"abc".to_vec()));
         assert_eq!(record(&mut input, 0x1e, 3).unwrap(), Some(b"xy".to_vec()));
         assert_eq!(record(&mut input, 0x1e, 3).unwrap(), None);
+    }
+    #[test]
+    fn graph_blob_size_preflight_batches_revisions_and_preserves_unusual_paths() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        let modified_path = "src/unusual name.txt";
+        let added_path = "added file.txt";
+        std::fs::create_dir_all(repo.root.join("src")).unwrap();
+        repo.write(modified_path, "old");
+        repo.write("removed.txt", "gone");
+        let parent = repo.commit("parent");
+
+        let large = "x".repeat(profile(false).output_bytes.saturating_add(1));
+        repo.write(modified_path, &large);
+        repo.write(added_path, "new");
+        repo.git(&["rm", "removed.txt"]);
+        let current = repo.commit("change file set");
+        let cancel = AtomicBool::new(false);
+
+        let modified = graph_blob_sizes(
+            repo.path(),
+            &current,
+            Some(&parent),
+            modified_path,
+            Some(&cancel),
+        )
+        .unwrap();
+        assert_eq!(modified, vec![Some(large.len()), Some("old".len())]);
+        assert!(modified
+            .iter()
+            .flatten()
+            .any(|size| *size > profile(false).output_bytes));
+        assert_eq!(
+            graph_blob_sizes(
+                repo.path(),
+                &current,
+                Some(&parent),
+                added_path,
+                Some(&cancel),
+            )
+            .unwrap(),
+            vec![Some("new".len()), None]
+        );
+        assert_eq!(
+            graph_blob_sizes(
+                repo.path(),
+                &current,
+                Some(&parent),
+                "removed.txt",
+                Some(&cancel),
+            )
+            .unwrap(),
+            vec![None, Some("gone".len())]
+        );
+    }
+    #[test]
+    fn batch_check_falls_back_only_when_git_does_not_support_nul_mode() {
+        let args = strings(&["cat-file", "--batch-check=%(objectsize)", "-Z"]);
+        let unsupported = AppError::git("repo", &args, Some(129), "error: unknown switch 'Z'");
+        assert!(batch_check_nul_unsupported(&unsupported));
+        let invalid_object = AppError::git("repo", &args, Some(128), "fatal: bad object");
+        assert!(!batch_check_nul_unsupported(&invalid_object));
     }
     #[test]
     fn revisions_never_accept_options_or_path_expressions() {
@@ -1915,14 +2076,14 @@ mod tests {
             Some(input.as_bytes()),
         )
         .unwrap();
+        repo.git(&["pack-refs", "--all"]);
         let job = Arc::new(GitReadJob {
             owner: "test".into(),
             root: repo.path().into(),
             cancel: AtomicBool::new(false),
         });
-        let page = read_graph_page(repo.path(), query("local"), &job).unwrap();
+        let page = read_refs(repo.path(), &query("local"), &job.cancel, None).unwrap();
         assert_eq!(page.branches, vec!["main"]);
-        assert_eq!(page.commits.len(), 1);
         assert!(page.refs.len() <= profile(true).refs);
     }
     #[test]
@@ -1950,6 +2111,7 @@ mod tests {
             Some(input.as_bytes()),
         )
         .unwrap();
+        repo.git(&["pack-refs", "--all"]);
         let job = Arc::new(GitReadJob {
             owner: "test".into(),
             root: repo.path().into(),
@@ -1957,17 +2119,17 @@ mod tests {
         });
         let mut request = query("all");
         request.limit = 1;
-        let page = read_graph_page(repo.path(), request, &job).unwrap();
+        let page = read_refs(
+            repo.path(),
+            &request,
+            &job.cancel,
+            Some(HashSet::from([latest.clone()])),
+        )
+        .unwrap();
         assert!(page
             .refs
             .iter()
             .any(|reference| reference.name == "z-recent" && reference.sha == latest));
-        let mut request = query("all");
-        request.search = "z-recent".into();
-        assert_eq!(
-            read_graph_page(repo.path(), request, &job).unwrap().commits[0].sha,
-            latest
-        );
     }
     #[test]
     fn cancellation_and_process_helpers_are_reaped() {

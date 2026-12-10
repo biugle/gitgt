@@ -837,8 +837,14 @@ mod tests {
         assert!(delete_tags(repo.path(), &[remote.clone()], true).is_err());
         assert!(
             git::run_text_with_timeout(
-                &mirror_text,
-                &["show-ref", "--verify", "refs/tags/remote-release"]
+                repo.path(),
+                &[
+                    "--git-dir",
+                    &mirror_text,
+                    "show-ref",
+                    "--verify",
+                    "refs/tags/remote-release"
+                ]
             )
             .unwrap()
             .0
@@ -851,8 +857,14 @@ mod tests {
         delete_tags(repo.path(), &[remote], true).unwrap();
         assert!(
             !git::run_text_with_timeout(
-                &mirror_text,
-                &["show-ref", "--verify", "refs/tags/remote-release"]
+                repo.path(),
+                &[
+                    "--git-dir",
+                    &mirror_text,
+                    "show-ref",
+                    "--verify",
+                    "refs/tags/remote-release"
+                ]
             )
             .unwrap()
             .0

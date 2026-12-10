@@ -5,6 +5,19 @@
 Skills 提供具体工作流，不能扩大用户授权或覆盖产品行为约束。普通开发直接遵循规范，
 不必加载所有 skills，也不启动整站 UI 扫描。
 
+## 命令运行工具
+
+Shell 命令按根目录 `AGENTS.md` 使用 RTK 前缀；没有专用适配器时用 `rtk proxy`。RTK 官方项目为
+[rtk-ai/rtk](https://github.com/rtk-ai/rtk)。RTK 是可选的开发者命令包装器，不是 GitGT 依赖；
+若当前环境没有 RTK，遵循用户对安装或本次直接运行命令的明确授权，不要让包装器缺失阻塞工作。
+
+## Windows 实机性能排查
+
+性能调查先遵循 [Windows 实机性能排查清单](windows-performance-checklist.md)：使用源码 Dev 和代表性数据，
+把 Git 命令、输入反馈、内容绘制、自动化截图和主机负载分开计时；内存采样覆盖原生进程与 WebView2
+进程树。真实仓库只读检查，Fetch/Pull/变基等写操作用临时隔离仓库和本地 remote 测试。没有同机对照或帧
+时间证据时，不宣称达到其他系统的流畅度；自动化 click/screenshot 耗时不能代替 UI latency。
+
 ## 共享与发现
 
 唯一可编辑源是 `.skillshare/skills/`，项目配置是 `.skillshare/config.yaml`。
@@ -95,7 +108,8 @@ rtk proxy pnpm check:ai       # 本地 skill 一致性 + Knip 报告
 工作流命令及兼容协议后，可自主清理证据充分且不改变行为的死代码。无法确认真实调用、兼容性、
 所有权或用户期望时才暂停询问。报告本身不代表必须删除全部候选。
 
-`knip.json` 显式补充 Vercel handlers 和 workflow 通过 `require` 调用的 archive bot。
+`knip.json` 显式补充 Vercel handlers、workflow 通过 `require` 调用的 archive bot，以及该 bot
+通过 `pathToFileURL` 加载的发布历史模块。
 package scripts、桌面/网站 HTML 入口、首屏 bootstrap、Vite/Vitest 和其他 workflow
 命令由 Knip 插件识别；CSS import 也纳入分析。明确保留以下检测例外：
 

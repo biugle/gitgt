@@ -227,11 +227,18 @@ export function GitGraphView({
     [reload, setReload] = useState(0)
   const [detail, setDetail] = useState<GitGraphDetail | null>(null),
     [files, setFiles] = useState<GitFile[]>([]),
+    [filesKey, setFilesKey] = useState(''),
     [moreFiles, setMoreFiles] = useState(false)
   const [file, setFile] = useState(''),
-    [parent, setParent] = useState<string | null>(null),
+    [parentSelection, setParentSelection] = useState<{ sha: string; parent: string | null }>({
+      sha: '',
+      parent: null,
+    }),
     [patch, setPatch] = useState(''),
-    [diffError, setDiffError] = useState('')
+    [diffError, setDiffError] = useState(''),
+    [diffKey, setDiffKey] = useState('')
+  const parent = parentSelection.sha === selected ? parentSelection.parent : null
+  const setParent = (value: string | null) => setParentSelection({ sha: selected, parent: value })
   const [view, setView] = useState<'unified' | 'split' | 'blame'>('unified'),
     [height, setHeight] = useState(gitGraphPaneSize('history', saved?.history)),
     [width, setWidth] = useState(gitGraphPaneSize('detailsWidth', saved?.detailsWidth)),
@@ -340,6 +347,28 @@ export function GitGraphView({
     previousCommits.current = next
     return next
   }, [pages])
+  const selectedCommit = commits.find((commit) => commit.sha === selected)
+  const selectedDetail =
+    detail?.sha === selected
+      ? detail
+      : selectedCommit
+        ? { ...selectedCommit, body: '', authorTime: selectedCommit.time }
+        : null
+  const selectedParent = selectedDetail?.parents.includes(parent ?? '')
+    ? parent
+    : (selectedDetail?.parents[0] ?? null)
+  const selectedSha = selectedDetail?.sha ?? ''
+  const selectedFilesKey =
+    selected === '*' ? '*' : selected && selectedDetail ? `${selected}:${selectedParent ?? ''}` : ''
+  const visibleFiles = filesKey === selectedFilesKey ? files : []
+  const visibleFile = visibleFiles.some((item) => item.path === file) ? file : ''
+  const filesLoading = Boolean(
+    selected && selected !== '*' && (!selectedDetail || filesKey !== selectedFilesKey),
+  )
+  const selectedDiffKey =
+    visibleFile && selected ? `${selected}\u0000${selectedParent ?? ''}\u0000${visibleFile}` : ''
+  const visibleDiffError = selectedDiffKey && diffKey === selectedDiffKey ? diffError : ''
+  const diffLoading = Boolean(visibleFile && selectedDiffKey && diffKey !== selectedDiffKey)
   const firstOffset = pages[0]?.offset ?? 0,
     lastHasMore = pages.at(-1)?.hasMore
   const layout = useMemo(() => {
@@ -881,7 +910,9 @@ export function GitGraphView({
       setInfo(null)
       setDetail(null)
       setFiles([])
+      setFilesKey('')
       setPatch('')
+      setDiffKey('')
       setMoreFiles(false)
       setLoading(false)
       if (document.hasFocus()) setReload((value) => value + 1)
@@ -912,54 +943,53 @@ export function GitGraphView({
   useEffect(() => {
     if (suspended || !selected || selected === '*') {
       setDetail(null)
-      const files =
-        !suspended && selected === '*' && status
-          ? [...status.staged, ...status.changes, ...status.untracked].filter(
-              (file, index, files) =>
-                files.findIndex((other) => other.path === file.path) === index,
-            )
-          : []
-      setFiles(files)
-      setFile(files[0]?.path ?? '')
       return
     }
     let alive = true
     const id = `detail:${crypto.randomUUID()}`
     setDetail(null)
-    setFiles([])
-    setFile('')
-    setParent(null)
-    const timer = setTimeout(
-      () =>
-        void api
-          .gitGraphDetail(root, id, selected)
-          .then((detail) => {
-            if (!alive) return
-            setDetail(detail)
-            setParent(detail.parents[0] ?? null)
-          })
-          .catch((error) => {
-            if (alive && errorCode(error) !== 'git.readCancelled')
-              reportGitError(error, root, t('git.graph.title'))
-          }),
-      100,
-    )
+    void api
+      .gitGraphDetail(root, id, selected)
+      .then((detail) => {
+        if (!alive) return
+        setDetail(detail)
+        setParentSelection((current) => {
+          const currentParent = current.sha === selected ? current.parent : null
+          return {
+            sha: selected,
+            parent: detail.parents.includes(currentParent ?? '')
+              ? currentParent
+              : (detail.parents[0] ?? null),
+          }
+        })
+      })
+      .catch((error) => {
+        if (alive && errorCode(error) !== 'git.readCancelled')
+          reportGitError(error, root, t('git.graph.title'))
+      })
     return () => {
       alive = false
-      clearTimeout(timer)
       void api.gitCancelRead(id).catch(() => {})
     }
   }, [root, selected, suspended])
   const loadFiles = useCallback(
     async (append = false) => {
-      if (!detail || suspended) return
+      if (!selectedFilesKey || selected === '*' || !selectedSha || suspended) return
       const version = ++filesVersion.current
       if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {})
       const id = `files:${crypto.randomUUID()}`
       filesId.current = id
       const offset = append ? filesOffset.current : 0
+      const requestKey = selectedFilesKey
       try {
-        const page = await api.gitGraphFiles(root, id, detail.sha, parent, offset, pageSize)
+        const page = await api.gitGraphFiles(
+          root,
+          id,
+          selectedSha,
+          selectedParent,
+          offset,
+          pageSize,
+        )
         if (version !== filesVersion.current) return
         filesOffset.current = offset + page.files.length
         setFiles((current) =>
@@ -967,17 +997,43 @@ export function GitGraphView({
             ? [...current, ...page.files].slice(-pageSize * budget.gitGraphPages())
             : page.files,
         )
+        setFilesKey(requestKey)
         setMoreFiles(page.hasMore)
-        setFile((current) => current || page.files[0]?.path || '')
+        setFile((current) =>
+          append ? current || (page.files[0]?.path ?? '') : (page.files[0]?.path ?? ''),
+        )
       } catch (error) {
-        if (version === filesVersion.current && errorCode(error) !== 'git.readCancelled')
-          reportGitError(error, root, t('git.graph.title'))
+        if (version === filesVersion.current) {
+          setFilesKey(requestKey)
+          setFiles([])
+          setMoreFiles(false)
+          if (errorCode(error) !== 'git.readCancelled')
+            reportGitError(error, root, t('git.graph.title'))
+        }
       }
     },
-    [root, detail, parent, pageSize, suspended, t],
+    [root, selected, selectedSha, selectedParent, selectedFilesKey, pageSize, suspended, t],
   )
   useEffect(() => {
+    if (selected !== '*') return
+    const workingFiles =
+      !suspended && status
+        ? [...status.staged, ...status.changes, ...status.untracked, ...status.conflicts].filter(
+            (item, index, all) => all.findIndex((other) => other.path === item.path) === index,
+          )
+        : []
+    setFiles(workingFiles)
+    setFilesKey('*')
+    setFile((current) =>
+      workingFiles.some((item) => item.path === current) ? current : (workingFiles[0]?.path ?? ''),
+    )
+    setMoreFiles(false)
+    filesOffset.current = 0
+  }, [selected, suspended, status])
+  useEffect(() => {
+    if (selected === '*') return
     setFiles([])
+    setFilesKey('')
     setFile('')
     setMoreFiles(false)
     filesOffset.current = 0
@@ -986,33 +1042,47 @@ export function GitGraphView({
       filesVersion.current++
       if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {})
     }
-  }, [loadFiles])
+  }, [loadFiles, selected])
   useEffect(() => {
     setPatch('')
     setDiffError('')
-    if (suspended || !file || !selected || view === 'blame') return
+    setDiffKey('')
+    if (suspended || !visibleFile || !selected || view === 'blame') return
     let alive = true
     const id = `diff:${crypto.randomUUID()}`
     const read =
       selected === '*'
-        ? api.gitDiffFull(root, file, false, true, true)
-        : api.gitGraphDiff(root, id, selected, parent, file)
+        ? api.gitDiffFull(root, visibleFile, false, true, true)
+        : api.gitGraphDiff(root, id, selected, selectedParent, visibleFile)
     void read
       .then((diff) => {
         if (alive) {
           setPatch(diff.patch)
+          setDiffKey(selectedDiffKey)
           if (diff.truncated) setDiffError(t('diff.previewTooLarge'))
           else if (diff.binary) setDiffError(t('diff.binary'))
         }
       })
       .catch((error) => {
-        if (alive && errorCode(error) !== 'git.readCancelled') setDiffError(errorText(error))
+        if (alive) {
+          setDiffKey(selectedDiffKey)
+          if (errorCode(error) !== 'git.readCancelled') setDiffError(errorText(error))
+        }
       })
     return () => {
       alive = false
       void api.gitCancelRead(id).catch(() => {})
     }
-  }, [root, selected, parent, file, view === 'blame', epoch, suspended])
+  }, [
+    root,
+    selected,
+    selectedParent,
+    visibleFile,
+    selectedDiffKey,
+    view === 'blame',
+    epoch,
+    suspended,
+  ])
   const openAction = (commit: GitGraphCommit, action: GitHistoryDialog['action']) => {
     if (!metadata || busy) return
     if (metadata.branch && action !== 'return') setReturnBranch(metadata.branch)
@@ -1698,24 +1768,18 @@ export function GitGraphView({
                 style={{ gridTemplateColumns: columns, height: ROW_HEIGHT }}
                 onClick={() => {
                   setSelected('*')
-                  setFiles(
-                    [
-                      ...status!.staged,
-                      ...status!.changes,
-                      ...status!.untracked,
-                      ...status!.conflicts,
-                    ].filter(
-                      (file, index, files) =>
-                        files.findIndex((other) => other.path === file.path) === index,
-                    ),
+                  const workingFiles = [
+                    ...status!.staged,
+                    ...status!.changes,
+                    ...status!.untracked,
+                    ...status!.conflicts,
+                  ].filter(
+                    (file, index, files) =>
+                      files.findIndex((other) => other.path === file.path) === index,
                   )
-                  setFile(
-                    status?.changes[0]?.path ??
-                      status?.staged[0]?.path ??
-                      status?.untracked[0]?.path ??
-                      status?.conflicts[0]?.path ??
-                      '',
-                  )
+                  setFiles(workingFiles)
+                  setFilesKey('*')
+                  setFile(workingFiles[0]?.path ?? '')
                 }}
               >
                 <GraphNode
@@ -1868,13 +1932,15 @@ export function GitGraphView({
               />
             </div>
             <GitGraphFiles
-              files={files}
+              files={visibleFiles}
               revision={selected === '*' ? null : selected}
               tree={fileMode === 'tree'}
-              selected={file}
+              selected={visibleFile}
               onSelect={setFile}
             />
-            {moreFiles ? (
+            {filesLoading && !visibleFiles.length ? (
+              <p className="p-3 text-xs text-muted">{t('diff.loadingFile')}</p>
+            ) : moreFiles && filesKey === selectedFilesKey ? (
               <button
                 className="shrink-0 px-3 py-1 text-left text-xs text-muted hover:text-fg"
                 onClick={() => void loadFiles(true)}
@@ -1920,33 +1986,35 @@ export function GitGraphView({
             />
           </div>
           <div className="min-h-[40px] flex-1 select-text overflow-auto p-3 text-xs">
-            {detail ? (
+            {selectedDetail ? (
               <>
                 <div className="mb-3 flex items-start gap-3">
-                  <GitAvatar email={detail.email} name={detail.author} />
+                  <GitAvatar email={selectedDetail.email} name={selectedDetail.author} />
                   <p
                     className="min-w-0 flex-1 cursor-text break-words font-semibold"
                     onDoubleClick={() =>
-                      void copyText([detail.subject, detail.body].filter(Boolean).join('\n\n'))
+                      void copyText(
+                        [selectedDetail.subject, selectedDetail.body].filter(Boolean).join('\n\n'),
+                      )
                     }
                   >
-                    {detail.subject}
+                    {selectedDetail.subject}
                   </p>
                 </div>
                 <p
                   className="cursor-text break-all font-mono text-muted"
-                  onDoubleClick={() => void copyText(detail.sha)}
+                  onDoubleClick={() => void copyText(selectedDetail.sha)}
                 >
-                  <span className="text-fg">{detail.sha.slice(0, 8)}</span>
-                  {detail.sha.slice(8)}
+                  <span className="text-fg">{selectedDetail.sha.slice(0, 8)}</span>
+                  {selectedDetail.sha.slice(8)}
                 </p>
                 <p className="mt-2 break-words">
-                  {detail.author} &lt;{detail.email}&gt;
+                  {selectedDetail.author} &lt;{selectedDetail.email}&gt;
                 </p>
-                <p className="mt-1 text-muted">{date(detail.time)}</p>
+                <p className="mt-1 text-muted">{date(selectedDetail.time)}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-1">
                   <span className="text-muted">{t('git.graph.parent')}:</span>
-                  {detail.parents.map((sha) => (
+                  {selectedDetail.parents.map((sha) => (
                     <button
                       key={sha}
                       className="font-mono text-accent hover:underline"
@@ -1961,10 +2029,12 @@ export function GitGraphView({
                 <pre
                   className="mt-3 cursor-text whitespace-pre-wrap break-words font-sans"
                   onDoubleClick={() =>
-                    void copyText([detail.subject, detail.body].filter(Boolean).join('\n\n'))
+                    void copyText(
+                      [selectedDetail.subject, selectedDetail.body].filter(Boolean).join('\n\n'),
+                    )
                   }
                 >
-                  {detail.body}
+                  {selectedDetail.body}
                 </pre>
               </>
             ) : (
@@ -1989,24 +2059,24 @@ export function GitGraphView({
           <div className="flex h-7 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3 text-xs">
             <span
               className="min-w-0 flex-1 select-text cursor-text truncate text-muted"
-              title={file}
+              title={visibleFile}
             >
-              {file}
+              {visibleFile}
             </span>
-            {detail && detail.parents.length > 1 ? (
+            {selectedDetail && selectedDetail.parents.length > 1 ? (
               <Picker
                 label={t('git.graph.parent')}
                 hideLabel
                 className={dropdown}
-                value={parent ?? ''}
+                value={selectedParent ?? ''}
                 onPick={setParent}
-                options={detail.parents.map((sha, index) => ({
+                options={selectedDetail.parents.map((sha, index) => ({
                   id: sha,
                   label: `${index + 1}: ${sha.slice(0, 8)}`,
                 }))}
               />
             ) : null}
-            {!isImagePath(file) ? (
+            {!isImagePath(visibleFile) ? (
               <Picker
                 label={t('diff.view')}
                 hideLabel
@@ -2020,32 +2090,39 @@ export function GitGraphView({
               />
             ) : null}
           </div>
-          {!suspended && file && isImagePath(file) ? (
+          {!suspended && visibleFile && isImagePath(visibleFile) ? (
             <Suspense fallback={<span>{t('diff.loading')}</span>}>
               <GitImagePreview
                 root={root}
-                rel={file}
+                rel={visibleFile}
                 sha={selected === '*' ? null : selected}
-                parent={parent}
+                parent={selectedParent}
                 epoch={epoch}
               />
             </Suspense>
-          ) : !suspended && file && view === 'blame' ? (
+          ) : !suspended && visibleFile && view === 'blame' ? (
             <GitBlameView
               root={root}
-              rel={file}
+              rel={visibleFile}
               sha={
                 selected === '*'
                   ? null
-                  : files.find((item) => item.path === file)?.status === 'D'
-                    ? parent
+                  : visibleFiles.find((item) => item.path === visibleFile)?.status === 'D'
+                    ? selectedParent
                     : selected
               }
             />
-          ) : diffError ? (
-            <div className="p-4 text-xs text-danger">{diffError}</div>
+          ) : filesLoading ? (
+            <p className="p-4 text-xs text-muted">{t('diff.loadingFile')}</p>
+          ) : diffLoading ? (
+            <p className="p-4 text-xs text-muted">{t('diff.loading')}</p>
+          ) : visibleDiffError ? (
+            <div className="p-4 text-xs text-danger">{visibleDiffError}</div>
           ) : (
-            <GitPatchPreview patch={patch} split={view === 'split'} />
+            <GitPatchPreview
+              patch={diffKey === selectedDiffKey ? patch : ''}
+              split={view === 'split'}
+            />
           )}
         </div>
       </div>

@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6.50.0/schema.json",
-  "entry": ["api/*.ts", "scripts/archive-release-bot.cjs"],
+  "entry": ["api/*.ts", "scripts/archive-release-bot.cjs", "scripts/release-history.mjs"],
   "project": [
     "src/**/*.{ts,tsx,mjs,css}",
     "site/src/**/*.{ts,mjs,css}",

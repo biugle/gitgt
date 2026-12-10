@@ -40,7 +40,7 @@ impl TaskProcess {
         // An exited Windows PID no longer owns a discoverable process tree.
         // Keep explicit cancellation of live scripts, without launching taskkill on completion.
         #[cfg(windows)]
-        if matches!(child.try_wait(), Ok(Some(_))) {
+        if !proc::may_still_be_running(&mut child) {
             return;
         }
         // The waiter uses try_wait and never holds this lock across a running process's lifetime.

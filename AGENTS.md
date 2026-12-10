@@ -1,6 +1,6 @@
 # GitGT — development rules
 
-Follow the user's RTK command policy: prefix shell commands with `rtk`; use `rtk proxy` when no specialized adapter exists.
+Follow the user's RTK command policy: prefix shell commands with `rtk`; use `rtk proxy` when no specialized adapter exists. RTK's official source is [rtk-ai/rtk](https://github.com/rtk-ai/rtk). If RTK is unavailable, follow the user's explicit fallback for that task; do not block work on an optional command wrapper.
 Read [architecture](docs/architecture.md) first and only the touched domain: UI → [DESIGN.md](DESIGN.md), Git → [Git behavior](docs/git.md), resources → [performance](docs/performance.md), release → [releases](docs/releases.md), website → [website](docs/website.md), settings → [settings](docs/settings.md). All changes follow [code standards](docs/code-standards.md).
 
 ## Shared AI workflows
@@ -52,6 +52,10 @@ extra scope or override product contracts.
 - Code reviews explicitly inspect memory/resource lifetimes and processing logic: listeners, timers,
   tasks, subprocess pipes, cancellation/disposal, retained caches/collections, bounds, races, error paths,
   state invalidation and recovery. Add focused regression properties for defects found and fixed.
+- Windows performance investigations follow [the reusable checklist](docs/windows-performance-checklist.md):
+  separate Git/IPC/UI paint/automation capture and host-load measurements, count the WebView2 process tree,
+  use source Dev, and keep mutating Git performance tests in disposable repositories. Do not claim Mac parity
+  or frame latency from click-call/screenshot timing alone.
 - Before every acceptance restart or commit/push, remove owned obsolete build/test output, accidental empty directories, unused scripts and redundant documents after checking their callers. Preserve user data, required sources/licenses, useful compiler caches and the current deliverable.
 - After adding a feature or changing a behavior contract, update [the project specification](docs/spec.md) and its owning domain document so a new developer or AI can read the current rules in one pass. Keep the overview current, concise and free of sensitive data.
 - Prefer `rg` and focused reads. Do not edit the supplied reference source checkouts as a side effect of GitGT work.

@@ -93,6 +93,11 @@ second invalidation when the branch refresh already changed the graph epoch.
 Creating or deleting tags explicitly invalidates history even when no branch tip moved.
 Reloading the same preview keeps its container and previous content until the replacement arrives;
 resolution controls remain disabled during the read. Changing files clears the old content immediately.
+Selecting a resident history row immediately shows its commit-row metadata. Its full detail and changed-file
+page load concurrently; diff reading starts as soon as the selected file path is available. Detail, file and
+diff results are tied to the active commit/parent so a fast selection change cannot show stale content.
+The diff size guard checks the selected commit and parent in one NUL-delimited Git batch, including paths
+with spaces; older Git versions that lack NUL batch mode retain the existing per-object check.
 
 History rows offer compact/default/comfortable presentation with identical commit data. Normal history pages contain up to 200 commits and retain three pages (600 rows); light mode uses 100 per page (300 retained). Graph references are capped at 5000 normally and 2000 in light mode. Tag/stash file views also retain at most three pages. Diff preview is capped at 200 KiB/2000 lines, halved in light mode. Graph references, search/filtering, changed files, metadata and diff load on request. Paged history and diff output use bounded limits. Changing view, tab or repository cancels obsolete requests and releases heavy state. Writes serialize per repository; shared-worktree Git operations must also respect shared repository locks.
 
@@ -227,7 +232,7 @@ the list scrolls within its dialog rather than stretching the parent.
 
 Local branches carry ahead/behind counts from actual upstream tracking. The active visible/focused
 project refreshes branch tracking at its configured interval, at least every three minutes when status
-refresh is disabled; switching projects or branches refreshes immediately. With background fetch enabled, foreground activity and the active schedule fetch no more often than every 15 minutes so tracking counts can reflect server changes. History defaults to all refs,
+refresh is disabled; switching projects or branches refreshes immediately. With background fetch enabled, foreground activity and the active schedule fetch no more often than every 15 minutes so tracking counts can reflect server changes. This optional fetch is quiet: it does not mark the whole workspace busy or disable controls while waiting on the remote. Explicit toolbar Fetch keeps progress active through the required ref refresh, but skips a working-tree status read because Fetch does not change files; its history refresh starts only after fresh refs are available. Pull refreshes status and refs in parallel, then requests one history refresh after those snapshots settle. History defaults to all refs,
 remotes and tags. Filter and independent staging/change list-tree choices persist as bounded per-repository
 scalars; ordinary jumps widen scope only for an excluded reachable target, while checkout follows the actual new HEAD. Current local HEAD uses a solid accent badge without
 changing normal commit ordering. Badge order prioritizes current HEAD/branch, other local branches, remote HEAD, remote branches and then tags. Branch labels truncate in the middle beyond 25 characters;

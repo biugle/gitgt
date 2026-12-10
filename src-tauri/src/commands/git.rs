@@ -131,8 +131,14 @@ fn kill_process_tree(child: &mut std::process::Child) {
     }
     #[cfg(windows)]
     {
+        if !crate::proc::may_still_be_running(child) {
+            return;
+        }
         let _ = proc::command("taskkill")
             .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .status();
     }
     let _ = child.kill();
@@ -3099,15 +3105,6 @@ pub fn git_branches(
 }
 fn read_branches(root_path: &Path, cancel: Option<&AtomicBool>) -> AppResult<GitBranches> {
     let root_str = root_path.to_string_lossy().to_string();
-
-    // rev-parse returns the literal HEAD when detached
-    let current = match run_text_cancel(&root_str, &["rev-parse", "--abbrev-ref", "HEAD"], cancel)?
-    {
-        (true, text) => text.trim().to_string(),
-        _ => String::new(),
-    };
-    let detached = current.is_empty() || current == "HEAD";
-
     let (ok, stdout, stderr) = run_bytes_cancel(
         &root_str,
         &[
@@ -3124,6 +3121,7 @@ fn read_branches(root_path: &Path, cancel: Option<&AtomicBool>) -> AppResult<Git
 
     let text = String::from_utf8_lossy(&stdout);
     let mut branches: Vec<GitBranch> = Vec::new();
+    let mut current = String::new();
     for line in text.lines() {
         if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
             return Err(AppError::c("git.readCancelled"));
@@ -3148,6 +3146,9 @@ fn read_branches(root_path: &Path, cancel: Option<&AtomicBool>) -> AppResult<Git
         if is_remote && full.ends_with("/HEAD") {
             continue;
         }
+        if !is_remote && head == "*" {
+            current = name.to_string();
+        }
         branches.push(GitBranch {
             name: name.to_string(),
             kind: if is_remote {
@@ -3164,6 +3165,17 @@ fn read_branches(root_path: &Path, cancel: Option<&AtomicBool>) -> AppResult<Git
             subject: subject.to_string(),
         });
     }
+
+    // The ref listing identifies an attached HEAD. Only detached or unborn repositories need
+    // another process to preserve rev-parse's literal `HEAD`/empty fallback behavior.
+    if current.is_empty() {
+        current = match run_text_cancel(&root_str, &["rev-parse", "--abbrev-ref", "HEAD"], cancel)?
+        {
+            (true, text) => text.trim().to_string(),
+            _ => String::new(),
+        };
+    }
+    let detached = current.is_empty() || current == "HEAD";
 
     // Local branches first, each sorted by name
     branches.sort_unstable_by(|a, b| {
@@ -3506,6 +3518,33 @@ mod tests {
             "git.readCancelled"
         );
     }
+    #[test]
+    fn branch_snapshot_derives_attached_head_and_falls_back_for_detached_head() {
+        let repo = TestRepo::new();
+        repo.write("base", "base\n");
+        repo.commit();
+        repo.git(&["branch", "-M", "main"]);
+        repo.git(&["switch", "-c", "feature"]);
+
+        let attached = read_branches(&repo.root, None).unwrap();
+        assert_eq!(attached.current, "feature");
+        assert!(!attached.detached);
+        assert_eq!(
+            attached
+                .branches
+                .iter()
+                .filter(|branch| branch.current)
+                .map(|branch| branch.name.as_str())
+                .collect::<Vec<_>>(),
+            ["feature"]
+        );
+
+        repo.git(&["switch", "--detach", "HEAD"]);
+        let detached = read_branches(&repo.root, None).unwrap();
+        assert_eq!(detached.current, "HEAD");
+        assert!(detached.detached);
+        assert!(detached.branches.iter().all(|branch| !branch.current));
+    }
     #[cfg(unix)]
     #[test]
     fn cancelling_a_resident_read_reaps_its_process_tree_before_the_deadline() {
@@ -3590,9 +3629,11 @@ mod tests {
     use super::{
         apply_discard_change, discard_changes, discard_changes_with, discard_paths, git_cmd,
         local_repo_paths, push_current, read_branches, read_status, read_status_cancel, repo_paths,
-        reset_all, run_bytes_with_deadline_cancel, run_text, stash_count, stash_pop, stash_push,
-        truncate_patch, undo_commit, AtomicBool, Duration, Instant,
+        reset_all, run_text, stash_count, stash_pop, stash_push, truncate_patch, undo_commit,
+        AtomicBool,
     };
+    #[cfg(unix)]
+    use super::{run_bytes_with_deadline_cancel, Duration, Instant};
     use std::io::Write;
     use std::path::PathBuf;
     use std::process::Stdio;
@@ -3686,6 +3727,12 @@ mod tests {
         assert_eq!(info.effective.email, "included@example.invalid");
         assert!(!info.use_global);
         assert_eq!(repo.read(".git/config"), before);
+
+        repo.write(".git/identity", "[user]\n name = Included user\n");
+        repo.git(&["config", "user.name", "Local name only"]);
+        let partial = super::super::git_ui::read_identity(repo.path()).unwrap();
+        assert_eq!(partial.effective.name, "Local name only");
+        assert!(!partial.use_global);
     }
     #[test]
     fn fetch_options_control_pruning_and_local_tags_without_forcing_them() {

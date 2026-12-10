@@ -18,7 +18,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p site/tsconfig.json",
     "test": "vitest run --maxWorkers=1 && node --test scripts/*.test.mjs",
     "check:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo check --manifest-path src-tauri/Cargo.toml",
-    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=4",
     "check": "pnpm format:check && pnpm typecheck && pnpm test && node scripts/check.mjs",
     "verify": "pnpm check && pnpm check:rust && pnpm test:rust && pnpm build && pnpm site:build",
     "release:notes": "node scripts/release-notes.mjs",
