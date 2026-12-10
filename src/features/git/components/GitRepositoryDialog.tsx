@@ -15,7 +15,7 @@ import { branchMutation, useGit } from '../store/git'
 import { useUi } from '../store/ui'
 import { reportGitError } from '../lib/gitErrors'
 import { copyText } from '../lib/clipboard'
-import { ContextMenu, type MenuItem } from './ContextMenu'
+import { ContextMenu } from './ContextMenu'
 import { Checkbox } from './Checkbox'
 import { Picker } from './Picker'
 import { Icon } from './Icon'
@@ -29,6 +29,7 @@ import {
 import { jumpToGitCommit } from '../lib/gitGraphState'
 import { dismissOnBackdrop } from './dialogBackdrop'
 import { GitDialogs, type GitDialog } from './GitDialogs'
+import { branchContextMenuItems } from './branchContextMenu'
 
 const GitCleanupDialog = lazy(() => import('./GitCleanupDialog'))
 type Draft = { selected: boolean; remote: string; track: boolean }
@@ -111,6 +112,14 @@ export function GitRepositoryDialog({
       current: snapshot?.current ?? '',
       branch,
     })
+  }
+  const openBranchWorkflow = (
+    kind: 'checkoutAs' | 'rename' | 'merge' | 'rebase',
+    ref: GitRepositoryRef,
+  ) => {
+    const branch = branchPages.data?.branches.find((item) => id(item) === id(ref))
+    if (!branch) return
+    setBranchWorkflow({ kind, root, current: snapshot?.current ?? '', branch })
   }
   const previousTop = useRef(0),
     previousRemoved = useRef(0),
@@ -346,9 +355,10 @@ export function GitRepositoryDialog({
             )}\n${t(deleteRemote ? 'git.repo.deleteRemoteBranches' : 'git.repo.keepRemoteBranches')}${force ? `\n${t('git.repo.forceDelete')}` : ''}`,
           danger: true,
           emphasis: [{ value: String(selection.length), className: 'font-bold text-danger' }],
-          details: selection.map((ref) =>
-            ref.kind === 'remote' ? `${ref.name} (${t('git.repo.typeRemote')})` : ref.name,
-          ),
+          details: selection.map((ref) => ({
+            label: ref.kind === 'remote' ? `${ref.name} (${t('git.repo.typeRemote')})` : ref.name,
+            tone: ref.kind === 'remote' ? 'remote' : 'default',
+          })),
         }))
       )
         return
@@ -661,7 +671,10 @@ export function GitRepositoryDialog({
                                   })
                             }
                           />
-                          <span className="truncate" title={ref.name}>
+                          <span
+                            className={`truncate ${mode === 'branches' && ref.kind === 'remote' ? 'font-semibold text-danger/90' : ''}`}
+                            title={ref.name}
+                          >
                             {ref.name}
                           </span>
                           {mode === 'push' ? (
@@ -669,6 +682,7 @@ export function GitRepositoryDialog({
                               <Picker
                                 label={t('git.repo.destination', { branch: ref.name })}
                                 searchable
+                                selectedFirst
                                 hideLabel
                                 className={`${settingsPicker
                                   .replace('h-8', 'h-6')
@@ -797,33 +811,47 @@ export function GitRepositoryDialog({
       {menu ? (
         <ContextMenu
           {...menu}
-          items={[
-            ...(mode === 'branches'
-              ? [
-                  { label: t('git.graph.jump'), onClick: () => void locate(menu.branch) },
+          items={
+            mode === 'branches'
+              ? branchContextMenuItems({
+                  branch: {
+                    ...menu.branch,
+                    current: menu.branch.kind === 'local' && menu.branch.name === snapshot?.current,
+                  },
+                  busy: locked,
+                  labels: {
+                    jump: t('git.graph.jump'),
+                    checkout: t('git.checkoutBranch'),
+                    checkoutAs: t('git.checkoutAs'),
+                    copy: t('git.copyBranchName'),
+                    rename: t('git.renameBranch'),
+                    merge: t('git.mergeBranch'),
+                    rebase: t('git.rebaseBranch'),
+                    fetch: t('git.fetchBranch'),
+                    delete: t('git.deleteBranch'),
+                  },
+                  onJump: (branch) => void locate(branch),
+                  onCheckout: (branch) => void switchBranch(branch),
+                  onCheckoutAs: (branch) => openBranchWorkflow('checkoutAs', branch),
+                  onCopy: (branch) => void copyText(branch.name, t('git.copyBranchName')),
+                  onRename: (branch) => openBranchWorkflow('rename', branch),
+                  onMerge: (branch) => openBranchWorkflow('merge', branch),
+                  onRebase: (branch) => openBranchWorkflow('rebase', branch),
+                  onFetch: (branch) =>
+                    void useGit.getState().fetchBranch(root, {
+                      name: branch.name,
+                      kind: branch.kind,
+                    }),
+                  canDelete: (branch) => eligible(branch),
+                  onDelete: (branch) => requestBranchDelete(branch),
+                })
+              : [
                   {
-                    label: t('git.checkoutBranch'),
-                    disabled: locked || !eligible(menu.branch),
-                    onClick: () => void switchBranch(menu.branch),
+                    label: t('git.copyBranchName'),
+                    onClick: () => void copyText(menu.branch.name, t('git.copyBranchName')),
                   },
                 ]
-              : []),
-            {
-              label: t('git.copyBranchName'),
-              onClick: () => void copyText(menu.branch.name, t('git.copyBranchName')),
-            },
-            ...(mode === 'branches'
-              ? [
-                  { type: 'separator' } as MenuItem,
-                  {
-                    label: t('git.deleteBranch'),
-                    disabled: locked || !eligible(menu.branch),
-                    danger: true,
-                    onClick: () => requestBranchDelete(menu.branch),
-                  },
-                ]
-              : []),
-          ]}
+          }
           onClose={() => setMenu(null)}
         />
       ) : null}

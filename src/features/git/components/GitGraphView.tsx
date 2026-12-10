@@ -52,7 +52,14 @@ import {
   type GitGraphNavigation as ViewState,
 } from '../lib/gitGraphState'
 import { budget, lightMemory } from '../lib/memoryBudget'
-import { layoutGitGraph } from '../lib/gitGraphLayout'
+import {
+  graphEdgePath,
+  graphIncomingPath,
+  graphLaneX,
+  graphNodeCenterY,
+  graphColumnWidthForLanes,
+  layoutGitGraph,
+} from '../lib/gitGraphLayout'
 import { gitLaneColor, readGitLaneForegrounds } from '../lib/gitGraphColors'
 import { copyText } from '../lib/clipboard'
 import { reportGitError } from '../lib/gitErrors'
@@ -85,6 +92,7 @@ const control = compactInput
 const dropdown = compactFilterPicker
 const iconButton =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
+type GitGraphPageDirection = 'replace' | 'append' | 'prepend'
 
 const GraphNode = memo(function GraphNode({
   row,
@@ -104,22 +112,41 @@ const GraphNode = memo(function GraphNode({
   const ROW_HEIGHT = rowHeight
   const color = working ? 'var(--c-muted)' : gitLaneColor(row.lane)
   return (
-    <svg
-      data-git-lane={row.lane}
-      width={width}
-      height={ROW_HEIGHT}
-      aria-hidden="true"
-      className="overflow-hidden"
+    <div
+      data-git-graph-clip
+      className="min-w-0"
+      style={{ overflowX: 'clip', overflowY: 'visible' }}
     >
-      <g transform={ascending ? `translate(0 ${ROW_HEIGHT}) scale(1 -1)` : undefined}>
-        <g transform={`scale(1 ${ROW_HEIGHT / 28})`}>
+      <svg
+        data-git-lane={row.lane}
+        width={width}
+        height={ROW_HEIGHT}
+        aria-hidden="true"
+        className="overflow-visible"
+      >
+        <g transform={ascending ? `translate(0 ${ROW_HEIGHT}) scale(1 -1)` : undefined}>
           {row.incoming ? (
-            <path d={`M ${12 + row.lane * 14} 0 V 14`} stroke={color} strokeWidth="1.5" />
+            <path
+              d={graphIncomingPath(row.lane, ROW_HEIGHT)}
+              stroke={color}
+              strokeWidth="1.5"
+              fill="none"
+            />
           ) : null}
+          {row.incomingEdges.map((edge, index) => (
+            <path
+              key={`incoming-${index}`}
+              d={graphEdgePath(edge, ROW_HEIGHT)}
+              fill="none"
+              stroke={gitLaneColor(edge.from)}
+              strokeWidth="1.5"
+              strokeDasharray={edge.dashed ? '3 2' : undefined}
+            />
+          ))}
           {row.edges.map((edge, index) => (
             <path
               key={index}
-              d={`M ${12 + edge.from * 14} ${edge.fromNode ? 14 : 0} L ${12 + edge.from * 14} 14 C ${12 + edge.from * 14} 21 ${12 + edge.to * 14} 21 ${12 + edge.to * 14} 28`}
+              d={graphEdgePath(edge, ROW_HEIGHT)}
               fill="none"
               stroke={working ? color : gitLaneColor(edge.from)}
               strokeWidth="1.5"
@@ -127,16 +154,16 @@ const GraphNode = memo(function GraphNode({
             />
           ))}
           <circle
-            cx={12 + row.lane * 14}
-            cy="14"
+            cx={graphLaneX(row.lane)}
+            cy={graphNodeCenterY(ROW_HEIGHT)}
             r={working || row.commit.sha === head ? 4 : 3}
             fill={working || row.commit.sha === head ? 'var(--c-bg)' : color}
             stroke={color}
             strokeWidth="2"
           />
         </g>
-      </g>
-    </svg>
+      </svg>
+    </div>
   )
 })
 
@@ -220,6 +247,8 @@ export function GitGraphView({
   const restoredNavigation = useRef(saved)
   const scrollOffset = useRef<number | null>(null)
   const programmaticScroll = useRef(false)
+  const pendingPrependRows = useRef<{ rows: number; generation: number } | null>(null)
+  const scrollToStartGeneration = useRef<number | null>(null)
   const pageReadPending = useRef(false)
   const pendingReadRecovery = useRef(false)
   const [loading, setLoading] = useState(false),
@@ -244,7 +273,12 @@ export function GitGraphView({
     [width, setWidth] = useState(gitGraphPaneSize('detailsWidth', saved?.detailsWidth)),
     [filesHeight, setFilesHeight] = useState(gitGraphPaneSize('filesHeight', saved?.filesHeight))
   const [viewport, setViewport] = useState({ top: 0, height: 300 }),
-    [menu, setMenu] = useState<{ x: number; y: number; commit: GitGraphCommit } | null>(null)
+    [menu, setMenu] = useState<{
+      x: number
+      y: number
+      commit: GitGraphCommit
+      shownLabels: string[]
+    } | null>(null)
   const [repositoryDialog, setRepositoryDialog] = useState<'push' | 'branches' | null>(null)
   const [workflowDialog, setWorkflowDialog] = useState<GitDialog | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -348,12 +382,12 @@ export function GitGraphView({
     return next
   }, [pages])
   const selectedCommit = commits.find((commit) => commit.sha === selected)
-  const selectedDetail =
-    detail?.sha === selected
-      ? detail
-      : selectedCommit
-        ? { ...selectedCommit, body: '', authorTime: selectedCommit.time }
-        : null
+  const selectedFullDetail = detail?.sha === selected ? detail : null
+  const selectedDetail = selectedFullDetail
+    ? selectedFullDetail
+    : selectedCommit
+      ? { ...selectedCommit, body: '', authorTime: selectedCommit.time }
+      : null
   const selectedParent = selectedDetail?.parents.includes(parent ?? '')
     ? parent
     : (selectedDetail?.parents[0] ?? null)
@@ -378,18 +412,30 @@ export function GitGraphView({
       !ascending &&
       pages[0]?.offset === 0 &&
       commits.some((commit) => commit.sha === info?.head)
+    const baseline = connectWorking ? '*' : (info?.baseline ?? info?.head)
     return layoutGitGraph(
       connectWorking ? [workingCommit, ...commits] : commits,
       ascending,
       searching,
       ascending ? Boolean(pages.at(-1)?.hasMore) : (pages[0]?.offset ?? 0) > 0,
+      baseline,
     )
-  }, [commits, firstOffset, lastHasMore, ascending, searching, hasWorking, info?.head])
+  }, [
+    commits,
+    firstOffset,
+    lastHasMore,
+    ascending,
+    searching,
+    hasWorking,
+    info?.baseline,
+    info?.head,
+  ])
   const rows = layout.filter((row) => row.commit.sha !== '*')
   const workingRow = layout.find((row) => row.commit.sha === '*') ?? {
     commit: workingCommit,
     lane: 0,
     incoming: false,
+    incomingEdges: [],
     edges: [],
     width: 1,
   }
@@ -475,26 +521,30 @@ export function GitGraphView({
   const load = useCallback(
     async (
       offset: number,
-      append = false,
+      direction: GitGraphPageDirection = 'replace',
       anchor?: { sha: string; offset: number; center?: boolean },
       prefetched?: GitGraphPage,
       attempt = 0,
+      scrollToStart = false,
     ): Promise<void> => {
-      if (suspended || (append && pageReadPending.current)) return
+      const extending = direction !== 'replace'
+      if (suspended || (extending && pageReadPending.current)) return
       pageReadPending.current = true
       const version = ++generation.current
+      if (direction === 'replace') scrollToStartGeneration.current = scrollToStart ? version : null
       if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
       const id = `graph:${crypto.randomUUID()}`
       queryId.current = id
       setLoading(true)
       setError('')
+      let pageResolved = false
       try {
-        const target = append ? undefined : gitGraphJumpTargets.get(root)
+        const target = direction === 'replace' ? gitGraphJumpTargets.get(root) : undefined
         const query = {
           scope,
           branch: scope === 'branch' ? branch : null,
           remoteSource: remoteSource || null,
-          total: append ? info?.total : null,
+          total: extending ? info?.total : null,
           remote,
           relatedRemotes: remoteMode === 'local',
           remoteTags: tagMode === 'all',
@@ -502,11 +552,12 @@ export function GitGraphView({
           search: search.trim(),
           offset,
           limit: pageSize,
-          snapshot: append ? (info?.snapshot ?? null) : null,
+          snapshot: extending ? (info?.snapshot ?? null) : null,
           light: lightMemory(),
         }
         const located = target && target !== '*' ? target : anchor?.sha
-        const restored = !append && !target && !anchor ? restoredNavigation.current : undefined
+        const restored =
+          direction === 'replace' && !target && !anchor ? restoredNavigation.current : undefined
         let page =
           prefetched ??
           (located
@@ -588,6 +639,7 @@ export function GitGraphView({
           gitGraphFollowTargets.delete(root)
         }
         if (!page) return
+        pageResolved = true
         if (target) {
           scrollOffset.current = null
           setSelected(target)
@@ -613,8 +665,16 @@ export function GitGraphView({
         loadedQuery.current = querySignature
         presentedSignature.current = signature
         pendingReadRecovery.current = false
-        if (!append) setInfo({ ...page, commits: [], refs: [] })
-        setPages((current) => trimGitGraphPages(append ? [...current, page] : [page]))
+        if (direction === 'replace') setInfo({ ...page, commits: [], refs: [] })
+        if (direction === 'prepend')
+          pendingPrependRows.current = { rows: page.commits.length, generation: version }
+        setPages((current) =>
+          direction === 'prepend'
+            ? trimGitGraphPages([page, ...current], 'start')
+            : direction === 'append'
+              ? trimGitGraphPages([...current, page])
+              : [page],
+        )
         setSelected(
           (current) =>
             (anchorExcluded && current === anchor?.sha ? '' : current) ||
@@ -622,12 +682,12 @@ export function GitGraphView({
             page.commits[0]?.sha ||
             '',
         )
-        if (append && pages.length >= budget.gitGraphPages() && table.current)
+        if (direction === 'append' && pages.length >= budget.gitGraphPages() && table.current)
           table.current.scrollTop = Math.max(
             0,
             table.current.scrollTop - pages[0].commits.length * ROW_HEIGHT,
           )
-        else if (!append && !target && !restored) {
+        else if (direction === 'replace' && !target && !restored) {
           const destination =
             !anchorExcluded && located && page.commits.some((commit) => commit.sha === located)
               ? located
@@ -648,10 +708,13 @@ export function GitGraphView({
             const row = rows[Math.floor(top / ROW_HEIGHT)]
             await load(
               offset,
-              false,
-              anchor ?? (row ? { sha: row.commit.sha, offset: top % ROW_HEIGHT } : undefined),
+              'replace',
+              scrollToStart
+                ? undefined
+                : (anchor ?? (row ? { sha: row.commit.sha, offset: top % ROW_HEIGHT } : undefined)),
               undefined,
               1,
+              scrollToStart,
             )
             return
           }
@@ -665,6 +728,8 @@ export function GitGraphView({
         if (version === generation.current) {
           pageReadPending.current = false
           setLoading(false)
+          if (!pageResolved && scrollToStartGeneration.current === version)
+            scrollToStartGeneration.current = null
         }
       }
     },
@@ -705,6 +770,30 @@ export function GitGraphView({
     setViewport({ top: node.scrollTop, height: node.clientHeight })
   }
   useLayoutEffect(() => {
+    const pending = pendingPrependRows.current
+    if (pending) {
+      pendingPrependRows.current = null
+      if (pending.generation === generation.current && table.current) {
+        const node = table.current
+        programmaticScroll.current = true
+        node.scrollTop += pending.rows * ROW_HEIGHT
+        const top = node.scrollTop
+        const at = Math.floor(top / ROW_HEIGHT)
+        stateRef.current.offset = (pages[0]?.offset ?? 0) + Math.floor(at / pageSize) * pageSize
+        stateRef.current.anchor = rows[at]?.commit.sha
+        stateRef.current.scrollOffset = top % ROW_HEIGHT
+        setViewport({ top, height: node.clientHeight })
+      }
+    }
+  }, [pages, ROW_HEIGHT])
+  useLayoutEffect(() => {
+    if (scrollToStartGeneration.current === generation.current && table.current) {
+      scrollToStartGeneration.current = null
+      scrollOffset.current = null
+      setScrollTarget('')
+      moveViewport(0, true)
+      return
+    }
     if (!scrollTarget || !table.current) return
     const index = rows.findIndex((row) => row.commit.sha === scrollTarget)
     if (index >= 0) {
@@ -716,6 +805,17 @@ export function GitGraphView({
       scrollOffset.current = null
     }
   }, [pages, scrollTarget, ROW_HEIGHT])
+  const returnToHistoryStart = () => {
+    gitGraphJumpTargets.delete(root)
+    gitGraphJumpRefs.delete(root)
+    gitGraphFollowTargets.delete(root)
+    scrollToStartGeneration.current = null
+    if (pages[0]?.offset === 0) {
+      moveViewport(0, true)
+      return
+    }
+    void load(0, 'replace', undefined, undefined, 0, true)
+  }
   const priorQuery = useRef<{
     signature: string
     epoch: number
@@ -765,7 +865,7 @@ export function GitGraphView({
       () => {
         void load(
           orderChanged ? 0 : (prefetched?.offset ?? restoredNavigation.current?.offset ?? 0),
-          false,
+          'replace',
           anchor,
           prefetched,
         )
@@ -775,6 +875,8 @@ export function GitGraphView({
     return () => {
       clearTimeout(timer)
       generation.current++
+      pendingPrependRows.current = null
+      scrollToStartGeneration.current = null
       if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
     }
     // Pages are owned by this query; loading a page must not start a new query.
@@ -808,6 +910,8 @@ export function GitGraphView({
         copyId.current = ''
       }
       generation.current++
+      pendingPrependRows.current = null
+      scrollToStartGeneration.current = null
       if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
     },
     [root],
@@ -818,6 +922,7 @@ export function GitGraphView({
         event as CustomEvent<{ root: string; sha: string; preview?: boolean; ref?: GitJumpRef }>
       ).detail
       if (target.root !== root) return
+      scrollToStartGeneration.current = null
       const ref = target.ref ?? (!target.preview ? gitGraphJumpRefs.get(root) : undefined)
       if (ref) {
         const visible = (refs.get(target.sha) ?? []).some(
@@ -884,7 +989,7 @@ export function GitGraphView({
     if (restoredJumpRoot.current !== root) {
       restoredJumpRoot.current = root
       const pending = gitGraphJumpTargets.get(root)
-      if (pending && gitGraphJumpRefs.has(root))
+      if (pending && (gitGraphJumpRefs.has(root) || gitGraphFollowTargets.has(root)))
         jump(new CustomEvent('git:graph-jump', { detail: { root, sha: pending } }))
     }
     return () => {
@@ -949,7 +1054,7 @@ export function GitGraphView({
     const id = `detail:${crypto.randomUUID()}`
     setDetail(null)
     void api
-      .gitGraphDetail(root, id, selected)
+      .gitGraphDetail(root, id, selected, true)
       .then((detail) => {
         if (!alive) return
         setDetail(detail)
@@ -1256,6 +1361,11 @@ export function GitGraphView({
               t('git.graph.copy'),
             ),
         },
+        {
+          label: t('git.graph.copyShownLabels'),
+          disabled: !menu.shownLabels.length,
+          onClick: () => void copyText(menu.shownLabels.join(' '), t('git.graph.copyShownLabels')),
+        },
         { label: t('git.graph.copyMessage'), onClick: () => void copyMessage(menu.commit) },
         {
           label: t('git.graph.copySha'),
@@ -1269,10 +1379,7 @@ export function GitGraphView({
     : []
   const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - 12),
     end = Math.min(rows.length, Math.ceil((viewport.top + viewport.height) / ROW_HEIGHT) + 12)
-  const graphWidth = Math.max(
-    76,
-    Math.min(240, Math.max(1, ...rows.map((row) => row.width)) * 14 + 20),
-  )
+  const graphWidth = graphColumnWidthForLanes(Math.max(1, ...rows.map((row) => row.width)))
   const columns = columnWidths
     ? columnWidths
         .map((width, index) => (index === 4 ? `minmax(${width}px,1fr)` : `${width}px`))
@@ -1491,9 +1598,7 @@ export function GitGraphView({
           className={iconButton}
           aria-label={t('git.graph.top')}
           data-tip={t('git.graph.top')}
-          onClick={() => {
-            moveViewport(0, true)
-          }}
+          onClick={returnToHistoryStart}
         >
           <Icon name="chevron-down" className="rotate-180" size={14} />
         </button>
@@ -1526,6 +1631,7 @@ export function GitGraphView({
             label={t('git.graph.graph')}
             searchable
             hideLabel
+            selectedFirst
             className={`${dropdown} git-history-scope-picker`}
             minMenuWidth={400}
             maxMenuWidth={400}
@@ -1632,14 +1738,19 @@ export function GitGraphView({
           onWheel={(event) => {
             programmaticScroll.current = false
             const node = event.currentTarget,
+              first = pages[0],
               last = pages.at(-1)
+            if (event.deltaY < 0 && !loading && first && first.offset > 0 && node.scrollTop <= 1) {
+              void load(Math.max(0, first.offset - pageSize), 'prepend')
+              return
+            }
             if (
               event.deltaY > 0 &&
               !loading &&
               last?.hasMore &&
               node.scrollTop + node.clientHeight >= node.scrollHeight - 1
             )
-              void load(last.offset + last.commits.length, true)
+              void load(last.offset + last.commits.length, 'append')
           }}
           onPointerDown={() => {
             programmaticScroll.current = false
@@ -1647,8 +1758,17 @@ export function GitGraphView({
           onTouchStart={() => {
             programmaticScroll.current = false
           }}
-          onKeyDown={() => {
+          onKeyDown={(event) => {
             programmaticScroll.current = false
+            const first = pages[0]
+            if (
+              ['ArrowUp', 'PageUp', 'Home'].includes(event.key) &&
+              !loading &&
+              first &&
+              first.offset > 0 &&
+              event.currentTarget.scrollTop <= 1
+            )
+              void load(Math.max(0, first.offset - pageSize), 'prepend')
           }}
           onScroll={(event) => {
             const node = event.currentTarget
@@ -1661,13 +1781,22 @@ export function GitGraphView({
               Math.floor(current.top / ROW_HEIGHT) === at ? current : { ...current, top },
             )
             const last = pages.at(-1)
+            const first = pages[0]
             if (
+              !programmaticScroll.current &&
+              !loading &&
+              first &&
+              first.offset > 0 &&
+              top <= ROW_HEIGHT * 6
+            )
+              void load(Math.max(0, first.offset - pageSize), 'prepend')
+            else if (
               !programmaticScroll.current &&
               !loading &&
               last?.hasMore &&
               node.scrollTop + node.clientHeight >= node.scrollHeight - ROW_HEIGHT * 6
             )
-              void load(last.offset + last.commits.length, true)
+              void load(last.offset + last.commits.length, 'append')
           }}
         >
           <div
@@ -1813,7 +1942,17 @@ export function GitGraphView({
                     onContextMenu={(event) => {
                       event.preventDefault()
                       setSelected(row.commit.sha)
-                      setMenu({ x: event.clientX, y: event.clientY, commit: row.commit })
+                      const shownLabels = [
+                        ...event.currentTarget.querySelectorAll<HTMLElement>('[data-ref-kind]'),
+                      ]
+                        .map((label) => label.title)
+                        .filter(Boolean)
+                      setMenu({
+                        x: event.clientX,
+                        y: event.clientY,
+                        commit: row.commit,
+                        shownLabels,
+                      })
                     }}
                   >
                     <GraphNode
@@ -1890,7 +2029,10 @@ export function GitGraphView({
               className="ml-auto hover:text-fg"
               disabled={loading}
               onClick={() =>
-                void load((pages.at(-1)?.offset ?? 0) + (pages.at(-1)?.commits.length ?? 0), true)
+                void load(
+                  (pages.at(-1)?.offset ?? 0) + (pages.at(-1)?.commits.length ?? 0),
+                  'append',
+                )
               }
             >
               {loading ? t('git.graph.loading') : t('git.graph.more')}
@@ -1985,7 +2127,7 @@ export function GitGraphView({
               }
             />
           </div>
-          <div className="min-h-[40px] flex-1 select-text overflow-auto p-3 text-xs">
+          <div className="min-h-[40px] flex-1 select-text overflow-x-hidden overflow-y-auto p-3 text-xs">
             {selectedDetail ? (
               <>
                 <div className="mb-3 flex items-start gap-3">
@@ -2026,6 +2168,48 @@ export function GitGraphView({
                     </button>
                   ))}
                 </div>
+                {selectedFullDetail ? (
+                  <div
+                    className="mt-2 flex min-w-0 max-w-full flex-wrap items-center gap-1"
+                    data-graph-labels
+                  >
+                    <span className="shrink-0 text-muted">{t('git.graph.references')}:</span>
+                    {selectedFullDetail.labels.length ? (
+                      selectedFullDetail.labels.map((label) => (
+                        <span
+                          key={`${label.kind}:${label.name}`}
+                          data-graph-label-kind={label.kind}
+                          title={label.name}
+                          className="inline-flex min-w-0 max-w-full break-all rounded border border-fg/25 bg-fg/5 px-1 py-px text-fg/70"
+                        >
+                          {label.name}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                    {selectedFullDetail.labelsTruncated ? (
+                      <span className="text-warning">{t('git.graph.referencesTruncated')}</span>
+                    ) : null}
+                    <button
+                      type="button"
+                      data-copy-graph-labels
+                      className="ml-0.5 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-default disabled:opacity-40"
+                      aria-label={t('git.graph.copyReferences')}
+                      title={t('git.graph.copyReferences')}
+                      data-tip={t('git.graph.copyReferences')}
+                      disabled={!selectedFullDetail.labels.length}
+                      onClick={() =>
+                        void copyText(
+                          selectedFullDetail.labels.map((label) => label.name).join(' '),
+                          t('git.graph.copyReferences'),
+                        )
+                      }
+                    >
+                      <Icon name="copy" size={13} />
+                    </button>
+                  </div>
+                ) : null}
                 <pre
                   className="mt-3 cursor-text whitespace-pre-wrap break-words font-sans"
                   onDoubleClick={() =>

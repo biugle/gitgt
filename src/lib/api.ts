@@ -68,6 +68,19 @@ export const api = {
   ): Promise<{ revision: string }> => nativeCall('git_save_actions', { actions, revision }),
   newBlankWindow: (): Promise<void> => nativeCall('shell_new_window'),
   hideApplication: (): Promise<void> => nativeCall('shell_hide_application'),
+  quitApplication: (): Promise<void> => nativeCall('shell_quit_application'),
+  syncDockRecentProjects: (
+    openedLabel: string,
+    recentLabel: string,
+    newWindowLabel: string,
+    emptyLabel: string,
+  ): Promise<void> =>
+    nativeCall('sync_dock_recent_projects', {
+      openedLabel,
+      recentLabel,
+      newWindowLabel,
+      emptyLabel,
+    }),
   newRepositoryWindow: (root: string): Promise<void> => nativeCall('shell_new_window', { root }),
   newGroupWindow: (groupId: string): Promise<void> => nativeCall('shell_new_window', { groupId }),
   patchPreferences: (patch: Record<string, unknown>): Promise<Preferences> => {

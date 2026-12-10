@@ -42,6 +42,18 @@ fn restart_app(app: tauri::AppHandle) {
     app.restart()
 }
 
+fn close_all_app_windows(app: &tauri::AppHandle) {
+    let windows = app.webview_windows();
+    for window in windows.values() {
+        let _ = window.close();
+    }
+}
+
+#[tauri::command]
+fn shell_quit_application(app: tauri::AppHandle) {
+    close_all_app_windows(&app);
+}
+
 #[tauri::command]
 fn open_repository() -> Result<(), String> {
     let config = config();
@@ -103,6 +115,9 @@ fn main() {
                 &native_menu::MenuLabels::default(),
                 false,
             )?)?;
+            if let Err(error) = native_menu::initialize_dock_menu(app.handle()) {
+                eprintln!("GitGT Dock menu setup failed: {error}");
+            }
             if updates_ready(app.handle()) {
                 app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
@@ -115,10 +130,43 @@ fn main() {
             Ok(())
         })
         .on_menu_event(|app, event| {
-            if event.id().as_ref() == "shell:quit" {
-                for window in app.webview_windows().values() {
-                    let _ = window.close();
+            let action = event.id().as_ref();
+            #[cfg(target_os = "macos")]
+            if action == "dock:new-window" {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = shell_windows::shell_new_window(app, None, None).await {
+                        eprintln!("Could not open a new Dock window: {error}");
+                    }
+                });
+                return;
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(project) = native_menu::dock_project_action(action) {
+                let root = project.root;
+                let window = if project.opened {
+                    window_activation::window_for_project(app, &root)
+                } else {
+                    window_activation::preferred_window(app)
+                };
+                if let Some(window) = window {
+                    let label = window.label().to_owned();
+                    let _ = window_activation::activate(app, &label);
+                    let _ = window.emit("shell-open-recent", root);
+                } else {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(error) =
+                            shell_windows::shell_new_window(app, Some(root), None).await
+                        {
+                            eprintln!("Could not open Dock recent repository: {error}");
+                        }
+                    });
                 }
+                return;
+            }
+            if action == "shell:quit" {
+                close_all_app_windows(app);
             } else if let Some(window) = app
                 .webview_windows()
                 .values()
@@ -131,6 +179,7 @@ fn main() {
             app_info,
             commands::git_file_history::git_file_history,
             commands::git_command_history::git_command_history,
+            commands::git_command_history::git_clear_command_history,
             commands::git_mark_resolved::git_mark_resolved,
             commands::git_flow::git_flow_info,
             commands::git_flow::git_flow_initialize,
@@ -153,8 +202,10 @@ fn main() {
             shell_windows::default_clone_directory,
             shell_windows::shell_hide_application,
             restart_app,
+            shell_quit_application,
             open_repository,
             native_menu::sync_native_menu,
+            native_menu::sync_dock_recent_projects,
             settings_transfer::import_settings_file,
             settings_transfer::export_settings_file,
             preferences::backup_preferences,

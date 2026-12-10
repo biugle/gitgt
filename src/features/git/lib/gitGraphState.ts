@@ -128,8 +128,12 @@ export function jumpToGitCommit(root: string, sha: string, follow = false, ref?:
 }
 
 /** Keep one reference budget across all resident pages, prioritizing branches, then recent pages. */
-export function trimGitGraphPages(pages: GitGraphPage[]): GitGraphPage[] {
-  const kept = pages.slice(-budget.gitGraphPages())
+export function trimGitGraphPages(
+  pages: GitGraphPage[],
+  retain: 'start' | 'end' = 'end',
+): GitGraphPage[] {
+  const limit = budget.gitGraphPages()
+  const kept = retain === 'start' ? pages.slice(0, limit) : pages.slice(-limit)
   let count = 0,
     bytes = 0
   const selected = new Set<import('./ipc').GitGraphRef>()

@@ -6,7 +6,7 @@ import { applyLocale, t } from '../i18n'
 import { useGit } from '../store/git'
 import { GitStashBrowser } from './GitStashBrowser'
 
-const setup = async (entries: GitStashEntry[]) => {
+const setup = async (entries: GitStashEntry[], initialSelection?: string) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
     'ResizeObserver',
@@ -29,13 +29,21 @@ const setup = async (entries: GitStashEntry[]) => {
     time: 1,
     authorTime: 1,
     body: '',
+    labels: [],
+    labelsTruncated: false,
   })
   vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
   const host = document.createElement('div')
   document.body.append(host)
   const renderer = createRoot(host)
   await act(async () =>
-    renderer.render(<GitStashBrowser root="/stash-selection-test" onClose={() => {}} />),
+    renderer.render(
+      <GitStashBrowser
+        root="/stash-selection-test"
+        initialSelection={initialSelection}
+        onClose={() => {}}
+      />,
+    ),
   )
   await act(async () => vi.waitFor(() => expect(api.gitStashList).toHaveBeenCalledOnce()))
   return {
@@ -51,23 +59,33 @@ const setup = async (entries: GitStashEntry[]) => {
   }
 }
 
-it('requires an explicit stash selection and places clear in the header', async () => {
-  const entry: GitStashEntry = {
-    selector: 'stash@{0}',
-    sha: 'a'.repeat(40),
-    time: 1,
-    message: 'saved work',
-  }
-  const { host, restore } = await setup([entry])
+it('selects the first stash by default and places clear in the header', async () => {
+  const entries: GitStashEntry[] = [
+    {
+      selector: 'stash@{0}',
+      sha: 'a'.repeat(40),
+      time: 1,
+      message: 'saved work',
+    },
+    {
+      selector: 'stash@{1}',
+      sha: 'b'.repeat(40),
+      time: 2,
+      message: 'another saved change',
+    },
+  ]
+  const { host, restore } = await setup(entries)
   try {
     const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!
     const apply = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.textContent === t('git.stash.apply'),
     )!
-    expect(apply.disabled).toBe(true)
+    expect(apply.disabled).toBe(false)
     expect(
-      dialog.querySelector<HTMLButtonElement>('[role="radio"]')?.getAttribute('aria-checked'),
-    ).toBe('false')
+      [...dialog.querySelectorAll<HTMLElement>('[role="radio"]')].map((item) =>
+        item.getAttribute('aria-checked'),
+      ),
+    ).toEqual(['true', 'false'])
 
     const header = dialog.firstElementChild!
     const clear = header.querySelector<HTMLButtonElement>(`button[title="${t('git.clearStash')}"]`)!
@@ -81,8 +99,44 @@ it('requires an explicit stash selection and places clear in the header', async 
       (button) => button.textContent === t('git.stash.previous'),
     )!
     expect(previous.compareDocumentPosition(apply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    await act(async () => dialog.querySelector<HTMLButtonElement>('[role="radio"]')!.click())
+    await act(async () => dialog.querySelectorAll<HTMLButtonElement>('[role="radio"]')[1].click())
     expect(apply.disabled).toBe(false)
+    expect(
+      [...dialog.querySelectorAll<HTMLElement>('[role="radio"]')].map((item) =>
+        item.getAttribute('aria-checked'),
+      ),
+    ).toEqual(['false', 'true'])
+  } finally {
+    await restore()
+  }
+})
+
+it('selects the requested stash when opened from a stash row', async () => {
+  const entries: GitStashEntry[] = [
+    {
+      selector: 'stash@{0}',
+      sha: 'a'.repeat(40),
+      time: 1,
+      message: 'saved work',
+    },
+    {
+      selector: 'stash@{1}',
+      sha: 'b'.repeat(40),
+      time: 2,
+      message: 'another saved change',
+    },
+  ]
+  const { host, restore } = await setup(entries, entries[1].sha)
+  try {
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(
+          [...host.querySelectorAll<HTMLElement>('[role="radio"]')].map((item) =>
+            item.getAttribute('aria-checked'),
+          ),
+        ).toEqual(['false', 'true']),
+      ),
+    )
   } finally {
     await restore()
   }

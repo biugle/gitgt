@@ -725,7 +725,7 @@ export class WorkspaceShell {
         render()
       })
   }
-  confirm(title: string, message: string): Promise<boolean> {
+  confirm(title: string, message: string, danger = false): Promise<boolean> {
     return new Promise((resolve) => {
       this.show(
         title,
@@ -733,6 +733,7 @@ export class WorkspaceShell {
         async () => resolve(true),
         this.t('确定'),
         () => resolve(false),
+        danger,
       )
       this.cancelDialogRequest = () => resolve(false)
     })
@@ -743,12 +744,13 @@ export class WorkspaceShell {
     submit: (form: HTMLFormElement) => Promise<unknown>,
     button: string,
     cancelRequest?: () => void,
+    danger = false,
   ) {
     this.closeDialog()
     const dialog = document.createElement('dialog')
     dialog.className = 'repository-dialog'
     dialog.setAttribute('aria-label', title)
-    dialog.innerHTML = `<form><h2>${h(title)}</h2><div class="repository-dialog-body">${body}</div><p class="danger form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-cancel>${h(this.common('取消'))}</button><button type="submit" class="button ${title === this.t('强制删除') ? 'danger' : 'primary'}">${h(button)}</button></div></form>`
+    dialog.innerHTML = `<form><h2>${h(title)}</h2><div class="repository-dialog-body">${body}</div><p class="danger form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-cancel>${h(this.common('取消'))}</button><button type="submit" class="button ${danger || title === this.t('强制删除') ? 'danger' : 'primary'}">${h(button)}</button></div></form>`
     document.body.append(dialog)
     this.dialog = dialog
     this.disposeDialogSelects = enhanceSelects(dialog)

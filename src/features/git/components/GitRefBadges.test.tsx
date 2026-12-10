@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { GitRefBadges } from './GitRefBadges'
 import type { GitGraphRef } from '../lib/ipc'
+import { gitLaneColor } from '../lib/gitGraphColors'
 it('keeps the complete reference priority while using the commit lane hue for branches only', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
@@ -51,7 +52,7 @@ it('keeps the complete reference priority while using the commit lane hue for br
     for (const node of labels.filter(
       (node) => node.dataset.refKind === 'local' || node.dataset.refKind === 'remote',
     ))
-      expect(node.style.getPropertyValue('--git-ref-color')).toBe('var(--c-success)')
+      expect(node.style.getPropertyValue('--git-ref-color')).toBe(gitLaneColor(1))
     expect(labels[0].className).toContain('git-branch-current')
     expect(labels[1].className).toContain('git-branch-local')
     expect(labels[2].className).toContain('git-branch-remote-head')

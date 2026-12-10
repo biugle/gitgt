@@ -25,9 +25,14 @@ export const catalog: RepositoryCatalog = {
   重启确认: 'L’application se fermera, libérera ses ressources et redémarrera. Continuer ?',
   确定: 'Confirmer',
   新开空白窗口: 'Nouvelle fenêtre vide',
+  已打开: 'Ouverts',
+  新建窗口: 'Nouvelle fenêtre',
   隐藏软件: 'Masquer l’application',
 
   重启应用: 'Redémarrer l’application',
+  完全退出应用: 'Quitter complètement l’application',
+  完全退出确认:
+    'Toutes les fenêtres GitGT vont se fermer et les commandes Git, Actions, aperçus et tâches en arrière-plan gérés par l’application seront arrêtés. Quitter complètement ?',
   固定左侧: 'Épingler à gauche',
   取消固定: 'Désépingler',
 

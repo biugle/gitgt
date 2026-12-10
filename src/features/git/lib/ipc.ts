@@ -187,13 +187,23 @@ export type GitGraphPage = {
   refs: GitGraphRef[]
   head: string
   branch: string
+  baseline?: string | null
   snapshot: string
   offset: number
   hasMore: boolean
   branches: string[]
   total: number | null
 }
-export type GitGraphDetail = GitGraphCommit & { body: string; authorTime: number }
+export type GitGraphLabel = {
+  name: string
+  kind: 'head' | 'local' | 'remote' | 'tag' | 'remote-tag'
+}
+export type GitGraphDetail = GitGraphCommit & {
+  body: string
+  authorTime: number
+  labels: GitGraphLabel[]
+  labelsTruncated: boolean
+}
 export type GitGraphFiles = { files: GitFile[]; hasMore: boolean }
 export type GitFileBlame = { lines: string[]; ranges: BlameRange[]; truncated: boolean }
 export type GitHistoryAction = {
@@ -665,8 +675,8 @@ export const api = {
     invoke<GitGraphPage | null>('git_graph_locate', { root, requestId, query, sha }),
   gitGraphPage: (root: string, requestId: string, query: GitGraphQuery) =>
     invoke<GitGraphPage>('git_graph_page', { root, requestId, query }),
-  gitGraphDetail: (root: string, requestId: string, sha: string) =>
-    invoke<GitGraphDetail>('git_graph_detail', { root, requestId, sha }),
+  gitGraphDetail: (root: string, requestId: string, sha: string, includeLabels = false) =>
+    invoke<GitGraphDetail>('git_graph_detail', { root, requestId, sha, includeLabels }),
   gitGraphFiles: (
     root: string,
     requestId: string,
@@ -850,6 +860,7 @@ export const api = {
   gitCommitHistory: (root: string) => invoke<GitCommitHistory>('git_commit_history', { root }),
   gitCommandHistory: (root: string) =>
     invoke<GitCommandHistoryEntry[]>('git_command_history', { root }),
+  gitClearCommandHistory: (root: string) => invoke<number>('git_clear_command_history', { root }),
   gitLastMessage: (root: string) => invoke<string>('git_last_message', { root }),
   gitProjectPreferences: (root: string) =>
     invoke<GitPreferences>('git_project_preferences', { root }),

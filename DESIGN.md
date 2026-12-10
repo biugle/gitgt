@@ -86,6 +86,13 @@ day/night palette slots, grouped swatch choices and distinct code/UI typography 
 retain their focused target when settings redraw after a change. The workspace menu is anchored to its
 trigger as a nonmodal popover and closes on dismissal without blocking unrelated controls.
 
+On macOS, the Dock context menu is a flat list with Opened and Recently opened section headers. Show
+open project tabs first, then up to ten newest recent projects that are not already open. Keep each
+item on one line; truncate long names and expose the complete name on hover. Selecting an open item
+activates its owning window; selecting a recent item opens it in the preferred existing window or a
+new repository window. Place New Window after the project sections. Windows keeps its native taskbar
+menu behavior.
+
 At smaller widths, preserve accessible action names, readable text and scrollable content. Do not
 allow small status text to become the default action size. Native captions, system scrollbars and
 pointer/text/disabled cursors retain platform behavior. A browser preview explains unavailable native
@@ -95,10 +102,16 @@ Git operations.
 
 Optional Git-flow, LFS and file-history tools use the shared transient dialog shell: fixed header/footer,
 bounded body, consistent two-column fields, searchable selectors and no unsolicited microcopy.
-Icon close actions and truncated paths/subjects expose full tooltips. Escape/focus/Tab follow native
-control conventions; active writes cannot be dismissed, and read-only dialogs release their reads and
-virtualized previews on close. Missing optional tools are an explicit unavailable state, not an
-installation prompt or a forced default.
+Icon close actions and truncated paths/subjects expose full tooltips. Error details ignore backdrop and
+Escape dismissal and retain both the header X and footer Close button. When repository status reports an
+active operation with no unresolved conflicts, show a danger-text Return and abort action after Close and
+Copy; this explicit recovery action aborts directly without a second confirmation and dismisses error
+details only after success. Other Abort entry points retain their confirmation. Git Actions editing and Edit message
+dialogs ignore backdrop and Escape dismissal; the X and explicit Close/Cancel controls remain available.
+A nested confirmation owns Escape while it is visible.
+Other Escape/focus/Tab behavior follows native control conventions; active writes cannot be dismissed,
+and read-only dialogs release their reads and virtualized previews on close. Missing optional tools are
+an explicit unavailable state, not an installation prompt or a forced default.
 
 Use compact aligned controls, restrained borders and consistent surface spacing. Palette-provided shadow is
 available for transient overlays; ordinary content remains flat. Do not add gradients, blur, decorative illustration, background animation or continuous render loops to desktop pages. User-requested Gravatar images and Git image previews are bounded feature content. Version/title heart feedback and refresh rotation are brief and respect reduced motion. The user-requested memory number uses a subtle CSS heartbeat with pauses, stops hidden/reduced-motion, and stays one text size smaller with reserved scale space.
@@ -158,6 +171,10 @@ Menus dismiss on pointer input outside the active surface, including native `<di
 event target is the dialog element itself. Modal backdrops dismiss idle/read-only dialogs and cancel
 confirmation prompts; active writes remain open until safe to close. Title Git labels always resolve
 through the selected Git locale, and the blank-window action leads the grouped title menu.
+
+The title menu's final red Quit completely action is separated from regular actions and requires a
+second confirmation. It closes all app windows through their normal save and Git-idle lifecycle before
+native exit cleanup.
 
 In branch, tag and stash browsers, bulk cleanup sits beside the header close action. Row context menus
 separate destructive actions below a divider. The stash browser starts with no row selected; Apply
@@ -272,6 +289,12 @@ the complete Pause to edit contents action in its tooltip, a 32px header and sha
 for every row. Checkboxes align to the row center. Tables scroll inside their bounded viewport when
 the window cannot fit all columns; they never expand the modal.
 
+Merge direction uses a solid source-to-current arrow. Rebase direction instead labels the current
+branch and base in vertically stacked cards on the left, joins them with a plus, then uses a dashed
+replay arrow to the rewritten current branch. Keep branch names on one line with ellipsis and a shared
+full-name tooltip; retain the existing history-rewrite warning and operation controls. Never make the
+direction look like a checkout or an ordinary merge.
+
 Dialog headers and footers do not shrink into their content. Action labels have their own truncated
 text span and tooltip; footer/tool actions can wrap as separate buttons. Necessary warnings may
 wrap in their own content area. Narrow history/stash previews stack their bounded file sidebar and
@@ -314,7 +337,17 @@ History descriptions reserve at least 10% of their column for the ellipsized com
 
 Tab/group drops use the hovered target's left/right half to insert before/after it. Left-to-right movement must reach the position after the target, including the final tab; exclude the dragged item when finding the successor. Preserve pin state and the pinned/unpinned strips, group membership, current view, native ghost and dashed placeholder.
 
-History toolbar places Locate current branch (Locate HEAD when detached) immediately after the search field. Explicit jumps/top use browser-native smooth scrolling, while system/application reduced motion and viewport restoration use instant movement. Select the destination immediately, retain virtual rows, avoid loading intermediate pages for animation, and suppress paging caused by programmatic scroll until scroll end or actual user scrolling. Complete branch/tag +N text is reserved before labels; if actual font/border widths still overflow, hide another trailing label rather than clip a counter.
+History toolbar places Locate current branch (Locate HEAD when detached) immediately after the search field. Explicit jumps/top use browser-native smooth scrolling, while system/application reduced motion and viewport restoration use instant movement. Select the destination immediately, retain virtual rows, avoid loading intermediate pages for animation, and suppress paging caused by programmatic scroll until scroll end or actual user scrolling. At the top of a noninitial page, load and prepend the preceding page while restoring the visible commit and pixel offset; the bounded page window drops only the far edge. Return-to-top reads page zero directly with current filters. Fresh Git status follows the current HEAD when its branch, SHA or upstream ahead/behind counts change, independent of the operation name. Complete branch/tag +N text is reserved before labels; if actual font/border widths still overflow, hide another trailing label rather than clip a counter.
+
+Keep the selected HEAD or branch tip on the graph's leftmost first-parent baseline in both date orders; draw side histories to the right and retain each merge's actual parent targets. Use the current row height for nodes and strokes. Per-row SVG connectors extend slightly beyond row edges vertically so neighboring strokes overlap and stay continuous across density or page boundaries. Clip horizontal overflow at the Graph column boundary so lines never paint over Description or other columns; the Graph column remains independently resizable so users can reveal more lanes without compressing Description or changing lane assignment. Commit-detail references share one light neutral tag treatment, use a small consistent gap, wrap without horizontal scrolling and end with a copy button that copies all references separated by spaces.
+
+Derive graph lanes only from actual commit ancestry. Branch and tag badges never add lanes or hues:
+several refs on one commit share that node, and refs along an unbranched first-parent history stay
+on the same straight, same-colored lane. Start every branch edge at its commit node and join shared
+history at the actual ancestor node. Keep continuation strokes vertical; do not attach cross-lane
+edges to the middle of an unrelated stroke.
+
+Branch row context menus share one set of single-branch actions, including Jump to; bulk deletion stays in the dedicated section/header action and never appears on an individual branch. A selected stash context menu contains only Apply and Delete for that entry; Apply previous and Clear all stay with list-level controls. Remote branch rename emphasizes the editable name with light danger-red text and a subtle red border, while local branch rename fields retain the standard input style. Command history keeps the newest 50 records first and expands only the newest row when opened. Each one-line row shows time, operation, shortened command and a distinct success/failure/cancel/abort/other badge; clicking the row toggles its detail, and the adjacent copy icon copies the full record. History, execution details and errors share the same record header and terminal-style output hierarchy.
 
 Reference overflow hover text opts into the shared interactive tooltip layer. It allows pointer entry, native text selection/copy and internal scrolling, stays within the viewport, and retains selected text until dismissal. Other tooltips remain noninteractive. Leaving uses one short delayed close; outside interaction, Escape, blur, resize and disposal remove it and clear timers. Tag counters retain neutral normal/hover colors, distinct from the branch lane hue.
 

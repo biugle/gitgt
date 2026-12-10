@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { GitCommandHistoryEntry } from '../lib/ipc'
-import { historyOperation, insertRecord } from './GitCommandHistoryDialog'
+import { commandResultKind, commandSummary, historyOperation } from '../lib/gitCommandHistory'
+import gitLimits from '../lib/gitUiLimits.json'
+import { insertRecord } from './GitCommandHistoryDialog'
 
 function record(index: number): GitCommandHistoryEntry {
   return {
@@ -18,15 +20,16 @@ function record(index: number): GitCommandHistoryEntry {
 }
 
 describe('command history updates', () => {
-  it('keeps the newest 30 records in chronological order for increasing histories', () => {
+  it('keeps the configured 99 newest records in descending start order for increasing histories', () => {
     let records: GitCommandHistoryEntry[] = []
     for (let index = 0; index < 250; index++) {
       records = insertRecord(records, record(index))
     }
 
-    expect(records).toHaveLength(30)
+    expect(gitLimits.commandHistory.maxEntries).toBe(99)
+    expect(records).toHaveLength(gitLimits.commandHistory.maxEntries)
     expect(records.map((item) => item.startedAt)).toEqual(
-      Array.from({ length: 30 }, (_, index) => index + 220),
+      Array.from({ length: gitLimits.commandHistory.maxEntries }, (_, index) => 249 - index),
     )
   })
 
@@ -36,16 +39,16 @@ describe('command history updates', () => {
     const next = insertRecord(records, completed)
 
     expect(next).toHaveLength(2)
-    expect(next.map((item) => item.id)).toEqual(['1', '2'])
-    expect(next[1].status).toBe('failure')
-    expect(next[1].exitCode).toBe(1)
+    expect(next.map((item) => item.id)).toEqual(['2', '1'])
+    expect(next[0].status).toBe('failure')
+    expect(next[0].exitCode).toBe(1)
   })
 
   it('sorts out-of-order command starts before applying the retention cap', () => {
     const records = [record(4), record(1), record(3)]
     const next = insertRecord(records, record(2))
 
-    expect(next.map((item) => item.startedAt)).toEqual([1, 2, 3, 4])
+    expect(next.map((item) => item.startedAt)).toEqual([4, 3, 2, 1])
   })
 
   it('keeps operation labels and hides legacy silent Git reads', () => {
@@ -68,5 +71,21 @@ describe('command history updates', () => {
         command: 'git config --global user.name',
       }),
     ).toBe(null)
+  })
+
+  it('summarizes SourceTree-style Git boilerplate and classifies result states consistently', () => {
+    expect(
+      commandSummary(
+        'git --no-optional-locks -c color.branch=false -c credential.helper=sourcetree pull --commit --rebase=true --log origin test',
+      ),
+    ).toBe('git pull --commit --rebase=true --log origin test')
+    expect(
+      commandResultKind({ ...record(1), command: 'git merge --abort', status: 'success' }),
+    ).toBe('aborted')
+    expect(commandResultKind({ ...record(1), status: 'success' })).toBe('success')
+    expect(commandResultKind({ ...record(1), status: 'failure' })).toBe('failure')
+    expect(commandResultKind({ ...record(1), status: 'cancelled' })).toBe('cancelled')
+    expect(commandResultKind({ ...record(1), status: 'interrupted' })).toBe('other')
+    expect(commandResultKind({ ...record(1), status: 'running' })).toBe('other')
   })
 })

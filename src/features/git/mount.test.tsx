@@ -2,7 +2,7 @@ import { normalizePreferences, type Preferences } from '../../lib/settings'
 import { act, useEffect } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api as shellApi } from '../../lib/api'
-import { mountGitWorkspace } from './mount'
+import { forgetGitRepository, mountGitWorkspace } from './mount'
 import { useGit } from './store/git'
 import { useSettings } from './store/settings'
 import { gitFilesNavigation, saveGitFilesNavigation } from './lib/gitFilesState'
@@ -39,7 +39,7 @@ afterEach(() => {
   document.body.replaceChildren()
   gitFilesNavigation.clear()
   gitGraphNavigation.clear()
-  useGit.setState({ busy: null })
+  useGit.setState({ busy: null, temporaryIdentities: {} })
   visibilityBridge.register.mockClear()
   visibilityBridge.stop.mockClear()
   visibilityBridge.callback = undefined
@@ -52,6 +52,8 @@ it('tombstones a hidden view, preserving drafts/scalars and restoring on show wi
   vi.spyOn(shellApi, 'loadPreferences').mockResolvedValue(normalizePreferences({ locale: 'en' }))
   const host = document.createElement('div')
   document.body.append(host)
+  const temporary = { name: 'Temporary', email: 'temporary@example.test' }
+  useGit.getState().setTemporaryIdentity('/repo', temporary)
   let dispose!: () => void
   await act(async () => {
     dispose = mountGitWorkspace(host, {
@@ -106,12 +108,16 @@ it('tombstones a hidden view, preserving drafts/scalars and restoring on show wi
   await act(async () => document.dispatchEvent(new Event('visibilitychange')))
   expect(counts.unmounted).toBe(1)
   expect(useGit.getState().statuses['/repo']).toBeUndefined()
+  expect(useGit.getState().temporaryIdentities['/repo']).toEqual(temporary)
   expect(gitFilesNavigation.get('/repo')?.message).toBe('unfinished')
   expect(gitGraphNavigation.get('/repo')?.search).toBe('author')
   visibility.mockReturnValue('visible')
   await act(async () => document.dispatchEvent(new Event('visibilitychange')))
   expect(counts.mounted).toBe(2)
   await act(async () => dispose())
+  expect(useGit.getState().temporaryIdentities['/repo']).toEqual(temporary)
+  forgetGitRepository('/repo')
+  expect(useGit.getState().temporaryIdentities['/repo']).toBeUndefined()
 })
 it('defers reclamation while a modal or write is active and ignores late settings after disposal', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

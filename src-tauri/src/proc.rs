@@ -20,6 +20,7 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
 
 /// A process-tree kill is still useful if `try_wait` itself fails, but an exited PID must never be
 /// handed to taskkill: Windows may have already reused that PID for an unrelated child.
+#[cfg(windows)]
 pub fn may_still_be_running(child: &mut std::process::Child) -> bool {
     !matches!(child.try_wait(), Ok(Some(_)))
 }

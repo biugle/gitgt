@@ -189,9 +189,12 @@ it('checks out a sidebar local branch directly from its context menu', async () 
   )
   const branch = host.querySelector<HTMLButtonElement>('aside button[title="feature"]')!
   await act(async () => branch.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
-  const checkout = Array.from(
-    document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
-  ).find((button) => button.textContent === 'Check out')!
+  const menu = document.querySelector<HTMLElement>('[data-context-menu]')!
+  expect(menu.textContent).toContain('Delete branch')
+  expect(menu.textContent).not.toContain('Delete other local branches')
+  const checkout = Array.from(menu.querySelectorAll<HTMLButtonElement>('button')).find(
+    (button) => button.textContent === 'Check out',
+  )!
   await act(async () => checkout.click())
   expect(api.gitCheckout).toHaveBeenCalledWith(root, 'feature', 'local')
   expect(api.gitCheckout).toHaveBeenCalledOnce()

@@ -54,6 +54,19 @@ The shell owns official Tauri window/updater integrations. Business pages use ty
 
 macOS uses WKWebView and native traffic lights. Windows uses WebView2 and platform caption controls. Configure regenerates native metadata for the current host. Closing the last window exits the application; no hidden tray service remains. Separate repository windows share the same product settings namespace.
 
+The macOS Dock context menu is a flat list with localized Opened and Recently opened section
+headers; it does not nest recent projects in a submenu. Open repository tabs appear first, followed
+by up to ten newest unique recent repositories that are not already open. Long names are shortened
+for the native row and retain the complete name as a tooltip. Selecting an open project activates its
+owning window; selecting a recent project uses the preferred existing window or creates a repository
+window when none remains. New Window appears after the project sections. The menu refreshes from
+startup, recent-workspace changes and foreground synchronization; it adds no polling or background
+service. Windows keeps its native taskbar behavior.
+
+The confirmed Quit completely action closes each webview through its normal save/idle-close path.
+The native exit event then stops app-owned Git/helper processes and previews and removes owned
+temporary preview data before the process exits.
+
 GitGT does not register application shortcuts except the explicitly requested Windows F11 fullscreen control. Native text editing and OS window conventions remain available. If the main window closes while a repository
 window remains, macOS Dock activation or a subsequent single-instance launch activates a surviving
 window. This does not create a hidden main window or a background service.

@@ -40,7 +40,21 @@ Welcome supports adding an existing repository, clone from URL, creating a local
 
 File status has staged and unstaged collections, list/tree layouts, selected-file diff and commit editor. Each action runs against the active repository directory. Git state is reloaded after staging, unstaging, discarding, resolving and committing; UI state does not substitute for actual index status. Amend, author override, sign-off and bypass-hook options retain the migrated native contracts.
 
+Global and project-local author settings remain persistent in their corresponding Git config scopes;
+the project's effective identity uses its local value when configured and otherwise falls back to the
+global value. The alternate temporary identity is held in memory by repository tab, applies only to
+commit-producing operations for that repository and is cleared when that tab closes. Releasing or
+switching the Git view does not clear it, and it never changes Git config. Its explanatory hint appears
+only while temporary identity mode is selected.
+
 Conflict files carry a leading warning indicator. Moving one to the staged presentation creates a pending-resolution visual entry; it remains unmerged in Git until resolution succeeds. Committing is disabled while any actual unmerged entry remains. Resolution names the active operation's current/incoming sides; Git rebase can reverse the everyday meaning of ours/theirs. Choosing both keeps both sides' contents; binary and unsupported conflict forms must expose a useful error instead of corrupting content. A file is marked resolved only after content and index updates succeed and Git no longer reports it unmerged.
+
+Conflict-file context menus also offer confirmed Discard and Remove. Discard chooses the current side
+and stages that resolution; during Rebase, this means the target branch side. Batch discard processes
+selected conflicts serially and refreshes actual Git status after partial failure. Remove deletes only
+the selected working-tree files and preserves the unmerged index, so the user can still explicitly
+mark the resulting deletion resolved. Ordinary files and conflict files filter mixed selections to
+their own valid action set.
 
 Destructive discard/reset/delete operations show their consequence and require confirmation. Confirmation does not silently add Git force flags.
 
@@ -56,9 +70,20 @@ immediately and include source commit messages in the generated merge message. B
 the current project's effective Git settings, falling back to global settings; the choices only
 override the current operation. Git's `merge.ff` configuration remains authoritative. Rebase uses
 Git's ordinary `rebase <validated-ref>` behavior; `pull.rebase=merges` applies only to Pull and does
-not silently change a direct branch Rebase. Push targets only the checked-out branch's configured
+not silently change a direct branch Rebase. The confirmation makes the direction explicit: Merge shows
+source branch → current branch; Rebase shows current branch + base ┄⟳→ rewritten current branch. The
+current branch and base are stacked vertically on the left, with long names truncated to one line and
+available in the shared tooltip. It describes replaying the current branch's unique commits onto the
+base, then updating the current branch ref. It does not suggest checking out the base or merging it.
+The existing history-rewrite warning remains visible, and the direction row changes no command or
+operation option. Push targets only the checked-out branch's configured
 upstream using an explicit full-ref refspec and verbose output, independent of `push.default`; the
 Push dialog continues to handle an explicitly selected destination or a first push.
+Merge/Rebase validate and retain canonical refs internally. The command uses the short branch name
+when it resolves to the exact validated ref, keeping Git's generated merge summary readable; if a
+tag or another ref makes that name ambiguous, it uses the canonical ref to preserve the selected
+target. Raw command transcripts and Git output are not display-normalized. Other refspecs, tracking
+refs and IPC values keep their full machine form.
 Neither Merge nor Rebase skips repository hooks. A hook failure or conflict leaves Git's operation
 state intact; the dialog yields back to the workspace so the user can resolve, continue or abort.
 Stash remains unavailable while an operation is active because a partially merged index and its
@@ -115,9 +140,11 @@ Configured Git Actions retain an explicit script runner with output/exit/cancel 
 
 ## Per-project command history
 
-The Git menu, project-title menu and workspace status bar open the same on-demand command-history dialog. It shows the current project's latest 30 user-initiated records in start order, with the global date format, full time on hover, an operation badge, command/stdout/stderr/result colors, duration and exit code. UI refreshes and their silent status/diff/graph/reference reads are excluded, as is scheduled background fetch; explicit user operations such as Fetch remain visible. Running commands update in place; a persisted command left running by a previous application session is shown as interrupted. History changes from another project are ignored by the dialog. Both the native Git menu and project-title Git submenu place command history directly above repository configuration and distinguish it with the blue accent.
+The Git menu, project-title menu and workspace status bar open the same on-demand command-history dialog. It retains the current project's latest 99 user-initiated records, newest first. Each row summarizes the configured date/time, operation type, a concise command and one of five result states: success, failure, cancelled, aborted or other. Type and result filters stay in the title row; the unfiltered choice is labeled “All” or “全部”. Opening the dialog expands only the newest row. The default checked mode allows multiple expanded rows; a dropdown beside the title offers single-row and all-row expansion. Clicking the summary row toggles it, while the adjacent copy button copies the complete record including timestamp, command, output streams, result, duration and exit code. Expanded details use the global date format, full time on hover, and distinct command/stdout/stderr/result colors. Routine sync operations use an informational hue, ordinary local changes use the accent hue, and destructive/history-rewriting operations use danger red. Live updates follow the newest record only while the user is already reading at the top. UI refreshes and their silent status/diff/graph/reference reads are excluded, as is scheduled background fetch; explicit user operations such as Fetch remain visible. Running commands update in place; a persisted command left running by a previous application session is shown as interrupted. History changes from another project are ignored by the dialog. The shared record header and transcript renderer are also used by Git error details so time, operation, command summary, result and output keep the same hierarchy. Error details ignore backdrop and Escape dismissal and provide both a header X and footer Close button. Both the native Git menu and project-title Git submenu place command history directly above repository configuration and distinguish it with the blue accent.
 
-The native recorder sits on the shared Git process runner, commit runner, project Git-configuration runner and saved Git Actions runner. Each repository uses a separate hashed path under the application config directory. Commands and each output stream are byte-capped, ANSI sequences are stripped, and common URL user info, sensitive command options and authorization headers are redacted before persistence. The JSON reader, in-memory project LRU and pending atomic-write queue are bounded by `gitUiLimits.json`; writes are coalesced off the Git operation path. The feature is local application data and is not synced or exported as project configuration.
+The native recorder sits on the shared Git process runner, commit runner, project Git-configuration runner and saved Git Actions runner. Each repository uses a separate hashed path under the application config directory. Commands and each output stream are byte-capped, ANSI sequences are stripped, and common URL user info, sensitive command options and authorization headers are redacted before persistence. The JSON reader, in-memory project LRU and pending atomic-write queue are bounded by `gitUiLimits.json`; writes are coalesced off the Git operation path. The feature is local application data and is not synced or exported as project configuration. Commands typed into a separately launched system terminal are not captured; no shell hook or background terminal watcher is installed.
+
+When a failed command leaves an active operation and status has no unresolved conflicts, the error dialog offers a red Return and abort action after Close and Copy. Clicking this explicit recovery action directly invokes the native operation-specific `--abort` without a second confirmation; error details close only when abort succeeds. The action is hidden if no operation is active or conflicts still need resolution. Empty cherry-pick recovery remains Abort; Skip is a separate sequencer action. Other Abort entry points retain their confirmation.
 
 ## Branch navigation and anchored menus
 
@@ -127,8 +154,10 @@ executes directly, without a confirmation dialog. This exception applies only to
 list; native validation and safe-switch refusal remain. The sidebar has no search input. The status-bar
 branch name and “All branches” sidebar row open the same shared searchable local/remote dialog,
 with the current branch pinned, ten recent entries per group and up to 200 search results. A row single click locates history and keeps the dialog open; double-click
-requests confirmed checkout; right-click exposes checkout-as, copy, rename, merge, rebase, fetch and confirmed
-deletion. Mutations keep native validation, confirmation and actual-status refresh.
+requests confirmed checkout; right-click exposes Jump to, checkout, checkout-as, copy, rename, merge,
+rebase, fetch and confirmed deletion. The sidebar, picker and management dialog share this single-branch
+menu; bulk Delete other branches remains at the branch-list level. Mutations keep native validation,
+confirmation and actual-status refresh.
 
 Sidebar/parent/commit jump actions preserve branch, order, remote/tag choice and search. They widen
 scope/remote/tag/source/search only when an unfiltered all-source lookup proves the excluded target
@@ -150,9 +179,12 @@ translated/scaled dialog containing blocks. Git picker, history/options/actions/
 worktree/group/select menus share this contract. Resize or scrolling outside a popup dismisses it;
 dismissed or obsolete worktree reads cannot reopen a menu. Closing menus releases observers/listeners.
 Native title, project and group menus dismiss when pointer input lands on the dialog backdrop or another
-surface. Modal dialogs also dismiss from their backdrop when no Git mutation is running; confirmations
-cancel, and in-flight writes keep their dialog open. Git labels in the title menu use the selected Git
-locale even before the active repository publishes its current action-state snapshot.
+surface. Ordinary idle modals dismiss from their backdrop when no Git mutation is running; confirmations
+cancel, and in-flight writes keep their dialog open. Error details ignore backdrop/Escape and close only
+through their header X or explicit footer Close button. Git Actions
+editing and Edit message dialogs require an explicit X/Close control and ignore backdrop/Escape dismissal;
+nested confirmations handle their own Escape. Git labels in the title menu use the selected Git locale
+even before the active repository publishes its current action-state snapshot.
 
 Branch-name search/creation disables system capitalization, spelling corrections and autocorrect
 so technical ref names retain the exact typed case.
@@ -301,11 +333,14 @@ explicit confirmation naming uncommitted/new files and passes only one `--force`
 locked, stale/moved and still-open worktrees retain the same native protection. The toolbar folder
 action opens the current project's working directory, including a worktree's own directory.
 
-History refreshes after checkout preserve the visible commit anchor and selected row whenever the
-user's filter query is unchanged. A detached HEAD only updates its badge; the filter bar has no
-return-to-branch button and no automatic branch checkout. Global Git preferences use Switches;
-externally configured extended modes remain intact until explicitly edited. Conflict list rows and the resolution
-strip display an orange warning glyph until actual Git status no longer reports a conflict.
+History refreshes after checkout preserve the visible commit anchor and selected row when Git reports
+no position change. A fresh status follows actual current HEAD when the branch, HEAD SHA or upstream
+ahead/behind counts change, regardless of which view or Git operation caused that change; this includes
+pull, push, cherry-pick and other ref-moving operations without a command-name allowlist. A detached
+HEAD only updates its badge when its SHA is unchanged; the filter bar has no return-to-branch button and
+no automatic branch checkout. Global Git preferences use Switches; externally configured extended
+modes remain intact until explicitly edited. Conflict list rows and the resolution strip display an orange
+warning glyph until actual Git status no longer reports a conflict.
 
 File rows use the compact bundled Material suffix atlas and generic folder glyphs across changes, staged files,
 stashes and commit details; status colors are separate from glyph artwork. Clone source placeholders
@@ -504,11 +539,15 @@ row: existing mode offers local branches and keeps their original tip; new mode 
 local/remote branch start points and explicit SHA. Async candidate loading updates the visual control.
 
 History location/page reads preserve the exact Git revision selection and date order. Resident targets
-select immediately and start native smooth positioning, even during another page read. Nonresident no-search location streams IDs and
-formats only the destination page. Tab return rereads the viewport page and restores its anchor,
-without retaining full hidden history. Scope expands to all only when that scope condition excludes
-an otherwise reachable target; manual filter changes cancel pending jump intent. Actual Git status,
-external ref changes, operation confirmations and write serialization remain authoritative.
+select immediately and start native smooth positioning, even during another page read. Nonresident
+no-search location streams IDs and formats only the destination page. Scrolling works in both
+directions: reaching the top of a noninitial page reads and prepends the previous page while
+compensating scroll position to retain the visible commit. Page retention stays within the configured
+limit. Return-to-top reads offset zero directly with the active filters instead of loading every
+intervening page. Tab return rereads the viewport page and restores its anchor, without retaining full
+hidden history. Scope expands only when that scope condition excludes an otherwise reachable target;
+manual filter changes cancel pending jump intent. Actual Git status, external ref changes, operation
+confirmations and write serialization remain authoritative.
 
 Branch labels are compressed first; extreme overflow may collect trailing branches separately from tags. Each counter's hover lists complete
 omitted names on separate lines. The counter has a distinct bordered surface and semibold foreground
@@ -534,10 +573,10 @@ Clone planning is read-only: address discovery, choosing a directory and prefill
 
 Sidebar local-branch double-click and context-menu Checkout execute without confirmation. Other
 branch checkout entries, including the footer and shared branch picker, require one explicit
-confirmation before execution. Tag checkout retains its confirmation. Successful actual
-status reads follow a changed attached branch or moved detached HEAD in history, including changes
-from other views. Ordinary commits on the same attached branch do not move the user's history selection.
-The follow intent retains only one SHA per open repository and is removed on disposal. If filters
+confirmation before execution. Tag checkout retains its confirmation. Successful actual status reads
+follow the current HEAD whenever the branch, HEAD SHA or upstream ahead/behind counts change, including
+changes from other views and operations. The follow intent retains only one SHA per open repository and
+is removed on disposal. If filters
 exclude the checked-out target, history expands to all branches and clears a blocking search; filters
 that already include it remain unchanged. Missing targets do not arbitrarily change filters.
 
@@ -589,7 +628,10 @@ other local branches. Stash/tag browsers expose their cleanup controls; stash ac
 Apply previous stash, which applies the latest stash without deleting it. Every cleanup opens a red
 confirmation with its actual candidate count, bounded names and protected refs. Branch cleanup defaults
 to merged refs; including unmerged requires an extra checkbox. Current/recent detached-return and
-registered worktree branches are always protected; active Git operations block branch cleanup.
+registered worktree branches are always protected; active Git operations block branch cleanup. The
+native preview count covers the complete candidate set, while only the first 100 names are sent to the
+UI. When the list is truncated, the dialog states the visible-name count and complete action count;
+execution still rechecks the preview fingerprint and operates on the entire set.
 
 The branch browser offers Delete other local branches in its header. Branch row context menus put
 Delete branch in a separate final section; the current local branch is disabled, and a selected local
@@ -597,20 +639,66 @@ or remote ref opens the same guarded delete dialog used by other branch menus. I
 option starts unchecked for a local branch; a remote branch is already the explicit target. Force
 delete remains a separate opt-in. Removing one local tag also offers an unchecked choice to delete
 matching remote tags in the confirmation; remote tag rows remain explicit remote targets. The stash
-browser puts Clear all stashes in its header, starts with no selected row, and enables Apply stash only
-after an explicit selection. Apply previous stash stays at the footer's left edge.
+browser puts Clear all stashes in its header. Opening it from a sidebar stash row selects that row;
+other entry points select the first available stash. Apply is disabled when the list is empty. Apply
+previous stash stays at the footer's left edge.
 
 Preview and execution recompute refs, worktrees, HEAD and stash reflog fingerprints. A changed plan
 refuses execution. Local tags/stashes use conditional atomic ref deletion; remote tag caches remain.
 Branch deletion uses Git's ordinary -d or explicitly confirmed -D in bounded argument batches and
 rechecks object IDs before each batch. Git's occupancy/merge protection still applies; a partial Git
-batch failure is reported and actual refs are refreshed. Inventory is capped at 2 MiB/10,000 refs,
-with 100 displayed names; no oversized inventory is silently cleared.
+batch failure is reported and actual refs are refreshed. Inventory is capped at 2 MiB/10,000 refs and
+at 100 preview names; the modal distinguishes preview size from the total candidate count. No oversized
+inventory is silently cleared.
 
 ## Reference navigation and filter anchors
 
 Reference navigation carries its full name and kind in addition to the commit SHA. A resident commit does not imply that its tag or remote badge is visible: reveal the requested reference and synchronize the controls and saved view before locating it. Keep compatible filters; widen the branch/source range only when it excludes the requested reference. Plain SHA navigation retains proof-before-widen fallback. Manual filter changes cancel obsolete reference intent and center the selected commit after the replacement page renders; background refresh and tab restoration retain the viewport anchor. If the anchor is excluded, use a valid row from the new range without undoing the user’s filter choice.
 
-All user-facing stash application uses the guarded apply operation and retains the stash. Double-click applies the selected entry and closes the browser after success; Apply previous stash selects the newest entry. The obsolete Pop menu entry is removed. Legacy menu events route to Apply previous stash; explicit deletion remains separately confirmed.
+All user-facing stash application uses the guarded apply operation and retains the stash. Double-click applies the selected entry and closes the browser after success; Apply previous stash selects the newest entry. A selected stash's context menu contains only Apply and Delete for that entry; Apply previous and Clear all remain at list/section level. The obsolete Pop menu entry is removed. Legacy menu events route to Apply previous stash; explicit deletion remains separately confirmed.
 
 Menu publications include their root and are cleared only on view disposal, not every status update. Open title submenus reevaluate enablement without rebuilding controls. `src/shared/git-menu-order.json` follows the native Git menu order; source regression requires exact action/child ordering. Filter-driven positioning runs after new rows are rendered, with the selected SHA preferred even offscreen. An excluded selection falls back to the current or chosen branch tip; automatic refresh keeps the viewport.
+
+## Graph baseline and complete commit labels
+
+The active worktree HEAD anchors the leftmost first-parent lane in all-branch history; a single-branch
+query anchors that branch's resolved tip. This baseline stays fixed while side histories occupy lanes
+to its right, and merge edges keep their actual parent targets. Lane spacing is 12 CSS px; node, connector
+and graph-column geometry share the same coordinate source. Lane hues follow the active theme's accent,
+warning, success and danger colors instead of falling back to a neutral foreground lane. Newest-first and
+oldest-first preserve the same baseline and parent relationships. Layout uses the selected row height for its nodes and
+connectors. Because each row owns an SVG, a continuing lane extends slightly beyond both row edges
+vertically; adjacent rows overlap those strokes so a straight lane does not appear as separate segments
+at density or page boundaries. The graph cell clips horizontal overflow so lanes never paint over the
+description or another column. The Graph column remains independently resizable; widening it reveals
+more lanes without compressing Description or changing lane assignment. Unknown history remains a
+continuation, not a synthesized commit or a random new baseline.
+
+Lane assignment follows only the commit-parent graph. Branches and tags are labels attached to commit
+SHAs, not extra graph lanes: references on one commit share its node, and references on commits along
+one straight first-parent history keep that same line and lane color. A side lane appears only when
+the commit topology actually diverges. Keep the baseline at the far left and allocate newly discovered
+side histories to the right of all currently active lanes in their first-seen order. Do not reuse an
+empty lane while a lane remains active farther right; only a trailing empty lane may be reused after
+all lanes to its right have ended. This keeps side branches grouped and prevents them from appearing
+alternately in old gaps. A side branch's first parent continues on its lane. Parent edges leave the
+source commit node and target the corresponding parent lane. When separate lines reach the same
+ancestor, they meet at that ancestor's node; do not draw a cross-lane join or split from the middle of
+an unrelated line segment. Merge commits connect their node directly to each actual parent lane. This
+keeps the graph compact without dropping or inventing Git ancestry.
+
+Commit-row context-menu copying uses only reference badges currently visible on that row, in their
+rendered priority order, separated by spaces. The commit-details pane separately reads all refs that
+resolve to its SHA: HEAD, local/remote branches, local tags and cached remote tags. Every detail
+reference uses the same light neutral tag style, with spacing between tags and wrapping inside the
+pane instead of horizontal overflow. Its trailing copy button copies all detail references in display
+order, separated by spaces. The native lookup streams refs into bounded output and enforces existing
+read-job cancellation/timeout limits; an explicit truncation marker appears if the repository exceeds
+the label budget.
+
+The macOS Dock context menu shows open repositories and up to ten newest recent repositories in flat,
+separately headed sections. The stored 100-entry recent history supplies rollover; open repositories
+are omitted from the recent section. Long names are truncated in the row with the full name as a
+tooltip. Selecting an open entry activates its owning window; a recent entry uses the preferred
+existing window or creates a repository window if all windows are closed. This is a shell action and
+does not mount a second Git renderer in another window.

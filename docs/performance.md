@@ -28,6 +28,7 @@ requests that refresh; unchanged refs use one fallback so tag-only Fetch changes
   feedback coalesces repeated values and throttles intermediate changes to 100 ms, preserving completion.
   Disposal releases the updater resource and ignores late feedback without introducing a polling timer.
 - Preferences are capped by `preferences.maxBytes` (128 KiB). Native writes serialize and atomically replace flushed temporary files.
+- The macOS Dock Recent menu is assembled from the existing bounded workspace preference file and retains only ten native rows. It synchronizes on startup, persisted recent-list changes and foreground entry; it creates no timer, watcher, full repository renderer or polling task. Item actions route to an existing repository window or create one only when needed.
 - Native dialogs open on request. Settings HTTPS import reuses the updater TLS stack and reads timed, bounded JSON.
 - Closing the last window ends the app. No invisible tray service remains.
 - UI text uses installed/system families. Five optional code/diff font families use eight local files
@@ -179,6 +180,16 @@ redundant native open, and post-save navigation does not mount the same activati
 branch snapshot does not restart an independently fresh graph; later changed refs/tag-only fetches
 still invalidate it. Existing page/ref/process ceilings, cancellations and Git writes remain intact.
 
+History paging is bidirectional inside the same bounded page window. Reaching the top of a loaded
+noninitial range requests the previous page, prepends it and offsets scroll position by the inserted
+rows so the current commit remains visually anchored. The synchronous in-flight guard and query
+generation also serialize and cancel backward reads; trimming drops pages from the far edge. Return
+to top fetches offset zero with the active query instead of loading intervening pages, then uses the
+existing native smooth scroll (instant under reduced motion). Fresh repository status follows the
+current HEAD when its branch, SHA or upstream ahead/behind counts change; it does not depend on a
+hard-coded operation list. The store retains per-root status and one follow target, with obsolete reads
+cancelled as usual.
+
 Branchless non-HEAD history rows do not mount decoration measuring controls. Empty badge sets skip canvases/observers; unchanged source/ref arrays retain identity. Width checks cache repeated strings only within the measurement, immediately choose the minimum legal labels when even those cannot fit, and avoid redundant layout-state updates. No permanent measurement cache is added. Sidebar virtual lists share one outer scroll viewport and dispose their scroll/resize listeners on unmount. Batch tab closing persists once and avoids intermediate repository mounts.
 
 Tab/group drop placement loads on the explicit drop action; native drag ghosts and placeholders stay synchronous. The shared drop calculation excludes the moved item before choosing its successor, uses the target half for before/after insertion, and preserves pinned strips. Dense reference overflow measures only visible rows, keeps separate branch/tag counters, and uses the existing bounded/virtualized context menu for omitted names. No background listener or polling is added.
@@ -257,4 +268,4 @@ Open title menus keep one disposable state listener per menu and update only dis
 
 ## Per-project Git command history
 
-Command history is read only when its dialog opens and is isolated by the authorized repository root. It keeps at most 30 user-initiated operation records per repository; silent status, graph, reference and configuration reads are excluded, as is scheduled background fetch. Each command and each output stream has a byte cap, the on-disk JSON read is capped, and the in-memory LRU keeps a bounded number of projects. A single condition-variable writer coalesces pending snapshots per project and performs atomic writes off the Git command path. Starting a command persists a bounded running row; completion replaces it, and the next read marks a leftover running row as interrupted. The history view subscribes only while mounted and ignores events for other repository roots.
+Command history is read only when its dialog opens and is isolated by the authorized repository root. It keeps at most 99 user-initiated operation records per repository, sorted newest first; silent status, graph, reference and configuration reads are excluded, as is scheduled background fetch. The UI expands only the newest record on open. Its default checked mode allows multiple open rows, with a dropdown for single-row or all-row expansion. A copied record includes its timestamp, operation, command, output streams and result. Routine sync, ordinary changes and destructive/history-rewriting operations use distinct theme-aware operation hues; success, failure, cancellation, abort and other outcomes have separate status colors. The shared record header and bounded transcript renderer present matching command metadata and output in history and error details. Each command and each output stream has a byte cap, the on-disk JSON read is capped, and the in-memory LRU keeps a bounded number of projects. A single condition-variable writer coalesces pending snapshots per project and performs atomic writes off the Git command path. Starting a command persists a bounded running row; completion replaces it, and the next read marks a leftover running row as interrupted. The history view subscribes only while mounted and ignores events for other repository roots.

@@ -369,7 +369,7 @@ it('uses one confirmed reset-and-return flow for Reset All and includes untracke
   expect(oldReset).not.toHaveBeenCalled()
 })
 
-it('follows actual branch and detached HEAD switches without treating ordinary commits as checkout', async () => {
+it('follows every current HEAD position change, including commits and detached switches', async () => {
   useWorkspace.setState({ roots: [{ id: root, name: 'Refresh', isGitRepo: true }] })
   useGit.setState({ refresh: actualRefresh })
   useGit.getState().forget(root)
@@ -392,7 +392,8 @@ it('follows actual branch and detached HEAD switches without treating ordinary c
   expect(gitGraphJumpTargets.has(root)).toBe(false)
   read.mockResolvedValue({ ...status, head: 'b'.repeat(40) })
   await useGit.getState().refresh(root, true)
-  expect(gitGraphJumpTargets.has(root)).toBe(false)
+  expect(gitGraphJumpTargets.get(root)).toBe('b'.repeat(40))
+  expect(gitGraphFollowTargets.get(root)).toBe('b'.repeat(40))
   read.mockResolvedValue({ ...status, branch: 'feature', head: 'c'.repeat(40) })
   await useGit.getState().refresh(root, true)
   expect(gitGraphFollowTargets.get(root)).toBe('c'.repeat(40))

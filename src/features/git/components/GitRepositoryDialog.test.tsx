@@ -348,12 +348,24 @@ it('keeps branch deletion in its own context-menu section and protects the curre
     expect(actions.map((button) => button.textContent)).toEqual([
       t('git.graph.jump'),
       t('git.checkoutBranch'),
+      t('git.checkoutAs'),
       t('git.copyBranchName'),
+      t('git.renameBranch'),
+      t('git.mergeBranch'),
+      t('git.rebaseBranch'),
+      t('git.fetchBranch'),
       t('git.deleteBranch'),
     ])
+    expect(menu.textContent).not.toContain(t('git.clearBranches'))
     expect(actions.at(-1)?.className).toContain('text-danger')
     expect(actions.at(-1)?.previousElementSibling?.className).toContain('bg-line-soft')
     await act(async () => actions.at(-1)!.click())
+    const localDeleteDialog = document.querySelector<HTMLElement>(
+      `[role="dialog"][aria-label="${t('git.deleteBranch')}"]`,
+    )!
+    const localBranchName = localDeleteDialog.querySelector<HTMLElement>('[data-branch-name]')!
+    expect(localBranchName.className).toContain('text-warning')
+    expect(localBranchName.className).not.toContain('font-semibold')
     const remoteDelete = await vi.waitFor(() => {
       const input = document.querySelector<HTMLInputElement>(
         `input[aria-label="${t('git.deleteRemoteBranch')}"]`,
@@ -404,6 +416,12 @@ it('keeps branch deletion in its own context-menu section and protects the curre
     })
     expect(remoteTargetChoice.checked).toBe(true)
     expect(remoteTargetChoice.disabled).toBe(true)
+    const remoteDeleteDialog = document.querySelector<HTMLElement>(
+      `[role="dialog"][aria-label="${t('git.deleteBranch')}"]`,
+    )!
+    const remoteBranchName = remoteDeleteDialog.querySelector<HTMLElement>('[data-branch-name]')!
+    expect(remoteBranchName.className).toContain('font-semibold')
+    expect(remoteBranchName.className).toContain('text-danger/90')
     expect(document.querySelector(`input[aria-label="${t('git.forceDeleteBranch')}"]`)).toBeNull()
     await act(async () =>
       [

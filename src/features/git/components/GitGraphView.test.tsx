@@ -2,7 +2,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { GitGraphView } from './GitGraphView'
-import { api, type GitGraphDetail, type GitGraphPage } from '../lib/ipc'
+import { api, type GitGraphDetail, type GitGraphLabel, type GitGraphPage } from '../lib/ipc'
+import { copyText } from '../lib/clipboard'
 import { useWorkspace } from '../store/workspace'
 import { useGit } from '../store/git'
 import { useSettings } from '../store/settings'
@@ -12,8 +13,10 @@ import {
   jumpToGitCommit,
   previewGitBranch,
 } from '../lib/gitGraphState'
+import { graphLaneX } from '../lib/gitGraphLayout'
 import { t } from '../i18n'
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
+vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }))
 vi.mock('./GitHistoryDialogs', () => ({
   GitHistoryDialogs: ({ onChanged, onClose }: { onChanged: () => void; onClose: () => void }) => (
     <button
@@ -41,6 +44,7 @@ it('starts oldest-first history at the beginning of the active query', async () 
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
   const root = '/oldest-first-test'
   const longBranch = `feature/${'wide-menu-branch-name-'.repeat(3)}tail`
+  const sideParents = Array.from({ length: 24 }, (_, index) => `side-${index}`)
   gitGraphNavigation.set(root, {
     scope: 'branch',
     branch: longBranch,
@@ -61,7 +65,12 @@ it('starts oldest-first history at the beginning of the active query', async () 
   useSettings.setState({ graphDensity: 'default' })
   const commits = Array.from({ length: 8 }, (_, index) => ({
     sha: String(index + 1).padStart(40, '0'),
-    parents: index < 7 ? [String(index + 2).padStart(40, '0')] : [],
+    parents:
+      index === 0
+        ? [String(index + 2).padStart(40, '0'), ...sideParents]
+        : index < 7
+          ? [String(index + 2).padStart(40, '0')]
+          : [],
     subject: `commit-${index}`,
     author: 'Author',
     email: 'author@example.invalid',
@@ -85,6 +94,8 @@ it('starts oldest-first history at the beginning of the active query', async () 
     ...(commits.find((commit) => commit.sha === sha) ?? { ...commits[0], sha }),
     body: '',
     authorTime: 1000,
+    labels: [],
+    labelsTruncated: false,
   }))
   vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
   vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
@@ -102,6 +113,16 @@ it('starts oldest-first history at the beginning of the active query', async () 
         ),
       ),
     )
+    const firstGraphCell = host.querySelector<HTMLElement>('[data-git-graph-clip]')!
+    const firstGraphSvg = firstGraphCell.querySelector<SVGSVGElement>('svg[data-git-lane]')!
+    expect(firstGraphSvg.getAttribute('width')).toBe('240')
+    expect(
+      [...firstGraphSvg.querySelectorAll('path')].some((path) =>
+        path.getAttribute('d')?.includes(`${graphLaneX(sideParents.length)} `),
+      ),
+    ).toBe(true)
+    expect(firstGraphCell.style.overflowX).toBe('clip')
+    expect(firstGraphCell.style.overflowY).toBe('visible')
     const sourcePicker = host.querySelector<HTMLButtonElement>(
       `button[aria-label="${t('git.settings.remoteName')}"]`,
     )!
@@ -300,7 +321,13 @@ it('shows commit metadata immediately and reads files before the detail body res
   vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) =>
     sha === commits[1].sha
       ? pendingDetail
-      : { ...commits[0], body: '', authorTime: commits[0].time },
+      : {
+          ...commits[0],
+          body: '',
+          authorTime: commits[0].time,
+          labels: [],
+          labelsTruncated: false,
+        },
   )
   vi.spyOn(api, 'gitGraphFiles').mockImplementation(async (_root, _id, sha) =>
     sha === commits[1].sha ? pendingFiles : { files: [], hasMore: false },
@@ -318,7 +345,12 @@ it('shows commit metadata immediately and reads files before the detail body res
     await act(async () => renderer.render(<GitGraphView root={root} />))
     await act(async () =>
       vi.waitFor(() =>
-        expect(api.gitGraphDetail).toHaveBeenCalledWith(root, expect.any(String), commits[0].sha),
+        expect(api.gitGraphDetail).toHaveBeenCalledWith(
+          root,
+          expect.any(String),
+          commits[0].sha,
+          true,
+        ),
       ),
     )
     await act(async () =>
@@ -342,7 +374,12 @@ it('shows commit metadata immediately and reads files before the detail body res
     expect(host.textContent).toContain(commits[1].subject)
     await act(async () =>
       vi.waitFor(() =>
-        expect(api.gitGraphDetail).toHaveBeenCalledWith(root, expect.any(String), commits[1].sha),
+        expect(api.gitGraphDetail).toHaveBeenCalledWith(
+          root,
+          expect.any(String),
+          commits[1].sha,
+          true,
+        ),
       ),
     )
     await act(async () =>
@@ -357,7 +394,7 @@ it('shows commit metadata immediately and reads files before the detail body res
         ),
       ),
     )
-    expect(api.gitGraphDetail).toHaveBeenCalledWith(root, expect.any(String), commits[1].sha)
+    expect(api.gitGraphDetail).toHaveBeenCalledWith(root, expect.any(String), commits[1].sha, true)
 
     await act(async () =>
       resolveFiles({ files: [{ path: 'later.ts', status: 'M' }], hasMore: false }),
@@ -375,7 +412,13 @@ it('shows commit metadata immediately and reads files before the detail body res
     )
 
     await act(async () =>
-      resolveDetail({ ...commits[1], body: 'loaded body', authorTime: commits[1].time }),
+      resolveDetail({
+        ...commits[1],
+        body: 'loaded body',
+        authorTime: commits[1].time,
+        labels: [],
+        labelsTruncated: false,
+      }),
     )
     await act(async () => vi.waitFor(() => expect(host.textContent).toContain('loaded body')))
   } finally {
@@ -443,6 +486,8 @@ it('keeps history position after detached checkout and omits the return-branch b
     ...(commits.find((c) => c.sha === sha) ?? { ...commits[0], sha }),
     body: '',
     authorTime: 1000,
+    labels: [],
+    labelsTruncated: false,
   }))
   vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
   vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
@@ -649,6 +694,8 @@ it('locates a nonresident detached HEAD when selecting Current branch without sw
     ...commits.find((commit) => commit.sha === sha)!,
     body: '',
     authorTime: 1000,
+    labels: [],
+    labelsTruncated: false,
   }))
   vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
   vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
@@ -686,6 +733,128 @@ it('locates a nonresident detached HEAD when selecting Current branch without sw
     host.remove()
     gitGraphNavigation.delete(root)
     gitGraphJumpTargets.delete(root)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('copies only rendered graph labels and shows every reference for the selected SHA', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+  const root = '/graph-label-copy'
+  const commit = {
+    sha: 'a'.repeat(40),
+    parents: [],
+    subject: 'labeled commit',
+    author: 'Author',
+    email: 'author@example.invalid',
+    time: 1000,
+  }
+  const page: GitGraphPage = {
+    commits: [commit],
+    refs: [
+      { name: 'main', kind: 'local', sha: commit.sha },
+      { name: 'topic/release', kind: 'local', sha: commit.sha },
+      { name: 'origin/main', kind: 'remote', sha: commit.sha },
+      { name: 'v1', kind: 'tag', sha: commit.sha },
+    ],
+    head: commit.sha,
+    baseline: commit.sha,
+    branch: 'main',
+    snapshot: 'labels',
+    offset: 0,
+    hasMore: false,
+    branches: ['main'],
+    sources: ['origin'],
+    total: 1,
+  }
+  const allLabels: GitGraphLabel[] = [
+    { name: 'HEAD', kind: 'head' },
+    { name: 'main', kind: 'local' },
+    { name: 'topic/release', kind: 'local' },
+    { name: 'origin/HEAD', kind: 'remote' },
+    { name: 'origin/main', kind: 'remote' },
+    { name: 'v1', kind: 'tag' },
+    { name: 'origin/v2', kind: 'remote-tag' },
+  ]
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Labels', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, statuses: {}, identities: {} })
+  useSettings.setState({ graphDensity: 'default' })
+  vi.spyOn(api, 'gitGraphPage').mockResolvedValue(page)
+  vi.spyOn(api, 'gitGraphLocate').mockResolvedValue(page)
+  vi.spyOn(api, 'gitGraphDetail').mockResolvedValue({
+    ...commit,
+    body: '',
+    authorTime: 1000,
+    labels: allLabels,
+    labelsTruncated: false,
+  })
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
+    await act(async () => vi.waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled()))
+    await act(async () => vi.waitFor(() => expect(host.textContent).toContain(commit.subject)))
+    const row = [...host.querySelectorAll<HTMLElement>('[role="row"]')].find((item) =>
+      item.textContent?.includes(commit.subject),
+    )!
+    expect(row.querySelectorAll('svg[data-git-lane]')).toHaveLength(1)
+    expect(row.querySelector<SVGSVGElement>('svg[data-git-lane]')?.dataset.gitLane).toBe('0')
+    const localBranchBadges = [...row.querySelectorAll<HTMLElement>('[data-ref-kind="local"]')]
+    expect(localBranchBadges.map((badge) => badge.title)).toEqual(['main', 'topic/release'])
+    expect(
+      new Set(localBranchBadges.map((badge) => badge.style.getPropertyValue('--git-ref-color')))
+        .size,
+    ).toBe(1)
+    await act(async () =>
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 80, clientY: 80 })),
+    )
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(api.gitGraphDetail).toHaveBeenCalledWith(root, expect.any(String), commit.sha, true),
+      ),
+    )
+    const detailLabels = host.querySelector<HTMLElement>('[data-graph-labels]')!
+    const referenceTags = [...detailLabels.querySelectorAll<HTMLElement>('[data-graph-label-kind]')]
+    expect(referenceTags.map((label) => label.textContent)).toEqual(
+      allLabels.map((label) => label.name),
+    )
+    expect(new Set(referenceTags.map((label) => label.className)).size).toBe(1)
+    const copyLabels = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')].find(
+      (button) => button.textContent?.trim() === t('git.graph.copyShownLabels'),
+    )!
+    expect(copyLabels).toBeTruthy()
+    await act(async () => copyLabels.click())
+    expect(copyText).toHaveBeenCalledWith(
+      'main topic/release origin/main v1',
+      t('git.graph.copyShownLabels'),
+    )
+    const copyAllReferences = detailLabels.querySelector<HTMLButtonElement>(
+      '[data-copy-graph-labels]',
+    )!
+    await act(async () => copyAllReferences.click())
+    expect(copyText).toHaveBeenCalledWith(
+      allLabels.map((label) => label.name).join(' '),
+      t('git.graph.copyReferences'),
+    )
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    gitGraphNavigation.delete(root)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   }
@@ -760,6 +929,8 @@ it('locates resident commits during a pending page read and restores a deep tab 
     ...commits.find((commit) => commit.sha === sha)!,
     body: '',
     authorTime: 1000,
+    labels: [],
+    labelsTruncated: false,
   }))
   vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
   const host = document.createElement('div')

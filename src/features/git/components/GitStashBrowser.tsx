@@ -20,12 +20,20 @@ const GitCleanupDialog = lazy(() => import('./GitCleanupDialog'))
 const GitImagePreview = lazy(() => import('./GitImagePreview'))
 type Source = { sha: string; parent: string | null }
 type StashFile = { file: GitFile; source: Source }
-export function GitStashBrowser({ root, onClose }: { root: string; onClose: () => void }) {
+export function GitStashBrowser({
+  root,
+  initialSelection,
+  onClose,
+}: {
+  root: string
+  initialSelection?: string
+  onClose: () => void
+}) {
   const t = useT(),
     busy = useGit((state) => Boolean(state.busy))
   const [cleanup, setCleanup] = useState(false)
   const [entries, setEntries] = useState<GitStashEntry[]>([]),
-    [selected, setSelected] = useState(''),
+    [selected, setSelected] = useState(initialSelection ?? ''),
     [more, setMore] = useState(false),
     [loading, setLoading] = useState(false),
     [running, setRunning] = useState(false),
@@ -70,9 +78,12 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
       )
       setMore(page.hasMore)
       if (!next)
-        setSelected((current) =>
-          current && page.entries.some((entry) => entry.sha === current) ? current : '',
-        )
+        setSelected((current) => {
+          if (current && page.entries.some((entry) => entry.sha === current)) return current
+          if (initialSelection && page.entries.some((entry) => entry.sha === initialSelection))
+            return initialSelection
+          return page.entries[0]?.sha ?? ''
+        })
     } catch (error) {
       if (stashVersion.current === version) reportGitError(error, root)
     } finally {
@@ -202,17 +213,6 @@ export function GitStashBrowser({ root, onClose }: { root: string; onClose: () =
   const entry = entries.find((entry) => entry.sha === selected)
   const items: MenuItem[] = menu
     ? [
-        {
-          label: t('git.stash.previous'),
-          disabled: locked,
-          onClick: () => void applyPreviousStash(root).then(() => setReload((value) => value + 1)),
-        },
-        {
-          label: t('git.clearStash'),
-          danger: true,
-          disabled: locked,
-          onClick: () => setCleanup(true),
-        },
         {
           label: t('git.stash.apply'),
           disabled: locked,

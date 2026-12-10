@@ -75,6 +75,24 @@ it('emphasizes dangerous counts and keeps selected names in a bounded scroll reg
       expect(details.querySelectorAll('[role="listitem"]')).toHaveLength(value)
       await act(async () => useUi.getState().answerConfirm(false))
     }
+    await act(async () => {
+      void useUi.getState().confirm({
+        title: 'Delete local and remote tags',
+        message: 'Delete selected tags?',
+        details: [
+          { label: 'local-tag', tone: 'default' },
+          { label: 'origin/remote-tag', tone: 'remote' },
+        ],
+        danger: true,
+      })
+    })
+    const remoteList = host.querySelector<HTMLElement>('[role="list"]')!
+    expect(
+      remoteList.querySelectorAll<HTMLElement>('[role="listitem"]')[0].className,
+    ).not.toContain('font-semibold')
+    expect(remoteList.querySelectorAll<HTMLElement>('[role="listitem"]')[1].className).toContain(
+      'font-semibold text-danger/90',
+    )
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

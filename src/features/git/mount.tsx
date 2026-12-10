@@ -122,6 +122,7 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
   }
 }
 export function forgetGitRepository(root: string) {
+  useGit.getState().clearTemporaryIdentity(root)
   useGit.getState().forget(root)
   forgetRepositoryNavigation(root)
   forgetGitFiles(root)

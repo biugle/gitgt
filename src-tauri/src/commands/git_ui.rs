@@ -729,6 +729,25 @@ pub(super) fn full_ref(root: &str, target: &BranchTarget) -> AppResult<String> {
     }
     Ok(full)
 }
+/// Use the familiar ref name in Git's generated Merge/Rebase text only when it resolves to the
+/// exact ref we validated. Keep the canonical ref whenever a tag or another branch makes it
+/// ambiguous, so display cleanup can never change which commit the operation targets.
+fn short_unambiguous_ref(root: &str, full: &str) -> AppResult<String> {
+    let short = full
+        .strip_prefix("refs/heads/")
+        .or_else(|| full.strip_prefix("refs/remotes/"));
+    let Some(short) = short else {
+        return Ok(full.to_owned());
+    };
+    let expected = oid(root, full)?;
+    let expression = format!("{short}^{{commit}}");
+    let (ok, resolved) = run_text_with_timeout(root, &["rev-parse", "--verify", &expression])?;
+    if ok && resolved.trim() == expected {
+        Ok(short.to_owned())
+    } else {
+        Ok(full.to_owned())
+    }
+}
 fn oid(root: &str, full: &str) -> AppResult<String> {
     let (ok, value) = run_text_with_timeout(root, &["rev-parse", "--verify", full])?;
     if !ok {
@@ -1051,6 +1070,7 @@ fn integrate_branch_with_overrides(
     let preferences = super::git_config::load_project(&root_str)?;
     current(&root_str)?;
     let target = full_ref(&root_str, target)?;
+    let merge_target = short_unambiguous_ref(&root_str, &target)?;
     let status = read_status(root)?;
     if status.operation.is_some() {
         return Err(AppError::c("git.operationInProgress"));
@@ -1094,7 +1114,7 @@ fn integrate_branch_with_overrides(
             }
         }
     }
-    args.extend(["--".into(), target]);
+    args.extend(["--".into(), merge_target]);
     run(&root_str, args)
 }
 fn integrate_branch_dialog(
@@ -1393,6 +1413,80 @@ mod selection_tests {
                 assert_eq!(message.contains("incoming change"), log);
             }
         }
+    }
+    #[test]
+    fn merge_messages_use_short_names_without_changing_ambiguous_targets() {
+        for branch in ["master", "release/next"] {
+            let repo = TestRepo::new();
+            repo.write("base", "base");
+            repo.commit("base");
+            repo.git(&["branch", "-m", "uat"]);
+            repo.git(&["switch", "-c", branch]);
+            repo.write("incoming", "incoming");
+            repo.commit("incoming change");
+            repo.git(&["switch", "uat"]);
+            repo.write("current", "current");
+            repo.commit("current change");
+
+            integrate_branch_dialog(
+                &repo.root,
+                &BranchTarget {
+                    name: branch.into(),
+                    kind: "local".into(),
+                },
+                None,
+                MergeDialogOptions {
+                    commit: true,
+                    log: true,
+                },
+            )
+            .unwrap();
+
+            let message = repo.git(&["log", "-1", "--format=%B"]);
+            assert!(
+                message.starts_with(&format!("Merge branch '{branch}' into uat")),
+                "unexpected automatic message for {branch}: {message}"
+            );
+            assert!(message.contains("incoming change"));
+            assert!(!message.contains("refs/heads/"));
+        }
+
+        let repo = TestRepo::new();
+        repo.write("base", "base");
+        let base = repo.commit("base");
+        repo.git(&["switch", "-c", "same"]);
+        repo.write("incoming", "incoming");
+        repo.commit("incoming change");
+        let target = repo
+            .git(&["rev-parse", "refs/heads/same"])
+            .trim()
+            .to_owned();
+        repo.git(&["switch", "main"]);
+        repo.write("current", "current");
+        repo.commit("current change");
+        repo.git(&["tag", "same", &base]);
+
+        integrate_branch_dialog(
+            &repo.root,
+            &BranchTarget {
+                name: "same".into(),
+                kind: "local".into(),
+            },
+            None,
+            MergeDialogOptions {
+                commit: true,
+                log: false,
+            },
+        )
+        .unwrap();
+
+        let parents: Vec<_> = repo
+            .git(&["rev-list", "--parents", "-n", "1", "HEAD"])
+            .split_whitespace()
+            .skip(1)
+            .map(str::to_owned)
+            .collect();
+        assert!(parents.contains(&target));
     }
     #[cfg(unix)]
     #[test]

@@ -51,7 +51,7 @@ export function GitFilesPage({ root }: { root: string }) {
     busy = useGit((s) => s.busy),
     epoch = useTabs((s) => s.diffEpoch[root] ?? 0)
   const identities = useGit((s) => s.identities[root]),
-    temporary = useGit((s) => s.temporaryIdentity),
+    temporary = useGit((s) => s.temporaryIdentities[root]),
     identity = temporary ?? identities?.effective
   const upstream = useGit(
     (state) =>
@@ -453,6 +453,27 @@ export function GitFilesPage({ root }: { root: string }) {
       true,
     )
   }
+  const discardConflictFiles = async (files: GitFile[]) => {
+    const paths = files.map((file) => file.path)
+    if (!paths.length) return
+    const side = t(rebasing ? 'git.conflictTargetShort' : 'git.conflictCurrentShort')
+    if (
+      !(await useUi.getState().confirm({
+        title: t('git.discardChanges'),
+        message: `${t('git.discardConflictConfirm', { side, count: paths.length })}\n\n${paths.join('\n')}`,
+        danger: true,
+      }))
+    )
+      return
+    await branchMutation(
+      root,
+      'resolve-conflict',
+      async () => {
+        for (const path of paths) await api.gitResolveConflict(root, path, 'ours')
+      },
+      true,
+    )
+  }
   const menuItems: MenuItem[] = menu
     ? [
         {
@@ -501,6 +522,36 @@ export function GitFilesPage({ root }: { root: string }) {
                 disabled: locked,
                 onClick: () => void useGit.getState().resetConflict(root, menu.file.path),
               },
+              { type: 'separator' as const },
+              {
+                label: t('git.discardConflict', {
+                  side: t(rebasing ? 'git.conflictTargetShort' : 'git.conflictCurrentShort'),
+                }),
+                danger: true,
+                disabled: locked,
+                onClick: () => {
+                  const paths =
+                    selection.staged === menu.staged && selection.paths.includes(menu.file.path)
+                      ? selection.paths.filter((path) => conflictPaths.has(path))
+                      : [menu.file.path]
+                  const selected = new Set(paths)
+                  void discardConflictFiles(
+                    (status?.conflicts ?? []).filter((file) => selected.has(file.path)),
+                  )
+                },
+              },
+              {
+                label: t('git.removeFiles'),
+                danger: true,
+                disabled: locked,
+                onClick: () => {
+                  const paths =
+                    selection.staged === menu.staged && selection.paths.includes(menu.file.path)
+                      ? selection.paths.filter((path) => conflictPaths.has(path))
+                      : [menu.file.path]
+                  void useGit.getState().removeFiles(root, paths)
+                },
+              },
             ]
           : [
               {
@@ -513,7 +564,7 @@ export function GitFilesPage({ root }: { root: string }) {
                     .discardFiles(
                       root,
                       selection.staged === menu.staged && selection.paths.includes(menu.file.path)
-                        ? selection.paths
+                        ? selection.paths.filter((path) => !conflictPaths.has(path))
                         : [menu.file.path],
                     ),
               },
@@ -527,7 +578,7 @@ export function GitFilesPage({ root }: { root: string }) {
                     .removeFiles(
                       root,
                       selection.staged === menu.staged && selection.paths.includes(menu.file.path)
-                        ? selection.paths
+                        ? selection.paths.filter((path) => !conflictPaths.has(path))
                         : [menu.file.path],
                     ),
               },
@@ -540,7 +591,7 @@ export function GitFilesPage({ root }: { root: string }) {
                     .ignoreFiles(
                       root,
                       selection.staged === menu.staged && selection.paths.includes(menu.file.path)
-                        ? selection.paths
+                        ? selection.paths.filter((path) => !conflictPaths.has(path))
                         : [menu.file.path],
                     ),
               },

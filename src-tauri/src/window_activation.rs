@@ -15,31 +15,42 @@ pub fn forget_window(label: &str) {
     }
 }
 
-pub fn activate(app: &tauri::AppHandle, label: &str) -> tauri::Result<()> {
-    let previous = if label == "main" {
-        // Finder can send both single-instance and Reopen events. Keep the same target
-        // across those events, including before the queued focus operation completes.
-        LAST_ACTIVE_WINDOW.lock().ok().and_then(|last| last.clone())
-    } else {
-        None
-    };
-    let window = previous
+pub fn preferred_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
+    let previous = LAST_ACTIVE_WINDOW.lock().ok().and_then(|last| last.clone());
+    let windows = app.webview_windows();
+    previous
         .and_then(|last| app.get_webview_window(&last))
-        .or_else(|| app.get_webview_window(label))
+        .or_else(|| app.get_webview_window("main"))
         .or_else(|| {
-            if label != "main" {
-                return None;
-            }
-            // The main window can close while independent repository windows remain open.
-            // Dock reopen and a second launch must still bring a surviving window forward.
-            let windows = app.webview_windows();
             windows
                 .values()
                 .find(|window| window.is_focused().unwrap_or(false))
                 .cloned()
-                .or_else(|| windows.into_values().next())
         })
-        .ok_or(tauri::Error::WindowNotFound)?;
+        .or_else(|| windows.into_values().next())
+}
+
+pub fn window_for_project(app: &tauri::AppHandle, root: &str) -> Option<tauri::WebviewWindow> {
+    let preferred = preferred_window(app);
+    let owner = app
+        .state::<crate::state::AppState>()
+        .tab_owner(root, preferred.as_ref().map(|window| window.label()));
+    owner
+        .and_then(|label| app.get_webview_window(&label))
+        .or(preferred)
+}
+
+pub fn activate(app: &tauri::AppHandle, label: &str) -> tauri::Result<()> {
+    let window = if label == "main" {
+        // Finder can send both single-instance and Reopen events. Keep the same target
+        // across those events, including before the queued focus operation completes.
+        preferred_window(app)
+    } else {
+        app.get_webview_window(label)
+    };
+    // The main window can close while independent repository windows remain open.
+    // Dock reopen and a second launch must still bring a surviving window forward.
+    let window = window.ok_or(tauri::Error::WindowNotFound)?;
     remember_window(window.label());
     app.run_on_main_thread(move || {
         #[cfg(target_os = "macos")]

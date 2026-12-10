@@ -186,6 +186,7 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
             <Picker
               label={t('git.pull.remoteBranch')}
               searchable
+              selectedFirst
               hideLabel
               className={`${settingsPicker} w-52`}
               value={selected}
@@ -214,6 +215,7 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
           <Picker
             label={t('git.pull.localBranch')}
             searchable
+            selectedFirst
             hideLabel
             className={`${settingsPicker} w-52`}
             value={local}

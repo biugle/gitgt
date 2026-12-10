@@ -288,6 +288,70 @@ describe('Git file status workflow', () => {
     expect(useGit.getState().statuses[repository].conflicts).toEqual([])
     expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false)
   })
+  it('confirms conflict discard, keeps the correct side, and permits removing selected conflict files', async () => {
+    const paths = ['one-conflict.txt', 'two-conflict.txt']
+    status = {
+      ...blank(),
+      conflicts: paths.map((path) => ({ path, status: 'UU' })),
+      operation: { kind: 'merge', label: 'merge', canSkip: false },
+    }
+    const resolve = vi.spyOn(api, 'gitResolveConflict').mockResolvedValue(undefined)
+    const remove = vi.spyOn(useGit.getState(), 'removeFiles').mockResolvedValue(undefined)
+    await render()
+    const changesList = host.querySelectorAll('[role="listbox"]')[1]
+    const first = fileRow(changesList, paths[0])
+    await act(async () => first.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    await act(async () =>
+      fileRow(changesList, paths[1]).dispatchEvent(
+        new MouseEvent('click', { bubbles: true, ctrlKey: true }),
+      ),
+    )
+    const openMenu = async () => {
+      await act(async () => first.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+    }
+    const menuButton = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].find(
+        (button) => button.textContent === label,
+      ) ?? null
+
+    await openMenu()
+    await click(menuButton('Discard · keep current side'))
+    expect(useUi.getState().confirmReq?.message).toContain('2 files')
+    expect(useUi.getState().confirmReq?.message).toContain(paths[0])
+    expect(useUi.getState().confirmReq?.message).toContain(paths[1])
+    await act(async () => useUi.getState().answerConfirm(false))
+    expect(resolve).not.toHaveBeenCalled()
+
+    await openMenu()
+    await click(menuButton('Discard · keep current side'))
+    await act(async () => useUi.getState().answerConfirm(true))
+    await vi.waitFor(() => expect(resolve).toHaveBeenCalledTimes(2))
+    expect(resolve).toHaveBeenNthCalledWith(1, repository, paths[0], 'ours')
+    expect(resolve).toHaveBeenNthCalledWith(2, repository, paths[1], 'ours')
+
+    await openMenu()
+    await click(menuButton('Remove selected files'))
+    expect(remove).toHaveBeenCalledWith(repository, paths)
+  })
+  it('labels conflict discard as keeping the rebase target side', async () => {
+    status = {
+      ...blank(),
+      conflicts: [{ path: 'conflict.txt', status: 'UU' }],
+      operation: { kind: 'rebase', label: 'rebase', canSkip: true },
+    }
+    await render()
+    const changesList = host.querySelectorAll('[role="listbox"]')[1]
+    await act(async () =>
+      fileRow(changesList, 'conflict.txt').dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true }),
+      ),
+    )
+    expect(
+      [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].some(
+        (button) => button.textContent === 'Discard · keep target branch side',
+      ),
+    ).toBe(true)
+  })
   it('loads ordinary HEAD diff alongside conflict blocks and displays normal red/green edits', async () => {
     status = { ...blank(), conflicts: [{ path: 'conflict.txt', status: 'UU' }] }
     vi.mocked(api.gitDiffFull).mockResolvedValue({

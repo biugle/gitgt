@@ -7,6 +7,7 @@ import { GitToolDialog } from './GitToolDialog'
 import { Checkbox } from './Checkbox'
 import { settingsButton } from './SettingsControls'
 import { EmphasizedText } from './EmphasizedText'
+import { GitDestructiveList } from './GitDestructiveList'
 export default function GitCleanupDialog({
   root,
   kind,
@@ -65,6 +66,8 @@ export default function GitCleanupDialog({
       title={title}
       onClose={onClose}
       busy={running}
+      size="list"
+      scroll={false}
       footer={
         <button
           className={`${settingsButton} text-danger`}
@@ -76,15 +79,17 @@ export default function GitCleanupDialog({
         </button>
       }
     >
-      <p className="text-warning select-text">{root}</p>
-      <p>
+      <p className="break-all font-medium text-warning" title={root}>
+        {root}
+      </p>
+      <p className="rounded border border-danger/25 bg-danger/5 px-3 py-2 text-sm leading-relaxed text-fg">
         <EmphasizedText
           text={t('git.cleanup.confirm', { count: preview?.count ?? 0 })}
           emphasis={[{ value: String(preview?.count ?? 0), className: 'font-bold text-danger' }]}
         />
       </p>
       {kind === 'branches' ? (
-        <label className="flex items-center gap-2">
+        <label className="flex cursor-pointer items-center gap-2 font-medium text-danger">
           <Checkbox
             checked={force}
             label={t('git.cleanup.forceBranches')}
@@ -98,11 +103,32 @@ export default function GitCleanupDialog({
         <p role="status">{t('diff.loading')}</p>
       ) : (
         <>
-          <pre className="whitespace-pre-wrap break-words select-text">
-            {preview?.names.join('\n')}
-          </pre>
+          {preview && preview.count > preview.names.length ? (
+            <p className="text-2xs leading-relaxed text-muted" data-cleanup-preview>
+              <EmphasizedText
+                text={t('git.cleanup.preview', {
+                  shown: preview.names.length,
+                  count: preview.count,
+                })}
+                emphasis={[
+                  { value: String(preview.names.length), className: 'font-semibold text-danger' },
+                  { value: String(preview.count), className: 'font-semibold text-danger' },
+                ]}
+              />
+            </p>
+          ) : null}
+          {preview?.names.length ? (
+            <GitDestructiveList
+              label={title}
+              details={preview.names}
+              className="max-h-[34vh] flex-1"
+            />
+          ) : null}
           {preview?.protected.length ? (
-            <p className="text-muted select-text">
+            <p
+              className="min-w-0 truncate text-2xs text-muted"
+              title={`${t('git.cleanup.protected')}: ${preview.protected.join(', ')}`}
+            >
               {t('git.cleanup.protected')}: {preview.protected.join(', ')}
             </p>
           ) : null}

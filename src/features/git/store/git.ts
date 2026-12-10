@@ -53,7 +53,9 @@ const refreshAgain = new Set<string>(),
   branchesAgain = new Set<string>()
 const open = (root: string) => useWorkspace.getState().roots.some((item) => item.id === root)
 export const commitIdentity = (root: string): GitIdentity | null =>
-  useGit.getState().temporaryIdentity ?? useGit.getState().identities[root]?.effective ?? null
+  useGit.getState().temporaryIdentities[root] ??
+  useGit.getState().identities[root]?.effective ??
+  null
 export const waitForIndexQueue = async (root: string) => {
   await (indexQueues.get(root) ?? Promise.resolve())
 }
@@ -142,7 +144,8 @@ type State = {
   branches: Record<string, GitBranches>
   branchesLoading: Record<string, boolean>
   branchesAt: Record<string, number>
-  temporaryIdentity: GitIdentity | null
+  /** In-memory author overrides, scoped to a repository tab and never written to Git config. */
+  temporaryIdentities: Record<string, GitIdentity>
   identities: Record<string, GitIdentityInfo>
   preferences: GitPreferences
   projectPreferences: Record<string, GitPreferences>
@@ -151,7 +154,8 @@ type State = {
   invalidateBranches: (root: string) => void
   setBusy: (busy: string | null) => void
   loadIdentity: (root: string, force?: boolean) => Promise<void>
-  setTemporaryIdentity: (identity: GitIdentity | null) => void
+  setTemporaryIdentity: (root: string, identity: GitIdentity | null) => void
+  clearTemporaryIdentity: (root: string) => void
   loadPreferences: (force?: boolean) => Promise<void>
   setPreferences: (patch: Partial<GitPreferences>) => Promise<void>
   loadProjectPreferences: (root: string, force?: boolean) => Promise<void>
@@ -181,7 +185,7 @@ type State = {
   clearStash: (root: string) => Promise<boolean>
   resetAll: (root: string) => Promise<void>
   continueOperation: (root: string, message: string) => Promise<boolean>
-  abortOperation: (root: string) => Promise<boolean>
+  abortOperation: (root: string, options?: { skipConfirmation?: boolean }) => Promise<boolean>
   skipOperation: (root: string) => Promise<boolean>
   resetConflict: (root: string, rel: string) => Promise<void>
   pull: (root: string) => Promise<void>
@@ -212,7 +216,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   branches: {},
   branchesLoading: {},
   branchesAt: {},
-  temporaryIdentity: null,
+  temporaryIdentities: {},
   identities: {},
   preferences: defaults,
   projectPreferences: {},
@@ -250,12 +254,14 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
               const status = await residentRead(target, 'status', (id) => api.gitStatus(target, id))
               if (open(target) && epoch === readEpochs.get(target) && !refreshAgain.has(target)) {
                 const previous = get().statuses[target]
-                const switched =
+                const positionChanged =
                   previous?.isRepo &&
                   status.isRepo &&
                   status.head &&
                   (previous.branch !== status.branch ||
-                    (status.branch === '(detached)' && previous.head !== status.head))
+                    previous.head !== status.head ||
+                    previous.ahead !== status.ahead ||
+                    previous.behind !== status.behind)
                 useWorkspace.getState().setGitRepo(target, status.isRepo)
                 set((state) => ({
                   ...(sameGitStatus(state.statuses[target], status)
@@ -263,7 +269,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
                     : { statuses: { ...state.statuses, [target]: status } }),
                   lastRefresh: Date.now(),
                 }))
-                if (switched) jumpToGitCommit(target, status.head, true)
+                if (positionChanged) jumpToGitCommit(target, status.head, true)
               }
             } catch (error) {
               if (
@@ -365,7 +371,20 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
         reportGitError(error, root)
     }
   },
-  setTemporaryIdentity: (temporaryIdentity) => set({ temporaryIdentity }),
+  setTemporaryIdentity: (root, identity) =>
+    set((state) => {
+      const temporaryIdentities = { ...state.temporaryIdentities }
+      if (identity) temporaryIdentities[root] = identity
+      else delete temporaryIdentities[root]
+      return { temporaryIdentities }
+    }),
+  clearTemporaryIdentity: (root) =>
+    set((state) => {
+      if (!state.temporaryIdentities[root]) return state
+      const temporaryIdentities = { ...state.temporaryIdentities }
+      delete temporaryIdentities[root]
+      return { temporaryIdentities }
+    }),
   loadPreferences: async () => {
     try {
       set({ preferences: await api.gitPreferences() })
@@ -579,7 +598,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
         const result = await api.gitCommit(root, message, {
           ...options,
           identity: commitIdentity(root),
-          resetAuthor: options?.resetAuthor ?? Boolean(get().temporaryIdentity),
+          resetAuthor: options?.resetAuthor ?? Boolean(get().temporaryIdentities[root]),
         })
         if (result.historyError)
           useUi
@@ -642,11 +661,16 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       () => api.gitContinue(root, message.trim() ? message : null, commitIdentity(root)),
       true,
     ),
-  abortOperation: async (root) =>
-    (await useUi
-      .getState()
-      .confirm({ title: t('git.menu.abort'), message: t('git.menu.abort'), danger: true })) &&
-    (await branchMutation(root, 'abort', () => api.gitAbort(root), true)),
+  abortOperation: async (root, options) => {
+    if (
+      !options?.skipConfirmation &&
+      !(await useUi
+        .getState()
+        .confirm({ title: t('git.menu.abort'), message: t('git.menu.abort'), danger: true }))
+    )
+      return false
+    return branchMutation(root, 'abort', () => api.gitAbort(root), true)
+  },
   skipOperation: async (root) =>
     (await useUi
       .getState()

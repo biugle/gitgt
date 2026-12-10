@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { titleMenu } from './title-menu'
 import { translate } from './i18n'
+import { repositoryText } from './repository-copy'
 import order from './shared/git-menu-order.json'
 import { readFileSync } from 'node:fs'
 it('routes title tools through existing actions and places the new-window action first', async () => {
@@ -23,6 +24,13 @@ it('routes title tools through existing actions and places the new-window action
   expect(action).toHaveBeenLastCalledWith('shell:fullscreen')
   items.find((item: { label: string }) => item.label === 'Hide application').action()
   expect(action).toHaveBeenLastCalledWith('shell:hide')
+  const quit = items.at(-1)
+  expect(items.at(-2).separator).toBe(true)
+  expect(quit.label).toBe(repositoryText('en', '完全退出应用'))
+  expect(quit.danger).toBe(true)
+  expect(quit.disabled).toBe(false)
+  quit.action()
+  expect(action).toHaveBeenLastCalledWith('shell:quit-application')
   const git = items.find((item: { label: string }) => item.label === 'Git').children
   const historyIndex = git.findIndex((item: { label: string }) => item.label === 'Command history')
   const configIndex = git.findIndex((item: { label: string }) => item.label === 'Configuration')

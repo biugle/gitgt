@@ -36,6 +36,7 @@ let renderedSettingsSection: string | null = null
 let unlistenClose: (() => void) | undefined
 let unlistenMenu: (() => void) | undefined
 let unlistenPreferences: (() => void) | undefined
+let unlistenDockRecent: (() => void) | undefined
 let menuContext = ''
 let gitMenuLabels: Record<string, string> = {}
 let gitMenuEnabled: Record<string, boolean> = {}
@@ -62,6 +63,7 @@ let saveState: 'ready' | 'saving' | 'saved' | 'error' = 'ready'
 let pendingSave: Promise<void> = Promise.resolve()
 let loadFailed = false
 let closing = false
+let quitting = false
 let saveRequest = 0
 let updateState: UpdateState = 'idle'
 let updateVersion = '',
@@ -81,6 +83,10 @@ let dialogOrigin = '[data-import-file]'
 let browserFullscreenDenied = false
 let menuLocale: Preferences['locale'] | undefined
 let pendingMenu: Promise<void> = Promise.resolve()
+let pendingDockMenu: Promise<void> = Promise.resolve()
+let dockRecentContext = ''
+let applicationReady = false
+let dockRecentListenerReady = false
 let menuFailed = false
 const PAGE_LABELS: Record<Page, Key> = { welcome: '欢迎', repository: '项目仓库', settings: '设置' }
 const WINDOW_LABELS = {
@@ -202,6 +208,31 @@ function syncNativeMenu(force = false) {
     }
     renderStatus()
   })
+}
+
+function syncDockRecentMenu(force = false) {
+  if (!native || info.platform !== 'macos' || !applicationReady || !dockRecentListenerReady) return
+  const opened = repositoryShell.state.tabs.slice(0, 64).map(({ name, root }) => [name, root])
+  const recent = repositoryShell.state.recent.slice(0, 100).map(({ name, root }) => [name, root])
+  const context = JSON.stringify([preferences.locale, opened, recent])
+  if (!force && dockRecentContext === context) return
+  dockRecentContext = context
+  const locale = preferences.locale
+  pendingDockMenu = pendingDockMenu
+    .catch(() => {})
+    .then(async () => {
+      if (lifecycle.signal.aborted || context !== dockRecentContext) return
+      try {
+        await api.syncDockRecentProjects(
+          repositoryText(locale, '已打开'),
+          repositoryText(locale, '最近打开'),
+          repositoryText(locale, '新建窗口'),
+          repositoryText(locale, '没有最近仓库'),
+        )
+      } catch (error) {
+        console.error('Could not update the macOS Dock recent-project menu.', error)
+      }
+    })
 }
 
 let renderedRepository: string | null = null
@@ -327,6 +358,7 @@ function render() {
   renderingDeferred = false
   renderedRepository = page === 'repository' ? repositoryShell.activeRoot : null
   syncNativeMenu()
+  syncDockRecentMenu()
   const settingsScroll =
     renderedSettingsSection === settingsPage && page === 'settings'
       ? (root.querySelector<HTMLElement>('.settings-scroll')?.scrollTop ?? 0)
@@ -640,6 +672,27 @@ async function restartApplication() {
   }
 }
 
+async function quitApplication() {
+  if (!native || closing || quitting) return
+  if (
+    !(await repositoryShell.confirm(
+      repositoryText(preferences.locale, '完全退出应用'),
+      repositoryText(preferences.locale, '完全退出确认'),
+      true,
+    ))
+  )
+    return
+  quitting = true
+  try {
+    await pendingSave
+    await api.flushPreferences()
+    await api.quitApplication()
+  } catch (error) {
+    quitting = false
+    repositoryShell.error(error)
+  }
+}
+
 async function windowAction(action: Icon) {
   if (
     !native &&
@@ -690,6 +743,10 @@ async function installUpdate() {
 }
 
 function handleMenuAction(action: string) {
+  if (action === 'shell:quit-application') {
+    void quitApplication()
+    return
+  }
   if (action === 'shell:restart') {
     void restartApplication()
     return
@@ -786,6 +843,8 @@ async function start() {
     await patch({ lastUpdateCheckAt: Date.now() })
     void checkUpdate()
   }
+  applicationReady = true
+  syncDockRecentMenu(true)
 }
 window.addEventListener(
   'git:busy',
@@ -816,7 +875,14 @@ window.addEventListener(
   },
   { signal: lifecycle.signal },
 )
-window.addEventListener('focus', () => syncNativeMenu(true), { signal: lifecycle.signal })
+window.addEventListener(
+  'focus',
+  () => {
+    syncNativeMenu(true)
+    syncDockRecentMenu(true)
+  },
+  { signal: lifecycle.signal },
+)
 window.addEventListener(
   'gitgt:error',
   (event) => repositoryShell.error((event as CustomEvent<string>).detail),
@@ -844,6 +910,16 @@ if (native)
     })
     if (lifecycle.signal.aborted) off()
     else unlistenMenu = off
+    const offDockRecent = await listen<string>('shell-open-recent', (event) => {
+      const candidate = repositoryShell.state.recent.find((repo) => repo.root === event.payload)
+      void repositoryShell.open(candidate ?? { root: event.payload, groupId: 'default' })
+    })
+    if (lifecycle.signal.aborted) offDockRecent()
+    else {
+      unlistenDockRecent = offDockRecent
+      dockRecentListenerReady = true
+      syncDockRecentMenu(true)
+    }
   })
 if (native)
   void import('@tauri-apps/api/window')
@@ -880,6 +956,7 @@ export function disposeApplication(): void {
   unlistenClose?.()
   unlistenMenu?.()
   unlistenPreferences?.()
+  unlistenDockRecent?.()
   updater?.dispose()
 }
 if (import.meta.hot) import.meta.hot.dispose(disposeApplication)

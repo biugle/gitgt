@@ -1,30 +1,40 @@
 import { useEffect } from 'react'
 import { useUi } from '../store/ui'
-import { useT } from '../i18n'
+import { useLocale, useT } from '../i18n'
 import { copyText } from '../lib/clipboard'
 import { Icon } from './Icon'
 import { settingsButton } from './SettingsControls'
-import { dismissOnBackdrop } from './dialogBackdrop'
+import { GitCommandTranscript } from './GitCommandTranscript'
+import { GitCommandRecordHeader } from './GitCommandRecordHeader'
+import { blockEscapeDismissal } from './dialogBackdrop'
+import { formatTimestamp } from '../../../shared/date-format'
+import { useGit } from '../store/git'
 
 export function GitErrorDialog() {
   const t = useT()
+  const locale = useLocale()
   const failure = useUi((s) => s.gitFailure)
   const close = useUi((s) => s.closeGitFailure)
+  const status = useGit((s) => (failure?.root ? s.statuses[failure.root] : undefined))
+  const busy = useGit((s) => s.busy)
+  const abortOperation = useGit((s) => s.abortOperation)
   useEffect(() => {
     if (!failure) return
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        close()
-      }
+      const { confirmReq, promptReq } = useUi.getState()
+      if (event.key === 'Escape' && !confirmReq && !promptReq) blockEscapeDismissal(event)
     }
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
   }, [failure, close])
   if (!failure) return null
+  const canReturn = Boolean(status?.isRepo && status.operation && !status.conflicts.length)
+  const returnFromOperation = async () => {
+    if (!failure.root || !canReturn) return
+    if (await abortOperation(failure.root, { skipConfirmation: true })) close()
+  }
   const text = [
-    failure.operation,
+    `${formatTimestamp(failure.startedAt, locale)} · ${failure.operation || t('git.error.title')} · ${t('git.commandHistory.failure')}`,
     failure.root,
     failure.command,
     failure.exitCode ? `${t('git.error.exit')}: ${failure.exitCode}` : '',
@@ -36,7 +46,6 @@ export function GitErrorDialog() {
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/35 p-6"
       data-shortcut-dialog
-      onMouseDown={(event) => dismissOnBackdrop(event, close)}
     >
       <div
         role="dialog"
@@ -60,16 +69,46 @@ export function GitErrorDialog() {
             <Icon name="close" size={14} />
           </button>
         </div>
-        <pre
-          tabIndex={0}
-          className="min-h-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-words p-4 font-mono text-xs text-fg"
-        >
-          {text}
-        </pre>
-        {failure.truncated ? (
-          <p className="px-4 pb-2 text-xs text-warning">{t('git.error.truncated')}</p>
-        ) : null}
+        <div className="min-h-0 flex-1 select-text overflow-auto p-4">
+          <GitCommandRecordHeader
+            startedAt={failure.startedAt}
+            operationType={failure.operation || undefined}
+            command={failure.command || undefined}
+            result="failure"
+          />
+          {failure.root ? (
+            <p className="mt-2 break-all font-sans text-2xs text-muted" title={failure.root}>
+              {failure.root}
+            </p>
+          ) : null}
+          <GitCommandTranscript
+            command={failure.command || undefined}
+            stderr={failure.message}
+            stderrTone="danger"
+            outputLabel={t('git.commandHistory.output')}
+            errorLabel={t('git.commandHistory.errors')}
+            resultClassName="font-medium text-danger"
+            result={
+              <>
+                <strong>{t('git.commandHistory.failure')}</strong>
+                {failure.exitCode ? (
+                  <span>
+                    {t('git.error.exit')}: {failure.exitCode}
+                  </span>
+                ) : null}
+              </>
+            }
+          />
+          {failure.truncated ? (
+            <p className="mt-2 font-sans text-xs text-warning">{t('git.error.truncated')}</p>
+          ) : null}
+        </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
+          <button className={settingsButton} onClick={close}>
+            <span className="min-w-0 truncate" title={t('common.close')}>
+              {t('common.close')}
+            </span>
+          </button>
           <button
             className={settingsButton}
             onClick={() => void copyText(text, t('git.error.copy'))}
@@ -78,11 +117,19 @@ export function GitErrorDialog() {
               {t('git.error.copy')}
             </span>
           </button>
-          <button className={settingsButton} onClick={close}>
-            <span className="min-w-0 truncate" title={t('common.close')}>
-              {t('common.close')}
-            </span>
-          </button>
+          {canReturn ? (
+            <button
+              className={`${settingsButton} text-danger`}
+              disabled={Boolean(busy)}
+              onClick={() => void returnFromOperation()}
+              aria-label={t('git.error.returnOperation')}
+              title={t('git.error.returnOperation')}
+            >
+              <span className="min-w-0 truncate" title={t('git.error.returnOperation')}>
+                {t('git.error.returnOperation')}
+              </span>
+            </button>
+          ) : null}
         </div>
       </div>
     </div>

@@ -13,6 +13,7 @@ export type IconName =
   | 'structure'
   | 'folder-tree'
   | 'list'
+  | 'list-view'
   | 'folder'
   | 'submodule'
   | 'subtree'
@@ -227,6 +228,12 @@ const shapes: Record<IconName, ReactNode> = {
       <circle cx="4.5" cy="6" r=".75" />
       <circle cx="4.5" cy="12" r=".75" />
       <circle cx="4.5" cy="18" r=".75" />
+    </>
+  ),
+  'list-view': (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="5" rx="1.2" />
+      <path d="M7 7h10M3.5 12.5h17M3.5 17.5h17" />
     </>
   ),
   folder: (

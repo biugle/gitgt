@@ -12,6 +12,7 @@ export function reportGitError(error: unknown, root = '', operation = '') {
   const clean = sanitizeGitText
   const message = clean(errorText(error))
   useUi.getState().showGitFailure({
+    startedAt: Date.now(),
     message: message.slice(0, budget.gitErrorChars()),
     root: clean(params.root ?? root),
     operation,

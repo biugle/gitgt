@@ -187,6 +187,7 @@ export default function GitFlowDialog({ root, onClose }: { root: string; onClose
             <Picker
               label={t('生产分支')}
               value={config.production}
+              selectedFirst
               options={info.branches.map((id) => ({ id, label: id }))}
               onPick={(production) => setConfig({ ...config, production })}
               searchable
@@ -271,6 +272,7 @@ export default function GitFlowDialog({ root, onClose }: { root: string; onClose
                 <Picker
                   label={t('分支名称')}
                   value={branch}
+                  selectedFirst
                   options={info.branches
                     .filter((value) => value.startsWith(config[kind]))
                     .map((id) => ({ id, label: id }))}

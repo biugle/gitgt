@@ -477,6 +477,7 @@ pub struct GraphPage {
     pub refs: Vec<GraphRef>,
     pub head: String,
     pub branch: String,
+    pub baseline: Option<String>,
     pub snapshot: String,
     pub offset: usize,
     pub has_more: bool,
@@ -909,6 +910,15 @@ fn read_graph_page_with_refs(
         sources,
         related,
     } = metadata;
+    let baseline = if query.scope == "branch" {
+        query.branch.as_deref().and_then(|name| {
+            refs.iter()
+                .find(|reference| reference.kind == "local" && reference.name == name)
+                .map(|reference| reference.sha.clone())
+        })
+    } else {
+        (!head.is_empty()).then(|| head.clone())
+    };
     if query.snapshot.as_ref().is_some_and(|old| old != &snapshot) {
         return Err(AppError::c("git.graphChanged"));
     }
@@ -919,6 +929,7 @@ fn read_graph_page_with_refs(
             branches,
             head,
             branch,
+            baseline,
             snapshot,
             offset: query.offset,
             has_more: false,
@@ -992,6 +1003,7 @@ fn read_graph_page_with_refs(
         branches: if include_refs { branches } else { vec![] },
         head,
         branch,
+        baseline,
         snapshot,
         offset: original_offset,
         has_more,
@@ -1308,7 +1320,135 @@ pub struct GraphDetail {
     pub author_time: i64,
     pub subject: String,
     pub body: String,
+    pub labels: Vec<GraphLabel>,
+    pub labels_truncated: bool,
 }
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphLabel {
+    pub name: String,
+    pub kind: String,
+}
+
+/// Read every direct or peeled reference for one selected commit without retaining the full ref set.
+fn graph_labels(root: &str, sha: &str, cancel: &AtomicBool) -> AppResult<(Vec<GraphLabel>, bool)> {
+    let current_head = match bounded(
+        root,
+        &strings(&["rev-parse", "--verify", "HEAD"]),
+        256,
+        Some(cancel),
+    ) {
+        Ok(value) => String::from_utf8_lossy(&value)
+            .trim()
+            .eq_ignore_ascii_case(sha),
+        Err(error)
+            if error
+                .params
+                .get("exitCode")
+                .is_some_and(|code| code == "1" || code == "128") =>
+        {
+            false
+        }
+        Err(error) => return Err(error),
+    };
+    let args = strings(&[
+        "for-each-ref",
+        "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(HEAD)",
+        "refs/heads",
+        "refs/remotes",
+        "refs/tags",
+        "refs/gitgt/remote-tags",
+    ]);
+    let mut command = git_cmd(root);
+    command.args(&args);
+    let sha = sha.to_owned();
+    let max_refs = limits().normal.refs;
+    let max_bytes = limits().normal.output_bytes;
+    let (mut labels, truncated) = stream(
+        &mut command,
+        root,
+        &args,
+        Some(cancel),
+        None,
+        limits().read_timeout_seconds,
+        Arc::new(AtomicBool::new(false)),
+        move |stdout| {
+            let mut reader = BufReader::new(stdout);
+            let mut labels = Vec::new();
+            let mut bytes = 0usize;
+            let mut truncated = false;
+            if current_head {
+                labels.push((
+                    GraphLabel {
+                        name: "HEAD".into(),
+                        kind: "head".into(),
+                    },
+                    false,
+                ));
+                bytes = 68;
+            }
+            while let Some(line) = record(&mut reader, b'\n', 16 * 1024)? {
+                let text = String::from_utf8_lossy(&line);
+                let parts: Vec<_> = text.split('\0').collect();
+                if parts.len() < 3
+                    || !(parts[1].eq_ignore_ascii_case(&sha) || parts[2].eq_ignore_ascii_case(&sha))
+                {
+                    continue;
+                }
+                let (kind, name) = if let Some(name) = parts[0].strip_prefix("refs/heads/") {
+                    ("local", name)
+                } else if let Some(name) = parts[0].strip_prefix("refs/remotes/") {
+                    ("remote", name)
+                } else if let Some(name) = parts[0].strip_prefix("refs/tags/") {
+                    ("tag", name)
+                } else if let Some(name) = parts[0].strip_prefix("refs/gitgt/remote-tags/") {
+                    ("remote-tag", name)
+                } else {
+                    continue;
+                };
+                let size = name.len().saturating_add(kind.len()).saturating_add(64);
+                if labels.len() >= max_refs || bytes.saturating_add(size) > max_bytes {
+                    truncated = true;
+                    continue;
+                }
+                bytes += size;
+                labels.push((
+                    GraphLabel {
+                        name: name.into(),
+                        kind: kind.into(),
+                    },
+                    parts.get(3).is_some_and(|value| value.trim() == "*"),
+                ));
+            }
+            Ok((labels, truncated))
+        },
+    )?;
+    labels.sort_by(|(left, left_current), (right, right_current)| {
+        let rank = |label: &GraphLabel| match label.kind.as_str() {
+            "head" => 0,
+            "local" => 1,
+            "remote" if label.name.ends_with("/HEAD") => 2,
+            "remote" => 3,
+            "tag" => 4,
+            _ => 5,
+        };
+        rank(left)
+            .cmp(&rank(right))
+            .then_with(|| {
+                if left.kind == "local" {
+                    right_current.cmp(left_current)
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            })
+            .then_with(|| left.name.cmp(&right.name))
+    });
+    Ok((
+        labels.into_iter().map(|(label, _)| label).collect(),
+        truncated,
+    ))
+}
+
 #[tauri::command(async)]
 pub fn git_graph_detail(
     state: State<'_, AppState>,
@@ -1316,6 +1456,7 @@ pub fn git_graph_detail(
     root: String,
     request_id: String,
     sha: String,
+    include_labels: Option<bool>,
 ) -> AppResult<GraphDetail> {
     let root = state
         .authorize_window(window.label(), &root)?
@@ -1341,6 +1482,11 @@ pub fn git_graph_detail(
     if parts.len() != 8 {
         return Err(AppError::c("git.readFailed"));
     }
+    let (labels, labels_truncated) = if include_labels.unwrap_or(false) {
+        graph_labels(&root, &sha, &guard.job.cancel)?
+    } else {
+        (Vec::new(), false)
+    };
     Ok(GraphDetail {
         sha: parts[0].into(),
         parents: parts[1].split_whitespace().map(String::from).collect(),
@@ -1350,6 +1496,8 @@ pub fn git_graph_detail(
         author_time: parts[5].parse().unwrap_or(0),
         subject: parts[6].into(),
         body: parts[7].trim_end().into(),
+        labels,
+        labels_truncated,
     })
 }
 #[derive(Serialize)]
@@ -2309,5 +2457,72 @@ mod tests {
         assert!(result.commits.iter().any(|c| c.sha == base));
         assert!(result.refs.iter().any(|r| r.kind == "remote-tag"));
         assert!(!result.refs.iter().any(|r| r.kind == "remote"));
+    }
+
+    #[test]
+    fn commit_labels_include_head_all_ref_kinds_and_current_branch_priority() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "baseline");
+        let sha = repo.commit("baseline");
+        repo.git(&["branch", "aaa", &sha]);
+        repo.git(&["update-ref", "refs/remotes/origin/main", &sha]);
+        repo.git(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ]);
+        repo.git(&["tag", "v1", &sha]);
+        repo.git(&["tag", "-a", "v2", "-m", "annotated", &sha]);
+        repo.git(&["update-ref", "refs/gitgt/remote-tags/origin/v3", &sha]);
+
+        let cancel = AtomicBool::new(false);
+        let (labels, truncated) = graph_labels(repo.path(), &sha, &cancel).unwrap();
+        assert!(!truncated);
+        assert_eq!(
+            labels
+                .iter()
+                .map(|label| format!("{}:{}", label.kind, label.name))
+                .collect::<Vec<_>>(),
+            [
+                "head:HEAD",
+                "local:main",
+                "local:aaa",
+                "remote:origin/HEAD",
+                "remote:origin/main",
+                "tag:v1",
+                "tag:v2",
+                "remote-tag:origin/v3",
+            ]
+        );
+    }
+
+    #[test]
+    fn graph_pages_keep_head_or_selected_branch_tip_as_layout_baseline() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        let branch_tip = repo.commit("branch tip");
+        repo.git(&["branch", "topic"]);
+        repo.write("a", "main tip");
+        let head = repo.commit("main tip");
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+
+        let page = read_graph_page(repo.path(), query("local"), &job).unwrap();
+        assert_eq!(page.baseline.as_deref(), Some(head.as_str()));
+
+        let mut branch_query = query("branch");
+        branch_query.branch = Some("topic".into());
+        let page = read_graph_page(repo.path(), branch_query, &job).unwrap();
+        assert_eq!(page.baseline.as_deref(), Some(branch_tip.as_str()));
+
+        let mut branch_query = query("branch");
+        branch_query.branch = Some("topic".into());
+        let located = locate_graph_page(repo.path(), branch_query, &branch_tip, &job)
+            .unwrap()
+            .unwrap();
+        assert_eq!(located.baseline.as_deref(), Some(branch_tip.as_str()));
     }
 }

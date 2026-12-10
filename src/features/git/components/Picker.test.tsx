@@ -48,6 +48,43 @@ it('searches long branch lists and selects the matching complete name', async ()
   }
 })
 
+it('places the selected branch first without changing the order of other options', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    await act(async () =>
+      root.render(
+        <Picker
+          label="Branch"
+          searchable
+          selectedFirst
+          value="feature/selected"
+          options={[
+            { id: 'feature/alpha', label: 'feature/alpha' },
+            { id: 'feature/selected', label: 'feature/selected' },
+            { id: 'feature/omega', label: 'feature/omega' },
+          ]}
+          onPick={() => {}}
+        />,
+      ),
+    )
+    await act(async () => host.querySelector<HTMLButtonElement>('button')!.click())
+    const options = [...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button')]
+    expect(options.map((option) => option.textContent)).toEqual([
+      'feature/selected',
+      'feature/alpha',
+      'feature/omega',
+    ])
+    expect(options[0].getAttribute('aria-pressed')).toBe('true')
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('keeps every selected filter value bounded while exposing its complete text', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div')

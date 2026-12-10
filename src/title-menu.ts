@@ -114,5 +114,12 @@ export async function titleMenu(host: {
     entry('shell:fullscreen', t('全屏'), !host.native && !document.fullscreenEnabled),
     separator,
     entry('shell:about', t('关于')),
+    separator,
+    entry(
+      'shell:quit-application',
+      repositoryText(host.locale, '完全退出应用'),
+      !host.native,
+      true,
+    ),
   ])
 }

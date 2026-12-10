@@ -208,7 +208,10 @@ export function GitTagsDialog({
       danger: true,
       confirmText: t('common.delete'),
       emphasis: [{ value: String(items.length), className: 'font-bold text-danger' }],
-      details: names,
+      details: items.map((item, index) => ({
+        label: names[index],
+        tone: item.kind === 'remote' ? 'remote' : 'default',
+      })),
       choice: {
         label: t('git.tags.deleteRemote'),
         checked: false,
@@ -595,7 +598,10 @@ export function GitTagsDialog({
                       ) : (
                         <Icon name="git-tag" size={13} className="text-warning" />
                       )}
-                      <span className="min-w-0 truncate text-xs" title={tag.name}>
+                      <span
+                        className={`min-w-0 truncate text-xs ${tag.kind === 'remote' ? 'font-semibold text-danger/90' : ''}`}
+                        title={tag.name}
+                      >
                         {tag.name}
                       </span>
                       <span className="min-w-0 truncate text-2xs text-muted" title={tagType(tag)}>

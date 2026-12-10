@@ -1,4 +1,4 @@
-export const gitLaneKeys = ['accent', 'success', 'warning', 'fg'] as const
+export const gitLaneKeys = ['accent', 'warning', 'success', 'danger'] as const
 export const gitLaneColor = (lane: number) => `var(--c-${gitLaneKeys[lane % gitLaneKeys.length]})`
 /** Filled current-branch badges use whichever foreground has the higher WCAG contrast. */
 export function gitLaneForeground(color: string): string {

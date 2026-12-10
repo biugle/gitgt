@@ -25,9 +25,14 @@ export const catalog: RepositoryCatalog = {
   重启确认: 'Restart closes the application and releases its resources. Restart now?',
   确定: 'Confirm',
   新开空白窗口: 'New blank window',
+  已打开: 'Opened',
+  新建窗口: 'New Window',
   隐藏软件: 'Hide application',
 
   重启应用: 'Restart application',
+  完全退出应用: 'Quit application completely',
+  完全退出确认:
+    'This closes every GitGT window and ends its managed Git commands, Actions, previews, and background tasks. Quit completely?',
   固定左侧: 'Pin to left',
   取消固定: 'Unpin',
 

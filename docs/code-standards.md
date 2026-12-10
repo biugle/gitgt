@@ -52,6 +52,9 @@ smallest coherent implementation that fulfills the requested behavior.
   opened menu, and scroll long option lists within the viewport instead of expanding parent layout.
 - UI actions use pointer, text editing uses text, disabled actions use not-allowed, image inspection uses
   zoom-in, and split controls use resize cursors. Preserve focus, alignment, contrast and reduced motion.
+- Error details ignore backdrop and Escape dismissal and keep both the header X and footer Close button.
+  Git Actions editing and Edit message dialogs must ignore backdrop and Escape dismissal; keep their
+  explicit X/Close controls available and let any nested confirmation handle Escape on its own.
 - Reuse the shared select control for shell and website dropdowns; keep native value/form/change behavior,
   keyboard choice/cancel, disabled state and focus restoration. Dispose its listeners with its page.
 
@@ -78,6 +81,9 @@ AI consistency/unused-code checks stay outside Actions and the CI-used source ga
 - Keep small fixes local to their owning domain. For broad or cross-domain work, map affected behavior
   and regression scope for user confirmation unless that scope is already authorized. Reuse shared
   implementations when callers share a contract instead of maintaining drifting copies.
+- After fixing a reported issue, inspect sibling entry points and related states that share its user
+  contract. Generalize the invariant, route equivalent actions through shared behavior, and cover the
+  representative variants so the fix does not stop at the first screen or operation.
 - Convert each fixed bug into a regression property that checks its invariant across representative
   inputs and states. Test visible behavior rather than mirroring implementation details.
 - Review memory/resource ownership and control flow explicitly: timers, listeners, subscriptions,

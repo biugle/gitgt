@@ -10,18 +10,30 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
-The latest completed local gate on 2026-12-09 (v0.1.9) passed 90 frontend suites / 331 tests,
-37 script tests and 185 native tests; five existing conditional native cases remain ignored. Five
-large-history cases and OpenPGP acceptance remain outside the ordinary gate. The 0.1.5 acceptance
+The latest local source gate on 2026-12-10 (v0.1.9 working tree) passed formatting, both TypeScript
+projects, 95 frontend suites / 358 tests, 37 script tests, runtime contracts, Rust formatting/check,
+208 native tests, and desktop and website builds; six existing opt-in native cases remained ignored.
+Desktop startup/total gzip measured 33,291 / 39,936 and 420,555 / 524,288 bytes. Website JS/CSS was
+43,572 / 49,152 bytes and the six reviewed screenshots were 514,234 / 1,048,576 bytes. Vite emitted
+non-blocking chunk-size and native-config-loader advisories; configured budgets passed. The native
+command-history regression verifies the configured shared 99-entry cap. Rebase UI regression covers
+the stacked current/base layout and full-name tooltip targets. The post-gate macOS Dev source restart
+kept the native app and Vite server running, and the local Dev URL returned HTTP 200. Five large-history
+cases and OpenPGP acceptance remain outside the ordinary gate. The 0.1.5 acceptance
 separately passed all five on a synthetic 1000-commit / 5002-ref / 2001-tag fixture and passed OpenPGP
 signing in an isolated temporary keyring. The first-release regression also reran all five successfully
 against an isolated 7438-ref / 1951-tag copy, without mutating the source repository. Private raw logs
 remain outside published source.
 
+An earlier local gate on 2026-12-09 (0.1.8 working tree) passed 85 frontend suites / 308 cases,
+31 script cases and 180 native tests; six existing opt-in native cases remained ignored. The five
+explicitly enabled large-history cases plus opt-in OpenPGP acceptance were outside that gate. Those
+six extra cases were not counted among its 180 passing native tests.
+
 | Resource                      | Measured bytes | Approved ceiling |
 | ----------------------------- | -------------: | ---------------: |
-| Desktop startup JS/CSS gzip   |         32,774 |           39,936 |
-| Complete desktop JS/CSS gzip  |        408,914 |          524,288 |
+| Desktop startup JS/CSS gzip   |         33,295 |           39,936 |
+| Complete desktop JS/CSS gzip  |        418,048 |          524,288 |
 | Website JS/CSS gzip           |         43,572 |           49,152 |
 | Six reviewed Demo screenshots |        514,234 |        1,048,576 |
 
@@ -721,3 +733,23 @@ The experiment was then aborted to restore the exact pre-Pull tip (`9bddca49`); 
 on `test`, still 257 commits ahead and 3038 behind `origin/test`. No user file changes were present
 or discarded. A successful Pull on this deeply divergent user branch remains unverified; use a
 disposable repository for Git integration acceptance. The Dev window is open on History.
+
+## Dock recent projects and history UX follow-up — 2026-12-10
+
+The complete source-gate stages passed sequentially after fixing formatting and a graph-continuity
+regression found during the run: 90 frontend suites / 335 tests, 31 script tests, and 202 Rust tests
+passed; six existing opt-in Rust tests remain ignored. Formatting, TypeScript, Rust compilation,
+desktop and website builds, and configured budgets passed. Desktop startup JS/CSS gzip measured
+33,294 / 39,936 bytes and total desktop JS/CSS measured 413,452 / 524,288 bytes. Website JS/CSS gzip
+measured 43,572 / 49,152 bytes and screenshots measured 514,234 / 1,048,576 bytes. The website build
+emitted its existing Vite native-config compatibility warnings and completed successfully.
+
+Native regressions verify Dock project extraction, deduplication, newest-first recent ordering, the
+ten-entry cap and display-width truncation. The native menu implementation presents open and recent
+projects in flat headed sections and routes open-project actions to their owning windows. Graph
+regressions cover a continuous single-branch baseline across row heights, shared side-branch ancestry,
+oldest-first lane stability and SVG overlap across row boundaries. Frontend regressions verify uniform
+detail-label styling and copying all detail refs separately from only the visible row refs. The macOS
+Dock right-click menu, native tooltip appearance and actual window activation still need interactive
+acceptance; no automated Dock GUI run is claimed. The dev app was restarted with isolated development
+identity/settings after the source gate; the already-running packaged app was left untouched.

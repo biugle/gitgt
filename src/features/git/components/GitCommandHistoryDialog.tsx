@@ -5,19 +5,39 @@ import type { MessageKey } from '../i18n/types'
 import { api, type GitCommandHistoryEntry } from '../lib/ipc'
 import gitLimits from '../lib/gitUiLimits.json'
 import { formatTimestamp } from '../../../shared/date-format'
+import { copyText } from '../lib/clipboard'
+import {
+  commandResultKey,
+  commandResultKind,
+  historyOperation,
+  type CommandResultKind,
+} from '../lib/gitCommandHistory'
+import { reportGitError } from '../lib/gitErrors'
+import { useUi } from '../store/ui'
+import { Picker } from './Picker'
 import { Icon } from './Icon'
+import { GitCommandTranscript } from './GitCommandTranscript'
+import { GitCommandRecordHeader } from './GitCommandRecordHeader'
 import { dismissOnBackdrop } from './dialogBackdrop'
 
-type HistoryChanged = { root: string; record: GitCommandHistoryEntry }
+type HistoryChanged = { root: string; record: GitCommandHistoryEntry; revision: number }
+type HistoryCleared = { root: string; revision: number }
+type ExpandMode = 'single' | 'multiple' | 'all'
+
+const resultKinds: CommandResultKind[] = ['success', 'failure', 'cancelled', 'aborted', 'other']
+
+function newestFirst(records: GitCommandHistoryEntry[]): GitCommandHistoryEntry[] {
+  return records
+    .slice()
+    .sort((left, right) => right.startedAt - left.startedAt)
+    .slice(0, gitLimits.commandHistory.maxEntries)
+}
 
 export function insertRecord(
   current: GitCommandHistoryEntry[],
   incoming: GitCommandHistoryEntry,
 ): GitCommandHistoryEntry[] {
-  const next = current.filter((record) => record.id !== incoming.id)
-  next.push(incoming)
-  next.sort((left, right) => left.startedAt - right.startedAt)
-  return next.slice(-gitLimits.commandHistory.maxEntries)
+  return newestFirst([incoming, ...current.filter((record) => record.id !== incoming.id)])
 }
 
 function mergeHistory(
@@ -26,9 +46,7 @@ function mergeHistory(
 ): GitCommandHistoryEntry[] {
   const merged = new Map(snapshot.map((record) => [record.id, record]))
   for (const record of live) merged.set(record.id, record)
-  return [...merged.values()]
-    .sort((left, right) => left.startedAt - right.startedAt)
-    .slice(-gitLimits.commandHistory.maxEntries)
+  return newestFirst([...merged.values()])
 }
 
 function statusKey(status: GitCommandHistoryEntry['status']): MessageKey {
@@ -46,294 +64,248 @@ function statusKey(status: GitCommandHistoryEntry['status']): MessageKey {
   }
 }
 
-function splitCommand(command: string): string[] {
-  const tokens: string[] = []
-  let token = ''
-  let quote = ''
-  let escaped = false
-  for (const character of command) {
-    if (escaped) {
-      token += character
-      escaped = false
-    } else if (character === '\\' && quote !== "'") {
-      escaped = true
-    } else if (quote) {
-      if (character === quote) quote = ''
-      else token += character
-    } else if (character === '"' || character === "'") {
-      quote = character
-    } else if (/\s/.test(character)) {
-      if (token) tokens.push(token)
-      token = ''
-    } else {
-      token += character
-    }
-  }
-  if (escaped) token += '\\'
-  if (token) tokens.push(token)
-  return tokens
-}
-
-function operationForCommand(command: string): string | null {
-  const tokens = splitCommand(command)
-  const program = tokens.shift()?.split(/[\\/]/).at(-1)?.toLowerCase()
-  if (program !== 'git' && program !== 'git.exe') return null
-  const args: string[] = []
-  while (tokens.length) {
-    const arg = tokens.shift()!
-    if (
-      [
-        '-c',
-        '-C',
-        '--git-dir',
-        '--work-tree',
-        '--namespace',
-        '--super-prefix',
-        '--exec-path',
-        '--config-env',
-      ].includes(arg)
-    ) {
-      tokens.shift()
-      continue
-    }
-    if (
-      /^-[cC].+/.test(arg) ||
-      /^--(?:git-dir|work-tree|namespace|super-prefix|exec-path|config-env)=/.test(arg) ||
-      [
-        '--no-optional-locks',
-        '--no-pager',
-        '--paginate',
-        '--no-replace-objects',
-        '--bare',
-        '--literal-pathspecs',
-        '--glob-pathspecs',
-        '--noglob-pathspecs',
-        '--icase-pathspecs',
-      ].includes(arg)
-    )
-      continue
-    if (arg.startsWith('-')) continue
-    args.unshift(arg)
-    args.push(...tokens)
-    break
-  }
-  const [subcommand, ...rest] = args
-  if (!subcommand) return null
-  const readOnly = (flags: string[]) => rest.some((arg) => flags.includes(arg))
-  switch (subcommand) {
-    case 'branch':
-      return readOnly([
-        '-a',
-        '--all',
-        '-r',
-        '--remotes',
-        '-l',
-        '--list',
-        '--show-current',
-        '--contains',
-        '--no-contains',
-        '--merged',
-        '--no-merged',
-        '--points-at',
-        '--format',
-        '--sort',
-      ]) || rest.length === 0
-        ? null
-        : 'branch'
-    case 'tag':
-      return readOnly([
-        '-l',
-        '--list',
-        '--contains',
-        '--no-contains',
-        '--merged',
-        '--no-merged',
-        '--points-at',
-        '--format',
-        '--sort',
-      ]) || rest.length === 0
-        ? null
-        : 'tag'
-    case 'stash': {
-      if (readOnly(['--help', '-h', 'list', 'show'])) return null
-      const action = rest.find((arg) => !arg.startsWith('-'))
-      return !action || ['push', 'save', 'apply', 'pop', 'drop', 'clear', 'store'].includes(action)
-        ? 'stash'
-        : null
-    }
-    case 'remote':
-      return ['add', 'remove', 'rm', 'rename', 'set-url', 'set-head', 'prune', 'update'].includes(
-        rest[0] ?? '',
-      )
-        ? 'remote'
-        : null
-    case 'config':
-      if (
-        rest.some((arg) =>
-          [
-            '--add',
-            '--unset',
-            '--unset-all',
-            '--replace-all',
-            '--remove-section',
-            '--rename-section',
-            '--edit',
-          ].includes(arg),
-        )
-      )
-        return 'config'
-      if (
-        readOnly([
-          '--get',
-          '--get-all',
-          '--get-regexp',
-          '--get-urlmatch',
-          '--list',
-          '-l',
-          '--name-only',
-          '--show-origin',
-          '--show-scope',
-        ])
-      )
-        return null
-      return rest.filter((arg) => !arg.startsWith('-')).length >= 2 ? 'config' : null
-    case 'worktree':
-      return ['add', 'remove', 'move', 'prune', 'lock', 'unlock', 'repair'].includes(rest[0] ?? '')
-        ? 'worktree'
-        : null
-    case 'submodule':
-      return [
-        'add',
-        'deinit',
-        'update',
-        'sync',
-        'move',
-        'set-branch',
-        'set-url',
-        'absorbgitdirs',
-      ].includes(rest[0] ?? '')
-        ? 'submodule'
-        : null
-    case 'lfs':
-      return [
-        'install',
-        'uninstall',
-        'track',
-        'untrack',
-        'pull',
-        'fetch',
-        'push',
-        'checkout',
-        'prune',
-        'migrate',
-        'locks',
-        'unlock',
-      ].includes(rest[0] ?? '')
-        ? 'lfs'
-        : null
-    case 'update-index':
-      return 'stage'
-    case 'fetch':
-    case 'pull':
-    case 'push':
-    case 'clone':
-    case 'init':
-    case 'commit':
-    case 'add':
-    case 'rm':
-    case 'mv':
-    case 'clean':
-    case 'checkout':
-    case 'switch':
-    case 'merge':
-    case 'rebase':
-    case 'cherry-pick':
-    case 'revert':
-    case 'reset':
-    case 'restore':
-    case 'am':
-      return subcommand
-    default:
-      return null
-  }
-}
-
-export function historyOperation(record: GitCommandHistoryEntry): string | null {
-  return record.operationType || operationForCommand(record.command)
-}
-
 export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClose: () => void }) {
   const t = useT()
   const locale = useLocale()
   const [records, setRecords] = useState<GitCommandHistoryEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const [clearing, setClearing] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
+  const [expandMode, setExpandMode] = useState<ExpandMode>('multiple')
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
+  const [operationFilter, setOperationFilter] = useState('all')
+  const [resultFilter, setResultFilter] = useState<CommandResultKind | 'all'>('all')
   const scroll = useRef<HTMLDivElement>(null)
-  const keepAtBottom = useRef(true)
+  const keepAtTop = useRef(true)
+  const initialExpansion = useRef(false)
   const revision = useRef(0)
+  const clearRevision = useRef(0)
+  const clearVersion = useRef(0)
+  const loadVersion = useRef(0)
+  const projectGeneration = useRef(0)
+  const recordRevisions = useRef(new Map<string, number>())
   const title = t('git.commandHistory.title')
   const projectName = root.split(/[\\/]/).filter(Boolean).at(-1) ?? root
-  const visibleRecords = records.flatMap((record) => {
+  const historyRecords = records.flatMap((record) => {
     const operationType = historyOperation(record)
-    return operationType ? [{ record, operationType }] : []
+    return operationType ? [{ record, operationType, result: commandResultKind(record) }] : []
   })
+  const operationTypes = new Set(historyRecords.map(({ operationType }) => operationType))
+  if (operationFilter !== 'all') operationTypes.add(operationFilter)
+  const operationOptions = [
+    { id: 'all', label: t('git.commandHistory.allOperations') },
+    ...[...operationTypes]
+      .sort((left, right) => left.localeCompare(right))
+      .map((operationType) => ({ id: operationType, label: operationType.toUpperCase() })),
+  ]
+  const resultOptions = [
+    { id: 'all', label: t('git.commandHistory.allResults') },
+    ...resultKinds.map((result) => ({ id: result, label: t(commandResultKey(result)) })),
+  ]
+  const visibleRecords = historyRecords.filter(
+    ({ operationType, result }) =>
+      (operationFilter === 'all' || operationFilter === operationType) &&
+      (resultFilter === 'all' || resultFilter === result),
+  )
+  const viewModeKey =
+    expandMode === 'single'
+      ? 'git.commandHistory.viewSingle'
+      : expandMode === 'all'
+        ? 'git.commandHistory.viewAll'
+        : 'git.commandHistory.viewMultiple'
+  const viewModeLabel = t(viewModeKey)
+  const viewModeButtonLabel = `${viewModeLabel}: ${t('git.commandHistory.viewHint')}`
+
+  const applySnapshot = (
+    next: GitCommandHistoryEntry[],
+    snapshotRevision: number,
+    snapshotClearVersion: number,
+  ) => {
+    if (clearVersion.current !== snapshotClearVersion) return
+    for (const record of next) {
+      if (!recordRevisions.current.has(record.id)) recordRevisions.current.set(record.id, 0)
+    }
+    setRecords((current) =>
+      revision.current === snapshotRevision ? newestFirst(next) : mergeHistory(next, current),
+    )
+  }
+
+  const applyClear = (nextRevision: number) => {
+    if (nextRevision <= clearRevision.current) return
+    clearRevision.current = nextRevision
+    clearVersion.current++
+    revision.current++
+    for (const [id, recordRevision] of recordRevisions.current) {
+      if (recordRevision <= nextRevision) recordRevisions.current.delete(id)
+    }
+    setRecords((current) =>
+      newestFirst(
+        current.filter((record) => (recordRevisions.current.get(record.id) ?? 0) > nextRevision),
+      ),
+    )
+    setExpandedIds(new Set())
+    setOperationFilter('all')
+    setResultFilter('all')
+    setLoadFailed(false)
+  }
 
   const load = async () => {
+    const requestVersion = ++loadVersion.current
     const snapshotRevision = revision.current
+    const snapshotClearVersion = clearVersion.current
     setLoading(true)
     setLoadFailed(false)
     try {
       const next = await api.gitCommandHistory(root)
-      setRecords((current) =>
-        revision.current === snapshotRevision ? next : mergeHistory(next, current),
-      )
-      keepAtBottom.current = true
+      if (requestVersion === loadVersion.current)
+        applySnapshot(next, snapshotRevision, snapshotClearVersion)
     } catch {
-      setLoadFailed(true)
+      if (requestVersion === loadVersion.current) setLoadFailed(true)
     } finally {
-      setLoading(false)
+      if (requestVersion === loadVersion.current) setLoading(false)
     }
   }
 
+  const clearHistory = async () => {
+    if (clearing) return
+    const actionRoot = root
+    const actionGeneration = projectGeneration.current
+    const confirmed = await useUi.getState().confirm({
+      title: t('git.commandHistory.clearTitle'),
+      message: t('git.commandHistory.clearMessage'),
+      confirmText: t('git.commandHistory.clear'),
+      danger: true,
+    })
+    if (!confirmed || actionGeneration !== projectGeneration.current) return
+    setClearing(true)
+    try {
+      const nextRevision = await api.gitClearCommandHistory(actionRoot)
+      if (actionGeneration === projectGeneration.current) applyClear(nextRevision)
+    } catch (error) {
+      if (actionGeneration === projectGeneration.current) reportGitError(error, actionRoot)
+    } finally {
+      if (actionGeneration === projectGeneration.current) setClearing(false)
+    }
+  }
+
+  useLayoutEffect(() => {
+    projectGeneration.current++
+  }, [root])
+
   useEffect(() => {
     let alive = true
-    let unlisten: UnlistenFn | undefined
+    const requestVersion = ++loadVersion.current
+    const unlisteners: UnlistenFn[] = []
+    initialExpansion.current = false
+    setExpandedIds(new Set())
+    setExpandMode('multiple')
+    setOperationFilter('all')
+    setResultFilter('all')
+    setRecords([])
+    setLoading(true)
+    setClearing(false)
+    setLoadFailed(false)
+    keepAtTop.current = true
+    revision.current = 0
+    clearRevision.current = 0
+    clearVersion.current = 0
+    recordRevisions.current.clear()
     void (async () => {
       try {
         const stop = await listen<HistoryChanged>('git-command-history:changed', (event) => {
-          if (!alive || event.payload.root !== root) return
+          if (
+            !alive ||
+            event.payload.root !== root ||
+            event.payload.revision <= clearRevision.current
+          )
+            return
+          recordRevisions.current.set(event.payload.record.id, event.payload.revision)
           revision.current++
           setRecords((current) => insertRecord(current, event.payload.record))
         })
-        if (alive) unlisten = stop
+        if (alive) unlisteners.push(stop)
         else stop()
       } catch {
         // The snapshot below remains available if event delivery is unavailable.
       }
+      try {
+        const stop = await listen<HistoryCleared>('git-command-history:cleared', (event) => {
+          if (!alive || event.payload.root !== root) return
+          applyClear(event.payload.revision)
+        })
+        if (alive) unlisteners.push(stop)
+        else stop()
+      } catch {
+        // A local clear still updates this dialog after the native command succeeds.
+      }
       const snapshotRevision = revision.current
+      const snapshotClearVersion = clearVersion.current
       try {
         const next = await api.gitCommandHistory(root)
-        if (alive) {
-          setRecords((current) =>
-            revision.current === snapshotRevision ? next : mergeHistory(next, current),
-          )
-          keepAtBottom.current = true
-        }
+        if (alive && requestVersion === loadVersion.current)
+          applySnapshot(next, snapshotRevision, snapshotClearVersion)
       } catch {
-        if (alive) setLoadFailed(true)
+        if (alive && requestVersion === loadVersion.current) setLoadFailed(true)
       } finally {
-        if (alive) setLoading(false)
+        if (alive && requestVersion === loadVersion.current) setLoading(false)
       }
     })()
     return () => {
       alive = false
-      unlisten?.()
+      if (requestVersion === loadVersion.current) loadVersion.current++
+      for (const unlisten of unlisteners) unlisten()
     }
   }, [root])
 
+  useEffect(() => {
+    const retainedIds = new Set(records.map((record) => record.id))
+    for (const id of recordRevisions.current.keys()) {
+      if (!retainedIds.has(id)) recordRevisions.current.delete(id)
+    }
+  }, [records])
+
+  useEffect(() => {
+    if (loading || initialExpansion.current || visibleRecords.length === 0) return
+    initialExpansion.current = true
+    setExpandedIds(new Set([visibleRecords[0].record.id]))
+  }, [loading, visibleRecords])
+
+  const changeExpandMode = (mode: string) => {
+    const nextMode = mode as ExpandMode
+    if (nextMode === expandMode) return
+    if (nextMode === 'single') {
+      setExpandedIds((current) => {
+        if (expandMode === 'all')
+          return new Set(visibleRecords.slice(0, 1).map(({ record }) => record.id))
+        const firstExpanded = visibleRecords.find(({ record }) => current.has(record.id))
+        return firstExpanded ? new Set([firstExpanded.record.id]) : new Set()
+      })
+    } else if (nextMode === 'multiple' && expandMode === 'all') {
+      setExpandedIds(new Set(visibleRecords.slice(0, 1).map(({ record }) => record.id)))
+    }
+    setExpandMode(nextMode)
+  }
+
+  const toggleExpanded = (id: string) => {
+    if (expandMode === 'all') {
+      const next = new Set(visibleRecords.map(({ record }) => record.id))
+      next.delete(id)
+      setExpandedIds(next)
+      setExpandMode('multiple')
+      return
+    }
+    setExpandedIds((current) => {
+      if (expandMode === 'single') return current.has(id) ? new Set() : new Set([id])
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
   useLayoutEffect(() => {
     const node = scroll.current
-    if (node && keepAtBottom.current) node.scrollTop = node.scrollHeight
+    if (node && keepAtTop.current) node.scrollTop = 0
   }, [records, loading])
 
   return (
@@ -357,9 +329,9 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
         className="flex h-[min(78vh,780px)] max-h-[calc(100vh-32px)] w-[1040px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3">
+        <header className="flex shrink-0 flex-nowrap items-center gap-2 border-b border-line px-4 py-3">
           <Icon name="terminal-panel" size={17} className="shrink-0 text-accent" />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[150px] flex-1">
             <h2 className="truncate text-sm font-semibold" title={title}>
               {title}
             </h2>
@@ -367,9 +339,59 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
               {projectName} · {root}
             </p>
           </div>
+          <button
+            type="button"
+            aria-label={t('git.commandHistory.clear')}
+            data-tip={t('git.commandHistory.clear')}
+            title={t('git.commandHistory.clear')}
+            disabled={loading || clearing}
+            onClick={() => void clearHistory()}
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Icon
+              name={clearing ? 'spinner' : 'trash'}
+              size={13}
+              className={clearing ? 'animate-spin' : ''}
+            />
+          </button>
+          <Picker
+            label={t('git.commandHistory.operationFilter')}
+            value={operationFilter}
+            options={operationOptions}
+            onPick={setOperationFilter}
+            maxMenuWidth={260}
+            className="git-picker flex h-7 max-w-[140px] min-w-0 shrink items-center gap-1 rounded-[var(--r-control)] px-1.5 text-xs text-muted hover:bg-hover hover:text-fg"
+          />
+          <Picker
+            label={t('git.commandHistory.resultFilter')}
+            value={resultFilter}
+            options={resultOptions}
+            onPick={(value) => setResultFilter(value as CommandResultKind | 'all')}
+            maxMenuWidth={220}
+            className="git-picker flex h-7 max-w-[140px] min-w-0 shrink items-center gap-1 rounded-[var(--r-control)] px-1.5 text-xs text-muted hover:bg-hover hover:text-fg"
+          />
           <span className="shrink-0 text-2xs tabular-nums text-muted">
-            {visibleRecords.length}/{gitLimits.commandHistory.maxEntries}
+            {records.length}/{gitLimits.commandHistory.maxEntries}
           </span>
+          <Picker
+            label={t('git.commandHistory.viewHint')}
+            buttonLabel={viewModeButtonLabel}
+            value={expandMode}
+            options={[
+              { id: 'single', label: t('git.commandHistory.viewSingle') },
+              { id: 'multiple', label: t('git.commandHistory.viewMultiple') },
+              { id: 'all', label: t('git.commandHistory.viewAll') },
+            ]}
+            onPick={changeExpandMode}
+            maxMenuWidth={240}
+            trigger={
+              <span className="flex items-center gap-0.5">
+                <Icon name="list-view" size={14} />
+                <Icon name="chevron-down" size={9} />
+              </span>
+            }
+            className="git-picker flex h-7 w-8 shrink-0 items-center justify-center rounded-[var(--r-control)] text-muted hover:bg-hover hover:text-fg"
+          />
           <button
             type="button"
             aria-label={t('git.commandHistory.refresh')}
@@ -397,8 +419,7 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
           ref={scroll}
           className="min-h-0 flex-1 overflow-y-auto bg-bg/40 font-mono text-xs"
           onScroll={(event) => {
-            const node = event.currentTarget
-            keepAtBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48
+            keepAtTop.current = event.currentTarget.scrollTop < 48
           }}
         >
           {loadFailed ? (
@@ -418,75 +439,99 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
               aria-relevant="additions text"
               className="divide-y divide-line-soft"
             >
-              {visibleRecords.map(({ record, operationType }) => (
-                <article key={record.id} className="min-w-0 px-4 py-3">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <time
-                      dateTime={new Date(record.startedAt).toISOString()}
-                      className="inline-flex h-5 shrink-0 items-center rounded border border-line-soft bg-panel px-1.5 text-[10px] tabular-nums text-muted"
-                      title={new Date(record.startedAt).toLocaleString(locale, {
-                        dateStyle: 'full',
-                        timeStyle: 'medium',
-                      })}
-                    >
-                      {formatTimestamp(record.startedAt, locale)}
-                    </time>
-                    <span className="inline-flex h-5 shrink-0 items-center rounded border border-accent/30 bg-accent/10 px-1.5 text-[10px] font-bold tracking-wide text-accent">
-                      {operationType.toUpperCase()}
-                    </span>
-                  </div>
-                  <pre className="mt-1.5 min-w-0 whitespace-pre-wrap break-all font-semibold text-accent [overflow-wrap:anywhere]">
-                    $ {record.command}
-                  </pre>
-                  {record.stdout ? (
-                    <section
-                      className="mt-1 border-l border-line-soft pl-2"
-                      aria-label={t('git.commandHistory.output')}
-                    >
-                      <pre className="whitespace-pre-wrap break-all text-2xs leading-4 text-fg/90 [overflow-wrap:anywhere]">
-                        {record.stdout}
-                      </pre>
-                    </section>
-                  ) : null}
-                  {record.stderr ? (
-                    <section
-                      className="mt-1 border-l border-warning/40 pl-2"
-                      aria-label={t('git.commandHistory.errors')}
-                    >
-                      <pre className="whitespace-pre-wrap break-all text-2xs leading-4 text-warning [overflow-wrap:anywhere]">
-                        {record.stderr}
-                      </pre>
-                    </section>
-                  ) : null}
-                  <div
-                    className={`mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-2xs ${
-                      record.status === 'success'
-                        ? 'text-success'
-                        : record.status === 'running'
-                          ? 'text-accent'
-                          : 'text-danger'
-                    }`}
+              {visibleRecords.map(({ record, operationType, result }) => {
+                const expanded = expandMode === 'all' || expandedIds.has(record.id)
+                const detailsId = `git-command-record-${record.id}`
+                const copyRecord = () => {
+                  const fields = [
+                    `${formatTimestamp(record.startedAt, locale)} · ${operationType.toUpperCase()} · ${t(commandResultKey(result))}`,
+                    `$ ${record.command}`,
+                    record.stdout ? `${t('git.commandHistory.output')}:\n${record.stdout}` : '',
+                    record.stderr ? `${t('git.commandHistory.errors')}:\n${record.stderr}` : '',
+                    record.result ? `${t('git.commandHistory.result')}:\n${record.result}` : '',
+                    record.status === 'running' || record.status === 'interrupted'
+                      ? t(statusKey(record.status))
+                      : '',
+                    record.status !== 'running'
+                      ? t('git.commandHistory.duration', { duration: record.durationMs })
+                      : '',
+                    record.exitCode !== null
+                      ? t('git.commandHistory.exitCode', { code: record.exitCode })
+                      : '',
+                  ].filter(Boolean)
+                  void copyText(fields.join('\n\n'), t('git.commandHistory.copyRecord'))
+                }
+                return (
+                  <article
+                    key={record.id}
+                    className="min-w-0 px-3 py-2"
+                    data-command-record
+                    data-command-record-id={record.id}
                   >
-                    <span className="inline-flex items-center gap-1">
-                      {record.status === 'running' ? (
-                        <Icon name="spinner" size={11} className="animate-spin" />
-                      ) : null}
-                      <strong className="font-semibold">{t(statusKey(record.status))}</strong>
-                    </span>
-                    {record.status !== 'running' ? (
-                      <span>
-                        {t('git.commandHistory.duration', { duration: record.durationMs })}
-                      </span>
+                    <GitCommandRecordHeader
+                      startedAt={record.startedAt}
+                      operationType={operationType}
+                      command={record.command}
+                      result={result}
+                      expanded={expanded}
+                      controlsId={detailsId}
+                      onToggle={() => toggleExpanded(record.id)}
+                      onCopy={copyRecord}
+                    />
+                    {expanded ? (
+                      <div
+                        id={detailsId}
+                        data-command-record-details
+                        className="min-w-0 px-1 pb-1 pt-2"
+                      >
+                        <GitCommandTranscript
+                          command={record.command}
+                          stdout={record.stdout}
+                          stderr={record.stderr}
+                          outputLabel={t('git.commandHistory.output')}
+                          errorLabel={t('git.commandHistory.errors')}
+                          resultClassName={
+                            record.status === 'success'
+                              ? 'text-success'
+                              : record.status === 'running'
+                                ? 'text-accent'
+                                : 'text-danger'
+                          }
+                          result={
+                            <>
+                              {record.status === 'running' || record.status === 'interrupted' ? (
+                                <span className="inline-flex items-center gap-1">
+                                  {record.status === 'running' ? (
+                                    <Icon name="spinner" size={11} className="animate-spin" />
+                                  ) : null}
+                                  <strong className="font-semibold">
+                                    {t(statusKey(record.status))}
+                                  </strong>
+                                </span>
+                              ) : null}
+                              {record.status !== 'running' ? (
+                                <span>
+                                  {t('git.commandHistory.duration', {
+                                    duration: record.durationMs,
+                                  })}
+                                </span>
+                              ) : null}
+                              {record.exitCode !== null ? (
+                                <span>
+                                  {t('git.commandHistory.exitCode', { code: record.exitCode })}
+                                </span>
+                              ) : null}
+                              {record.result ? (
+                                <span className="break-all font-medium">{record.result}</span>
+                              ) : null}
+                            </>
+                          }
+                        />
+                      </div>
                     ) : null}
-                    {record.exitCode !== null ? (
-                      <span>{t('git.commandHistory.exitCode', { code: record.exitCode })}</span>
-                    ) : null}
-                    {record.result ? (
-                      <span className="break-all font-medium">{record.result}</span>
-                    ) : null}
-                  </div>
-                </article>
-              ))}
+                  </article>
+                )
+              })}
             </div>
           )}
         </div>

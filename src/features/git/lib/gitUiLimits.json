@@ -45,10 +45,10 @@
   "mutationLogBytes": 65536,
   "hashBufferBytes": 8192,
   "commandHistory": {
-    "maxEntries": 30,
+    "maxEntries": 99,
     "commandBytes": 8192,
     "outputBytes": 12288,
-    "storageBytes": 2097152,
+    "storageBytes": 5242880,
     "memoryProjects": 16,
     "pendingWrites": 32
   }

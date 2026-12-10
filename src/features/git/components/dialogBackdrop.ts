@@ -5,3 +5,9 @@ export function dismissOnBackdrop(
 ): void {
   if (enabled && event.target === event.currentTarget) dismiss()
 }
+
+export function blockEscapeDismissal(event: KeyboardEvent): void {
+  if (event.key !== 'Escape') return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+}

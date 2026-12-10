@@ -1,12 +1,13 @@
 import { create } from 'zustand'
 import { notify, type NoticeKind } from '../../../shared/notice'
+export type ConfirmDetail = string | { label: string; tone?: 'default' | 'remote' }
 type Confirm = {
   title: string
   message: string
   danger?: boolean
   confirmText?: string
   emphasis?: { value: string; className: string }[]
-  details?: string[]
+  details?: ConfirmDetail[]
   choice?: {
     label: string
     checked?: boolean
@@ -17,6 +18,7 @@ type Confirm = {
 type ConfirmResult = { confirmed: boolean; choiceChecked: boolean }
 type Prompt = Confirm & { value?: string; placeholder?: string }
 type Failure = {
+  startedAt: number
   message: string
   root: string
   operation: string

@@ -87,6 +87,17 @@ impl AppState {
             .insert(owner.to_owned(), roots.iter().map(PathBuf::from).collect());
         Ok(())
     }
+    pub fn tab_owner(&self, root: &str, preferred: Option<&str>) -> Option<String> {
+        let path = Path::new(root);
+        let tabs = self.logical_tabs.lock();
+        if let Some(owner) =
+            preferred.filter(|owner| tabs.get(*owner).is_some_and(|roots| roots.contains(path)))
+        {
+            return Some(owner.to_owned());
+        }
+        tabs.iter()
+            .find_map(|(owner, roots)| roots.contains(path).then(|| owner.clone()))
+    }
     pub fn tab_roots(&self) -> Vec<PathBuf> {
         self.logical_tabs
             .lock()
@@ -262,6 +273,32 @@ impl AppState {
     }
     pub fn kill_all_tasks(&self) {
         self.stop_tasks(None, None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppState;
+
+    #[test]
+    fn tab_owner_prefers_the_active_window_when_it_already_has_the_project() {
+        let state = AppState::default();
+        let root_a = std::env::temp_dir()
+            .join("gitgt-dock-open-a")
+            .to_string_lossy()
+            .into_owned();
+        let root_b = std::env::temp_dir()
+            .join("gitgt-dock-open-b")
+            .to_string_lossy()
+            .into_owned();
+        state
+            .sync_tabs("main", &[root_a.clone(), root_b.clone()])
+            .unwrap();
+        state.sync_tabs("other", &[root_b.clone()]).unwrap();
+
+        assert_eq!(state.tab_owner(&root_b, Some("main")), Some("main".into()));
+        assert_eq!(state.tab_owner(&root_a, Some("other")), Some("main".into()));
+        assert_eq!(state.tab_owner("/missing", None), None);
     }
 }
 pub fn resolve_in_root(root: &Path, rel: &str) -> AppResult<PathBuf> {

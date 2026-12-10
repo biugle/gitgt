@@ -1,5 +1,5 @@
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -82,6 +82,9 @@ impl GitStatus {
 /// coexists with the IDE's own refresh.
 pub(super) fn git_cmd(root: &str) -> Command {
     let mut cmd = proc::command("git");
+    if let Some(path) = git_process_path() {
+        cmd.env("PATH", path);
+    }
     cmd.arg("-C").arg(root);
     // Keep Git's CLI output stable for UI parsing/presentation, without taking over the user's
     // credential helper. GIT_OPTIONAL_LOCKS=0 below is the environment equivalent of the
@@ -122,6 +125,82 @@ pub(super) fn git_cmd(root: &str) -> Command {
         cmd.process_group(0);
     }
     cmd
+}
+
+/// GUI launches may omit Volta's user bin directory from PATH, leaving Git hooks unable to find
+/// npx even though the user's shell can. Append the standard Volta bin path without replacing or
+/// reordering the inherited PATH; compute it once and add no subprocess or per-command filesystem
+/// work beyond the first directory check.
+fn git_process_path() -> Option<std::ffi::OsString> {
+    static PATH: std::sync::OnceLock<Option<std::ffi::OsString>> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let bin = volta_bin_dir()?;
+        if !bin.is_dir() {
+            return None;
+        }
+        append_path_entry(std::env::var_os("PATH").as_deref(), &bin)
+    })
+    .clone()
+}
+
+fn volta_bin_dir() -> Option<PathBuf> {
+    let home = if let Some(home) = std::env::var_os("VOLTA_HOME") {
+        PathBuf::from(home)
+    } else if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)?
+            .join("Volta")
+    } else {
+        PathBuf::from(std::env::var_os("HOME")?).join(".volta")
+    };
+    Some(home.join("bin"))
+}
+
+fn append_path_entry(
+    existing: Option<&std::ffi::OsStr>,
+    entry: &Path,
+) -> Option<std::ffi::OsString> {
+    let mut paths = existing.map(std::env::split_paths)?.collect::<Vec<_>>();
+    if paths.iter().any(|path| same_path(path, entry)) {
+        return None;
+    }
+    paths.push(entry.to_path_buf());
+    std::env::join_paths(paths).ok()
+}
+
+fn same_path(left: &Path, right: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        left.to_string_lossy()
+            .eq_ignore_ascii_case(&right.to_string_lossy())
+    }
+    #[cfg(not(windows))]
+    {
+        left == right
+    }
+}
+
+#[cfg(test)]
+mod git_process_path_tests {
+    use super::append_path_entry;
+    use std::{env, path::PathBuf};
+
+    #[test]
+    fn appends_the_user_tool_path_without_reordering_or_duplicating_entries() {
+        let original =
+            env::join_paths([PathBuf::from("system-bin"), PathBuf::from("git-bin")]).unwrap();
+        let volta = PathBuf::from("user-volta-bin");
+        let updated = append_path_entry(Some(&original), &volta).unwrap();
+        assert_eq!(
+            env::split_paths(&updated).collect::<Vec<_>>(),
+            [
+                PathBuf::from("system-bin"),
+                PathBuf::from("git-bin"),
+                volta.clone()
+            ]
+        );
+        assert!(append_path_entry(Some(&updated), &volta).is_none());
+    }
 }
 
 fn kill_process_tree(child: &mut std::process::Child) {

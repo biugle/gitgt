@@ -104,6 +104,14 @@ Only clicking Clone validates the final arguments/cancellation and creates missi
 then starts Git; invalid/cancelled preflight leaves no directory behind. A failed or cancelled clone
 after it starts retains partial output for inspection, as before.
 
+Persistent Git author settings have explicit Global and Project scopes. A project-local author applies
+only to that repository; when no project identity is configured, Git's global author is the default.
+The commit author picker also offers a separate Temporary mode. Its author override exists only in
+memory for the current project tab, applies to that project's commit-producing operations, does not
+affect other projects or modify Git config, and is cleared when the tab closes. Switching away from
+the Git view keeps the override while the tab remains open. The scope explanation is visible only in
+Temporary mode.
+
 The footer shows version, not persistence-success text. Double-click opens About; a single click
 shows a short heart when no update exists. An available update adds a yellow dot and single-click
 downloads/verifies it. During download, the footer shows the same progress as About and retains it

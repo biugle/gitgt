@@ -15,6 +15,7 @@ export function GitToolDialog({
   footer,
   fill = false,
   scroll = true,
+  size = 'default',
 }: {
   title: string
   children: ReactNode
@@ -24,6 +25,7 @@ export function GitToolDialog({
   footer?: ReactNode
   fill?: boolean
   scroll?: boolean
+  size?: 'default' | 'list'
 }) {
   const t = useT(),
     dialog = useRef<HTMLDivElement>(null)
@@ -52,7 +54,10 @@ export function GitToolDialog({
         aria-modal="true"
         aria-label={title}
         className="flex max-h-[85vh] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
-        style={{ width: wide ? 960 : 620, height: fill ? '85vh' : undefined }}
+        style={{
+          width: wide ? 960 : size === 'list' ? 760 : 620,
+          height: fill ? '85vh' : size === 'list' ? 540 : undefined,
+        }}
         onKeyDown={(event) => {
           if (useUi.getState().confirmReq || document.querySelector('[data-context-menu]')) return
           if (event.key === 'Escape' && !busy) {

@@ -5,11 +5,12 @@ import { gitLaneColor, gitLaneForeground, gitLaneKeys } from './gitGraphColors'
 it('uses one lane hue for graph lines and branch decorations', () => {
   expect([0, 1, 2, 3].map(gitLaneColor)).toEqual([
     'var(--c-accent)',
-    'var(--c-success)',
     'var(--c-warning)',
-    'var(--c-fg)',
+    'var(--c-success)',
+    'var(--c-danger)',
   ])
-  expect(gitLaneColor(5)).toBe(gitLaneColor(1))
+  expect(new Set(gitLaneKeys).size).toBe(gitLaneKeys.length)
+  expect(gitLaneColor(4)).toBe(gitLaneColor(0))
 })
 it('keeps filled current labels readable across every bundled light and dark palette', () => {
   const directory = new URL('../../../theme/palettes/', import.meta.url)

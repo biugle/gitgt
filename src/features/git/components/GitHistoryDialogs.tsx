@@ -17,7 +17,7 @@ import { budget } from '../lib/memoryBudget'
 import { reportGitError } from '../lib/gitErrors'
 import { GitPatchPreview } from './GitPatchPreview'
 import { settingsButton, settingsInput, settingsPicker } from './SettingsControls'
-import { dismissOnBackdrop } from './dialogBackdrop'
+import { blockEscapeDismissal, dismissOnBackdrop } from './dialogBackdrop'
 import { Icon } from './Icon'
 import { Checkbox } from './Checkbox'
 import { Picker } from './Picker'
@@ -69,8 +69,6 @@ export function GitHistoryDialogs({
   const [message, setMessage] = useState<{ sha: string; value: string } | null>(null),
     [messageLoading, setMessageLoading] = useState(false)
   const messageRequest = useRef('')
-  const messageState = useRef(message)
-  messageState.current = message
   const previewGroup = plan
     ? rebaseGroups(plan.entries).find(
         (group) =>
@@ -250,26 +248,20 @@ export function GitHistoryDialogs({
   }, [dialog.root, preview?.sha, preview?.parents[0], file])
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (
-        event.key === 'Escape' &&
-        !running &&
-        !useUi.getState().confirmReq &&
-        !useUi.getState().promptReq &&
-        !document.querySelector('[data-context-menu]')
-      ) {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        if (messageState.current) setMessage(null)
-        else if (messageRequest.current) {
-          void api.gitCancelRead(messageRequest.current).catch(() => {})
-          messageRequest.current = ''
-          setMessageLoading(false)
-        } else onClose()
+      if (event.key !== 'Escape') return
+      const { confirmReq, promptReq } = useUi.getState()
+      if (confirmReq || promptReq || document.querySelector('[data-context-menu]')) return
+      if (message || messageRequest.current || running) {
+        blockEscapeDismissal(event)
+        return
       }
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      onClose()
     }
     window.addEventListener('keydown', handler, true)
     return () => window.removeEventListener('keydown', handler, true)
-  }, [onClose, running])
+  }, [message, onClose, running])
   const loadMoreFiles = async () => {
     const entry = preview
     if (!entry || filesLoading || filesRequest.current) return
@@ -467,7 +459,15 @@ export function GitHistoryDialogs({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5"
       data-shortcut-dialog
       onMouseDown={(event) =>
-        dismissOnBackdrop(event, onClose, !running && !useUi.getState().confirmReq)
+        dismissOnBackdrop(
+          event,
+          onClose,
+          !running &&
+            !message &&
+            !messageLoading &&
+            !useUi.getState().confirmReq &&
+            !useUi.getState().promptReq,
+        )
       }
     >
       <div
@@ -643,6 +643,7 @@ export function GitHistoryDialogs({
                 label={t('git.graph.branchName')}
                 className={`${settingsPicker} w-full`}
                 value={checkoutTarget}
+                selectedFirst
                 onPick={(id) => {
                   setCheckoutTarget(id)
                   const target = checkoutBranches.find(
@@ -772,10 +773,7 @@ export function GitHistoryDialogs({
         </div>
       </div>
       {message ? (
-        <div
-          className="absolute inset-0 flex items-center justify-center bg-black/35 p-5"
-          onMouseDown={(event) => dismissOnBackdrop(event, () => setMessage(null))}
-        >
+        <div className="absolute inset-0 flex items-center justify-center bg-black/35 p-5">
           <div
             role="dialog"
             data-git-dialog
@@ -783,12 +781,19 @@ export function GitHistoryDialogs({
             aria-label={t('git.rebase.message')}
             className="flex w-[640px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
           >
-            <h2
-              className="border-b border-line px-4 py-3 font-semibold min-w-0 truncate"
-              title={t('git.rebase.message')}
-            >
-              {t('git.rebase.message')}
-            </h2>
+            <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
+              <h2 className="min-w-0 flex-1 truncate font-semibold" title={t('git.rebase.message')}>
+                {t('git.rebase.message')}
+              </h2>
+              <button
+                onClick={() => setMessage(null)}
+                aria-label={t('common.close')}
+                className="shrink-0 rounded p-1 hover:bg-hover"
+                title={t('common.close')}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </div>
             <div className="p-4">
               <textarea
                 autoFocus

@@ -9,11 +9,14 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     cell::Cell,
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     io::Read,
     path::{Path, PathBuf},
     process::Command,
-    sync::{Arc, OnceLock},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, OnceLock,
+    },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -54,6 +57,32 @@ struct PendingWrite {
 struct Cache {
     histories: HashMap<String, Vec<GitCommandRecord>>,
     order: VecDeque<String>,
+    active: HashMap<String, ActiveCommands>,
+}
+
+#[derive(Default)]
+struct ActiveCommands {
+    generation: u64,
+    count: usize,
+    record_ids: HashSet<String>,
+}
+
+impl ActiveCommands {
+    fn begin(&mut self, id: &str) -> u64 {
+        self.count = self.count.saturating_add(1);
+        self.record_ids.insert(id.to_owned());
+        self.generation
+    }
+
+    fn clear(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.record_ids.clear();
+    }
+
+    fn finish(&mut self, id: &str, generation: u64) -> bool {
+        self.count = self.count.saturating_sub(1);
+        generation == self.generation && self.record_ids.remove(id)
+    }
 }
 
 struct WriterQueue {
@@ -67,9 +96,11 @@ struct Store {
     directory: PathBuf,
     cache: Mutex<Cache>,
     writer: Option<Arc<WriterQueue>>,
+    sync_write: Mutex<()>,
 }
 
 static STORE: OnceLock<Option<Arc<Store>>> = OnceLock::new();
+static HISTORY_REVISION: AtomicU64 = AtomicU64::new(0);
 thread_local! {
     static SUPPRESSION_DEPTH: Cell<usize> = const { Cell::new(0) };
 }
@@ -133,6 +164,7 @@ pub fn initialize(app: &tauri::AppHandle) {
         directory,
         cache: Mutex::new(Cache::default()),
         writer: started.then_some(writer),
+        sync_write: Mutex::new(()),
     });
     let _ = STORE.set(Some(store));
 }
@@ -140,6 +172,7 @@ pub fn initialize(app: &tauri::AppHandle) {
 pub struct CommandRecorder {
     root: String,
     record: GitCommandRecord,
+    generation: u64,
     started: Instant,
     completed: bool,
 }
@@ -447,11 +480,12 @@ fn start_record(
     };
     // Persist the running row first so an application exit or process interruption can be
     // recovered as `interrupted` on the next read. A quick completion coalesces this write.
-    store.update(root, record.clone(), true);
-    store.emit(root, &record);
+    let (generation, revision) = store.begin_record(root, record.clone())?;
+    store.emit(root, &record, revision);
     Some(CommandRecorder {
         root: root.to_owned(),
         record,
+        generation,
         started,
         completed: false,
     })
@@ -500,8 +534,11 @@ impl CommandRecorder {
             self.record.result = bounded_text(&self.record.result, limits().output_bytes);
         }
         if let Some(store) = STORE.get().and_then(Option::as_ref) {
-            store.update(&self.root, self.record.clone(), true);
-            store.emit(&self.root, &self.record);
+            if let Some(revision) =
+                store.finish_record(&self.root, self.record.clone(), self.generation)
+            {
+                store.emit(&self.root, &self.record, revision);
+            }
         }
         self.completed = true;
     }
@@ -521,8 +558,11 @@ impl Drop for CommandRecorder {
         self.record.duration_ms = self.started.elapsed().as_millis().min(u64::MAX as u128) as u64;
         self.record.result = "Git process ended before a result was recorded".into();
         if let Some(store) = STORE.get().and_then(Option::as_ref) {
-            store.update(&self.root, self.record.clone(), true);
-            store.emit(&self.root, &self.record);
+            if let Some(revision) =
+                store.finish_record(&self.root, self.record.clone(), self.generation)
+            {
+                store.emit(&self.root, &self.record, revision);
+            }
         }
     }
 }
@@ -542,6 +582,24 @@ pub fn git_command_history(
     store.read(&root)
 }
 
+#[tauri::command]
+pub fn git_clear_command_history(
+    state: State<'_, AppState>,
+    window: Window,
+    root: String,
+) -> AppResult<u64> {
+    let root = state.authorize_window(window.label(), &root)?;
+    super::git::require_work_repo(&root.to_string_lossy())?;
+    let store = STORE
+        .get()
+        .and_then(Option::as_ref)
+        .ok_or_else(|| AppError::c("git.commandHistoryUnavailable"))?;
+    let root_text = root.to_string_lossy().into_owned();
+    let revision = store.clear_history(&root);
+    store.emit_cleared(&root_text, revision);
+    Ok(revision)
+}
+
 impl Store {
     fn history_path(&self, root: &Path) -> (String, PathBuf) {
         let key = root_key(root);
@@ -556,29 +614,65 @@ impl Store {
         Ok(cache.histories.get(&key).cloned().unwrap_or_default())
     }
 
-    fn update(&self, root: &str, record: GitCommandRecord, persist: bool) {
-        let path_root = Path::new(root);
-        let (key, path) = self.history_path(path_root);
-        let snapshot = {
+    fn begin_record(&self, root: &str, record: GitCommandRecord) -> Option<(u64, u64)> {
+        let (key, path) = self.history_path(Path::new(root));
+        let (generation, revision) = {
             let mut cache = self.cache.lock();
             if self.load_cached(&mut cache, &key, &path).is_err() {
-                // A damaged history file must never be replaced by an empty snapshot.
-                return;
+                // Never replace a damaged history file with an incomplete snapshot.
+                return None;
             }
-            let records = cache.histories.entry(key.clone()).or_default();
-            upsert_record(records, record);
+            let generation = cache
+                .active
+                .entry(key.clone())
+                .or_default()
+                .begin(&record.id);
+            upsert_record(cache.histories.entry(key.clone()).or_default(), record);
             touch_cache(&mut cache, &key);
-            if !persist {
-                return;
-            }
-            match serde_json::to_vec(cache.histories.get(&key).unwrap_or(&Vec::new())) {
-                Ok(bytes) => Some(bytes),
-                Err(_) => None,
-            }
+            (generation, next_history_revision())
         };
-        if let Some(bytes) = snapshot {
-            self.persist(key, path, bytes);
+        self.persist_current(&key, &path);
+        Some((generation, revision))
+    }
+
+    fn finish_record(&self, root: &str, record: GitCommandRecord, generation: u64) -> Option<u64> {
+        let (key, path) = self.history_path(Path::new(root));
+        let mut cache = self.cache.lock();
+        let (accepted, idle) = {
+            let active = cache.active.get_mut(&key)?;
+            let accepted = active.finish(&record.id, generation);
+            (accepted, active.count == 0)
+        };
+        if idle {
+            cache.active.remove(&key);
         }
+        if !accepted || self.load_cached(&mut cache, &key, &path).is_err() {
+            return None;
+        }
+        if !upsert_record(cache.histories.entry(key.clone()).or_default(), record) {
+            return None;
+        }
+        touch_cache(&mut cache, &key);
+        let revision = next_history_revision();
+        drop(cache);
+        self.persist_current(&key, &path);
+        Some(revision)
+    }
+
+    fn clear_history(&self, root: &Path) -> u64 {
+        let (key, path) = self.history_path(root);
+        let revision = {
+            let mut cache = self.cache.lock();
+            if let Some(active) = cache.active.get_mut(&key) {
+                active.clear();
+            }
+            cache.histories.insert(key.clone(), Vec::new());
+            touch_cache(&mut cache, &key);
+            trim_cache(&mut cache);
+            next_history_revision()
+        };
+        self.persist_current(&key, &path);
+        revision
     }
 
     fn load_cached(&self, cache: &mut Cache, key: &str, path: &Path) -> AppResult<()> {
@@ -592,42 +686,68 @@ impl Store {
         };
         cache.histories.insert(key.to_owned(), records);
         touch_cache(cache, key);
-        while cache.histories.len() > limits().memory_projects {
-            if let Some(oldest) = cache.order.pop_front() {
-                cache.histories.remove(&oldest);
-            } else {
-                break;
-            }
-        }
+        trim_cache(cache);
         Ok(())
     }
 
-    fn persist(&self, key: String, path: PathBuf, bytes: Vec<u8>) {
+    fn persist_current(&self, key: &str, path: &Path) {
         if let Some(writer) = &self.writer {
-            let mut pending = writer.pending.lock();
-            if let Some(existing) = pending.iter_mut().find(|item| item.key == key) {
-                *existing = PendingWrite { key, path, bytes };
-            } else {
-                while pending.len() >= limits().pending_writes {
-                    writer.space.wait(&mut pending);
+            loop {
+                let cache = self.cache.lock();
+                let records = cache.histories.get(key).cloned().unwrap_or_default();
+                let Ok(bytes) = serde_json::to_vec(&records) else {
+                    return;
+                };
+                let mut pending = writer.pending.lock();
+                if let Some(existing) = pending.iter_mut().find(|item| item.key == key) {
+                    existing.path = path.to_path_buf();
+                    existing.bytes = bytes;
+                    writer.ready.notify_one();
+                    return;
                 }
-                pending.push_back(PendingWrite { key, path, bytes });
+                if pending.len() < limits().pending_writes {
+                    pending.push_back(PendingWrite {
+                        key: key.to_owned(),
+                        path: path.to_path_buf(),
+                        bytes,
+                    });
+                    writer.ready.notify_one();
+                    return;
+                }
+                drop(cache);
+                writer.space.wait(&mut pending);
             }
-            writer.ready.notify_one();
         } else {
+            let _write = self.sync_write.lock();
+            let cache = self.cache.lock();
+            let records = cache.histories.get(key).cloned().unwrap_or_default();
+            let Ok(bytes) = serde_json::to_vec(&records) else {
+                return;
+            };
             if let Some(parent) = path.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            let _ = paths::write_atomic(&path, &bytes);
+            let _ = paths::write_atomic(path, &bytes);
         }
     }
 
-    fn emit(&self, root: &str, record: &GitCommandRecord) {
+    fn emit(&self, root: &str, record: &GitCommandRecord, revision: u64) {
         let _ = self.app.emit(
             "git-command-history:changed",
             HistoryChanged {
                 root: root.to_owned(),
                 record: record.clone(),
+                revision,
+            },
+        );
+    }
+
+    fn emit_cleared(&self, root: &str, revision: u64) {
+        let _ = self.app.emit(
+            "git-command-history:cleared",
+            HistoryCleared {
+                root: root.to_owned(),
+                revision,
             },
         );
     }
@@ -638,6 +758,14 @@ impl Store {
 struct HistoryChanged {
     root: String,
     record: GitCommandRecord,
+    revision: u64,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryCleared {
+    root: String,
+    revision: u64,
 }
 
 fn read_history(path: &Path) -> AppResult<Vec<GitCommandRecord>> {
@@ -673,25 +801,45 @@ fn root_key(root: &Path) -> String {
     format!("{:x}", Sha256::digest(root.to_string_lossy().as_bytes()))
 }
 
+fn next_history_revision() -> u64 {
+    HISTORY_REVISION
+        .fetch_add(1, Ordering::Relaxed)
+        .wrapping_add(1)
+}
+
 fn touch_cache(cache: &mut Cache, key: &str) {
     cache.order.retain(|old| old != key);
     cache.order.push_back(key.to_owned());
 }
 
-fn upsert_record(records: &mut Vec<GitCommandRecord>, record: GitCommandRecord) {
+fn trim_cache(cache: &mut Cache) {
+    while cache.histories.len() > limits().memory_projects {
+        if let Some(oldest) = cache.order.pop_front() {
+            cache.histories.remove(&oldest);
+        } else {
+            break;
+        }
+    }
+}
+
+fn upsert_record(records: &mut Vec<GitCommandRecord>, record: GitCommandRecord) -> bool {
     if let Some(existing) = records.iter_mut().find(|item| item.id == record.id) {
         *existing = record;
+        return true;
     } else if records
         .last()
         .is_none_or(|latest| latest.started_at <= record.started_at)
         || records.len() < limits().max_entries
     {
         records.push(record);
+    } else {
+        return false;
     }
     records.sort_by_key(|item| item.started_at);
     if records.len() > limits().max_entries {
         records.drain(..records.len() - limits().max_entries);
     }
+    true
 }
 
 fn now_ms() -> u64 {
@@ -849,14 +997,31 @@ mod tests {
     }
 
     #[test]
-    fn retains_the_latest_thirty_commands_in_start_order() {
+    fn retains_the_latest_ninety_nine_commands_in_start_order() {
         let mut records = Vec::new();
         for index in 0..250 {
             upsert_record(&mut records, record(index));
         }
+        assert_eq!(limits().max_entries, 99);
         assert_eq!(records.len(), limits().max_entries);
-        assert_eq!(records.first().map(|item| item.id.as_str()), Some("220"));
+        let oldest_retained = (250 - limits().max_entries).to_string();
+        assert_eq!(
+            records.first().map(|item| item.id.as_str()),
+            Some(oldest_retained.as_str())
+        );
         assert_eq!(records.last().map(|item| item.id.as_str()), Some("249"));
+    }
+
+    #[test]
+    fn clearing_history_invalidates_running_rows_without_blocking_new_commands() {
+        let mut active = ActiveCommands::default();
+        let before_clear = active.begin("before-clear");
+        active.clear();
+        assert!(!active.finish("before-clear", before_clear));
+
+        let after_clear = active.begin("after-clear");
+        assert!(active.finish("after-clear", after_clear));
+        assert_eq!(active.count, 0);
     }
 
     #[test]

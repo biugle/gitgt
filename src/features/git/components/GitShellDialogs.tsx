@@ -6,6 +6,7 @@ import { settingsButton, settingsInput } from './SettingsControls'
 import { dismissOnBackdrop } from './dialogBackdrop'
 import { EmphasizedText } from './EmphasizedText'
 import { Checkbox } from './Checkbox'
+import { GitDestructiveList } from './GitDestructiveList'
 export function GitShellDialogs() {
   const confirm = useUi((s) => s.confirmReq),
     prompt = useUi((s) => s.promptReq),
@@ -80,21 +81,7 @@ export function GitShellDialogs() {
                 <EmphasizedText text={request.message} emphasis={request.emphasis ?? []} />
               </p>
               {request.details?.length ? (
-                <div
-                  role="list"
-                  aria-label={request.title}
-                  className="mt-3 min-h-0 max-h-[34vh] flex-1 overflow-y-auto rounded border border-line-soft bg-bg/50 px-3 py-2"
-                >
-                  {request.details.map((detail, index) => (
-                    <div
-                      role="listitem"
-                      key={`${detail}:${index}`}
-                      className="break-all py-0.5 text-sm font-semibold text-warning"
-                    >
-                      {detail}
-                    </div>
-                  ))}
-                </div>
+                <GitDestructiveList label={request.title} details={request.details} />
               ) : null}
               {confirm && confirm.choice ? (
                 <label

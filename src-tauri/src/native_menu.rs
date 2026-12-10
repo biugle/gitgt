@@ -1,7 +1,134 @@
 //! Menus expose the same Git and repository actions as the visible workspace.
+#[cfg(any(target_os = "macos", test))]
+use serde_json::Value;
 use std::collections::BTreeMap;
+#[cfg(any(target_os = "macos", test))]
+use std::{collections::HashSet, path::Path};
+#[cfg(target_os = "macos")]
+use std::{collections::VecDeque, sync::Mutex};
 use tauri::image::Image;
 use tauri::menu::{AboutMetadata, IconMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+
+#[cfg(any(target_os = "macos", test))]
+const MAX_DOCK_RECENTS: usize = 10;
+#[cfg(any(target_os = "macos", test))]
+const MAX_DOCK_OPEN: usize = 64;
+#[cfg(target_os = "macos")]
+const MAX_DOCK_ACTIONS: usize = (MAX_DOCK_OPEN + MAX_DOCK_RECENTS) * 2;
+
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone, Debug)]
+struct DockRecentProject {
+    name: String,
+    root: String,
+}
+
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone, Debug)]
+pub struct DockProjectAction {
+    pub root: String,
+    pub opened: bool,
+}
+
+fn valid_menu_text(value: &str, limit: usize) -> bool {
+    !value.is_empty() && value.chars().count() <= limit && !value.chars().any(char::is_control)
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn dock_project_from_row(row: &Value) -> Option<DockRecentProject> {
+    let root = row["root"]
+        .as_str()
+        .filter(|value| value.len() <= 4096 && !value.chars().any(char::is_control))
+        .filter(|value| Path::new(value).is_absolute())?;
+    let fallback = Path::new(root)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or(root);
+    let name = row["name"]
+        .as_str()
+        .filter(|value| valid_menu_text(value, 4096))
+        .unwrap_or(fallback);
+    Some(DockRecentProject {
+        name: name.to_owned(),
+        root: root.to_owned(),
+    })
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn dock_projects_from_preferences(
+    preferences: &Value,
+) -> (Vec<DockRecentProject>, Vec<DockRecentProject>) {
+    let mut opened = Vec::with_capacity(MAX_DOCK_OPEN);
+    let mut open_roots = HashSet::with_capacity(MAX_DOCK_OPEN);
+    if let Some(tabs) = preferences["workspace"]["tabs"].as_array() {
+        for row in tabs.iter().take(MAX_DOCK_OPEN) {
+            let Some(project) = dock_project_from_row(row) else {
+                continue;
+            };
+            if open_roots.insert(project.root.clone()) {
+                opened.push(project);
+            }
+        }
+    }
+
+    let Some(recent) = preferences["workspace"]["recent"].as_array() else {
+        return (opened, Vec::new());
+    };
+    let mut rows: Vec<_> = recent.iter().take(100).collect();
+    rows.sort_by_key(|item| std::cmp::Reverse(item["openedAt"].as_u64().unwrap_or(0)));
+
+    let mut projects = Vec::with_capacity(MAX_DOCK_RECENTS);
+    let mut seen = HashSet::with_capacity(MAX_DOCK_RECENTS);
+    for row in rows {
+        let Some(project) = dock_project_from_row(row) else {
+            continue;
+        };
+        if open_roots.contains(&project.root) || !seen.insert(project.root.clone()) {
+            continue;
+        }
+        projects.push(project);
+        if projects.len() == MAX_DOCK_RECENTS {
+            break;
+        }
+    }
+    (opened, projects)
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn dock_display_name(name: &str) -> String {
+    const MAX_COLUMNS: usize = 36;
+    let width = |value: char| if value.is_ascii() { 1 } else { 2 };
+    if name.chars().map(width).sum::<usize>() <= MAX_COLUMNS {
+        return name.to_owned();
+    }
+    let mut shown = String::new();
+    let mut columns = 0;
+    for value in name.chars() {
+        let next = width(value);
+        if columns + next > MAX_COLUMNS - 1 {
+            break;
+        }
+        shown.push(value);
+        columns += next;
+    }
+    shown.push('…');
+    shown
+}
+
+#[cfg(target_os = "macos")]
+static DOCK_RECENT_ACTIONS: Mutex<VecDeque<(String, DockProjectAction)>> =
+    Mutex::new(VecDeque::new());
+
+#[cfg(target_os = "macos")]
+pub fn dock_project_action(action: &str) -> Option<DockProjectAction> {
+    DOCK_RECENT_ACTIONS
+        .lock()
+        .ok()?
+        .iter()
+        .find(|(id, _)| id == action)
+        .map(|(_, action)| action.clone())
+}
 #[derive(serde::Deserialize, Default)]
 pub struct MenuLabels {
     #[serde(flatten)]
@@ -605,4 +732,390 @@ pub fn sync_native_menu(
     update(menu.items().map_err(|e| e.to_string())?, &enabled).map_err(|e| e.to_string())?;
     app.set_menu(menu).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+mod macos_dock {
+    use super::{
+        dock_display_name, DockProjectAction, DockRecentProject, DOCK_RECENT_ACTIONS,
+        MAX_DOCK_ACTIONS,
+    };
+    use objc2::{
+        rc::Retained,
+        runtime::{AnyClass, AnyObject, ClassBuilder, Sel},
+        sel, MainThreadMarker,
+    };
+    use objc2_app_kit::{NSApplication, NSMenu};
+    use objc2_foundation::NSString;
+    use std::{cell::RefCell, sync::mpsc};
+
+    thread_local! {
+        static DOCK_MENU: RefCell<Option<muda::Submenu>> = const { RefCell::new(None) };
+    }
+
+    fn make_menu(
+        opened_label: &str,
+        recent_label: &str,
+        new_window_label: &str,
+        empty_label: &str,
+        opened: &[DockRecentProject],
+        recent: &[DockRecentProject],
+    ) -> Result<(muda::Submenu, Vec<(String, DockProjectAction)>), String> {
+        use muda::{ContextMenu, IsMenuItem, MenuItem, PredefinedMenuItem, Submenu};
+
+        let mut actions = Vec::with_capacity(opened.len() + recent.len());
+        let mut rows = Vec::with_capacity(opened.len() + recent.len());
+        let mut tooltips = Vec::with_capacity(opened.len() + recent.len());
+        let mut create_rows = |projects: &[DockRecentProject], is_opened: bool| {
+            projects
+                .iter()
+                .map(|project| {
+                    let id = format!("dock:project:{}", uuid::Uuid::new_v4());
+                    actions.push((
+                        id.clone(),
+                        DockProjectAction {
+                            root: project.root.clone(),
+                            opened: is_opened,
+                        },
+                    ));
+                    tooltips.push(project.name.clone());
+                    MenuItem::with_id(id, dock_display_name(&project.name), true, None)
+                })
+                .collect::<Vec<_>>()
+        };
+        let opened_rows = create_rows(opened, true);
+        let recent_rows = create_rows(recent, false);
+        rows.extend(opened_rows);
+        rows.extend(recent_rows);
+
+        let opened_heading = PredefinedMenuItem::section_header(opened_label);
+        let recent_heading = PredefinedMenuItem::section_header(recent_label);
+        let empty_item = MenuItem::with_id("dock:recent:empty", empty_label, false, None);
+        let separator = PredefinedMenuItem::separator();
+        let new_window = MenuItem::with_id("dock:new-window", new_window_label, true, None);
+        let mut items: Vec<&dyn IsMenuItem> = Vec::with_capacity(rows.len() + 5);
+        let mut tooltip_rows = Vec::with_capacity(tooltips.len());
+        let mut item_index = 0;
+        let opened_count = opened.len().min(rows.len());
+        if opened_count > 0 {
+            items.push(&opened_heading);
+            item_index += 1;
+            for (index, row) in rows.iter().take(opened_count).enumerate() {
+                items.push(row);
+                tooltip_rows.push((item_index, tooltips[index].clone()));
+                item_index += 1;
+            }
+        }
+        items.push(&recent_heading);
+        item_index += 1;
+        if recent.is_empty() {
+            items.push(&empty_item);
+        } else {
+            for (index, row) in rows.iter().skip(opened_count).enumerate() {
+                items.push(row);
+                tooltip_rows.push((item_index, tooltips[opened_count + index].clone()));
+                item_index += 1;
+            }
+        }
+        items.push(&separator);
+        items.push(&new_window);
+
+        // Returning this submenu's NSMenu directly flattens its rows into the Dock menu.
+        let menu = Submenu::with_id_and_items("dock:flat", "Dock menu", true, &items)
+            .map_err(|error| error.to_string())?;
+
+        // NSMenuItem tooltips preserve each complete project name while its row stays short.
+        let raw_menu = ContextMenu::ns_menu(&menu);
+        // SAFETY: Muda owns this live NSMenu for at least as long as `menu` remains in DOCK_MENU.
+        let native_menu = unsafe { &*(raw_menu.cast::<NSMenu>()) };
+        for (index, name) in tooltip_rows {
+            if let Some(item) = native_menu.itemAtIndex(index as _) {
+                let tooltip = NSString::from_str(&name);
+                item.setToolTip(Some(&tooltip));
+            }
+        }
+        Ok((menu, actions))
+    }
+
+    fn replace_menu(
+        opened_label: &str,
+        recent_label: &str,
+        new_window_label: &str,
+        empty_label: &str,
+        opened: Vec<DockRecentProject>,
+        recent: Vec<DockRecentProject>,
+    ) -> Result<(), String> {
+        let (menu, actions) = make_menu(
+            opened_label,
+            recent_label,
+            new_window_label,
+            empty_label,
+            &opened,
+            &recent,
+        )?;
+        {
+            let mut recent_actions = DOCK_RECENT_ACTIONS
+                .lock()
+                .map_err(|error| error.to_string())?;
+            for action in actions {
+                recent_actions.retain(|(id, _)| id != &action.0);
+                recent_actions.push_back(action);
+            }
+            while recent_actions.len() > MAX_DOCK_ACTIONS {
+                recent_actions.pop_front();
+            }
+        }
+        DOCK_MENU.with(|current| *current.borrow_mut() = Some(menu));
+        Ok(())
+    }
+
+    unsafe extern "C-unwind" fn application_dock_menu(
+        _this: &AnyObject,
+        _selector: Sel,
+        _application: &NSApplication,
+    ) -> *mut NSMenu {
+        DOCK_MENU.with(|current| {
+            let current = current.borrow();
+            let Some(menu) = current.as_ref() else {
+                return std::ptr::null_mut();
+            };
+            let raw_menu = muda::ContextMenu::ns_menu(menu).cast::<NSMenu>();
+            // SAFETY: Muda owns this live NSMenu. Retain it for the Objective-C return convention,
+            // then autorelease the +1 so AppKit can retain it while presenting the Dock menu.
+            let Some(retained) = (unsafe { Retained::retain(raw_menu) }) else {
+                return std::ptr::null_mut();
+            };
+            Retained::autorelease_return(retained)
+        })
+    }
+
+    fn install_delegate_method() -> Result<(), String> {
+        let main_thread = MainThreadMarker::new()
+            .ok_or_else(|| "Dock menu setup must run on the macOS main thread".to_owned())?;
+        let application = NSApplication::sharedApplication(main_thread);
+        let delegate = application
+            .delegate()
+            .ok_or_else(|| "The macOS application delegate is unavailable".to_owned())?;
+        let delegate_object = unsafe {
+            // SAFETY: ProtocolObject is repr(C) with its Objective-C object at offset zero.
+            &*(Retained::as_ptr(&delegate).cast::<AnyObject>())
+        };
+        let current_class = delegate_object.class();
+        let name = c"GitGTDockMenuApplicationDelegate";
+        let dock_class = if let Some(class) = AnyClass::get(name) {
+            class
+        } else {
+            let mut builder = ClassBuilder::new(name, current_class)
+                .ok_or_else(|| "Could not create the macOS Dock menu delegate".to_owned())?;
+            unsafe {
+                builder.add_method(
+                    sel!(applicationDockMenu:),
+                    application_dock_menu as unsafe extern "C-unwind" fn(_, _, _) -> _,
+                );
+            }
+            builder.register()
+        };
+        if !std::ptr::eq(current_class, dock_class) {
+            if current_class.instance_size() != dock_class.instance_size() {
+                return Err("The macOS Dock menu delegate layout changed unexpectedly".into());
+            }
+            // SAFETY: The subclass inherits the exact existing Tao delegate layout and adds no ivars.
+            unsafe { AnyObject::set_class(delegate_object, dock_class) };
+        }
+        Ok(())
+    }
+
+    pub(super) fn initialize(
+        opened_label: &str,
+        recent_label: &str,
+        new_window_label: &str,
+        empty_label: &str,
+        opened: Vec<DockRecentProject>,
+        recent: Vec<DockRecentProject>,
+    ) -> Result<(), String> {
+        replace_menu(
+            opened_label,
+            recent_label,
+            new_window_label,
+            empty_label,
+            opened,
+            recent,
+        )?;
+        install_delegate_method()
+    }
+
+    pub(super) fn sync(
+        app: &tauri::AppHandle,
+        opened_label: String,
+        recent_label: String,
+        new_window_label: String,
+        empty_label: String,
+        opened: Vec<DockRecentProject>,
+        recent: Vec<DockRecentProject>,
+    ) -> Result<(), String> {
+        let (sender, receiver) = mpsc::channel();
+        app.run_on_main_thread(move || {
+            let result = replace_menu(
+                &opened_label,
+                &recent_label,
+                &new_window_label,
+                &empty_label,
+                opened,
+                recent,
+            );
+            let _ = sender.send(result);
+        })
+        .map_err(|error| error.to_string())?;
+        receiver.recv().map_err(|error| error.to_string())?
+    }
+}
+
+pub fn initialize_dock_menu(app: &tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        return macos_dock::initialize(
+            "Opened",
+            "Recently opened",
+            "New Window",
+            "No recent repositories",
+            Vec::new(),
+            Vec::new(),
+        );
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub fn sync_dock_recent_projects(
+    app: tauri::AppHandle,
+    opened_label: String,
+    recent_label: String,
+    new_window_label: String,
+    empty_label: String,
+) -> Result<(), String> {
+    if [
+        &opened_label,
+        &recent_label,
+        &new_window_label,
+        &empty_label,
+    ]
+    .iter()
+    .any(|label| !valid_menu_text(label, 120))
+    {
+        return Err("Invalid Dock menu label".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let preferences = crate::preferences::load_preferences(app.clone())?;
+        let (opened, recent) = dock_projects_from_preferences(&preferences);
+        return macos_dock::sync(
+            &app,
+            opened_label,
+            recent_label,
+            new_window_label,
+            empty_label,
+            opened,
+            recent,
+        );
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (
+            app,
+            opened_label,
+            recent_label,
+            new_window_label,
+            empty_label,
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod dock_menu_tests {
+    use super::{
+        dock_display_name, dock_projects_from_preferences, MAX_DOCK_OPEN, MAX_DOCK_RECENTS,
+    };
+    use serde_json::json;
+
+    #[cfg(target_os = "macos")]
+    fn root(index: usize) -> String {
+        format!("/projects/{index}")
+    }
+
+    #[cfg(target_os = "windows")]
+    fn root(index: usize) -> String {
+        format!(r"C:\projects\{index}")
+    }
+
+    #[test]
+    fn dock_menu_separates_open_projects_and_shows_ten_newest_unique_recents() {
+        let mut rows: Vec<_> = (0..15)
+            .map(|index| {
+                json!({
+                    "root": root(index),
+                    "name": format!("Project {index}"),
+                    "openedAt": index as u64,
+                })
+            })
+            .collect();
+        rows.push(json!({"root": root(14), "name": "Duplicate", "openedAt": 99}));
+        let (opened, projects) = dock_projects_from_preferences(&json!({
+            "workspace": {
+                "tabs": [
+                    {"root": root(14), "name": "Open project"},
+                    {"root": root(14), "name": "Duplicate open entry"}
+                ],
+                "recent": rows
+            }
+        }));
+
+        assert_eq!(opened.len(), 1);
+        assert_eq!(opened[0].name, "Open project");
+        assert_eq!(projects.len(), MAX_DOCK_RECENTS);
+        assert_eq!(projects[0].name, "Project 13");
+        assert_eq!(projects[9].name, "Project 4");
+        assert_eq!(
+            projects
+                .iter()
+                .map(|item| &item.root)
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            MAX_DOCK_RECENTS
+        );
+    }
+
+    #[test]
+    fn dock_open_project_list_respects_the_workspace_tab_limit() {
+        let tabs: Vec<_> = (0..MAX_DOCK_OPEN + 5)
+            .map(|index| json!({"root": root(index), "name": format!("Project {index}")}))
+            .collect();
+        let (opened, recent) = dock_projects_from_preferences(&json!({
+            "workspace": { "tabs": tabs, "recent": [] }
+        }));
+
+        assert_eq!(opened.len(), MAX_DOCK_OPEN);
+        assert!(recent.is_empty());
+    }
+
+    #[test]
+    fn dock_recent_names_truncate_by_display_width_but_keep_the_full_short_name() {
+        assert_eq!(dock_display_name("GitGT demo"), "GitGT demo");
+        let long = "项目名称非常长的测试仓库名称用于验证原生 Dock 菜单的宽度限制";
+        let shown = dock_display_name(long);
+        assert!(shown.ends_with('…'));
+        assert!(shown.chars().count() < long.chars().count());
+        assert!(
+            shown
+                .chars()
+                .map(|value| if value.is_ascii() { 1 } else { 2 })
+                .sum::<usize>()
+                <= 36
+        );
+    }
 }

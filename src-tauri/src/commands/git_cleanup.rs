@@ -343,4 +343,29 @@ mod tests {
             "keep this work"
         );
     }
+
+    #[test]
+    fn tag_cleanup_counts_the_full_set_but_only_previews_one_hundred_names() {
+        let repo = TestRepo::new();
+        repo.write("a", "base");
+        repo.commit("base");
+        for index in 0..101 {
+            repo.git(&["tag", &format!("preview-{index:03}")]);
+        }
+
+        let preview = plan(repo.path(), "tags", false, None).unwrap().preview;
+        assert_eq!(preview.count, 101);
+        assert_eq!(preview.names.len(), 100);
+        assert_eq!(
+            preview.names.first().map(String::as_str),
+            Some("preview-000")
+        );
+        assert_eq!(
+            preview.names.last().map(String::as_str),
+            Some("preview-099")
+        );
+
+        execute(repo.path(), &preview).unwrap();
+        assert!(repo.git(&["tag", "--list"]).is_empty());
+    }
 }

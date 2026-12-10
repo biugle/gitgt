@@ -25,6 +25,8 @@ export type PickerProps = {
   buttonLabel?: string
   className?: string
   searchable?: boolean
+  /** Keep the active Git reference visible first while preserving the remaining order. */
+  selectedFirst?: boolean
   minMenuWidth?: number
   maxMenuWidth?: number
 }
@@ -43,6 +45,7 @@ export function Picker({
   buttonLabel,
   className,
   searchable = false,
+  selectedFirst = false,
   minMenuWidth = 190,
   maxMenuWidth = 240,
 }: PickerProps) {
@@ -55,7 +58,11 @@ export function Picker({
   } | null>(null)
   const current = options.find((option) => option.id === value)
   const currentLabel = current?.label ?? value
-  const items: MenuItem[] = options.map((option) => ({
+  const menuOptions =
+    selectedFirst && current
+      ? [current, ...options.filter((option) => option.id !== current.id)]
+      : options
+  const items: MenuItem[] = menuOptions.map((option) => ({
     label: option.label,
     description: option.description,
     checked: option.id === value,

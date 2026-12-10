@@ -8,7 +8,7 @@ import { reportGitError } from '../lib/gitErrors'
 import defaults from '../lib/gitActionDefaults.json'
 import { Icon } from './Icon'
 import { settingsInput, settingsButton } from './SettingsControls'
-import { dismissOnBackdrop } from './dialogBackdrop'
+import { blockEscapeDismissal } from './dialogBackdrop'
 
 export function GitActionsDialog({
   root,
@@ -78,15 +78,13 @@ export function GitActionsDialog({
   }, [])
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !locked && !useUi.getState().confirmReq) {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        onClose()
-      }
+      if (event.key !== 'Escape') return
+      const { confirmReq, promptReq } = useUi.getState()
+      if (!confirmReq && !promptReq) blockEscapeDismissal(event)
     }
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)
-  }, [locked, onClose])
+  }, [])
   const save = async () => {
     if (!valid || locked) return
     setSaving(true)
@@ -104,9 +102,6 @@ export function GitActionsDialog({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5"
       data-shortcut-dialog
-      onMouseDown={(event) =>
-        dismissOnBackdrop(event, onClose, !locked && !useUi.getState().confirmReq)
-      }
     >
       <div
         role="dialog"

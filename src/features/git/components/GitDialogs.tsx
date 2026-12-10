@@ -12,6 +12,7 @@ import { SettingsChoices, settingsInput as field } from './SettingsControls'
 import { GitStashBrowser } from './GitStashBrowser'
 import { dismissOnBackdrop } from './dialogBackdrop'
 import { EmphasizedText } from './EmphasizedText'
+import { GitDestructiveList } from './GitDestructiveList'
 
 export type GitDialog =
   | {
@@ -63,7 +64,7 @@ function GitDialogForm({
   const busy = useGit((s) => s.busy) !== null
   const mergeDefaults = useGit((s) => s.projectPreferences[dialog.root] ?? s.preferences)
   const info = useGit((s) => s.identities[dialog.root])
-  const temporary = useGit((s) => s.temporaryIdentity)
+  const temporary = useGit((s) => s.temporaryIdentities[dialog.root])
   const defaultIdentity = info?.effective
   const [mode, setMode] = useState<'default' | 'temporary'>(temporary ? 'temporary' : 'default')
   const branch = 'branch' in dialog ? dialog.branch : null
@@ -238,6 +239,7 @@ function GitDialogForm({
       }
       if (dialog.kind === 'identity') {
         git.setTemporaryIdentity(
+          dialog.root,
           mode === 'temporary' ? { name: name.trim(), email: email.trim() } : null,
         )
         onClose()
@@ -381,9 +383,11 @@ function GitDialogForm({
                   className={`${field} mt-1`}
                 />
               </label>
-              <p className="text-2xs leading-relaxed text-accent">
-                {t('git.temporaryIdentityHint')}
-              </p>
+              {mode === 'temporary' ? (
+                <p className="text-2xs leading-relaxed text-accent">
+                  {t('git.temporaryIdentityHint')}
+                </p>
+              ) : null}
             </>
           ) : (
             <>
@@ -418,7 +422,7 @@ function GitDialogForm({
                       onChange={(event) => setName(event.target.value)}
                       disabled={locked}
                       spellCheck={false}
-                      className={`${field} mt-1`}
+                      className={`${field} mt-1 ${dialog.kind === 'rename' && branch?.kind === 'remote' ? 'border-danger/50 font-medium text-danger/90' : dialog.kind === 'rename' && branch?.kind === 'local' ? 'font-medium text-accent' : ''}`}
                     />
                   </label>
                   {dialog.kind === 'create' ? (
@@ -443,7 +447,12 @@ function GitDialogForm({
                   {branch ? (
                     <p className="break-words text-right text-sm text-fg/80" title={branch.name}>
                       {t('git.deleteBranchConfirm', { name: '\u0000' }).split('\u0000')[0]}
-                      <strong className="mx-1 text-md font-bold text-warning">{branch.name}</strong>
+                      <span
+                        data-branch-name
+                        className={`mx-1 text-md ${branch.kind === 'remote' ? 'font-semibold text-danger/90' : 'text-warning'}`}
+                      >
+                        {branch.name}
+                      </span>
                       {t('git.deleteBranchConfirm', { name: '\u0000' }).split('\u0000')[1]}
                     </p>
                   ) : tag ? (
@@ -454,20 +463,16 @@ function GitDialogForm({
                           emphasis={[{ value: '1', className: 'font-bold text-danger' }]}
                         />
                       </p>
-                      <div
-                        role="list"
-                        aria-label={t('git.graph.tagName')}
-                        className="max-h-32 overflow-y-auto rounded border border-line-soft bg-bg/50 px-3 py-2"
-                      >
-                        <div
-                          role="listitem"
-                          className="break-all text-sm font-semibold text-warning"
-                          data-tip={tagDisplayName}
-                          title={tagDisplayName}
-                        >
-                          {tagDisplayName}
-                        </div>
-                      </div>
+                      <GitDestructiveList
+                        label={t('git.graph.tagName')}
+                        details={[
+                          {
+                            label: tagDisplayName,
+                            tone: tag.kind === 'remote' ? 'remote' : 'default',
+                          },
+                        ]}
+                        className="max-h-32"
+                      />
                     </>
                   ) : null}
                   {branch || (tag && (dialog.kind !== 'deleteTag' || dialog.remoteAvailable)) ? (
@@ -506,23 +511,95 @@ function GitDialogForm({
                     role="group"
                     aria-label={t(titles[dialog.kind])}
                   >
-                    <span
-                      data-branch-direction-source
-                      className="min-w-0 break-all rounded bg-accent/10 px-2 py-1 font-semibold text-accent"
-                      title={dialog.kind === 'merge' ? branch.name : current}
-                    >
-                      {dialog.kind === 'merge' ? branch.name : current}
-                    </span>
-                    <span aria-hidden="true" className="px-1 text-lg font-bold text-muted">
-                      →
-                    </span>
-                    <span
-                      data-branch-direction-target
-                      className="min-w-0 break-all rounded bg-success/10 px-2 py-1 font-semibold text-success"
-                      title={dialog.kind === 'merge' ? current : branch.name}
-                    >
-                      {dialog.kind === 'merge' ? current : branch.name}
-                    </span>
+                    {dialog.kind === 'rebase' ? (
+                      <>
+                        <div
+                          data-rebase-inputs
+                          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 gap-y-1"
+                        >
+                          <span
+                            data-branch-direction-source
+                            className="grid min-w-0 gap-0.5 rounded bg-accent/10 px-2 py-1"
+                            title={current}
+                            data-tip={current}
+                          >
+                            <span className="truncate text-2xs font-medium text-muted">
+                              {t('git.rebase.direction.current')}
+                            </span>
+                            <span className="truncate font-semibold text-accent" title={current}>
+                              {current}
+                            </span>
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="row-span-2 px-0.5 text-lg font-bold text-muted"
+                          >
+                            +
+                          </span>
+                          <span
+                            data-rebase-base
+                            className="grid min-w-0 gap-0.5 rounded bg-warning/10 px-2 py-1"
+                            title={branch.name}
+                            data-tip={branch.name}
+                          >
+                            <span className="truncate text-2xs font-medium text-muted">
+                              {t('git.rebase.direction.base')}
+                            </span>
+                            <span
+                              className="truncate font-semibold text-warning"
+                              title={branch.name}
+                            >
+                              {branch.name}
+                            </span>
+                          </span>
+                        </div>
+                        <span
+                          data-rebase-direction-arrow
+                          aria-hidden="true"
+                          className="flex items-center gap-0.5 px-1 text-warning"
+                        >
+                          <span
+                            data-rebase-dashed-line
+                            className="w-3 border-t border-dashed border-warning"
+                          />
+                          <Icon name="rotate-ccw" size={13} />
+                          <span className="text-lg font-bold">→</span>
+                        </span>
+                        <span
+                          data-branch-direction-target
+                          className="grid min-w-0 gap-0.5 rounded bg-success/10 px-2 py-1"
+                          title={current}
+                          data-tip={current}
+                        >
+                          <span className="truncate text-2xs font-medium text-muted">
+                            {t('git.rebase.direction.rewritten')}
+                          </span>
+                          <span className="truncate font-semibold text-success" title={current}>
+                            {current}
+                          </span>
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span
+                          data-branch-direction-source
+                          className="min-w-0 break-all rounded bg-accent/10 px-2 py-1 font-semibold text-accent"
+                          title={branch.name}
+                        >
+                          {branch.name}
+                        </span>
+                        <span aria-hidden="true" className="px-1 text-lg font-bold text-muted">
+                          →
+                        </span>
+                        <span
+                          data-branch-direction-target
+                          className="min-w-0 break-all rounded bg-success/10 px-2 py-1 font-semibold text-success"
+                          title={current}
+                        >
+                          {current}
+                        </span>
+                      </>
+                    )}
                   </div>
                   <p className="break-words text-sm leading-relaxed text-muted">
                     {t(dialog.kind === 'merge' ? 'git.mergeConfirm' : 'git.rebaseConfirm', {

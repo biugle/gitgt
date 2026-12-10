@@ -94,6 +94,10 @@ it('aligns tag controls, refreshes the list and distinguishes sources only for m
     expect(rows[0].textContent).toContain('Local')
     expect(rows[1].textContent).toContain('origin.Remote')
     expect(rows[2].textContent).toContain('backup.Remote')
+    expect(dialog.querySelector('[title="v1"]')?.className).not.toContain('font-semibold')
+    expect(dialog.querySelector('[title="v2"]')?.className).toContain('font-semibold')
+    expect(dialog.querySelector('[title="v2"]')?.className).toContain('text-danger/90')
+    expect(dialog.querySelector('[title="v3"]')?.className).toContain('text-danger/90')
 
     await act(async () => menu.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
     const deleteButton = [...dialog.querySelectorAll<HTMLButtonElement>('button')]
@@ -107,7 +111,11 @@ it('aligns tag controls, refreshes the list and distinguishes sources only for m
       required: true,
       disabled: false,
     })
-    expect(confirmations[0].details).toEqual(['v1', 'origin/v2', 'backup/v3'])
+    expect(confirmations[0].details).toEqual([
+      { label: 'v1', tone: 'default' },
+      { label: 'origin/v2', tone: 'remote' },
+      { label: 'backup/v3', tone: 'remote' },
+    ])
     await act(async () =>
       toolbar
         .querySelector<HTMLButtonElement>(`button[aria-label="${t('git.refreshTip')}"]`)!

@@ -47,6 +47,7 @@ import { GitCommandHistoryDialog } from './components/GitCommandHistoryDialog'
 import { GitShellDialogs } from './components/GitShellDialogs'
 import { GitErrorDialog } from './components/GitErrorDialog'
 import { ContextMenu, type MenuItem } from './components/ContextMenu'
+import { branchContextMenuItems } from './components/branchContextMenu'
 import { BranchMenu } from './components/BranchMenu'
 import { Splitter } from './components/Splitter'
 export type GitWorkspaceOptions = {
@@ -225,8 +226,13 @@ export function GitWorkspace({
     [settings, setSettings] = useState(false),
     [tags, setTags] = useState<'manage' | 'browse' | null>(null),
     [stashBrowser, setStashBrowser] = useState(false),
+    [stashBrowserSelection, setStashBrowserSelection] = useState<string | undefined>(),
     [commandHistory, setCommandHistory] = useState(false),
     [repair, setRepair] = useState(false)
+  const openStashBrowser = (selection?: string) => {
+    setStashBrowserSelection(selection)
+    setStashBrowser(true)
+  }
   const [actions, setActions] = useState<GitActions | null>(null),
     [actionDialog, setActionDialog] = useState<{ initial?: string; autoRun?: boolean } | null>(null)
   const [actionMenu, setActionMenu] = useState<{
@@ -693,85 +699,62 @@ export function GitWorkspace({
     )
     if (changed && !fromSidebar) setBranchPicker(null)
   }
-  const branchItems = (branch: GitBranch, fromSidebar = false): MenuItem[] => [
-    {
-      label: t('git.checkoutBranch'),
-      disabled: Boolean(busy) || branch.current,
-      onClick: () => void checkout(branch, fromSidebar),
-    },
-    {
-      label: t('git.checkoutAs'),
-      disabled: Boolean(busy),
-      onClick: () =>
+  const branchItems = (branch: GitBranch, fromSidebar = false): MenuItem[] =>
+    branchContextMenuItems({
+      branch,
+      busy: Boolean(busy),
+      labels: {
+        jump: t('git.graph.jump'),
+        checkout: t('git.checkoutBranch'),
+        checkoutAs: t('git.checkoutAs'),
+        copy: t('git.copyBranchName'),
+        rename: t('git.renameBranch'),
+        merge: t('git.mergeBranch'),
+        rebase: t('git.rebaseBranch'),
+        fetch: t('git.fetchBranch'),
+        delete: t('git.deleteBranch'),
+      },
+      onJump: (target) => void focusBranch(target),
+      onCheckout: (target) => void checkout(target, fromSidebar),
+      onCheckoutAs: (target) =>
         setWorkflow({
           kind: 'checkoutAs',
           root,
           current: status?.branch ?? '',
-          branch: branch,
+          branch: target,
         }),
-    },
-    { label: t('git.copyBranchName'), onClick: () => void copyText(branch.name) },
-    { type: 'separator' },
-    {
-      label: t('git.renameBranch'),
-      disabled: Boolean(busy),
-      onClick: () =>
+      onCopy: (target) => void copyText(target.name, t('git.copyBranchName')),
+      onRename: (target) =>
         setWorkflow({
           kind: 'rename',
           root,
           current: status?.branch ?? '',
-          branch: branch,
+          branch: target,
         }),
-    },
-    {
-      label: t('git.mergeBranch'),
-      disabled: Boolean(busy) || branch.current,
-      onClick: () =>
+      onMerge: (target) =>
         setWorkflow({
           kind: 'merge',
           root,
           current: status?.branch ?? '',
-          branch: branch,
+          branch: target,
         }),
-    },
-    {
-      label: t('git.rebaseBranch'),
-      disabled: Boolean(busy) || branch.current,
-      onClick: () =>
+      onRebase: (target) =>
         setWorkflow({
           kind: 'rebase',
           root,
           current: status?.branch ?? '',
-          branch: branch,
+          branch: target,
         }),
-    },
-    {
-      label: t('git.fetchBranch'),
-      disabled: Boolean(busy) || branch.kind !== 'remote',
-      onClick: () =>
-        void useGit.getState().fetchBranch(root, { name: branch.name, kind: branch.kind }),
-    },
-    { type: 'separator' },
-    {
-      label: t('git.deleteBranch'),
-      danger: true,
-      disabled: Boolean(busy) || branch.current,
-      onClick: () =>
+      onFetch: (target) =>
+        void useGit.getState().fetchBranch(root, { name: target.name, kind: target.kind }),
+      onDelete: (target) =>
         setWorkflow({
           kind: 'delete',
           root,
           current: status?.branch ?? '',
-          branch: branch,
+          branch: target,
         }),
-    },
-    { type: 'separator' },
-    {
-      label: clearLabel('branches'),
-      danger: true,
-      disabled: Boolean(busy),
-      onClick: () => setCleanup('branches'),
-    },
-  ]
+    })
   const toolbar: { action: string; icon: IconName; label: string; disabled?: boolean }[] = [
     { action: 'commit', icon: 'plus', label: t('git.graph.commitLabel') },
     {
@@ -1278,7 +1261,7 @@ export function GitWorkspace({
                       key={stash.sha}
                       className="flex h-7 w-full items-center gap-2 px-5 text-left text-xs text-muted hover:bg-hover"
                       title={stash.message}
-                      onClick={() => setStashBrowser(true)}
+                      onClick={() => openStashBrowser(stash.sha)}
                       onContextMenu={(event) => {
                         event.preventDefault()
                         setStashMenu({ x: event.clientX, y: event.clientY, entry: stash })
@@ -1368,7 +1351,7 @@ export function GitWorkspace({
           data-tip={t('git.stashes')}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover hover:text-fg"
           onContextMenu={(event) => showUtility(event, 'stashes')}
-          onClick={() => setStashBrowser(true)}
+          onClick={() => openStashBrowser()}
         >
           <Icon name="git-stash" size={12} />
         </button>
@@ -1460,17 +1443,6 @@ export function GitWorkspace({
           x={stashMenu.x}
           y={stashMenu.y}
           items={[
-            {
-              label: t('git.stash.previous'),
-              disabled: Boolean(busy || status?.operation),
-              onClick: () => void applyPreviousStash(root),
-            },
-            {
-              label: clearLabel('stashes'),
-              danger: true,
-              disabled: Boolean(busy),
-              onClick: () => setCleanup('stashes'),
-            },
             ...(['apply', 'delete'] as const).map((action) => ({
               label: t(action === 'apply' ? 'git.stash.apply' : 'git.stash.delete'),
               danger: action === 'delete',
@@ -1557,7 +1529,13 @@ export function GitWorkspace({
           onClose={() => setTags(null)}
         />
       ) : null}
-      {stashBrowser ? <GitStashBrowser root={root} onClose={() => setStashBrowser(false)} /> : null}
+      {stashBrowser ? (
+        <GitStashBrowser
+          root={root}
+          initialSelection={stashBrowserSelection}
+          onClose={() => setStashBrowser(false)}
+        />
+      ) : null}
       {commandHistory ? (
         <GitCommandHistoryDialog root={root} onClose={() => setCommandHistory(false)} />
       ) : null}
