@@ -14,6 +14,12 @@ vi.mock('./components/GitTagsDialog', () => ({
     <div data-tags-mode={browse ? 'browse' : 'manage'} />
   ),
 }))
+vi.mock('./components/GitTagSyncDialog', () => ({
+  default: ({ root }: { root: string }) => <div data-tag-sync-dialog={root} />,
+}))
+vi.mock('./components/GitCleanupDialog', () => ({
+  default: ({ kind }: { kind: string }) => <div data-cleanup-kind={kind} />,
+}))
 vi.mock('./components/GitGraphView', () => ({ GitGraphView: () => null }))
 vi.mock('./components/GitFilesPage', () => ({ GitFilesPage: () => null }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
@@ -110,7 +116,7 @@ beforeEach(() => {
             name: 'feature',
             kind: 'local',
             current: false,
-            upstream: '',
+            upstream: 'origin/feature',
             sha: head,
             time: 1,
             subject: 'tip',
@@ -199,6 +205,35 @@ it('checks out a sidebar local branch directly from its context menu', async () 
   expect(api.gitCheckout).toHaveBeenCalledWith(root, 'feature', 'local')
   expect(api.gitCheckout).toHaveBeenCalledOnce()
   expect(useUi.getState().confirmReq).toBeNull()
+})
+it('offers safe Pull after Jump to and colors branch operations by meaning', async () => {
+  const pullBranch = vi.spyOn(api, 'gitPullBranch').mockResolvedValue('')
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const branch = host.querySelector<HTMLButtonElement>('aside button[title="feature"]')!
+  await act(async () => branch.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+  const menu = document.querySelector<HTMLElement>('[data-context-menu]')!
+  const actions = [...menu.querySelectorAll<HTMLButtonElement>('button')]
+  expect(actions.slice(0, 2).map((button) => button.textContent?.trim())).toEqual([
+    'Jump to commit',
+    'Pull',
+  ])
+  expect(menu.textContent).not.toContain('Fetch')
+  const pull = actions[1]
+  expect(pull.disabled).toBe(false)
+  expect(pull.dataset.menuTone).toBe('accent')
+  expect(
+    actions.find((button) => button.textContent === 'Merge into current branch')?.dataset.menuTone,
+  ).toBe('accent')
+  expect(
+    actions.find((button) => button.textContent === 'Rebase current branch onto this')?.dataset
+      .menuTone,
+  ).toBe('accent')
+  await act(async () => pull.click())
+  expect(pullBranch).toHaveBeenCalledWith(root, { name: 'feature', kind: 'local' })
 })
 it.each(['feature', 'origin/main'])('keeps picker checkout confirmation for %s', async (name) => {
   await act(async () =>
@@ -335,6 +370,71 @@ it('places sidebar Tags below All branches and keeps toolbar Add/Remove distinct
   expect(host.querySelector('[data-tags-mode]')?.getAttribute('data-tags-mode')).toBe('browse')
   await act(async () => host.querySelector<HTMLButtonElement>('[data-git-action="tag"]')!.click())
   expect(host.querySelector('[data-tags-mode]')?.getAttribute('data-tags-mode')).toBe('manage')
+})
+
+it.each(['sidebar title', 'lower-left tag icon'])(
+  'offers local tag synchronization from the %s context menu',
+  async (surface) => {
+    await act(async () =>
+      renderer.render(
+        <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+      ),
+    )
+    const tagButtons = [...host.querySelectorAll<HTMLButtonElement>('button[aria-label="Tags"]')]
+    const target =
+      surface === 'sidebar title'
+        ? tagButtons.find((button) => button.closest('aside'))
+        : tagButtons.find((button) => !button.closest('aside'))
+    expect(target).toBeDefined()
+    await act(async () =>
+      target!.dispatchEvent(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 40,
+          clientY: 50,
+        }),
+      ),
+    )
+    const menu = document.querySelector<HTMLElement>('[data-context-menu]')!
+    expect(menu.textContent).toContain('Sync tags')
+    const sync = [...menu.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.trim() === 'Sync tags',
+    )!
+    await act(async () => sync.click())
+    await vi.waitFor(() => expect(host.querySelector('[data-tag-sync-dialog]')).not.toBeNull())
+  },
+)
+
+it('keeps All branches context actions limited to deleting other local branches', async () => {
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const trigger = [...host.querySelectorAll<HTMLButtonElement>('aside button')].find(
+    (button) => button.textContent?.trim() === 'All branches',
+  )!
+  await act(async () =>
+    trigger.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 30,
+        clientY: 40,
+      }),
+    ),
+  )
+  const menu = document.querySelector<HTMLElement>('[data-context-menu]')!
+  const items = [...menu.querySelectorAll<HTMLButtonElement>('button')].map((button) =>
+    button.textContent?.trim(),
+  )
+  expect(items).toEqual(['Delete other local branches'])
+  expect(menu.querySelector('button svg')).toBeNull()
+  await act(async () => menu.querySelector<HTMLButtonElement>('button')!.click())
+  await vi.waitFor(() =>
+    expect(host.querySelector('[data-cleanup-kind="branches"]')).not.toBeNull(),
+  )
 })
 
 it('opens the active project folder rather than its Git metadata directory', async () => {

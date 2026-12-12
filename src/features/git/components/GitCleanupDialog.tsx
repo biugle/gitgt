@@ -121,6 +121,7 @@ export default function GitCleanupDialog({
             <GitDestructiveList
               label={title}
               details={preview.names}
+              omitted={preview.omittedNames}
               className="max-h-[34vh] flex-1"
             />
           ) : null}

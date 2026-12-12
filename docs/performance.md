@@ -15,6 +15,18 @@ Welcome and settings do not instantiate Git pages. The settings renderer and its
 
 Git history is paged with a retained-page ceiling, and changed-file/diff/process output uses bounded limits from the migrated native feature. Writes serialize and validate arguments. Large requests expose truncation or pagination instead of silently retaining unlimited output. Git children are cancelled or waited when abandoned. No idle status polling, permanent watcher or background worker is introduced. The explicit active-project refresh option defaults on. A completion-scheduled timeout runs every 5–3600 seconds only while the active view is visible/focused and Git is idle; disposal cancels it.
 
+## History graph drawing
+
+History holds at most three graph pages at a time: 600 rows in normal mode or 300 in lightweight mode. Lane assignment and path generation process only those resident rows and their actual edges. Geometry is memoized for the resident row set and stored by source row; scroll updates flatten only the viewport range plus one boundary row at each edge, and render nodes only for virtual rows. The one working-tree-to-HEAD connector is checked separately when it crosses the viewport. After the initial O(rows + edges) geometry pass, path selection scales with visible paths rather than every path in the retained pages.
+
+When a requested middle page needs its original lane positions, native Git reads only the preceding
+SHA/parent pairs from the same query, up to 10,000 commits and one quarter of that query's output
+budget. The frontend replays only lane/color state and releases the seed after laying out the target
+page. If either bound is exceeded, the page uses the existing continuation boundary instead of
+loading or retaining the full history.
+
+Dense fan-in reuses one cubic control-point profile across the incoming lanes instead of individually offsetting each curve. It does not add lanes, edges or columns; when the current row cannot separate the paths, slight overlap is allowed. A global Sugiyama reordering pass is not used because commit rows must keep the current date order; local lane reuse and row-bounded curves preserve that contract.
+
 Explicit Fetch keeps the busy state until the remote ref snapshot is refreshed. It skips the unrelated
 working-tree status read and does not start an early history load. Pull refreshes status and refs
 concurrently. Requested history refreshes wait for those snapshots, avoiding an early graph request
@@ -57,8 +69,10 @@ Hide. Closing the final window or restarting still ends the process.
 
 The optional footer measurement reports native-process RSS in MB, explicitly excluding OS WebView helper
 processes. It reads on visible startup and every 30 seconds while visible and focused, pauses hidden or unfocused, and
-releases its timer on disposal. Operation feedback uses one temporary centered toast and no continuous
-animation after completion. Branch-only refresh remains limited to the active visible/focused project.
+releases its timer on disposal. Double-click or Enter/Space on the readout requests an immediate sample;
+the existing foreground and in-flight guards apply, and a completed sample reuses the same single
+30-second timer. Operation feedback uses one temporary centered toast and no continuous animation after
+completion. Branch-only refresh remains limited to the active visible/focused project.
 
 The local Material icon atlas mounts only symbols referenced by currently mounted virtualized file rows.
 Reference counts release unused types after scrolling, view changes and unmount; an empty view retains
@@ -145,7 +159,7 @@ That request now stays quiet without locking the workspace; explicit Fetch keeps
 Identity loading batches name/email by local, global and effective config scope (six Git launches to
 three), and attached branch loading takes its current name from the already-read ref snapshot (two
 launches to one). Detached and unborn repositories retain the `rev-parse` fallback. These measurements
-are Windows-only evidence; this host cannot provide an interactive macOS comparison.
+are Windows-specific and do not establish macOS behavior or platform parity.
 
 On the user's ds-web history workspace (about 32k reachable commits; no writes during these selection and size-query measurements), a cold selected-row preview
 measured 118 ms for the changed-file query, 341 ms median for two sequential cat-file size checks,
@@ -163,6 +177,32 @@ Windows Git/read-job cancellation rechecks the owned child handle before asking 
 its tree, and discards the helper's standard streams. Normal exit racing with cancellation no longer
 starts a redundant process or writes PID-not-found noise into the Dev terminal; live children still
 receive explicit tree termination.
+
+## macOS source Dev follow-up — 2026-12-10
+
+The running GitGT Dev package was built from this working tree. The host was macOS 15.7.9 on Apple M4
+with 16 GiB RAM, Git 2.50.1, Node 22.22.2 and the project-pinned pnpm 10.20.0. The visible history page
+contained 200 rows. The large local repository used for read-only checks had 30,536 reachable commits
+and 7,510 refs; no user repository writes were made.
+
+Three sequential direct Git runs, with command output discarded, measured process startup below 10 ms.
+Working-tree status took 70–90 ms (70 ms warm median). Full ref enumeration took 250 ms cold and 50 ms
+warm. The first 200-row history query took 300 ms cold and 40 ms warm. A temporary local bare-remote
+fixture with 2,002 remote refs measured 531 ms for the initial Fetch, then 116–122 ms for unchanged
+Fetches; enumerating those remote refs took 31–35 ms. The fixture was automatically removed after the
+run. These local timings exclude Internet, authentication and remote-server delays; they are not
+end-to-end Fetch or UI paint timings.
+
+During a 30-second idle sample, the GitGT native process used 75.5→75.1 MiB RSS, WebKit WebContent
+54.3→50.9 MiB, WebKit GPU 37.3→36.8 MiB and WebKit Networking 9.3→9.3 MiB. Combined RSS decreased
+176.4→172.1 MiB and each process reported 0.0% CPU at both samples. System-wide memory pressure showed
+48% free; one `top` sample showed 68% CPU idle. This short sample does not rule out longer-term growth.
+
+Source-level behavior already keeps explicit Fetch busy until the remote refs are refreshed while
+skipping the unrelated working-tree status read. The measurements did not identify local status, refs
+enumeration or a warm history page as the Fetch/loading bottleneck, so their completion state was not
+shortened and no stale snapshot is shown early. Frame time and input-to-first-paint were not measured;
+GUI automation and screen capture durations are not substitutes for those measurements.
 
 ## History navigation and tab-return cost
 

@@ -12,6 +12,7 @@ export function deleteRepository(
       body: string,
       submit: (form: HTMLFormElement) => Promise<unknown>,
       button: string,
+      danger?: boolean,
     ) => HTMLFormElement
     receive: (workspace: Workspace) => void
   },
@@ -24,5 +25,6 @@ export function deleteRepository(
       host.receive(workspace)
     },
     host.t('删除'),
+    true,
   )
 }

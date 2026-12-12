@@ -8,6 +8,7 @@ export const es: Record<string, string> = {
   'git.cleanup.confirm': '¿Eliminar {count} elementos locales? No se puede deshacer.',
   'git.cleanup.preview':
     'Solo se muestran los primeros {shown} nombres; al confirmar se procesarán los {count} elementos.',
+  'git.cleanup.omittedCount': '+ {count} más',
   'git.cleanup.forceBranches': 'Eliminar también ramas sin fusionar',
   'git.cleanup.protected': 'Ramas conservadas',
   'git.cleanup.unmerged': 'Se conservarán {count} ramas sin fusionar.',
@@ -162,8 +163,18 @@ export const es: Record<string, string> = {
   'error.git.noCurrentBranch': 'Se requiere una rama actual',
   'error.git.noUpstream': 'La rama no tiene upstream',
   'error.git.unknownRemote': 'Remoto no encontrado',
+  'error.git.tagSyncRemoteChanged':
+    'La configuración del remoto cambió. Vuelve a seleccionarlo y revisa la sincronización de etiquetas.',
+  'error.git.tagSyncChanged':
+    'Las etiquetas locales o remotas cambiaron. Revisa la sincronización de nuevo.',
   'error.git.currentBranchCannotDelete': 'No se puede eliminar la rama actual',
   'error.git.branchDirty': 'Guarde y confirme o haga stash antes de fusionar o rebasar',
+  'error.git.branchInUse':
+    'Esta rama está extraída en otro worktree y no se puede actualizar aquí.',
+  'error.git.pullDirty':
+    'Confirme o guarde en stash los cambios antes de actualizar la rama activa.',
+  'error.git.pullNotFastForward':
+    'La rama divergió de su upstream; no se aplicaron cambios. Cámbiese a la rama para fusionar o rebasar.',
   'error.git.remoteNotWeb': 'Este remoto no tiene URL web',
   'error.git.configUnavailable': 'Archivo de configuración Git no disponible',
   'error.git.invalidStashMessage': 'Mensaje del stash demasiado largo o no válido',
@@ -203,7 +214,7 @@ export const es: Record<string, string> = {
   'git.refreshTip': 'Actualizar',
   'git.moreActions': 'Más acciones',
   'git.openChanges': 'Abrir cambios',
-  'git.undoLastCommit': 'Deshacer el último commit',
+  'git.undoLastCommit': 'Restablecer el commit anterior',
   'git.stashChanges': 'Guardar cambios en stash',
   'git.popStash': 'Aplicar stash',
   'git.popStashCount': 'Aplicar stash ({count})',
@@ -538,6 +549,16 @@ export const es: Record<string, string> = {
   'git.graph.commitId': 'Commit Id',
   'git.graph.copyCommitId': 'Copiar solo Commit Id',
   'git.tags.title': 'Tags',
+  'git.tags.sync': 'Sincronizar etiquetas',
+  'git.tags.syncRemote': 'Remoto',
+  'git.tags.syncLocalOnly':
+    'Solo se modificarán las etiquetas locales. No se enviarán ni eliminarán etiquetas en el remoto.',
+  'git.tags.syncSummary':
+    'El remoto {remote} tiene {remoteCount} etiquetas. En local: {added} añadidas, {updated} actualizadas y {removed} eliminadas.',
+  'git.tags.syncNoChanges': 'Las etiquetas locales ya coinciden con este remoto.',
+  'git.tags.syncAdded': 'Añadir · {name}',
+  'git.tags.syncUpdated': 'Actualizar · {name}',
+  'git.tags.syncRemoved': 'Eliminar en local · {name}',
   'git.tags.add': 'Añadir etiqueta',
   'git.tags.remove': 'Eliminar etiqueta',
   'git.tags.removeConfirm': '¿Eliminar {count} etiqueta(s) seleccionada(s)?\n{names}',

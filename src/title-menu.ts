@@ -5,6 +5,7 @@ import type { Locale } from './lib/settings'
 import type { ShellMenuItem } from './shell-menu'
 import type { MessageKey } from './features/git/i18n/types'
 
+const destructiveGitActions = new Set(['git:reset', 'git:undo', 'git:abort'])
 const gitMenuMessages: Record<string, MessageKey> = {
   commit: 'git.graph.commitLabel',
   pull: 'git.graph.pullLabel',
@@ -20,6 +21,7 @@ const gitMenuMessages: Record<string, MessageKey> = {
   apply_stash: 'git.stash.previous',
   clear_stash: 'git.clearStash',
   clear_tags: 'git.clearTags',
+  sync_tags: 'git.tags.sync',
   clear_branches: 'git.clearBranches',
   continue: 'git.menu.continue',
   skip: 'git.menu.skip',
@@ -82,7 +84,7 @@ export async function titleMenu(host: {
             definition.id,
             host.labels[definition.key] ?? fallbackGitLabel(definition.key),
             !enabled()[definition.id],
-            definition.id.startsWith('git:clear-') || definition.id === 'git:reset',
+            definition.id.startsWith('git:clear-') || destructiveGitActions.has(definition.id),
           ),
           isEnabled: () => Boolean(enabled()[definition.id]),
           ...(definition.id === 'git:command-history' ? { emphasis: 'accent' as const } : {}),

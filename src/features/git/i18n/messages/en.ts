@@ -8,6 +8,7 @@ export const en: Record<string, string> = {
   'git.cleanup.confirm': 'Delete {count} local items? This cannot be undone.',
   'git.cleanup.preview':
     'Previewing the first {shown} names only; confirmation applies to all {count} candidates.',
+  'git.cleanup.omittedCount': '+ {count} more',
   'git.cleanup.forceBranches': 'Also delete unmerged branches',
   'git.cleanup.protected': 'Retained branches',
   'git.cleanup.unmerged': '{count} unmerged branches will be kept.',
@@ -162,8 +163,16 @@ export const en: Record<string, string> = {
   'error.git.noCurrentBranch': 'A current branch is required',
   'error.git.noUpstream': 'This branch has no upstream',
   'error.git.unknownRemote': 'Remote not found',
+  'error.git.tagSyncRemoteChanged':
+    'Remote settings changed. Select the remote and review the tag sync again.',
+  'error.git.tagSyncChanged': 'Local or remote tags changed. Review the tag sync again.',
   'error.git.currentBranchCannotDelete': 'Cannot delete the current branch',
   'error.git.branchDirty': 'Save and commit or stash changes before merging or rebasing',
+  'error.git.branchInUse': 'This branch is checked out in another worktree.',
+  'error.git.pullDirty':
+    'Commit or stash working-tree changes before pulling into this checked-out branch.',
+  'error.git.pullNotFastForward':
+    'This branch has diverged from its upstream; no branch changes were applied.',
   'error.git.remoteNotWeb': 'This remote has no web URL',
   'error.git.configUnavailable': 'Git config file is unavailable',
   'error.git.invalidStashMessage': 'Stash message is too long or invalid',
@@ -203,7 +212,7 @@ export const en: Record<string, string> = {
   'git.refreshTip': 'Refresh',
   'git.moreActions': 'More actions',
   'git.openChanges': 'Open changes',
-  'git.undoLastCommit': 'Undo last commit',
+  'git.undoLastCommit': 'Reset previous commit',
   'git.stashChanges': 'Stash changes',
   'git.popStash': 'Pop stash',
   'git.popStashCount': 'Pop stash ({count})',
@@ -535,6 +544,16 @@ export const en: Record<string, string> = {
   'git.graph.commitId': 'Commit ID',
   'git.graph.copyCommitId': 'Copy Commit Id only',
   'git.tags.title': 'Tags',
+  'git.tags.sync': 'Sync tags',
+  'git.tags.syncRemote': 'Remote',
+  'git.tags.syncLocalOnly':
+    'Only local tags will change. Nothing will be pushed to or deleted from the remote.',
+  'git.tags.syncSummary':
+    'Remote {remote} has {remoteCount} tags. Locally: {added} added, {updated} updated, {removed} removed.',
+  'git.tags.syncNoChanges': 'Local tags already match this remote.',
+  'git.tags.syncAdded': 'Add · {name}',
+  'git.tags.syncUpdated': 'Update · {name}',
+  'git.tags.syncRemoved': 'Remove locally · {name}',
   'git.tags.add': 'Add tag',
   'git.tags.remove': 'Remove tag',
   'git.tags.removeConfirm': 'Delete {count} selected tag(s)?\n{names}',

@@ -25,6 +25,7 @@ type Host = {
     body: string,
     submit: (form: HTMLFormElement) => Promise<unknown>,
     button: string,
+    danger?: boolean,
   ) => HTMLFormElement
   menu: (title: string, items: ShellMenuItem[]) => void
 }
@@ -92,7 +93,9 @@ export function renderGroupMenu(
                 `<p>${h(host.t('删除分组说明'))}</p>`,
                 () => host.save(removeGroup(host.state(), id)),
                 host.t('删除'),
+                true,
               ),
+            danger: true,
           },
         ]),
   ])
@@ -117,6 +120,7 @@ export function repositoryTabsToClose(
     .map((tab) => tab.id)
 }
 export function renderRepositoryMenu(repo: Repository, recent: boolean, host: Host) {
+  const separator: ShellMenuItem = { label: '', separator: true, action: () => {} }
   const groupItems = host.state().groups.map((g) => ({
     label: host.groupName(g.id),
     disabled: repo.groupId === g.id,
@@ -124,16 +128,43 @@ export function renderRepositoryMenu(repo: Repository, recent: boolean, host: Ho
       void host.moveTab(repo.id, g.id)
     },
   }))
-  const shift = (offset: number) => {
-    const list = host
-      .state()
-      .tabs.filter((r) => r.groupId === repo.groupId && Boolean(r.pinned) === Boolean(repo.pinned))
-    const index = list.findIndex((r) => r.id === repo.id)
-    const target = index + offset
-    if (target < 0 || target >= list.length) return
-    const before = offset < 0 ? list[target].id : list[target + 1]?.id
-    void host.moveTab(repo.id, repo.groupId, before)
-  }
+  const opens: ShellMenuItem[] = [
+    ...(recent
+      ? [
+          {
+            label: host.t('打开'),
+            action: () => void host.open(repo),
+            disabled: !native,
+            emphasis: 'accent' as const,
+          },
+        ]
+      : []),
+    {
+      label: host.t('新窗口打开'),
+      action: () =>
+        void shellApi.newRepositoryWindow(repo.root).catch((error) => host.error(error)),
+      disabled: !native,
+      emphasis: 'accent',
+    },
+    ...(!recent
+      ? [
+          {
+            label: host.t('打开项目文件夹'),
+            disabled: !native,
+            action: () =>
+              void openRepositoryDirectory(repo.root).catch((error) => host.error(error)),
+            emphasis: 'accent' as const,
+          },
+          {
+            label: host.t('打开终端'),
+            disabled: !native,
+            action: () =>
+              void openRepositoryTerminal(repo.root).catch((error) => host.error(error)),
+            emphasis: 'accent' as const,
+          },
+        ]
+      : []),
+  ]
   host.menu(repo.name, [
     ...(recent
       ? []
@@ -151,34 +182,18 @@ export function renderRepositoryMenu(repo: Repository, recent: boolean, host: Ho
                   .recent.map((r) => (r.root === repo.root ? { ...r, pinned: !repo.pinned } : r)),
               }),
           },
+          separator,
         ]),
-    { label: host.t('打开'), action: () => void host.open(repo), disabled: !native },
-    {
-      label: host.t('新窗口打开'),
-      action: () =>
-        void shellApi.newRepositoryWindow(repo.root).catch((error) => host.error(error)),
-      disabled: !native,
-    },
-    ...(recent
-      ? []
-      : [
+    ...opens,
+    separator,
+    ...(!recent
+      ? [
           {
             label: host.t('复制项目路径'),
             action: () => void writeClipboard(repo.root).catch((error) => host.error(error)),
           },
-          {
-            label: host.t('打开项目文件夹'),
-            disabled: !native,
-            action: () =>
-              void openRepositoryDirectory(repo.root).catch((error) => host.error(error)),
-          },
-          {
-            label: host.t('打开终端'),
-            disabled: !native,
-            action: () =>
-              void openRepositoryTerminal(repo.root).catch((error) => host.error(error)),
-          },
-        ]),
+        ]
+      : []),
     {
       label: host.t('重命名'),
       action: () =>
@@ -196,9 +211,35 @@ export function renderRepositoryMenu(repo: Repository, recent: boolean, host: Ho
           host.common('应用配置'),
         ),
     },
+    { label: host.t('移至分组'), action: () => {}, children: groupItems, emphasis: 'warning' },
+    ...(recent
+      ? [
+          {
+            label: host.t('从最近移除'),
+            action: () =>
+              void host.save({
+                ...host.state(),
+                recent: host.state().recent.filter((r) => r.id !== repo.id),
+              }),
+            danger: true,
+          },
+        ]
+      : [
+          separator,
+          ...(['other', 'left', 'right'] as const).map((side) => ({
+            label: host.t(
+              side === 'other' ? '关闭其他' : side === 'left' ? '关闭左侧' : '关闭右侧',
+            ),
+            disabled: !repositoryTabsToClose(host.state(), repo.id, side).length,
+            action: () => void host.closeTabs(repo.id, side),
+            danger: true,
+          })),
+        ]),
+    separator,
     {
       label: host.t('删除项目'),
       disabled: !native,
+      danger: true,
       action: () => {
         void import('./workspace-delete')
           .then(({ deleteRepository }) =>
@@ -214,30 +255,6 @@ export function renderRepositoryMenu(repo: Repository, recent: boolean, host: Ho
           .catch((error) => host.error(error))
       },
     },
-    { label: host.t('移至分组'), action: () => {}, children: groupItems },
-    ...(recent
-      ? [
-          {
-            label: host.t('从最近移除'),
-            action: () =>
-              void host.save({
-                ...host.state(),
-                recent: host.state().recent.filter((r) => r.id !== repo.id),
-              }),
-          },
-        ]
-      : [
-          { label: host.t('移到左边'), action: () => shift(-1) },
-          { label: host.t('移到右边'), action: () => shift(1) },
-          { label: host.t('关闭标签'), action: () => void host.closeTab(repo.id) },
-          ...(['other', 'left', 'right'] as const).map((side) => ({
-            label: host.t(
-              side === 'other' ? '关闭其他' : side === 'left' ? '关闭左侧' : '关闭右侧',
-            ),
-            disabled: !repositoryTabsToClose(host.state(), repo.id, side).length,
-            action: () => void host.closeTabs(repo.id, side),
-          })),
-        ]),
   ])
 }
 

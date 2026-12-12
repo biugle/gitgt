@@ -50,6 +50,14 @@
   font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--c-fg) 78%, var(--c-muted));
 }
+[data-memory][role='button'] {
+  cursor: pointer;
+  border-radius: 2px;
+}
+[data-memory][role='button']:focus-visible {
+  outline: 1px solid var(--c-accent);
+  outline-offset: 1px;
+}
 
 .statusbar-left {
   display: flex;

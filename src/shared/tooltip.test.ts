@@ -49,6 +49,22 @@ it('keeps reference overflow hover content selectable, scrollable and bounded un
   expect(document.querySelector('[role="tooltip"]')).toBeNull()
   expect(vi.getTimerCount()).toBe(0)
 })
+it('renders omitted cleanup names in a fixed, scrollable tooltip', () => {
+  document.body.innerHTML =
+    '<span tabindex="0" data-tip-interactive="true" data-tip-omitted="true">+ 101</span>'
+  const target = document.querySelector<HTMLElement>('span')!
+  target.dataset.tip = Array.from({ length: 101 }, (_, index) => `tag-${index}`).join('\n')
+  boot()
+  target.dispatchEvent(new Event('focusin', { bubbles: true }))
+  vi.advanceTimersByTime(400)
+  const bubble = document.querySelector<HTMLElement>('[role="tooltip"]')!
+  expect(bubble.dataset.interactive).toBe('true')
+  expect(bubble.dataset.omitted).toBe('true')
+  expect(bubble.textContent?.split('\n')).toHaveLength(101)
+  expect(bubble.tabIndex).toBe(0)
+  controller.abort()
+  expect(document.querySelector('[role="tooltip"]')).toBeNull()
+})
 it('shows a disabled icon tooltip inside its modal, restores titles and releases on dismissal', () => {
   document.body.innerHTML =
     '<dialog open><button disabled aria-label="Remove" title="Close the worktree first"><svg></svg></button></dialog>'

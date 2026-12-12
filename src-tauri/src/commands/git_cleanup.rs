@@ -23,6 +23,7 @@ pub struct CleanupPreview {
     pub kind: String,
     pub count: usize,
     pub names: Vec<String>,
+    pub omitted_names: Vec<String>,
     pub protected: Vec<String>,
     pub unmerged: usize,
     pub force: bool,
@@ -100,6 +101,7 @@ fn plan(root: &str, kind: &str, force: bool, cancel: Option<&AtomicBool>) -> App
         }
     }
     let mut names = Vec::new();
+    let mut omitted_names = Vec::new();
     let mut candidates = Vec::new();
     let mut unmerged = 0;
     for line in refs.lines() {
@@ -130,6 +132,8 @@ fn plan(root: &str, kind: &str, force: bool, cancel: Option<&AtomicBool>) -> App
         }
         if names.len() < 100 {
             names.push(short.to_owned());
+        } else {
+            omitted_names.push(short.to_owned());
         }
         candidates.push((name.to_owned(), sha.to_owned()));
     }
@@ -140,20 +144,31 @@ fn plan(root: &str, kind: &str, force: bool, cancel: Option<&AtomicBool>) -> App
             cancel,
         )?;
         hash.update(stack.as_bytes());
-        names = stack
-            .lines()
+        let entries = stack.lines().collect::<Vec<_>>();
+        if entries.len() > limits().normal.refs {
+            return Err(AppError::c("git.outputLimit"));
+        }
+        let format_stash = |index: usize, line: &str| {
+            format!(
+                "stash@{{{index}}} {}",
+                line.split_once('\0')
+                    .map(|(_, message)| message)
+                    .unwrap_or("")
+            )
+        };
+        names = entries
+            .iter()
             .take(100)
             .enumerate()
-            .map(|(i, line)| {
-                format!(
-                    "stash@{{{i}}} {}",
-                    line.split_once('\0')
-                        .map(|(_, message)| message)
-                        .unwrap_or("")
-                )
-            })
+            .map(|(index, line)| format_stash(index, line))
             .collect();
-        stack.lines().count()
+        omitted_names = entries
+            .iter()
+            .enumerate()
+            .skip(100)
+            .map(|(index, line)| format_stash(index, line))
+            .collect();
+        entries.len()
     } else {
         candidates.len()
     };
@@ -165,6 +180,7 @@ fn plan(root: &str, kind: &str, force: bool, cancel: Option<&AtomicBool>) -> App
             kind: kind.into(),
             count,
             names,
+            omitted_names,
             protected: protected.into_iter().take(100).collect(),
             unmerged,
             force,
@@ -345,7 +361,7 @@ mod tests {
     }
 
     #[test]
-    fn tag_cleanup_counts_the_full_set_but_only_previews_one_hundred_names() {
+    fn tag_cleanup_keeps_the_first_hundred_and_returns_every_omitted_name() {
         let repo = TestRepo::new();
         repo.write("a", "base");
         repo.commit("base");
@@ -356,6 +372,7 @@ mod tests {
         let preview = plan(repo.path(), "tags", false, None).unwrap().preview;
         assert_eq!(preview.count, 101);
         assert_eq!(preview.names.len(), 100);
+        assert_eq!(preview.omitted_names, ["preview-100"]);
         assert_eq!(
             preview.names.first().map(String::as_str),
             Some("preview-000")

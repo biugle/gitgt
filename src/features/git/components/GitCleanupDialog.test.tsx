@@ -15,6 +15,7 @@ it('states that the full cleanup count exceeds the bounded name preview', async 
     kind: 'tags',
     count: 1963,
     names: Array.from({ length: 100 }, (_, index) => `tag-${index.toString().padStart(3, '0')}`),
+    omittedNames: Array.from({ length: 1863 }, (_, index) => `omitted-${index}`),
     protected: [],
     unmerged: 0,
     force: false,
@@ -40,6 +41,11 @@ it('states that the full cleanup count exceeds the bounded name preview', async 
     expect(note.textContent).toContain('first 100 names')
     expect(note.textContent).toContain('all 1963 candidates')
     expect(host.querySelectorAll('[role="listitem"]')).toHaveLength(100)
+    const omitted = host.querySelector<HTMLElement>('[data-tip-omitted="true"]')!
+    expect(omitted.textContent).toBe('+ 1863 more')
+    expect(omitted.dataset.tip?.split('\n')).toHaveLength(1863)
+    expect(omitted.dataset.tip?.split('\n')[0]).toBe('omitted-0')
+    expect(omitted.dataset.tip?.split('\n').at(-1)).toBe('omitted-1862')
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

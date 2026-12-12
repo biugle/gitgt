@@ -244,6 +244,96 @@ describe('repository shell interactions', () => {
     )
     expect(shell.activeRoot).toBe('/b')
   })
+  it('keeps project tab actions grouped and colors open, move-group, close and delete actions by role', async () => {
+    shell.initialize(state([repo('/a'), repo('/b')]))
+    render()
+    element('[data-tab="/a"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+
+    const buttons = [
+      ...document.querySelectorAll<HTMLButtonElement>('.repository-menu-items button'),
+    ]
+    const labels = buttons.map((button) => button.textContent?.trim())
+    expect(labels).toEqual([
+      'Pin to left',
+      'Open in new window',
+      'Open project folder',
+      'Open terminal',
+      'Copy project path',
+      'Rename',
+      'Move to group',
+      'Close others',
+      'Close to the left',
+      'Close to the right',
+      'Delete project',
+    ])
+    expect(labels).not.toContain('Open')
+    expect(labels).not.toContain('Close tab')
+    expect(labels).not.toContain('Move left')
+    expect(labels).not.toContain('Move right')
+    for (const label of ['Open in new window', 'Open project folder', 'Open terminal']) {
+      expect(buttons.find((button) => button.textContent?.trim() === label)?.classList).toContain(
+        'emphasis-accent',
+      )
+    }
+    expect(
+      buttons.find((button) => button.textContent?.trim() === 'Move to group')?.classList,
+    ).toContain('emphasis-warning')
+    for (const label of [
+      'Close others',
+      'Close to the left',
+      'Close to the right',
+      'Delete project',
+    ]) {
+      expect(buttons.find((button) => button.textContent?.trim() === label)?.classList).toContain(
+        'danger',
+      )
+    }
+    expect(labels.at(-1)).toBe('Delete project')
+  })
+  it.each(['contextmenu', 'dblclick'])(
+    'opens the group editor from a blank group strip via %s',
+    async (eventType) => {
+      shell.initialize(state([repo('/a')]))
+      render()
+      const blank = element('.repository-groups .tab-strip')
+      const event = new MouseEvent(eventType, {
+        bubbles: true,
+        cancelable: true,
+        clientX: 70,
+        clientY: 12,
+      })
+      blank.dispatchEvent(event)
+      if (eventType === 'contextmenu') expect(event.defaultPrevented).toBe(true)
+      await vi.waitFor(() =>
+        expect(document.querySelector('dialog input[name="name"]')).not.toBeNull(),
+      )
+      expect(document.querySelector('dialog')?.getAttribute('aria-label')).toBe('New group')
+    },
+  )
+  it.each(['contextmenu', 'dblclick'])(
+    'opens the repository add menu from a blank tab strip via %s',
+    async (eventType) => {
+      shell.initialize(state([repo('/a')]))
+      render()
+      const blank = element('.repository-tabs .tab-strip')
+      const event = new MouseEvent(eventType, {
+        bubbles: true,
+        cancelable: true,
+        clientX: 70,
+        clientY: 46,
+      })
+      blank.dispatchEvent(event)
+      if (eventType === 'contextmenu') expect(event.defaultPrevented).toBe(true)
+      await vi.waitFor(() =>
+        expect(
+          [...document.querySelectorAll<HTMLButtonElement>('[data-menu]')].some(
+            (button) => button.textContent === 'Open local repository',
+          ),
+        ).toBe(true),
+      )
+    },
+  )
   it('shows a dashed source placeholder and removes it on cancelled drag', () => {
     shell.initialize(state([repo('/a')]))
     render()
@@ -371,7 +461,12 @@ describe('repository shell interactions', () => {
       document.querySelectorAll<HTMLButtonElement>('.repository-menu button'),
     ).find((button) => button.textContent?.startsWith('Delete'))!
     expect(remove.disabled).toBe(true)
+    expect(remove.classList.contains('danger')).toBe(true)
     expect(remove.title).toContain('Close this worktree tab')
+    const forceRemove = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.repository-menu button'),
+    ).find((button) => button.textContent?.startsWith('Force delete'))!
+    expect(forceRemove.classList.contains('danger')).toBe(true)
     remove.click()
     expect(shell.state.tabs.some((item) => item.root === '/parallel')).toBe(true)
     expect(

@@ -193,6 +193,7 @@ type State = {
   fetch: (root: string, quiet?: boolean) => Promise<void>
   forcePush: (root: string) => Promise<boolean>
   fetchBranch: (root: string, target: GitBranchTarget) => Promise<boolean>
+  pullBranch: (root: string, target: GitBranchTarget) => Promise<boolean>
   renameBranch: (root: string, target: GitBranchTarget, name: string) => Promise<boolean>
   deleteBranch: (
     root: string,
@@ -711,6 +712,8 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   forcePush: (root) => branchMutation(root, 'force-push', () => api.gitForcePush(root)),
   fetchBranch: (root, target) =>
     branchMutation(root, 'fetch-branch', () => api.gitFetchBranch(root, target)),
+  pullBranch: (root, target) =>
+    branchMutation(root, 'pull', () => api.gitPullBranch(root, target), true),
   renameBranch: (root, target, name) =>
     branchMutation(root, 'rename', () => api.gitRenameBranch(root, target, name)),
   deleteBranch: (root, target, remote, force) =>

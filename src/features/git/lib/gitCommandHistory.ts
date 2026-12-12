@@ -32,7 +32,7 @@ function splitCommand(command: string): string[] {
   return tokens
 }
 
-export function gitCommandArguments(command: string): string[] | null {
+function gitCommandArguments(command: string): string[] | null {
   const tokens = splitCommand(command)
   const program = tokens.shift()?.split(/[\\/]/).at(-1)?.toLowerCase()
   if (program !== 'git' && program !== 'git.exe') return null

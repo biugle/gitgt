@@ -144,12 +144,16 @@ fn main() {
             #[cfg(target_os = "macos")]
             if let Some(project) = native_menu::dock_project_action(action) {
                 let root = project.root;
-                let window = if project.opened {
-                    window_activation::window_for_project(app, &root)
-                } else {
-                    window_activation::preferred_window(app)
-                };
-                if let Some(window) = window {
+                if let Some(window) = project
+                    .window_label
+                    .as_deref()
+                    .and_then(|label| app.get_webview_window(label))
+                {
+                    let label = window.label().to_owned();
+                    let _ = window_activation::activate(app, &label);
+                    return;
+                }
+                if let Some(window) = window_activation::preferred_window(app) {
                     let label = window.label().to_owned();
                     let _ = window_activation::activate(app, &label);
                     let _ = window.emit("shell-open-recent", root);
@@ -310,6 +314,8 @@ fn main() {
             commands::git_tags::git_tag_page,
             commands::git_tags::git_create_tag,
             commands::git_tags::git_delete_tags,
+            commands::git_tags::git_tag_sync_preview,
+            commands::git_tags::git_tag_sync_execute,
             commands::git_tags::git_tag_action,
             commands::git_ui::git_repository_refs,
             commands::git_branch_page::git_branch_page,
@@ -324,6 +330,7 @@ fn main() {
             commands::git_ui::git_last_message,
             commands::git_ui::git_force_push,
             commands::git_ui::git_fetch_branch,
+            commands::git_ui::git_pull_branch,
             commands::git_ui::git_rename_branch,
             commands::git_ui::git_delete_branch,
             commands::git_ui::git_integrate_branch,
@@ -397,6 +404,8 @@ fn main() {
                     .quick_look
                     .close(Some(&label));
                 window_activation::forget_window(&label);
+                #[cfg(target_os = "macos")]
+                native_menu::forget_dock_window(&label);
                 app.state::<state::AppState>().release_window(&label);
                 if app.webview_windows().is_empty() {
                     app.exit(0);

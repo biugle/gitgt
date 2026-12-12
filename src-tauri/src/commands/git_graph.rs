@@ -472,8 +472,16 @@ pub struct GraphCommit {
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GraphLayoutSeedCommit {
+    pub sha: String,
+    pub parents: Vec<String>,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GraphPage {
     pub commits: Vec<GraphCommit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout_seed: Option<Vec<GraphLayoutSeedCommit>>,
     pub refs: Vec<GraphRef>,
     pub head: String,
     pub branch: String,
@@ -495,7 +503,7 @@ struct RefSnapshot {
     sources: Vec<String>,
     related: Vec<String>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphQuery {
     pub scope: String,
@@ -510,11 +518,14 @@ pub struct GraphQuery {
     pub limit: usize,
     pub snapshot: Option<String>,
     pub light: bool,
+    #[serde(default)]
+    pub include_layout_seed: bool,
     pub branch: Option<String>,
     pub total: Option<usize>,
     #[serde(default)]
     pub remote_source: Option<String>,
 }
+const MAX_GRAPH_LAYOUT_SEED_COMMITS: usize = 10_000;
 fn remote_names(root: &str, cancel: &AtomicBool) -> AppResult<Vec<String>> {
     let names = bounded(
         root,
@@ -925,6 +936,7 @@ fn read_graph_page_with_refs(
     if head.is_empty() && refs.is_empty() {
         return Ok(GraphPage {
             commits: vec![],
+            layout_seed: None,
             refs,
             branches,
             head,
@@ -964,6 +976,49 @@ fn read_graph_page_with_refs(
         query.offset = count.saturating_sub(original_offset.saturating_add(query.limit));
         query.limit = query.limit.min(count.saturating_sub(original_offset));
     }
+    let layout_seed = if query.include_layout_seed {
+        let seed_count = query.offset;
+        if seed_count == 0 {
+            Some(vec![])
+        } else if seed_count > MAX_GRAPH_LAYOUT_SEED_COMMITS {
+            None
+        } else {
+            let mut seed_query = query.clone();
+            seed_query.ascending = false;
+            seed_query.offset = 0;
+            seed_query.limit = seed_count;
+            seed_query.total = None;
+            seed_query.include_layout_seed = false;
+            let (seed_commits, _, _) =
+                walk(root, &args, &seed_query, &refs, job, false, None, input)?;
+            if seed_commits.len() != seed_count {
+                None
+            } else {
+                let max_bytes = profile(query.light).output_bytes / 4;
+                let mut bytes = 0usize;
+                let mut seed = Vec::with_capacity(seed_count);
+                let complete = seed_commits.into_iter().all(|commit| {
+                    bytes = bytes.saturating_add(
+                        commit.sha.len()
+                            + commit.parents.iter().map(String::len).sum::<usize>()
+                            + commit.parents.len() * 4
+                            + 32,
+                    );
+                    if bytes > max_bytes {
+                        return false;
+                    }
+                    seed.push(GraphLayoutSeedCommit {
+                        sha: commit.sha,
+                        parents: commit.parents,
+                    });
+                    true
+                });
+                complete.then_some(seed)
+            }
+        }
+    } else {
+        None
+    };
     let (mut commits, more, _) = if query.limit == 0 {
         (vec![], false, 0)
     } else {
@@ -999,6 +1054,7 @@ fn read_graph_page_with_refs(
     };
     Ok(GraphPage {
         commits,
+        layout_seed,
         refs: decorations,
         branches: if include_refs { branches } else { vec![] },
         head,
@@ -2015,6 +2071,7 @@ mod tests {
             limit: 2,
             snapshot: None,
             light: true,
+            include_layout_seed: false,
         }
     }
     #[test]
@@ -2202,6 +2259,52 @@ mod tests {
         assert_eq!(
             read_graph_page(repo.path(), search, &job).unwrap().commits[0].sha,
             first
+        );
+    }
+    #[test]
+    fn graph_pages_return_the_exact_newest_first_lane_seed_for_middle_windows() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        for index in 0..5 {
+            repo.write("a", &index.to_string());
+            repo.commit(&format!("commit {index}"));
+        }
+        let ordered: Vec<String> = repo
+            .git(&["log", "--date-order", "--format=%H", "--all"])
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+
+        let mut middle = query("all");
+        middle.offset = 2;
+        middle.include_layout_seed = true;
+        let page = read_graph_page(repo.path(), middle, &job).unwrap();
+        assert_eq!(page.commits[0].sha, ordered[2]);
+        assert_eq!(
+            page.layout_seed
+                .unwrap()
+                .into_iter()
+                .map(|commit| commit.sha)
+                .collect::<Vec<_>>(),
+            ordered[..2]
+        );
+
+        let mut oldest = query("all");
+        oldest.ascending = true;
+        oldest.include_layout_seed = true;
+        let page = read_graph_page(repo.path(), oldest, &job).unwrap();
+        assert_eq!(page.commits[0].sha, ordered[4]);
+        assert_eq!(
+            page.layout_seed
+                .unwrap()
+                .into_iter()
+                .map(|commit| commit.sha)
+                .collect::<Vec<_>>(),
+            ordered[..3]
         );
     }
     #[test]

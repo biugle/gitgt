@@ -1,7 +1,16 @@
 [
   {
+    "id": "git:refresh",
+    "key": "refresh"
+  },
+  {
     "id": "git:commit",
     "key": "commit"
+  },
+  {
+    "id": "",
+    "key": "",
+    "separator": true
   },
   {
     "id": "git:pull",
@@ -25,28 +34,25 @@
     "key": "branch"
   },
   {
-    "id": "git:stash",
-    "key": "stash"
-  },
-  {
-    "id": "git:reset",
-    "key": "reset"
+    "id": "shell:worktree",
+    "key": "worktree"
   },
   {
     "id": "git:tag",
     "key": "tag"
   },
   {
-    "id": "shell:worktree",
-    "key": "worktree"
+    "id": "git:sync-tags",
+    "key": "sync_tags"
   },
   {
-    "id": "git:refresh",
-    "key": "refresh"
+    "id": "",
+    "key": "",
+    "separator": true
   },
   {
-    "id": "git:undo",
-    "key": "undo_commit"
+    "id": "git:stash",
+    "key": "stash"
   },
   {
     "id": "git:apply-stash",
@@ -55,6 +61,24 @@
   {
     "id": "git:clear-stash",
     "key": "clear_stash"
+  },
+  {
+    "id": "",
+    "key": "",
+    "separator": true
+  },
+  {
+    "id": "git:undo",
+    "key": "undo_commit"
+  },
+  {
+    "id": "git:reset",
+    "key": "reset"
+  },
+  {
+    "id": "",
+    "key": "",
+    "separator": true
   },
   {
     "id": "git:clear-tags",
@@ -102,6 +126,11 @@
         "key": "resolve_both"
       }
     ]
+  },
+  {
+    "id": "",
+    "key": "",
+    "separator": true
   },
   {
     "id": "git:flow",

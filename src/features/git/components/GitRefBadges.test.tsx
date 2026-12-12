@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { GitRefBadges } from './GitRefBadges'
 import type { GitGraphRef } from '../lib/ipc'
-import { gitLaneColor } from '../lib/gitGraphColors'
+import { graphLanePaletteCssVars } from '../../../theme/graphPalette'
+import { gitLaneColor, gitLaneForeground, gitLaneKeys } from '../lib/gitGraphColors'
 it('keeps the complete reference priority while using the commit lane hue for branches only', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
@@ -61,6 +62,82 @@ it('keeps the complete reference priority while using the commit lane hue for br
     expect(labels[4].textContent).toBe('v1')
     expect(labels[5].textContent).toBe('origin/v1')
     expect(labels[0].querySelectorAll('[data-tracking]')).toHaveLength(2)
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps twelve lane colors separate from neutral tags and semantic ahead/behind badges', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  const host = document.createElement('div')
+  document.body.append(host)
+  Object.defineProperty(host, 'clientWidth', { value: 1600 })
+  const renderer = createRoot(host)
+  const refs: GitGraphRef[] = [
+    { name: 'main', kind: 'local', sha: 'a', ahead: 2, behind: 3 },
+    { name: 'origin/main', kind: 'remote', sha: 'a' },
+    { name: 'v1', kind: 'tag', sha: 'a' },
+    { name: 'origin/v1', kind: 'remote-tag', sha: 'a' },
+  ]
+  const themes = [
+    graphLanePaletteCssVars('#ffffff', false),
+    graphLanePaletteCssVars('#1f1f1f', true),
+  ]
+  try {
+    for (const vars of themes) {
+      for (const [lane, key] of gitLaneKeys.entries()) {
+        const foreground = gitLaneForeground(vars[`--c-graph-${key}`])
+        await act(async () =>
+          renderer.render(
+            <GitRefBadges
+              refs={refs}
+              head
+              branch="main"
+              lane={lane}
+              laneForeground={foreground}
+              sources={['origin']}
+              onMore={vi.fn()}
+            />,
+          ),
+        )
+
+        const current = host.querySelector<HTMLElement>('[title="main"]')!
+        const remote = host.querySelector<HTMLElement>('[title="origin/main"]')!
+        const tag = host.querySelector<HTMLElement>('[title="v1"]')!
+        const remoteTag = host.querySelector<HTMLElement>('[title="origin/v1"]')!
+        expect(current.style.getPropertyValue('--git-ref-color')).toBe(gitLaneColor(lane))
+        expect(current.style.getPropertyValue('--git-ref-fg')).toBe(foreground)
+        expect(remote.style.getPropertyValue('--git-ref-color')).toBe(gitLaneColor(lane))
+        expect(current.classList.contains('git-branch-current')).toBe(true)
+        expect(remote.classList.contains('git-branch-remote')).toBe(true)
+        expect(tag.style.getPropertyValue('--git-ref-color')).toBe('')
+        expect(remoteTag.style.getPropertyValue('--git-ref-color')).toBe('')
+        expect(tag.className).toContain('text-fg/70')
+        expect(remoteTag.className).toContain('text-fg/55')
+
+        const ahead = current.querySelector<HTMLElement>('[data-tracking="ahead"]')!
+        const behind = current.querySelector<HTMLElement>('[data-tracking="behind"]')!
+        expect(ahead.textContent?.trim()).toBe('↑2 ahead')
+        expect(behind.textContent?.trim()).toBe('↓3 behind')
+        expect(ahead.getAttribute('aria-label')).toBe('2 ahead')
+        expect(behind.getAttribute('aria-label')).toBe('3 behind')
+        expect(ahead.classList.contains('git-tracking-ahead')).toBe(true)
+        expect(behind.classList.contains('git-tracking-behind')).toBe(true)
+        expect(ahead.style.getPropertyValue('--git-tracking-color')).toBe('')
+        expect(behind.style.getPropertyValue('--git-tracking-color')).toBe('')
+      }
+    }
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

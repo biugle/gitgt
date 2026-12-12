@@ -48,8 +48,20 @@
   .repository-menu-items button:disabled {
     opacity: 0.4;
   }
+  .repository-menu-items button.danger {
+    color: var(--c-danger);
+  }
+  .repository-menu-items button:disabled.danger {
+    color: color-mix(in srgb, var(--c-danger) 68%, var(--c-muted));
+    opacity: 1;
+    cursor: not-allowed;
+  }
   .repository-menu-items button.emphasis-accent:not(:disabled) {
     color: var(--c-accent);
+    font-weight: var(--font-weight-semibold);
+  }
+  .repository-menu-items button.emphasis-warning:not(:disabled) {
+    color: var(--c-warning);
     font-weight: var(--font-weight-semibold);
   }
 }

@@ -32,6 +32,7 @@ type Host = {
     body: string,
     submit: (form: HTMLFormElement) => Promise<unknown>,
     button: string,
+    danger?: boolean,
   ) => HTMLFormElement
   menu: (title: string, items: Item[], anchor?: PopupAnchor) => void
   error: (error: unknown) => void
@@ -88,6 +89,7 @@ export class Worktrees {
                 },
                 {
                   label: this.host.t('删除'),
+                  danger: true,
                   disabled:
                     !!w.locked ||
                     !!w.prunable ||
@@ -116,6 +118,7 @@ export class Worktrees {
                         })
                       },
                       this.host.t('删除'),
+                      true,
                     ),
                 },
                 {
@@ -149,6 +152,7 @@ export class Worktrees {
                         })
                       },
                       this.host.t('强制删除'),
+                      true,
                     ),
                 },
               ]),

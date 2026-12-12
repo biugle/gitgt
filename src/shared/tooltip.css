@@ -25,3 +25,10 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
+.hover-tooltip[data-omitted='true'] {
+  width: min(360px, calc(100vw - 16px));
+  height: min(224px, calc(100vh - 16px));
+  white-space: pre;
+  overflow: auto;
+  overflow-wrap: normal;
+}

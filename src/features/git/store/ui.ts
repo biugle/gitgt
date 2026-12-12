@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { notify, type NoticeKind } from '../../../shared/notice'
-export type ConfirmDetail = string | { label: string; tone?: 'default' | 'remote' }
+export type ConfirmDetail =
+  string | { label: string; tone?: 'default' | 'remote' | 'added' | 'updated' | 'removed' }
 type Confirm = {
   title: string
   message: string

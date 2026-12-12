@@ -220,18 +220,21 @@ export class WorkspaceShell {
           strip.scrollLeft += event.clientX < rect.left + 28 ? -20 : 20
       })
     })
-    host.querySelectorAll<HTMLElement>('.repository-groups, .repository-tabs').forEach((row) =>
-      row.addEventListener('dblclick', (event) => {
-        if (
-          event.target instanceof Element &&
-          !event.target.closest('button, [data-tab], [data-group]')
-        ) {
-          this.menuPoint = { x: event.clientX, y: event.clientY }
-          if (row.matches('.repository-groups')) this.editGroup()
-          else this.addMenu()
-        }
-      }),
-    )
+    const openBlankRowMenu = (row: HTMLElement, event: MouseEvent) => {
+      if (
+        event.target instanceof Element &&
+        !event.target.closest('button, [data-tab], [data-group]')
+      ) {
+        if (event.type === 'contextmenu') event.preventDefault()
+        this.menuPoint = { x: event.clientX, y: event.clientY }
+        if (row.matches('.repository-groups')) this.editGroup()
+        else this.addMenu()
+      }
+    }
+    host.querySelectorAll<HTMLElement>('.repository-groups, .repository-tabs').forEach((row) => {
+      row.addEventListener('dblclick', (event) => openBlankRowMenu(row, event))
+      row.addEventListener('contextmenu', (event) => openBlankRowMenu(row, event))
+    })
     const markDrop = (el: HTMLElement) => {
       host
         .querySelectorAll<HTMLElement>('[data-drop-target]')
@@ -560,7 +563,8 @@ export class WorkspaceShell {
           state: () => this.state,
           t: this.t,
           common: this.common,
-          show: (...args) => this.show(...args),
+          show: (title, body, submit, button, danger) =>
+            this.show(title, body, submit, button, undefined, danger),
           save: (state) => this.save(state),
           newId: () => this.newId(),
         })
@@ -578,7 +582,8 @@ export class WorkspaceShell {
         t: this.t,
         groupName: (group) => this.groupName(group),
         save: (state) => this.save(state),
-        show: (...args) => this.show(...args),
+        show: (title, body, submit, button, danger) =>
+          this.show(title, body, submit, button, undefined, danger),
         menu: (...args) => this.menu(...args),
         error: (error) => this.error(error),
         editGroup: (group) => this.editGroup(group),
@@ -604,7 +609,8 @@ export class WorkspaceShell {
       error: (error) => this.error(error),
       receiveWorkspace: (state) => this.receiveWorkspace(state),
       render: () => this.options.render(),
-      show: (...args) => this.show(...args),
+      show: (title, body, submit, button, danger) =>
+        this.show(title, body, submit, button, undefined, danger),
       menu: (...args) => this.menu(...args),
     })
   }
@@ -666,7 +672,8 @@ export class WorkspaceShell {
         epoch: () => this.menuEpoch,
         groupName: (id) => this.groupName(id),
         t: this.t,
-        show: (...args) => this.show(...args),
+        show: (title, body, submit, button, danger) =>
+          this.show(title, body, submit, button, undefined, danger),
         menu: (...args) => this.menu(...args),
         error: (error) => this.error(error),
         save: (state) => this.save(state),

@@ -317,6 +317,10 @@ and tag checkout keep their existing confirmation behavior. Native Git validatio
 When detached, selecting Current branch selects and reveals the actual HEAD row on its graph lane.
 It does not substitute an old local branch, select the first visible commit or check out a branch.
 
+The title-bar restart control uses its own restart glyph rather than reusing the refresh/filter
+symbol. Project and group strips keep their existing double-click empty-space behavior and also open
+the same contextual action on right-click; actual tab, group and button targets keep their own menus.
+
 Typed input/textarea values use the primary theme foreground and medium weight independently of
 secondary parent labels and native placeholder text. Commit message
 textareas have fixed dimensions and no native resize handle. Push-after-commit target text is
@@ -339,15 +343,37 @@ Tab/group drops use the hovered target's left/right half to insert before/after 
 
 History toolbar places Locate current branch (Locate HEAD when detached) immediately after the search field. Explicit jumps/top use browser-native smooth scrolling, while system/application reduced motion and viewport restoration use instant movement. Select the destination immediately, retain virtual rows, avoid loading intermediate pages for animation, and suppress paging caused by programmatic scroll until scroll end or actual user scrolling. At the top of a noninitial page, load and prepend the preceding page while restoring the visible commit and pixel offset; the bounded page window drops only the far edge. Return-to-top reads page zero directly with current filters. Fresh Git status follows the current HEAD when its branch, SHA or upstream ahead/behind counts change, independent of the operation name. Complete branch/tag +N text is reserved before labels; if actual font/border widths still overflow, hide another trailing label rather than clip a counter.
 
-Keep the selected HEAD or branch tip on the graph's leftmost first-parent baseline in both date orders; draw side histories to the right and retain each merge's actual parent targets. Use the current row height for nodes and strokes. Per-row SVG connectors extend slightly beyond row edges vertically so neighboring strokes overlap and stay continuous across density or page boundaries. Clip horizontal overflow at the Graph column boundary so lines never paint over Description or other columns; the Graph column remains independently resizable so users can reveal more lanes without compressing Description or changing lane assignment. Commit-detail references share one light neutral tag treatment, use a small consistent gap, wrap without horizontal scrolling and end with a copy button that copies all references separated by spaces.
+Follow SourceTree's graph placement while keeping GitGT's date ordering: reserve lane 0 for the current
+HEAD in All/Current scope, or for the selected branch tip in single-branch scope, then grow independent
+histories to the right. Keep the working-tree `*` row first on lane 0 and connect it to HEAD with a short,
+muted line; it never consumes a commit lane. Preserve the same SHA-to-lane mapping when display order
+reverses. A bounded page restores saved lanes and shows a continuation marker when earlier graph context
+is missing. Each real parent path stays on its lane through intermediate rows and meets the shared
+ancestor only at its actual commit node. Reuse an ended lane for the next path without shifting active
+neighbors; trim empty columns at the right edge so width follows parallel histories. Branch and tag badges
+never create lanes. Use 22 CSS px lane origin, 11 CSS px spacing, 1.5 CSS px strokes, 3 CSS px ordinary-node
+radius, 4 CSS px HEAD/working-node radius and the selected row height. Keep straight vertical runs and use
+one short cubic transition with vertical endpoint tangents only for a real lane change. Fan-in curves share
+the same 0.38/0.62 vertical control-point proportions; do not offset curves individually or add lanes to
+improve separation. When space is tight, allow local overlap while keeping every real node endpoint and
+lane color. The twelve lane colors follow the requested red, sky,
+jade, purple, orange, cyan, pink, indigo, grass, silver, violet and brown order, adapted to the active
+theme; tags stay neutral and ahead/behind retain semantic colors. Draw visible rows and boundary segments
+in one SVG, keep it below the sticky opaque header, and clip horizontal overflow to the Graph column.
+The column remains independently resizable. Full graph, filter and reference behavior is in
+[the standalone graph specification](docs/git-graph.md). Commit-detail refs use neutral tags, wrap without
+horizontal scrolling and have a copy button for all refs.
 
-Derive graph lanes only from actual commit ancestry. Branch and tag badges never add lanes or hues:
-several refs on one commit share that node, and refs along an unbranched first-parent history stay
-on the same straight, same-colored lane. Start every branch edge at its commit node and join shared
-history at the actual ancestor node. Keep continuation strokes vertical; do not attach cross-lane
-edges to the middle of an unrelated stroke.
+Derive graph lanes from baseline and actual commit ancestry only. When several refs resolve to one commit,
+they share its node; one parent can still have multiple independent incoming lanes. Do not join at an
+unrelated stroke or invent commits for history outside the bounded result.
 
 Branch row context menus share one set of single-branch actions, including Jump to; bulk deletion stays in the dedicated section/header action and never appears on an individual branch. A selected stash context menu contains only Apply and Delete for that entry; Apply previous and Clear all stay with list-level controls. Remote branch rename emphasizes the editable name with light danger-red text and a subtle red border, while local branch rename fields retain the standard input style. Command history keeps the newest 50 records first and expands only the newest row when opened. Each one-line row shows time, operation, shortened command and a distinct success/failure/cancel/abort/other badge; clicking the row toggles its detail, and the adjacent copy icon copies the full record. History, execution details and errors share the same record header and terminal-style output hierarchy.
+
+Tag sync opens the same bounded preview from either sidebar tag context menu, the project title menu or
+the application Git menu. Change rows distinguish added, updated and locally removed tags. When more
+than 100 names need review, a separate `+N` pill stays at the bottom of the list; its interactive
+tooltip shows every omitted name on its own line in a fixed-height scrolling surface.
 
 Reference overflow hover text opts into the shared interactive tooltip layer. It allows pointer entry, native text selection/copy and internal scrolling, stays within the viewport, and retains selected text until dismissal. Other tooltips remain noninteractive. Leaving uses one short delayed close; outside interaction, Escape, blur, resize and disposal remove it and clear timers. Tag counters retain neutral normal/hover colors, distinct from the branch lane hue.
 

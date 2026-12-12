@@ -878,6 +878,130 @@ pub fn git_fetch_branch(
     let root = state.authorize(&root)?;
     fetch_branch(&root.to_string_lossy(), &target)
 }
+fn current_branch_if_attached(root: &str) -> AppResult<Option<String>> {
+    match current(root) {
+        Ok(branch) => Ok(Some(branch)),
+        Err(error) if error.code == "git.noCurrentBranch" => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+fn branch_is_checked_out(root: &str, name: &str) -> AppResult<bool> {
+    let (ok, worktrees) = run_text_with_timeout(root, &["worktree", "list", "--porcelain", "-z"])?;
+    if !ok {
+        return Err(AppError::new(worktrees.trim().to_owned()));
+    }
+    let target = format!("branch refs/heads/{name}");
+    Ok(worktrees.split('\0').any(|field| field == target))
+}
+fn pull_selected_local_branch(root: &str, target: &BranchTarget) -> AppResult<String> {
+    if target.kind != "local" {
+        return Err(AppError::c("git.invalidBranch"));
+    }
+    super::git_config::load_project(root)?;
+    let local_ref = full_ref(
+        root,
+        &BranchTarget {
+            name: target.name.clone(),
+            kind: "local".into(),
+        },
+    )?;
+    let remote_tracking_ref = upstream(root, &target.name)?;
+    let _ = remote_ref(root, &remote_tracking_ref)?;
+    let current_before = current_branch_if_attached(root)?;
+    let head_before = oid(root, "HEAD")?;
+    let local_before = oid(root, &local_ref)?;
+    let is_current = current_before.as_deref() == Some(target.name.as_str());
+
+    if !is_current && branch_is_checked_out(root, &target.name)? {
+        return Err(AppError::c("git.branchInUse"));
+    }
+    let status_before = read_status(Path::new(root))?;
+    if status_before.operation.is_some() {
+        return Err(AppError::c("git.operationInProgress"));
+    }
+
+    fetch_branch(
+        root,
+        &BranchTarget {
+            name: target.name.clone(),
+            kind: "local".into(),
+        },
+    )?;
+
+    if current_branch_if_attached(root)? != current_before
+        || oid(root, "HEAD")? != head_before
+        || oid(root, &local_ref)? != local_before
+    {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    let remote_tip = oid(root, &remote_tracking_ref)?;
+    if local_before == remote_tip {
+        return Ok("Already up to date.".into());
+    }
+
+    let (local_is_ancestor, _) = run_text_with_timeout(
+        root,
+        &["merge-base", "--is-ancestor", &local_before, &remote_tip],
+    )?;
+    if !local_is_ancestor {
+        let (remote_is_ancestor, _) = run_text_with_timeout(
+            root,
+            &["merge-base", "--is-ancestor", &remote_tip, &local_before],
+        )?;
+        return if remote_is_ancestor {
+            Ok("Already up to date.".into())
+        } else {
+            Err(AppError::c("git.pullNotFastForward"))
+        };
+    }
+
+    if is_current {
+        let status = read_status(Path::new(root))?;
+        if status.operation.is_some() {
+            return Err(AppError::c("git.operationInProgress"));
+        }
+        if !status.staged.is_empty()
+            || !status.changes.is_empty()
+            || !status.untracked.is_empty()
+            || !status.conflicts.is_empty()
+        {
+            return Err(AppError::c("git.pullDirty"));
+        }
+        if current_branch_if_attached(root)?.as_deref() != Some(target.name.as_str())
+            || oid(root, "HEAD")? != head_before
+            || oid(root, &local_ref)? != local_before
+        {
+            return Err(AppError::c("git.graphChanged"));
+        }
+        return run(
+            root,
+            vec![
+                "merge".into(),
+                "--ff-only".into(),
+                "--no-edit".into(),
+                remote_tracking_ref,
+            ],
+        );
+    }
+
+    if branch_is_checked_out(root, &target.name)? || oid(root, &local_ref)? != local_before {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    run(
+        root,
+        vec!["update-ref".into(), local_ref, remote_tip, local_before],
+    )
+}
+#[tauri::command(async)]
+pub fn git_pull_branch(
+    state: State<'_, AppState>,
+    root: String,
+    target: BranchTarget,
+) -> AppResult<String> {
+    let _write = crate::state::begin_git_write()?;
+    let root = state.authorize(&root)?;
+    pull_selected_local_branch(&root.to_string_lossy(), &target)
+}
 pub(super) fn rename_branch(root: &str, target: &BranchTarget, name: &str) -> AppResult<String> {
     let full = full_ref(root, target)?;
     validate_name(root, name)?;

@@ -28,6 +28,9 @@ repository is active; switching away disposes its view and heavy data.
 | `vercel.json`                  | Main-only Vercel website build/deployment configuration                          |
 | `templates/github/`            | Inactive two-platform check/release/deployment examples                          |
 
+The Git history graph's line, lane-color and reference-display contract is documented in
+[the standalone graph specification](git-graph.md).
+
 ## Domain boundary
 
 Migration copies Git behavior from the source project without its code editor, AI, terminal sessions or unrelated file/project services. System terminal and file-manager actions are explicit native operations. Git uses the installed Git CLI, passed argument arrays rather than interpolated shell commands. Repository paths, references and file paths are validated natively.

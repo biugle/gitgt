@@ -1,5 +1,10 @@
-export const gitLaneKeys = ['accent', 'warning', 'success', 'danger'] as const
-export const gitLaneColor = (lane: number) => `var(--c-${gitLaneKeys[lane % gitLaneKeys.length]})`
+import { graphLaneKeys } from '../../../theme/graphPalette'
+
+export const gitLaneKeys = graphLaneKeys
+export const gitLaneColor = (lane: number) => {
+  const index = ((lane % gitLaneKeys.length) + gitLaneKeys.length) % gitLaneKeys.length
+  return `var(--c-graph-${gitLaneKeys[index]})`
+}
 /** Filled current-branch badges use whichever foreground has the higher WCAG contrast. */
 export function gitLaneForeground(color: string): string {
   const hex = color.trim().replace(/^#/, '')
@@ -15,5 +20,5 @@ export function gitLaneForeground(color: string): string {
 }
 export function readGitLaneForegrounds(): string[] {
   const style = getComputedStyle(document.documentElement)
-  return gitLaneKeys.map((key) => gitLaneForeground(style.getPropertyValue(`--c-${key}`)))
+  return gitLaneKeys.map((key) => gitLaneForeground(style.getPropertyValue(`--c-graph-${key}`)))
 }

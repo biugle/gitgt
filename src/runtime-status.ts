@@ -32,12 +32,29 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
   }
   const foreground = () => document.visibilityState === 'visible' && document.hasFocus()
   root.dataset.runtimeVisible = String(foreground())
+  const memoryTarget = (target: EventTarget | null) =>
+    target instanceof Element ? target.closest<HTMLElement>('[data-memory]') : null
   const display = () => {
     const value = root.querySelector<HTMLElement>('[data-memory]')
-    if (value && memory !== undefined) {
-      value.textContent = `${(memory / 1048576).toFixed(1)} MB`
-      value.title = translate(document.documentElement.lang as Locale, '原生进程内存')
+    if (!value) return
+    if (!native) {
+      value.removeAttribute('role')
+      value.removeAttribute('tabindex')
+      value.removeAttribute('aria-label')
+      value.removeAttribute('aria-description')
+      value.title = ''
+      value.textContent = ''
+      return
     }
+    const locale = document.documentElement.lang as Locale
+    const description = translate(locale, '原生进程内存')
+    const refreshLabel = translate(locale, '双击刷新内存')
+    value.setAttribute('role', 'button')
+    value.setAttribute('tabindex', '0')
+    value.setAttribute('aria-label', refreshLabel)
+    value.setAttribute('aria-description', description)
+    value.title = `${description} · ${refreshLabel}`
+    if (memory !== undefined) value.textContent = `${(memory / 1048576).toFixed(1)} MB`
   }
   const stop = () => {
     clearTimeout(timer)
@@ -74,6 +91,14 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
     if (!reading && Date.now() - lastRead >= 30000) void read()
     else if (!reading && !timer) schedule()
   }
+  const refreshMemory = (event: Event) => {
+    if (memoryTarget(event.target)) void read()
+  }
+  const memoryKeydown = (event: KeyboardEvent) => {
+    if (!memoryTarget(event.target) || (event.key !== 'Enter' && event.key !== ' ')) return
+    event.preventDefault()
+    void read()
+  }
   const operation = (event: Event) => {
     const text = (event as CustomEvent<string>).detail
     operationText = text
@@ -99,6 +124,8 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
   window.addEventListener('blur', wake, { signal })
   root.addEventListener('pointerdown', wake, { signal, passive: true })
   root.addEventListener('keydown', wake, { signal })
+  root.addEventListener('dblclick', refreshMemory, { signal })
+  root.addEventListener('keydown', memoryKeydown, { signal })
   signal.addEventListener(
     'abort',
     () => {
@@ -107,6 +134,11 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
       if (notice) clearNotice(notice.id)
       delete root.dataset.runtimeVisible
       toast?.remove()
+      const value = root.querySelector<HTMLElement>('[data-memory]')
+      value?.removeAttribute('role')
+      value?.removeAttribute('tabindex')
+      value?.removeAttribute('aria-label')
+      value?.removeAttribute('aria-description')
     },
     { once: true },
   )
@@ -121,6 +153,7 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
     },
     { signal },
   )
+  display()
   void read()
   noticeChanged()
 }

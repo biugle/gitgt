@@ -8,6 +8,7 @@ export const ja: Record<string, string> = {
   'git.cleanup.confirm': 'ローカルの {count} 件を削除しますか？元に戻せません。',
   'git.cleanup.preview':
     '名前は先頭 {shown} 件のみ表示します。確定すると候補 {count} 件すべてを処理します。',
+  'git.cleanup.omittedCount': '+ {count} 件',
   'git.cleanup.forceBranches': '未マージのブランチも削除',
   'git.cleanup.protected': '保持するブランチ',
   'git.cleanup.unmerged': '未マージの {count} ブランチを保持します。',
@@ -159,8 +160,18 @@ export const ja: Record<string, string> = {
   'error.git.noCurrentBranch': '現在のブランチが必要です',
   'error.git.noUpstream': '上流ブランチが未設定です',
   'error.git.unknownRemote': 'リモートが見つかりません',
+  'error.git.tagSyncRemoteChanged':
+    'リモート設定が変更されました。選び直してタグ同期を確認してください。',
+  'error.git.tagSyncChanged':
+    'ローカルまたはリモートのタグが変更されました。同期内容を再確認してください。',
   'error.git.currentBranchCannotDelete': '現在のブランチは削除できません',
   'error.git.branchDirty': 'マージやリベース前に保存し、コミットまたは stash してください',
+  'error.git.branchInUse':
+    'このブランチは別の worktree でチェックアウトされているため、ここでは更新できません。',
+  'error.git.pullDirty':
+    '現在のブランチを更新する前に、作業ツリーの変更をコミットするか stash してください。',
+  'error.git.pullNotFastForward':
+    'このブランチは upstream と分岐しています。ローカルブランチは更新されていません。切り替えてからマージまたはリベースしてください。',
   'error.git.remoteNotWeb': 'このリモートに Web URL はありません',
   'error.git.configUnavailable': 'Git 設定ファイルを開けません',
   'error.git.invalidStashMessage': 'Stash メッセージが長すぎるか無効です',
@@ -199,7 +210,7 @@ export const ja: Record<string, string> = {
   'git.refreshTip': '更新',
   'git.moreActions': 'その他の操作',
   'git.openChanges': '変更を開く',
-  'git.undoLastCommit': '直前のコミットを取り消し',
+  'git.undoLastCommit': '直前のコミットをリセット',
   'git.stashChanges': '変更を stash する',
   'git.popStash': 'stash を pop する',
   'git.popStashCount': 'stash を pop する（{count}）',
@@ -532,6 +543,16 @@ export const ja: Record<string, string> = {
   'git.graph.commitId': 'Commit Id',
   'git.graph.copyCommitId': 'Commit Id のみコピー',
   'git.tags.title': 'Tags',
+  'git.tags.sync': 'タグを同期',
+  'git.tags.syncRemote': 'リモート',
+  'git.tags.syncLocalOnly':
+    '変更されるのはローカルタグのみです。リモートへの push や削除は行いません。',
+  'git.tags.syncSummary':
+    'リモート {remote} のタグ数は {remoteCount} 件です。ローカルで追加 {added} 件、更新 {updated} 件、削除 {removed} 件を行います。',
+  'git.tags.syncNoChanges': 'ローカルタグはこのリモートと一致しています。',
+  'git.tags.syncAdded': '追加 · {name}',
+  'git.tags.syncUpdated': '更新 · {name}',
+  'git.tags.syncRemoved': 'ローカルから削除 · {name}',
   'git.tags.add': 'タグを追加',
   'git.tags.remove': 'タグを削除',
   'git.tags.removeConfirm': '選択した {count} 個のタグを削除しますか？\n{names}',

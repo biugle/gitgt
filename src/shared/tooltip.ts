@@ -89,6 +89,7 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
         bubble.dataset.interactive = 'true'
         bubble.tabIndex = 0
       }
+      if (target.dataset.tipOmitted === 'true') bubble.dataset.omitted = 'true'
       bubble.textContent = item.text
       ;(target.closest('dialog[open]') ?? document.body).append(bubble)
       target.setAttribute('aria-describedby', [describedBy, bubble.id].filter(Boolean).join(' '))

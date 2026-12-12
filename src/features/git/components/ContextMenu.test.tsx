@@ -33,6 +33,44 @@ it('uses pointer cursors on enabled rows and disabled cursors on every disabled 
   }
 })
 
+it('renders semantic action tones while preserving destructive red styling', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div'),
+    renderer = createRoot(host)
+  document.body.append(host)
+  try {
+    await act(async () =>
+      renderer.render(
+        <ContextMenu
+          x={20}
+          y={20}
+          onClose={() => {}}
+          items={[
+            { label: 'Merge', tone: 'accent', onClick: () => {} },
+            { label: 'Cherry-pick', tone: 'success', onClick: () => {} },
+            { label: 'Edit message', tone: 'warning', onClick: () => {} },
+            { label: 'Delete', danger: true, onClick: () => {} },
+          ]}
+        />,
+      ),
+    )
+    const rows = [...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button')]
+    expect(rows.map((row) => row.dataset.menuTone)).toEqual([
+      'accent',
+      'success',
+      'warning',
+      'danger',
+    ])
+    expect(
+      rows.map((row) => row.className.match(/text-(?:accent|success|warning|danger)/)?.[0]),
+    ).toEqual(['text-accent', 'text-success', 'text-warning', 'text-danger'])
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('keeps paged menus searchable and keyboard reachable beyond the first page', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div'),

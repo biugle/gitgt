@@ -6,7 +6,7 @@ export type ShellMenuItem = {
   action: () => void
   disabled?: boolean
   danger?: boolean
-  emphasis?: 'accent'
+  emphasis?: 'accent' | 'warning'
   hint?: string
   onContext?: () => void
   children?: ShellMenuItem[]

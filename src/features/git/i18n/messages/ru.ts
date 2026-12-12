@@ -8,6 +8,7 @@ export const ru: Record<string, string> = {
   'git.cleanup.confirm': 'Удалить {count} локальных записей? Отменить нельзя.',
   'git.cleanup.preview':
     'Показаны только первые {shown} имён; подтверждение обработает все элементы: {count}.',
+  'git.cleanup.omittedCount': '+ {count} ещё',
   'git.cleanup.forceBranches': 'Также удалить неслитые ветки',
   'git.cleanup.protected': 'Сохранённые ветки',
   'git.cleanup.unmerged': 'Будет сохранено {count} неслитых веток.',
@@ -161,9 +162,18 @@ export const ru: Record<string, string> = {
   'error.git.noCurrentBranch': 'Необходима текущая ветка',
   'error.git.noUpstream': 'У ветки нет upstream',
   'error.git.unknownRemote': 'Удалённый репозиторий не найден',
+  'error.git.tagSyncRemoteChanged':
+    'Настройки удалённого репозитория изменились. Выберите его заново и проверьте синхронизацию тегов.',
+  'error.git.tagSyncChanged':
+    'Локальные или удалённые теги изменились. Проверьте синхронизацию ещё раз.',
   'error.git.currentBranchCannotDelete': 'Нельзя удалить текущую ветку',
   'error.git.branchDirty':
     'Сохраните изменения и создайте коммит или stash перед слиянием или перебазированием',
+  'error.git.branchInUse': 'Эта ветка открыта в другом worktree и не может быть обновлена здесь.',
+  'error.git.pullDirty':
+    'Перед обновлением текущей ветки создайте коммит или сохраните изменения в stash.',
+  'error.git.pullNotFastForward':
+    'Ветка разошлась с upstream; изменения не применены. Переключитесь на ветку и выполните слияние или перебазирование.',
   'error.git.remoteNotWeb': 'У удалённого репозитория нет веб-адреса',
   'error.git.configUnavailable': 'Файл конфигурации Git недоступен',
   'error.git.invalidStashMessage': 'Сообщение stash слишком длинное или недопустимое',
@@ -202,7 +212,7 @@ export const ru: Record<string, string> = {
   'git.refreshTip': 'Обновить',
   'git.moreActions': 'Другие действия',
   'git.openChanges': 'Открыть изменения',
-  'git.undoLastCommit': 'Отменить последний коммит',
+  'git.undoLastCommit': 'Сбросить предыдущий коммит',
   'git.stashChanges': 'Сохранить изменения в stash',
   'git.popStash': 'Применить и удалить stash',
   'git.popStashCount': 'Применить и удалить stash ({count})',
@@ -538,6 +548,16 @@ export const ru: Record<string, string> = {
   'git.graph.commitId': 'ID коммита',
   'git.graph.copyCommitId': 'Копировать только ID коммита',
   'git.tags.title': 'Теги',
+  'git.tags.sync': 'Синхронизировать теги',
+  'git.tags.syncRemote': 'Удалённый репозиторий',
+  'git.tags.syncLocalOnly':
+    'Изменятся только локальные теги. Теги не будут отправлены или удалены в удалённом репозитории.',
+  'git.tags.syncSummary':
+    'В удалённом репозитории {remote} тегов: {remoteCount}. Локально: добавить {added}, обновить {updated}, удалить {removed}.',
+  'git.tags.syncNoChanges': 'Локальные теги уже совпадают с этим удалённым репозиторием.',
+  'git.tags.syncAdded': 'Добавить · {name}',
+  'git.tags.syncUpdated': 'Обновить · {name}',
+  'git.tags.syncRemoved': 'Удалить локально · {name}',
   'git.tags.add': 'Добавить тег',
   'git.tags.remove': 'Удалить тег',
   'git.tags.removeConfirm': 'Удалить выбранные теги ({count})?\n{names}',

@@ -70,12 +70,15 @@ export const api = {
   hideApplication: (): Promise<void> => nativeCall('shell_hide_application'),
   quitApplication: (): Promise<void> => nativeCall('shell_quit_application'),
   syncDockRecentProjects: (
+    activeProject: { name: string; root: string } | null,
     openedLabel: string,
     recentLabel: string,
     newWindowLabel: string,
     emptyLabel: string,
   ): Promise<void> =>
     nativeCall('sync_dock_recent_projects', {
+      activeRoot: activeProject?.root ?? null,
+      activeName: activeProject?.name ?? null,
       openedLabel,
       recentLabel,
       newWindowLabel,

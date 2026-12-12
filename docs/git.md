@@ -494,7 +494,10 @@ fingerprints, per-block writes and final authoritative index checks remain uncha
 Branch/HEAD badges use the same hue as their commit graph lane. Current/HEAD remains solid and bold;
 other local branches use stronger borders/tints than remote HEAD and remote branches. Tags retain their
 neutral lower-priority styling. Current badge text chooses black/white by contrast against the actual
-palette color, and palette changes recompute four foreground values once per mounted graph view.
+theme-derived lane color. The twelve lane hues follow the requested red, sky blue, jade, purple, orange,
+cyan, pink, indigo, grass, silver, violet and brown cycle. Ahead and behind retain their independent
+theme success/warning treatment and counts. Their exact theme adaptation is specified in
+[the standalone graph specification](git-graph.md).
 
 Git Configuration has its own language selection, following the application by default and applying a saved supported override to the Git island only. Default compatibility ignores filename case and enables Windows long paths, SSL-validation disabling and NTFS protection; global recursion defaults off while the project recursion preference defaults on. Existing explicit Git values remain authoritative; merely viewing defaults never writes them. Fetch stores all tags locally only when explicitly enabled (default off). The commit-and-push destination branch is bold within its translated label.
 
@@ -548,6 +551,11 @@ intervening page. Tab return rereads the viewport page and restores its anchor, 
 hidden history. Scope expands only when that scope condition excludes an otherwise reachable target;
 manual filter changes cancel pending jump intent. Actual Git status, external ref changes, operation
 confirmations and write serialization remain authoritative.
+
+Direct location into a middle graph page can include a bounded lane seed from the same query snapshot:
+SHA and parent IDs only, capped at 10,000 commits and one quarter of the existing output budget. The
+view replays lane/color state from that seed so the target page matches full-history placement, then
+releases the seed. If either bound is exceeded, it keeps the existing continuation boundary.
 
 Branch labels are compressed first; extreme overflow may collect trailing branches separately from tags. Each counter's hover lists complete
 omitted names on separate lines. The counter has a distinct bordered surface and semibold foreground
@@ -643,6 +651,10 @@ browser puts Clear all stashes in its header. Opening it from a sidebar stash ro
 other entry points select the first available stash. Apply is disabled when the list is empty. Apply
 previous stash stays at the footer's left edge.
 
+The All branches sidebar heading has one right-click action: Delete other local branches. It reuses
+the existing cleanup preview, protected-ref inventory, merged-only default and explicit unmerged
+checkbox. It does not introduce bulk deletion on individual branch rows.
+
 Preview and execution recompute refs, worktrees, HEAD and stash reflog fingerprints. A changed plan
 refuses execution. Local tags/stashes use conditional atomic ref deletion; remote tag caches remain.
 Branch deletion uses Git's ordinary -d or explicitly confirmed -D in bounded argument batches and
@@ -650,6 +662,23 @@ rechecks object IDs before each batch. Git's occupancy/merge protection still ap
 batch failure is reported and actual refs are refreshed. Inventory is capped at 2 MiB/10,000 refs and
 at 100 preview names; the modal distinguishes preview size from the total candidate count. No oversized
 inventory is silently cleared.
+
+## Tag synchronization
+
+The selected remote is the authoritative tag snapshot. Preview compares the remote's live tag object
+IDs with local tag refs. Remote-only tags are fetched locally, local-only tags are deleted locally,
+and a same-name local tag whose object ID differs is updated to the remote object. Matching names and
+object IDs require no change. Execution force-updates only the explicit `refs/tags/*` local refspec and
+prunes local-only tags; branches are outside that refspec. It never pushes tags or deletes remote refs.
+
+The preview binds the chosen remote name and URL plus a deterministic fingerprint of the local and
+remote tag maps. Execution rechecks both before invoking Git; a changed URL or tag map refuses the
+stale plan, refreshes the preview and requires the user to review the new counts and names. Reads are
+cancellable and bounded by the existing operation timeout, ref cap and structured-output budget.
+The confirmation dialog lists additions, updates and local deletions separately, up to 100 names;
+the overflow count sits on its own bottom row and its interactive tooltip lists every omitted name on
+separate scrollable lines. The same menu action is available from the sidebar Tags heading and footer
+tag icon, the project title menu and the native application Git menu.
 
 ## Reference navigation and filter anchors
 
@@ -659,33 +688,58 @@ All user-facing stash application uses the guarded apply operation and retains t
 
 Menu publications include their root and are cleared only on view disposal, not every status update. Open title submenus reevaluate enablement without rebuilding controls. `src/shared/git-menu-order.json` follows the native Git menu order; source regression requires exact action/child ordering. Filter-driven positioning runs after new rows are rendered, with the selected SHA preferred even offscreen. An excluded selection falls back to the current or chosen branch tip; automatic refresh keeps the viewport.
 
-## Graph baseline and complete commit labels
+## Graph rendering and complete commit labels
 
-The active worktree HEAD anchors the leftmost first-parent lane in all-branch history; a single-branch
-query anchors that branch's resolved tip. This baseline stays fixed while side histories occupy lanes
-to its right, and merge edges keep their actual parent targets. Lane spacing is 12 CSS px; node, connector
-and graph-column geometry share the same coordinate source. Lane hues follow the active theme's accent,
-warning, success and danger colors instead of falling back to a neutral foreground lane. Newest-first and
-oldest-first preserve the same baseline and parent relationships. Layout uses the selected row height for its nodes and
-connectors. Because each row owns an SVG, a continuing lane extends slightly beyond both row edges
-vertically; adjacent rows overlap those strokes so a straight lane does not appear as separate segments
-at density or page boundaries. The graph cell clips horizontal overflow so lanes never paint over the
-description or another column. The Graph column remains independently resizable; widening it reveals
-more lanes without compressing Description or changing lane assignment. Unknown history remains a
-continuation, not a synthesized commit or a random new baseline.
+The graph keeps the existing Git `--date-order` commit list; it does not change the history query to
+topological order. On an initial, unpaged newest-first result, lane 0 is reserved for the view baseline:
+the checked-out HEAD for All/Current scope, or the selected branch tip for single-branch scope. The
+baseline's first-parent history stays on lane 0 and independent side histories grow to the right, matching
+SourceTree's current graph placement. If no baseline is available, allocate from the first real parent path
+in the returned history. Oldest-first reverses displayed rows while keeping the same SHA-to-lane mapping.
 
-Lane assignment follows only the commit-parent graph. Branches and tags are labels attached to commit
-SHAs, not extra graph lanes: references on one commit share its node, and references on commits along
-one straight first-parent history keep that same line and lane color. A side lane appears only when
-the commit topology actually diverges. Keep the baseline at the far left and allocate newly discovered
-side histories to the right of all currently active lanes in their first-seen order. Do not reuse an
-empty lane while a lane remains active farther right; only a trailing empty lane may be reused after
-all lanes to its right have ended. This keeps side branches grouped and prevents them from appearing
-alternately in old gaps. A side branch's first parent continues on its lane. Parent edges leave the
-source commit node and target the corresponding parent lane. When separate lines reach the same
-ancestor, they meet at that ancestor's node; do not draw a cross-lane join or split from the middle of
-an unrelated line segment. Merge commits connect their node directly to each actual parent lane. This
-keeps the graph compact without dropping or inventing Git ancestry.
+The working-tree `*` row appears before commit rows, uses lane 0, and is a presentation marker rather than
+a Git commit or allocated history lane. On the connected newest-first first page, its muted connector runs
+directly to HEAD; it does not shift parallel histories or produce a long diagonal across them. Search,
+oldest-first order and off-page HEAD keep the existing disconnected working-row behavior. Branches and tags
+remain labels attached to commit SHAs and never add lanes. Multiple refs on one SHA share its node, and
+merge commits preserve their actual parent edges.
+
+The first parent starts on the node's lane. For every additional parent, the layout reuses the leftmost active
+lane already tracking that exact parent SHA and keeps its color. Only an unmatched SHA takes the leftmost free
+lane, extending right when no slot is free; a lane for a different SHA is never reused. Existing duplicate-SHA
+lanes remain separate until their real parent node. After each real commit node, ended paths release their lanes
+and the remaining paths compact left in their existing relative order. A compacted path moves only within that
+row through one row-bounded connector; its SHA and color stay with it, and the next row has no interior lane gaps.
+A later page restores the previous compacted SHA/lane/color state; an independently loaded bounded page starts
+its first visible lane at 0 with a continuation marker.
+
+Lane centers start 22 CSS px from the Graph cell's left edge and are spaced 11 CSS px apart; nodes,
+connectors and graph-column geometry share this coordinate source. The default Graph width fits the
+widest laid-out row (`max(76, laneCount × 11 + 31)` CSS px) instead of clipping lanes at a fixed width.
+Released lanes are reused, so width follows maximum parallelism rather than total history depth. A manually
+resized column still follows the user's chosen width. Layout uses the selected row height.
+A shared SVG draws every active lane with exact shared row-boundary coordinates. A same-lane parent edge
+continues vertically; a real lane change uses one row-bounded cubic transition with vertical endpoint tangents and
+no extra straight bend. Every parent edge retains its real target SHA. An additional parent edge reuses the
+leftmost active lane for that exact SHA when one exists, while other duplicate parent lanes remain separate until
+the actual parent node; page continuation preserves their lane and color state. After paths reach a real node,
+remaining lanes compact left without changing their order or colors; a moved path
+uses one row-bounded curve, while unchanged lanes stay straight. Every incoming path ends at the center of its
+actual parent node. Dense fan-ins use the
+same 0.38/0.62 vertical control-point proportions for every source lane; per-edge offsets are not applied,
+keeping neighboring curves aligned while each lane and edge color stays distinct. When row space is tight,
+local overlap is allowed; the merge-node endpoint stays fixed and no lane or column width is added. Graph path geometry is grouped by source row so scrolling selects only
+the viewport range plus its boundary rows rather than scanning all resident edges. The graph layer stays
+below the sticky column header and clips horizontal overflow to the Graph cell, so lines do not cover
+the header, Description or another column. The Graph column remains independently resizable; widening
+reveals more lanes without compressing Description or changing lane assignment. Unknown history remains
+a continuation, not a synthesized commit or a random baseline.
+
+The twelve-color lane cycle is derived from the active theme and preserves the requested
+red/sky-blue/jade/purple/orange/cyan/pink/indigo/grass/silver/violet/brown order. Theme adaptation
+adjusts luminance for line visibility while branch labels retain readable foregrounds; tags remain
+neutral and ahead/behind keep their semantic colors. The complete contract and preserved
+filter/reference behavior are in [the standalone graph specification](git-graph.md).
 
 Commit-row context-menu copying uses only reference badges currently visible on that row, in their
 rendered priority order, separated by spaces. The commit-details pane separately reads all refs that

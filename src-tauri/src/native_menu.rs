@@ -6,8 +6,7 @@ use std::collections::BTreeMap;
 use std::{collections::HashSet, path::Path};
 #[cfg(target_os = "macos")]
 use std::{collections::VecDeque, sync::Mutex};
-use tauri::image::Image;
-use tauri::menu::{AboutMetadata, IconMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 
 #[cfg(any(target_os = "macos", test))]
 const MAX_DOCK_RECENTS: usize = 10;
@@ -22,12 +21,18 @@ struct DockRecentProject {
     name: String,
     root: String,
 }
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone, Debug)]
+struct DockOpenedProject {
+    window_label: String,
+    project: DockRecentProject,
+}
 
 #[cfg(any(target_os = "macos", test))]
 #[derive(Clone, Debug)]
 pub struct DockProjectAction {
     pub root: String,
-    pub opened: bool,
+    pub window_label: Option<String>,
 }
 
 fn valid_menu_text(value: &str, limit: usize) -> bool {
@@ -58,17 +63,20 @@ fn dock_project_from_row(row: &Value) -> Option<DockRecentProject> {
 #[cfg(any(target_os = "macos", test))]
 fn dock_projects_from_preferences(
     preferences: &Value,
-) -> (Vec<DockRecentProject>, Vec<DockRecentProject>) {
+    opened_projects: &[DockOpenedProject],
+) -> (Vec<DockOpenedProject>, Vec<DockRecentProject>) {
     let mut opened = Vec::with_capacity(MAX_DOCK_OPEN);
     let mut open_roots = HashSet::with_capacity(MAX_DOCK_OPEN);
-    if let Some(tabs) = preferences["workspace"]["tabs"].as_array() {
-        for row in tabs.iter().take(MAX_DOCK_OPEN) {
-            let Some(project) = dock_project_from_row(row) else {
-                continue;
-            };
-            if open_roots.insert(project.root.clone()) {
-                opened.push(project);
-            }
+    for project in opened_projects.iter().take(MAX_DOCK_OPEN) {
+        if !valid_menu_text(&project.window_label, 128)
+            || !Path::new(&project.project.root).is_absolute()
+            || project.project.root.len() > 4096
+            || project.project.root.chars().any(char::is_control)
+        {
+            continue;
+        }
+        if open_roots.insert(project.project.root.clone()) {
+            opened.push(project.clone());
         }
     }
 
@@ -119,6 +127,47 @@ fn dock_display_name(name: &str) -> String {
 #[cfg(target_os = "macos")]
 static DOCK_RECENT_ACTIONS: Mutex<VecDeque<(String, DockProjectAction)>> =
     Mutex::new(VecDeque::new());
+#[cfg(target_os = "macos")]
+static DOCK_WINDOW_PROJECTS: Mutex<Vec<(String, DockRecentProject)>> = Mutex::new(Vec::new());
+
+#[cfg(target_os = "macos")]
+fn set_dock_window_project(
+    window_label: &str,
+    project: Option<DockRecentProject>,
+) -> Result<(), String> {
+    let mut projects = DOCK_WINDOW_PROJECTS
+        .lock()
+        .map_err(|error| error.to_string())?;
+    let already_open = projects.iter().any(|(label, _)| label == window_label);
+    projects.retain(|(label, _)| label != window_label);
+    if let Some(project) = project {
+        if projects.len() < MAX_DOCK_OPEN || already_open {
+            projects.push((window_label.to_owned(), project));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn dock_open_projects() -> Result<Vec<DockOpenedProject>, String> {
+    Ok(DOCK_WINDOW_PROJECTS
+        .lock()
+        .map_err(|error| error.to_string())?
+        .iter()
+        .take(MAX_DOCK_OPEN)
+        .map(|(window_label, project)| DockOpenedProject {
+            window_label: window_label.clone(),
+            project: project.clone(),
+        })
+        .collect())
+}
+
+#[cfg(target_os = "macos")]
+pub fn forget_dock_window(window_label: &str) {
+    if let Ok(mut projects) = DOCK_WINDOW_PROJECTS.lock() {
+        projects.retain(|(label, _)| label != window_label);
+    }
+}
 
 #[cfg(target_os = "macos")]
 pub fn dock_project_action(action: &str) -> Option<DockProjectAction> {
@@ -149,27 +198,6 @@ fn action(
     shortcut: Option<&str>,
 ) -> tauri::Result<MenuItem<tauri::Wry>> {
     MenuItem::with_id(app, id, labels.text(key, fallback), enabled, shortcut)
-}
-fn command_history_icon() -> Image<'static> {
-    const SIZE: usize = 16;
-    let mut pixels = vec![0; SIZE * SIZE * 4];
-    for y in 1..15 {
-        for x in 1..15 {
-            let dx = x as i32 - 8;
-            let dy = y as i32 - 8;
-            if dx * dx + dy * dy <= 49 {
-                let offset = (y * SIZE + x) * 4;
-                pixels[offset..offset + 4].copy_from_slice(&[47, 129, 247, 255]);
-            }
-        }
-    }
-    for (row, length) in [(5, 6), (8, 8), (11, 5)] {
-        for x in 5..5 + length {
-            let offset = (row * SIZE + x) * 4;
-            pixels[offset..offset + 4].copy_from_slice(&[255, 255, 255, 255]);
-        }
-    }
-    Image::new_owned(pixels, SIZE as u32, SIZE as u32)
 }
 pub fn build(
     app: &tauri::AppHandle,
@@ -327,12 +355,22 @@ pub fn build(
             &action(
                 app,
                 labels,
+                "git:refresh",
+                "refresh",
+                "Refresh",
+                git_enabled,
+                None,
+            )?,
+            &action(
+                app,
+                labels,
                 "git:commit",
                 "commit",
                 "Commit",
                 git_enabled,
                 None,
             )?,
+            &PredefinedMenuItem::separator(app)?,
             &action(app, labels, "git:pull", "pull", "Pull", git_enabled, None)?,
             &action(app, labels, "git:push", "push", "Push", git_enabled, None)?,
             &action(
@@ -357,18 +395,9 @@ pub fn build(
             &action(
                 app,
                 labels,
-                "git:stash",
-                "stash",
-                "Stash",
-                git_enabled,
-                None,
-            )?,
-            &action(
-                app,
-                labels,
-                "git:reset",
-                "reset",
-                "Reset",
+                "shell:worktree",
+                "worktree",
+                "Worktree",
                 git_enabled,
                 None,
             )?,
@@ -376,27 +405,19 @@ pub fn build(
             &action(
                 app,
                 labels,
-                "shell:worktree",
-                "worktree",
-                "Worktree",
+                "git:sync-tags",
+                "sync_tags",
+                "Sync tags",
                 git_enabled,
                 None,
             )?,
+            &PredefinedMenuItem::separator(app)?,
             &action(
                 app,
                 labels,
-                "git:refresh",
-                "refresh",
-                "Refresh",
-                git_enabled,
-                None,
-            )?,
-            &action(
-                app,
-                labels,
-                "git:undo",
-                "undo_commit",
-                "Undo last commit",
+                "git:stash",
+                "stash",
+                "Stash",
                 git_enabled,
                 None,
             )?,
@@ -418,6 +439,26 @@ pub fn build(
                 git_enabled,
                 None,
             )?,
+            &PredefinedMenuItem::separator(app)?,
+            &action(
+                app,
+                labels,
+                "git:undo",
+                "undo_commit",
+                "Reset previous commit",
+                git_enabled,
+                None,
+            )?,
+            &action(
+                app,
+                labels,
+                "git:reset",
+                "reset",
+                "Reset All",
+                git_enabled,
+                None,
+            )?,
+            &PredefinedMenuItem::separator(app)?,
             &action(
                 app,
                 labels,
@@ -508,6 +549,7 @@ pub fn build(
                     )?,
                 ],
             )?,
+            &PredefinedMenuItem::separator(app)?,
             &action(
                 app,
                 labels,
@@ -537,13 +579,14 @@ pub fn build(
                 None,
             )?,
             &PredefinedMenuItem::separator(app)?,
-            &IconMenuItem::with_id(
+            &action(
                 app,
+                labels,
                 "git:command-history",
-                labels.text("command_history", "Command history"),
+                "command_history",
+                "Command history",
                 git_enabled,
-                Some(command_history_icon()),
-                None::<&str>,
+                None,
             )?,
             &action(
                 app,
@@ -737,8 +780,8 @@ pub fn sync_native_menu(
 #[cfg(target_os = "macos")]
 mod macos_dock {
     use super::{
-        dock_display_name, DockProjectAction, DockRecentProject, DOCK_RECENT_ACTIONS,
-        MAX_DOCK_ACTIONS,
+        dock_display_name, DockOpenedProject, DockProjectAction, DockRecentProject,
+        DOCK_RECENT_ACTIONS, MAX_DOCK_ACTIONS,
     };
     use objc2::{
         rc::Retained,
@@ -758,7 +801,7 @@ mod macos_dock {
         recent_label: &str,
         new_window_label: &str,
         empty_label: &str,
-        opened: &[DockRecentProject],
+        opened: &[DockOpenedProject],
         recent: &[DockRecentProject],
     ) -> Result<(muda::Submenu, Vec<(String, DockProjectAction)>), String> {
         use muda::{ContextMenu, IsMenuItem, MenuItem, PredefinedMenuItem, Submenu};
@@ -766,25 +809,36 @@ mod macos_dock {
         let mut actions = Vec::with_capacity(opened.len() + recent.len());
         let mut rows = Vec::with_capacity(opened.len() + recent.len());
         let mut tooltips = Vec::with_capacity(opened.len() + recent.len());
-        let mut create_rows = |projects: &[DockRecentProject], is_opened: bool| {
-            projects
-                .iter()
-                .map(|project| {
-                    let id = format!("dock:project:{}", uuid::Uuid::new_v4());
-                    actions.push((
-                        id.clone(),
-                        DockProjectAction {
-                            root: project.root.clone(),
-                            opened: is_opened,
-                        },
-                    ));
-                    tooltips.push(project.name.clone());
-                    MenuItem::with_id(id, dock_display_name(&project.name), true, None)
-                })
-                .collect::<Vec<_>>()
-        };
-        let opened_rows = create_rows(opened, true);
-        let recent_rows = create_rows(recent, false);
+        let opened_rows = opened
+            .iter()
+            .map(|entry| {
+                let id = format!("dock:project:{}", uuid::Uuid::new_v4());
+                actions.push((
+                    id.clone(),
+                    DockProjectAction {
+                        root: entry.project.root.clone(),
+                        window_label: Some(entry.window_label.clone()),
+                    },
+                ));
+                tooltips.push(entry.project.name.clone());
+                MenuItem::with_id(id, dock_display_name(&entry.project.name), true, None)
+            })
+            .collect::<Vec<_>>();
+        let recent_rows = recent
+            .iter()
+            .map(|project| {
+                let id = format!("dock:project:{}", uuid::Uuid::new_v4());
+                actions.push((
+                    id.clone(),
+                    DockProjectAction {
+                        root: project.root.clone(),
+                        window_label: None,
+                    },
+                ));
+                tooltips.push(project.name.clone());
+                MenuItem::with_id(id, dock_display_name(&project.name), true, None)
+            })
+            .collect::<Vec<_>>();
         rows.extend(opened_rows);
         rows.extend(recent_rows);
 
@@ -842,7 +896,7 @@ mod macos_dock {
         recent_label: &str,
         new_window_label: &str,
         empty_label: &str,
-        opened: Vec<DockRecentProject>,
+        opened: Vec<DockOpenedProject>,
         recent: Vec<DockRecentProject>,
     ) -> Result<(), String> {
         let (menu, actions) = make_menu(
@@ -930,7 +984,7 @@ mod macos_dock {
         recent_label: &str,
         new_window_label: &str,
         empty_label: &str,
-        opened: Vec<DockRecentProject>,
+        opened: Vec<DockOpenedProject>,
         recent: Vec<DockRecentProject>,
     ) -> Result<(), String> {
         replace_menu(
@@ -950,7 +1004,7 @@ mod macos_dock {
         recent_label: String,
         new_window_label: String,
         empty_label: String,
-        opened: Vec<DockRecentProject>,
+        opened: Vec<DockOpenedProject>,
         recent: Vec<DockRecentProject>,
     ) -> Result<(), String> {
         let (sender, receiver) = mpsc::channel();
@@ -993,6 +1047,9 @@ pub fn initialize_dock_menu(app: &tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn sync_dock_recent_projects(
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    active_root: Option<String>,
+    active_name: Option<String>,
     opened_label: String,
     recent_label: String,
     new_window_label: String,
@@ -1011,8 +1068,33 @@ pub fn sync_dock_recent_projects(
     }
     #[cfg(target_os = "macos")]
     {
+        let project = if let Some(root) = active_root {
+            if root.len() > 4096
+                || root.chars().any(char::is_control)
+                || !Path::new(&root).is_absolute()
+            {
+                return Err("Invalid Dock project path".into());
+            }
+            let fallback = Path::new(&root)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .filter(|name| !name.is_empty())
+                .unwrap_or(&root);
+            let name = active_name
+                .as_deref()
+                .filter(|name| valid_menu_text(name, 4096))
+                .unwrap_or(fallback);
+            Some(DockRecentProject {
+                name: name.to_owned(),
+                root,
+            })
+        } else {
+            None
+        };
+        set_dock_window_project(window.label(), project)?;
+        let opened_projects = dock_open_projects()?;
         let preferences = crate::preferences::load_preferences(app.clone())?;
-        let (opened, recent) = dock_projects_from_preferences(&preferences);
+        let (opened, recent) = dock_projects_from_preferences(&preferences, &opened_projects);
         return macos_dock::sync(
             &app,
             opened_label,
@@ -1027,6 +1109,9 @@ pub fn sync_dock_recent_projects(
     {
         let _ = (
             app,
+            window,
+            active_root,
+            active_name,
             opened_label,
             recent_label,
             new_window_label,
@@ -1039,7 +1124,8 @@ pub fn sync_dock_recent_projects(
 #[cfg(test)]
 mod dock_menu_tests {
     use super::{
-        dock_display_name, dock_projects_from_preferences, MAX_DOCK_OPEN, MAX_DOCK_RECENTS,
+        dock_display_name, dock_projects_from_preferences, DockOpenedProject, DockRecentProject,
+        MAX_DOCK_OPEN, MAX_DOCK_RECENTS,
     };
     use serde_json::json;
 
@@ -1065,21 +1151,48 @@ mod dock_menu_tests {
             })
             .collect();
         rows.push(json!({"root": root(14), "name": "Duplicate", "openedAt": 99}));
-        let (opened, projects) = dock_projects_from_preferences(&json!({
-            "workspace": {
-                "tabs": [
-                    {"root": root(14), "name": "Open project"},
-                    {"root": root(14), "name": "Duplicate open entry"}
-                ],
-                "recent": rows
-            }
-        }));
+        let opened_projects = [
+            DockOpenedProject {
+                window_label: "main".into(),
+                project: DockRecentProject {
+                    root: root(14),
+                    name: "Open project".into(),
+                },
+            },
+            DockOpenedProject {
+                window_label: "repo-2".into(),
+                project: DockRecentProject {
+                    root: root(14),
+                    name: "Duplicate open project".into(),
+                },
+            },
+            DockOpenedProject {
+                window_label: "repo-3".into(),
+                project: DockRecentProject {
+                    root: root(13),
+                    name: "Another open project".into(),
+                },
+            },
+        ];
+        let (opened, projects) = dock_projects_from_preferences(
+            &json!({
+                "workspace": {
+                    "tabs": [
+                        {"root": root(1), "name": "Inactive tab"}
+                    ],
+                    "recent": rows
+                }
+            }),
+            &opened_projects,
+        );
 
-        assert_eq!(opened.len(), 1);
-        assert_eq!(opened[0].name, "Open project");
+        assert_eq!(opened.len(), 2);
+        assert_eq!(opened[0].project.name, "Open project");
+        assert_eq!(opened[0].window_label, "main");
+        assert_eq!(opened[1].project.name, "Another open project");
         assert_eq!(projects.len(), MAX_DOCK_RECENTS);
-        assert_eq!(projects[0].name, "Project 13");
-        assert_eq!(projects[9].name, "Project 4");
+        assert_eq!(projects[0].name, "Project 12");
+        assert_eq!(projects[9].name, "Project 3");
         assert_eq!(
             projects
                 .iter()
@@ -1092,12 +1205,21 @@ mod dock_menu_tests {
 
     #[test]
     fn dock_open_project_list_respects_the_workspace_tab_limit() {
-        let tabs: Vec<_> = (0..MAX_DOCK_OPEN + 5)
-            .map(|index| json!({"root": root(index), "name": format!("Project {index}")}))
+        let opened_projects: Vec<_> = (0..MAX_DOCK_OPEN + 5)
+            .map(|index| DockOpenedProject {
+                window_label: format!("window-{index}"),
+                project: DockRecentProject {
+                    root: root(index),
+                    name: format!("Project {index}"),
+                },
+            })
             .collect();
-        let (opened, recent) = dock_projects_from_preferences(&json!({
-            "workspace": { "tabs": tabs, "recent": [] }
-        }));
+        let (opened, recent) = dock_projects_from_preferences(
+            &json!({
+                "workspace": { "tabs": [{"root": root(99), "name": "Inactive tab"}], "recent": [] }
+            }),
+            &opened_projects,
+        );
 
         assert_eq!(opened.len(), MAX_DOCK_OPEN);
         assert!(recent.is_empty());

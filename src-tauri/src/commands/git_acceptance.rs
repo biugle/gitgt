@@ -170,6 +170,7 @@ fn graph_query(scope: &str, offset: usize, snapshot: Option<String>) -> git_grap
         limit: 200,
         snapshot,
         light: false,
+        include_layout_seed: false,
         branch: None,
         total: None,
     }

@@ -128,10 +128,10 @@ export function jumpToGitCommit(root: string, sha: string, follow = false, ref?:
 }
 
 /** Keep one reference budget across all resident pages, prioritizing branches, then recent pages. */
-export function trimGitGraphPages(
-  pages: GitGraphPage[],
+export function trimGitGraphPages<T extends GitGraphPage>(
+  pages: T[],
   retain: 'start' | 'end' = 'end',
-): GitGraphPage[] {
+): T[] {
   const limit = budget.gitGraphPages()
   const kept = retain === 'start' ? pages.slice(0, limit) : pages.slice(-limit)
   let count = 0,
@@ -152,7 +152,7 @@ export function trimGitGraphPages(
     ...page,
     refs: page.refs.filter((ref) => selected.has(ref)),
   }))
-  return result
+  return result as T[]
 }
 
 /** Stable priority also controls which badges survive width and count limits. */

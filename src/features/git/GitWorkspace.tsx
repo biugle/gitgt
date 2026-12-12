@@ -60,6 +60,7 @@ export type GitWorkspaceOptions = {
   onError?: (error: unknown) => void
 }
 const GitCleanupDialog = lazy(() => import('./components/GitCleanupDialog'))
+const GitTagSyncDialog = lazy(() => import('./components/GitTagSyncDialog'))
 const GitNestedPanel = lazy(() => import('./components/GitNestedPanel'))
 const GitFetchDialog = lazy(() => import('./components/GitFetchDialog'))
 const GitFlowDialog = lazy(() => import('./components/GitFlowDialog'))
@@ -225,6 +226,7 @@ export function GitWorkspace({
   const [workflow, setWorkflow] = useState<GitDialog | null>(null),
     [settings, setSettings] = useState(false),
     [tags, setTags] = useState<'manage' | 'browse' | null>(null),
+    [tagSync, setTagSync] = useState(false),
     [stashBrowser, setStashBrowser] = useState(false),
     [stashBrowserSelection, setStashBrowserSelection] = useState<string | undefined>(),
     [commandHistory, setCommandHistory] = useState(false),
@@ -397,6 +399,7 @@ export function GitWorkspace({
     y: number
     kind: GitCleanupKind
     branchView?: boolean
+    scope?: 'all-branches'
   } | null>(null)
   const clearLabel = (kind: GitCleanupKind) =>
     t(
@@ -524,6 +527,9 @@ export function GitWorkspace({
           break
         case 'clear-tags':
           setCleanup('tags')
+          break
+        case 'sync-tags':
+          if (current?.isRepo && !current.operation) setTagSync(true)
           break
         case 'clear-branches':
           setCleanup('branches')
@@ -712,8 +718,11 @@ export function GitWorkspace({
         merge: t('git.mergeBranch'),
         rebase: t('git.rebaseBranch'),
         fetch: t('git.fetchBranch'),
+        pull: t('git.graph.pullLabel'),
         delete: t('git.deleteBranch'),
       },
+      showFetch: !fromSidebar,
+      showPull: fromSidebar,
       onJump: (target) => void focusBranch(target),
       onCheckout: (target) => void checkout(target, fromSidebar),
       onCheckoutAs: (target) =>
@@ -747,6 +756,8 @@ export function GitWorkspace({
         }),
       onFetch: (target) =>
         void useGit.getState().fetchBranch(root, { name: target.name, kind: target.kind }),
+      onPull: (target) =>
+        void useGit.getState().pullBranch(root, { name: target.name, kind: target.kind }),
       onDelete: (target) =>
         setWorkflow({
           kind: 'delete',
@@ -828,6 +839,7 @@ export function GitWorkspace({
       ['apply_stash', t('git.stash.previous')],
       ['clear_stash', t('git.clearStash')],
       ['clear_tags', t('git.clearTags')],
+      ['sync_tags', t('git.tags.sync')],
       ['clear_branches', t('git.clearBranches')],
       ['tag', t('git.graph.tagLabel')],
       ['worktree', t('git.worktree')],
@@ -861,6 +873,7 @@ export function GitWorkspace({
         'apply-stash',
         'clear-stash',
         'clear-tags',
+        'sync-tags',
         'clear-branches',
         'tag',
         'refresh',
@@ -1225,6 +1238,15 @@ export function GitWorkspace({
             <button
               className="mt-4 flex h-8 w-full items-center gap-2 px-3 text-left text-xs font-semibold text-muted hover:text-fg"
               aria-haspopup="dialog"
+              onContextMenu={(event) => {
+                event.preventDefault()
+                setUtilityMenu({
+                  kind: 'branches',
+                  scope: 'all-branches',
+                  x: event.clientX,
+                  y: event.clientY,
+                })
+              }}
               onClick={(event) => {
                 branchTrigger.current = event.currentTarget
                 setBranchPicker('all')
@@ -1399,42 +1421,64 @@ export function GitWorkspace({
       {utilityMenu ? (
         <ContextMenu
           {...utilityMenu}
-          items={[
-            ...(utilityMenu.kind === 'branches' && utilityMenu.branchView
+          items={
+            utilityMenu.scope === 'all-branches'
               ? [
                   {
-                    label: t('git.sidebar.flatBranches'),
-                    icon: 'list' as const,
-                    checked: !branchTreeView,
-                    checkOnly: true,
-                    onClick: () => setBranchTreeView(false),
-                  },
-                  {
-                    label: t('git.sidebar.groupBranches'),
-                    icon: 'folder-tree' as const,
-                    checked: branchTreeView,
-                    checkOnly: true,
-                    onClick: () => setBranchTreeView(true),
-                  },
-                  { type: 'separator' as const },
-                ]
-              : []),
-            ...(utilityMenu.kind === 'stashes'
-              ? [
-                  {
-                    label: t('git.stash.previous'),
-                    disabled: Boolean(busy || status?.operation),
-                    onClick: () => void applyPreviousStash(root),
+                    label: clearLabel('branches'),
+                    danger: true,
+                    disabled: Boolean(busy || !status?.isRepo),
+                    onClick: () => setCleanup('branches'),
                   },
                 ]
-              : []),
-            {
-              label: clearLabel(utilityMenu.kind),
-              danger: true,
-              disabled: Boolean(busy),
-              onClick: () => setCleanup(utilityMenu.kind),
-            },
-          ]}
+              : [
+                  ...(utilityMenu.kind === 'branches' && utilityMenu.branchView
+                    ? [
+                        {
+                          label: t('git.sidebar.flatBranches'),
+                          icon: 'list' as const,
+                          checked: !branchTreeView,
+                          checkOnly: true,
+                          onClick: () => setBranchTreeView(false),
+                        },
+                        {
+                          label: t('git.sidebar.groupBranches'),
+                          icon: 'folder-tree' as const,
+                          checked: branchTreeView,
+                          checkOnly: true,
+                          onClick: () => setBranchTreeView(true),
+                        },
+                        { type: 'separator' as const },
+                      ]
+                    : []),
+                  ...(utilityMenu.kind === 'tags'
+                    ? [
+                        {
+                          label: t('git.tags.sync'),
+                          icon: 'refresh' as const,
+                          disabled: Boolean(busy || !status?.isRepo),
+                          onClick: () => setTagSync(true),
+                        },
+                        { type: 'separator' as const },
+                      ]
+                    : []),
+                  ...(utilityMenu.kind === 'stashes'
+                    ? [
+                        {
+                          label: t('git.stash.previous'),
+                          disabled: Boolean(busy || status?.operation),
+                          onClick: () => void applyPreviousStash(root),
+                        },
+                      ]
+                    : []),
+                  {
+                    label: clearLabel(utilityMenu.kind),
+                    danger: true,
+                    disabled: Boolean(busy),
+                    onClick: () => setCleanup(utilityMenu.kind),
+                  },
+                ]
+          }
           onClose={() => setUtilityMenu(null)}
         />
       ) : null}
@@ -1528,6 +1572,11 @@ export function GitWorkspace({
           onChanged={() => void useGit.getState().refresh(root, true)}
           onClose={() => setTags(null)}
         />
+      ) : null}
+      {tagSync ? (
+        <Suspense fallback={null}>
+          <GitTagSyncDialog root={root} onClose={() => setTagSync(false)} />
+        </Suspense>
       ) : null}
       {stashBrowser ? (
         <GitStashBrowser

@@ -53,14 +53,16 @@ import {
 } from '../lib/gitGraphState'
 import { budget, lightMemory } from '../lib/memoryBudget'
 import {
-  graphEdgePath,
-  graphIncomingPath,
+  graphRowPathsByRow,
+  graphVisiblePaths,
   graphLaneX,
   graphNodeCenterY,
   graphColumnWidthForLanes,
-  layoutGitGraph,
+  layoutGitGraphWithState,
+  type GraphLaneSlots,
+  type GraphLayoutRow,
 } from '../lib/gitGraphLayout'
-import { gitLaneColor, readGitLaneForegrounds } from '../lib/gitGraphColors'
+import { gitLaneColor, gitLaneKeys, readGitLaneForegrounds } from '../lib/gitGraphColors'
 import { copyText } from '../lib/clipboard'
 import { reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
@@ -76,7 +78,6 @@ import { isImagePath } from '../lib/gitImages'
 const GitImagePreview = lazy(() => import('./GitImagePreview'))
 import { GitAvatar } from './GitAvatar'
 import { gitCommitDay } from '../lib/gitGraphFiles'
-import { type GraphLayoutRow } from '../lib/gitGraphLayout'
 import { Splitter } from './Splitter'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitPatchPreview } from './GitPatchPreview'
@@ -93,75 +94,99 @@ const dropdown = compactFilterPicker
 const iconButton =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
 type GitGraphPageDirection = 'replace' | 'append' | 'prepend'
+type GitGraphLayoutPage = GitGraphPage & {
+  layoutLanes?: GraphLaneSlots
+  layoutContinuation?: boolean
+}
 
-const GraphNode = memo(function GraphNode({
-  row,
+const GraphCell = memo(function GraphCell() {
+  return <div data-git-graph-cell aria-hidden="true" className="h-full min-w-0" />
+})
+
+const GraphLayer = memo(function GraphLayer({
+  rows,
   width,
   ascending,
   head,
-  working = false,
+  visibleStart,
+  visibleEnd,
+  showWorkingNode,
   rowHeight = 28,
 }: {
-  row: GraphLayoutRow
+  rows: GraphLayoutRow[]
   width: number
   ascending: boolean
   head: string
-  working?: boolean
+  visibleStart: number
+  visibleEnd: number
+  showWorkingNode: boolean
   rowHeight?: number
 }) {
-  const ROW_HEIGHT = rowHeight
-  const color = working ? 'var(--c-muted)' : gitLaneColor(row.lane)
+  const pathsByRow = useMemo(
+    () => graphRowPathsByRow(rows, ascending, rowHeight),
+    [rows, ascending, rowHeight],
+  )
+  const paths = useMemo(
+    () => graphVisiblePaths(pathsByRow, visibleStart, visibleEnd, rowHeight, showWorkingNode),
+    [pathsByRow, visibleStart, visibleEnd, rowHeight, showWorkingNode],
+  )
+  const visibleNodes = useMemo(() => {
+    const nodes = rows
+      .slice(visibleStart, visibleEnd)
+      .map((row, index) => ({ row, index: visibleStart + index }))
+    if (showWorkingNode && visibleStart === 1 && rows[0]) nodes.unshift({ row: rows[0], index: 0 })
+    return nodes
+  }, [rows, visibleStart, visibleEnd, showWorkingNode])
+  if (!rows.length) return null
+  const height = rows.length * rowHeight
   return (
     <div
       data-git-graph-clip
-      className="min-w-0"
-      style={{ overflowX: 'clip', overflowY: 'visible' }}
+      data-git-graph-layer
+      aria-hidden="true"
+      className="pointer-events-none absolute left-0 top-0 z-0 min-w-0"
+      style={{ width, height, overflow: 'hidden' }}
     >
       <svg
-        data-git-lane={row.lane}
+        data-git-graph
         width={width}
-        height={ROW_HEIGHT}
+        height={height}
         aria-hidden="true"
-        className="overflow-visible"
+        className="block overflow-hidden"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       >
-        <g transform={ascending ? `translate(0 ${ROW_HEIGHT}) scale(1 -1)` : undefined}>
-          {row.incoming ? (
-            <path
-              d={graphIncomingPath(row.lane, ROW_HEIGHT)}
-              stroke={color}
-              strokeWidth="1.5"
-              fill="none"
-            />
-          ) : null}
-          {row.incomingEdges.map((edge, index) => (
-            <path
-              key={`incoming-${index}`}
-              d={graphEdgePath(edge, ROW_HEIGHT)}
-              fill="none"
-              stroke={gitLaneColor(edge.from)}
-              strokeWidth="1.5"
-              strokeDasharray={edge.dashed ? '3 2' : undefined}
-            />
-          ))}
-          {row.edges.map((edge, index) => (
-            <path
-              key={index}
-              d={graphEdgePath(edge, ROW_HEIGHT)}
-              fill="none"
-              stroke={working ? color : gitLaneColor(edge.from)}
-              strokeWidth="1.5"
-              strokeDasharray={edge.dashed ? '3 2' : undefined}
-            />
-          ))}
-          <circle
-            cx={graphLaneX(row.lane)}
-            cy={graphNodeCenterY(ROW_HEIGHT)}
-            r={working || row.commit.sha === head ? 4 : 3}
-            fill={working || row.commit.sha === head ? 'var(--c-bg)' : color}
-            stroke={color}
-            strokeWidth="2"
+        {paths.map((path) => (
+          <path
+            key={path.id}
+            data-git-graph-path={path.id}
+            d={path.d}
+            fill="none"
+            stroke={path.working ? 'var(--c-muted)' : gitLaneColor(path.colorLane)}
+            strokeWidth="1.5"
+            strokeDasharray={path.dashed ? '3 2' : undefined}
           />
-        </g>
+        ))}
+        {visibleNodes.map(({ row, index }) => {
+          const working = row.commit.sha === '*'
+          const color = working ? 'var(--c-muted)' : gitLaneColor(row.colorLane)
+          const isHead = !working && row.commit.sha === head
+          return (
+            <g key={`node-${row.commit.sha}`} data-git-graph-row={row.commit.sha}>
+              <circle
+                data-git-lane={row.lane}
+                data-git-color-lane={row.colorLane}
+                data-git-sha={row.commit.sha}
+                cx={graphLaneX(row.lane)}
+                cy={index * rowHeight + graphNodeCenterY(rowHeight)}
+                r={working || isHead ? 4 : 3}
+                fill={working || isHead ? 'var(--c-bg)' : color}
+                stroke={color}
+                strokeWidth="2"
+              />
+            </g>
+          )
+        })}
       </svg>
     </div>
   )
@@ -234,7 +259,18 @@ export function GitGraphView({
     handoff ? { ...handoff, commits: [], refs: [] } : null,
   )
   const [selected, setSelected] = useState(saved?.selected ?? ''),
-    [pages, setPages] = useState<GitGraphPage[]>(handoff ? [handoff] : [])
+    [pages, setPages] = useState<GitGraphLayoutPage[]>(
+      handoff
+        ? [
+            {
+              ...handoff,
+              layoutLanes:
+                (handoff as GitGraphLayoutPage).layoutLanes ??
+                (handoff.offset === 0 ? [] : undefined),
+            },
+          ]
+        : [],
+    )
   const handoffState = useRef({ signature, pages })
   handoffState.current = { signature, pages }
   const searchInput = useRef<HTMLInputElement>(null)
@@ -351,14 +387,18 @@ export function GitGraphView({
       status.conflicts.length >
       0,
   )
-  const workingCommit: GitGraphCommit = {
-    sha: '*',
-    parents: info?.head ? [info.head] : [],
-    subject: t('git.graph.working'),
-    author: '',
-    email: '',
-    time: 0,
-  }
+  const workingSubject = t('git.graph.working')
+  const workingCommit: GitGraphCommit = useMemo(
+    () => ({
+      sha: '*',
+      parents: info?.head ? [info.head] : [],
+      subject: workingSubject,
+      author: '',
+      email: '',
+      time: 0,
+    }),
+    [info?.head, workingSubject],
+  )
   const searching = Boolean(search.trim())
   const previousCommits = useRef<GitGraphCommit[]>([])
   const commits = useMemo(() => {
@@ -405,40 +445,62 @@ export function GitGraphView({
   const diffLoading = Boolean(visibleFile && selectedDiffKey && diffKey !== selectedDiffKey)
   const firstOffset = pages[0]?.offset ?? 0,
     lastHasMore = pages.at(-1)?.hasMore
+  const baseline = pages[0]?.baseline ?? info?.baseline ?? info?.head ?? ''
+  const layoutBoundaryPage = ascending ? pages.at(-1) : pages[0]
+  const layoutInitialLanes = layoutBoundaryPage?.layoutLanes
+  const layoutContinuation =
+    layoutBoundaryPage?.layoutContinuation ??
+    (ascending
+      ? Boolean(layoutBoundaryPage?.hasMore)
+      : (layoutBoundaryPage?.offset ?? 0) > 0 && layoutInitialLanes === undefined)
   const layout = useMemo(() => {
     const connectWorking =
       hasWorking &&
       !searching &&
       !ascending &&
       pages[0]?.offset === 0 &&
-      commits.some((commit) => commit.sha === info?.head)
-    const baseline = connectWorking ? '*' : (info?.baseline ?? info?.head)
-    return layoutGitGraph(
+      Boolean(
+        info?.head &&
+        (scope === 'branch'
+          ? commits.some((commit) => commit.sha === info.head)
+          : baseline === info.head),
+      )
+    return layoutGitGraphWithState(
       connectWorking ? [workingCommit, ...commits] : commits,
       ascending,
       searching,
-      ascending ? Boolean(pages.at(-1)?.hasMore) : (pages[0]?.offset ?? 0) > 0,
+      layoutContinuation,
+      layoutInitialLanes ?? [],
       baseline,
-    )
+    ).rows
   }, [
     commits,
     firstOffset,
     lastHasMore,
     ascending,
+    layoutInitialLanes,
+    layoutContinuation,
     searching,
+    scope,
     hasWorking,
     info?.baseline,
     info?.head,
+    baseline,
   ])
-  const rows = layout.filter((row) => row.commit.sha !== '*')
-  const workingRow = layout.find((row) => row.commit.sha === '*') ?? {
-    commit: workingCommit,
-    lane: 0,
-    incoming: false,
-    incomingEdges: [],
-    edges: [],
-    width: 1,
-  }
+  const rows = useMemo(() => layout.filter((row) => row.commit.sha !== '*'), [layout])
+  const workingRow = useMemo(
+    () =>
+      layout.find((row) => row.commit.sha === '*') ?? {
+        commit: workingCommit,
+        lane: 0,
+        colorLane: 0,
+        incoming: false,
+        incomingEdges: [],
+        edges: [],
+        width: 1,
+      },
+    [layout, workingCommit],
+  )
   const metadata =
     info && status?.isRepo
       ? {
@@ -554,6 +616,10 @@ export function GitGraphView({
           limit: pageSize,
           snapshot: extending ? (info?.snapshot ?? null) : null,
           light: lightMemory(),
+          includeLayoutSeed:
+            direction === 'replace' ||
+            (!ascending && direction === 'prepend') ||
+            (ascending && direction === 'append'),
         }
         const located = target && target !== '*' ? target : anchor?.sha
         const restored =
@@ -640,6 +706,68 @@ export function GitGraphView({
         }
         if (!page) return
         pageResolved = true
+        const { layoutSeed, ...pageWithoutSeed } = page
+        let layoutPage: GitGraphLayoutPage = pageWithoutSeed
+        const layoutSeedCount = ascending
+          ? Math.max(
+              0,
+              (page.total ?? page.offset + page.commits.length) - page.offset - page.commits.length,
+            )
+          : page.offset
+        const baselineSha = page.baseline ?? info?.baseline ?? info?.head ?? ''
+        if (layoutSeed !== undefined) {
+          const seedCommits = layoutSeed.map((commit) => ({
+            ...commit,
+            subject: '',
+            author: '',
+            email: '',
+            time: 0,
+          }))
+          const seeded = layoutGitGraphWithState(
+            seedCommits,
+            false,
+            Boolean(search.trim()),
+            false,
+            [],
+            baselineSha,
+          )
+          layoutPage = {
+            ...pageWithoutSeed,
+            layoutLanes: seeded.lanes,
+            layoutContinuation: false,
+          }
+        } else if (!ascending && page.offset === 0) {
+          layoutPage = {
+            ...pageWithoutSeed,
+            layoutLanes: [],
+            layoutContinuation: false,
+          }
+        } else if (!ascending && direction === 'append' && pages.length > 0) {
+          const firstPage = pages[0]
+          const initialLanes = firstPage.layoutLanes ?? []
+          const continuation =
+            firstPage.layoutContinuation ??
+            (firstPage.offset > 0 && firstPage.layoutLanes === undefined)
+          const preceding = layoutGitGraphWithState(
+            pages.flatMap((resident) => resident.commits),
+            false,
+            Boolean(search.trim()),
+            continuation,
+            initialLanes,
+            firstPage.baseline ?? info?.baseline ?? info?.head ?? '',
+          )
+          layoutPage = {
+            ...pageWithoutSeed,
+            layoutLanes: preceding.lanes,
+            layoutContinuation: continuation,
+          }
+        } else if (query.includeLayoutSeed) {
+          layoutPage = {
+            ...pageWithoutSeed,
+            layoutLanes: [],
+            layoutContinuation: layoutSeedCount > 0,
+          }
+        }
         if (target) {
           scrollOffset.current = null
           setSelected(target)
@@ -665,15 +793,15 @@ export function GitGraphView({
         loadedQuery.current = querySignature
         presentedSignature.current = signature
         pendingReadRecovery.current = false
-        if (direction === 'replace') setInfo({ ...page, commits: [], refs: [] })
+        if (direction === 'replace') setInfo({ ...pageWithoutSeed, commits: [], refs: [] })
         if (direction === 'prepend')
           pendingPrependRows.current = { rows: page.commits.length, generation: version }
         setPages((current) =>
           direction === 'prepend'
-            ? trimGitGraphPages([page, ...current], 'start')
+            ? trimGitGraphPages([layoutPage, ...current], 'start')
             : direction === 'append'
-              ? trimGitGraphPages([...current, page])
-              : [page],
+              ? trimGitGraphPages([...current, layoutPage])
+              : [layoutPage],
         )
         setSelected(
           (current) =>
@@ -1274,11 +1402,6 @@ export function GitGraphView({
   const menuItems: MenuItem[] = menu
     ? [
         {
-          label: t('git.graph.jump'),
-          onClick: () =>
-            search ? jumpGlobally(menu.commit.sha) : jumpToGitCommit(root, menu.commit.sha),
-        },
-        {
           label: t('git.graph.checkout'),
           disabled: Boolean(busy),
           onClick: () => openAction(menu.commit, 'checkout'),
@@ -1290,16 +1413,19 @@ export function GitGraphView({
         },
         {
           label: t('git.graph.merge'),
+          tone: 'accent',
           disabled: Boolean(busy) || !metadata?.branch,
           onClick: () => openAction(menu.commit, 'merge'),
         },
         {
           label: t('git.graph.rebase'),
+          tone: 'accent',
           disabled: Boolean(busy) || !metadata?.branch,
           onClick: () => openAction(menu.commit, 'rebase'),
         },
         {
           label: t('git.graph.interactive'),
+          tone: 'warning',
           disabled: Boolean(busy) || !metadata?.branch,
           onClick: () => openAction(menu.commit, 'interactive'),
         },
@@ -1327,6 +1453,7 @@ export function GitGraphView({
         },
         {
           label: t('git.graph.pick'),
+          tone: 'success',
           disabled: Boolean(busy),
           onClick: () => openAction(menu.commit, 'cherry-pick'),
         },
@@ -1379,6 +1506,15 @@ export function GitGraphView({
     : []
   const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - 12),
     end = Math.min(rows.length, Math.ceil((viewport.top + viewport.height) / ROW_HEIGHT) + 12)
+  const renderWorking = hasWorking && !search
+  const visibleRows = useMemo(() => rows.slice(start, end), [rows, start, end])
+  const layoutHasWorking = layout.some((row) => row.commit.sha === '*')
+  const graphRows = useMemo(
+    () => (renderWorking && !layoutHasWorking ? [workingRow, ...layout] : layout),
+    [layout, layoutHasWorking, renderWorking, workingRow],
+  )
+  const graphVisibleStart = start + (renderWorking ? 1 : 0)
+  const graphVisibleEnd = end + (renderWorking ? 1 : 0)
   const graphWidth = graphColumnWidthForLanes(Math.max(1, ...rows.map((row) => row.width)))
   const columns = columnWidths
     ? columnWidths
@@ -1814,9 +1950,15 @@ export function GitGraphView({
           >
             <div
               ref={header}
-              className="sticky top-0 z-10 grid h-7 items-center border-b border-line-soft bg-panel text-2xs font-semibold text-muted"
+              data-git-graph-header
+              className="git-history-graph-header sticky top-0 z-30 isolate grid h-7 items-center border-b border-line-soft bg-panel text-2xs font-semibold text-muted"
               role="row"
-              style={{ gridTemplateColumns: columns }}
+              style={{
+                gridTemplateColumns: columns,
+                isolation: 'isolate',
+                zIndex: 30,
+                backgroundColor: 'var(--c-panel)',
+              }}
             >
               {[
                 t('git.graph.graph'),
@@ -1891,118 +2033,120 @@ export function GitGraphView({
                 </span>
               ))}
             </div>
-            {hasWorking && !search ? (
-              <div
-                className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`}
-                style={{ gridTemplateColumns: columns, height: ROW_HEIGHT }}
-                onClick={() => {
-                  setSelected('*')
-                  const workingFiles = [
-                    ...status!.staged,
-                    ...status!.changes,
-                    ...status!.untracked,
-                    ...status!.conflicts,
-                  ].filter(
-                    (file, index, files) =>
-                      files.findIndex((other) => other.path === file.path) === index,
-                  )
-                  setFiles(workingFiles)
-                  setFilesKey('*')
-                  setFile(workingFiles[0]?.path ?? '')
-                }}
-              >
-                <GraphNode
-                  row={workingRow}
-                  rowHeight={ROW_HEIGHT}
-                  width={columnWidths?.[0] ?? graphWidth}
-                  ascending={false}
-                  head={metadata?.head ?? ''}
-                  working
-                />
-                <span className="font-semibold">{workingCommit.subject}</span>
-              </div>
-            ) : null}
-            <div className="relative" style={{ height: rows.length * ROW_HEIGHT }}>
-              <div className="absolute inset-x-0" style={{ top: start * ROW_HEIGHT }}>
-                {rows.slice(start, end).map((row) => (
-                  <div
-                    key={row.commit.sha}
-                    role="row"
-                    aria-selected={selected === row.commit.sha}
-                    tabIndex={0}
-                    className={`grid h-7 cursor-pointer items-center text-xs ${selected === row.commit.sha ? 'bg-row-selected text-fg' : 'text-fg/90 hover:bg-hover'} ${row.commit.sha === metadata?.head ? 'font-semibold' : ''}`}
-                    style={{ gridTemplateColumns: columns, height: ROW_HEIGHT }}
-                    onClick={() =>
-                      search ? jumpGlobally(row.commit.sha) : setSelected(row.commit.sha)
-                    }
-                    onDoubleClick={() => openAction(row.commit, 'checkout')}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') setSelected(row.commit.sha)
-                    }}
-                    onContextMenu={(event) => {
-                      event.preventDefault()
-                      setSelected(row.commit.sha)
-                      const shownLabels = [
-                        ...event.currentTarget.querySelectorAll<HTMLElement>('[data-ref-kind]'),
-                      ]
-                        .map((label) => label.title)
-                        .filter(Boolean)
-                      setMenu({
-                        x: event.clientX,
-                        y: event.clientY,
-                        commit: row.commit,
-                        shownLabels,
-                      })
-                    }}
-                  >
-                    <GraphNode
-                      row={row}
-                      rowHeight={ROW_HEIGHT}
-                      width={columnWidths?.[0] ?? graphWidth}
-                      ascending={ascending}
-                      head={metadata?.head ?? ''}
-                    />
-                    <div className="flex min-w-0 items-center gap-1 overflow-hidden pr-2">
-                      {refs.get(row.commit.sha)?.length || row.commit.sha === metadata?.head ? (
-                        <GitRefBadges
-                          refs={refs.get(row.commit.sha) ?? []}
-                          lane={row.lane}
-                          laneForeground={laneForegrounds[row.lane % 4]}
-                          sources={sources}
-                          head={row.commit.sha === metadata?.head}
-                          branch={metadata?.branch ?? ''}
-                          onMore={(anchor, omitted) => {
-                            const rect = anchor.getBoundingClientRect()
-                            setExtraRefs({
-                              x: rect.left,
-                              y: rect.bottom + 4,
-                              sha: row.commit.sha,
-                              anchor,
-                              names: omitted.map((ref) => ref.name),
-                            })
-                          }}
-                        />
-                      ) : null}
-                      <span className="min-w-[10%] flex-1 truncate" title={row.commit.subject}>
-                        {row.commit.subject}
+            <div
+              className="relative"
+              style={{ height: (renderWorking ? ROW_HEIGHT : 0) + rows.length * ROW_HEIGHT }}
+            >
+              {renderWorking ? (
+                <div
+                  className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`}
+                  style={{ gridTemplateColumns: columns, height: ROW_HEIGHT }}
+                  onClick={() => {
+                    setSelected('*')
+                    const workingFiles = [
+                      ...status!.staged,
+                      ...status!.changes,
+                      ...status!.untracked,
+                      ...status!.conflicts,
+                    ].filter(
+                      (file, index, files) =>
+                        files.findIndex((other) => other.path === file.path) === index,
+                    )
+                    setFiles(workingFiles)
+                    setFilesKey('*')
+                    setFile(workingFiles[0]?.path ?? '')
+                  }}
+                >
+                  <GraphCell />
+                  <span className="font-semibold">{workingCommit.subject}</span>
+                </div>
+              ) : null}
+              <div className="relative" style={{ height: rows.length * ROW_HEIGHT }}>
+                <div className="absolute inset-x-0" style={{ top: start * ROW_HEIGHT }}>
+                  {visibleRows.map((row) => (
+                    <div
+                      key={row.commit.sha}
+                      role="row"
+                      aria-selected={selected === row.commit.sha}
+                      tabIndex={0}
+                      className={`grid h-7 cursor-pointer items-center text-xs ${selected === row.commit.sha ? 'bg-row-selected text-fg' : 'text-fg/90 hover:bg-hover'} ${row.commit.sha === metadata?.head ? 'font-semibold' : ''}`}
+                      style={{ gridTemplateColumns: columns, height: ROW_HEIGHT }}
+                      onClick={() =>
+                        search ? jumpGlobally(row.commit.sha) : setSelected(row.commit.sha)
+                      }
+                      onDoubleClick={() => openAction(row.commit, 'checkout')}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') setSelected(row.commit.sha)
+                      }}
+                      onContextMenu={(event) => {
+                        event.preventDefault()
+                        setSelected(row.commit.sha)
+                        const shownLabels = [
+                          ...event.currentTarget.querySelectorAll<HTMLElement>('[data-ref-kind]'),
+                        ]
+                          .map((label) => label.title)
+                          .filter(Boolean)
+                        setMenu({
+                          x: event.clientX,
+                          y: event.clientY,
+                          commit: row.commit,
+                          shownLabels,
+                        })
+                      }}
+                    >
+                      <GraphCell />
+                      <div className="flex min-w-0 items-center gap-1 overflow-hidden pr-2">
+                        {refs.get(row.commit.sha)?.length || row.commit.sha === metadata?.head ? (
+                          <GitRefBadges
+                            refs={refs.get(row.commit.sha) ?? []}
+                            lane={row.colorLane}
+                            laneForeground={laneForegrounds[row.colorLane % gitLaneKeys.length]}
+                            sources={sources}
+                            head={row.commit.sha === metadata?.head}
+                            branch={metadata?.branch ?? ''}
+                            onMore={(anchor, omitted) => {
+                              const rect = anchor.getBoundingClientRect()
+                              setExtraRefs({
+                                x: rect.left,
+                                y: rect.bottom + 4,
+                                sha: row.commit.sha,
+                                anchor,
+                                names: omitted.map((ref) => ref.name),
+                              })
+                            }}
+                          />
+                        ) : null}
+                        <span className="min-w-[10%] flex-1 truncate" title={row.commit.subject}>
+                          {row.commit.subject}
+                        </span>
+                      </div>
+                      <span className="truncate px-2 font-mono text-muted">
+                        {row.commit.sha.slice(0, 8)}
+                      </span>
+                      <span
+                        className={`truncate px-2 ${identityEmail && row.commit.email.trim().toLowerCase() === identityEmail ? 'text-accent font-medium' : ''}`}
+                        title={`${row.commit.author} <${row.commit.email}>`}
+                      >
+                        {row.commit.author}{' '}
+                        <span className="text-muted">&lt;{row.commit.email}&gt;</span>
+                      </span>
+                      <span className="truncate px-2 text-muted" title={date(row.commit.time)}>
+                        {shortDate(row.commit.time)}
                       </span>
                     </div>
-                    <span className="truncate px-2 font-mono text-muted">
-                      {row.commit.sha.slice(0, 8)}
-                    </span>
-                    <span
-                      className={`truncate px-2 ${identityEmail && row.commit.email.trim().toLowerCase() === identityEmail ? 'text-accent font-medium' : ''}`}
-                      title={`${row.commit.author} <${row.commit.email}>`}
-                    >
-                      {row.commit.author}{' '}
-                      <span className="text-muted">&lt;{row.commit.email}&gt;</span>
-                    </span>
-                    <span className="truncate px-2 text-muted" title={date(row.commit.time)}>
-                      {shortDate(row.commit.time)}
-                    </span>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
+              <GraphLayer
+                rows={graphRows}
+                width={columnWidths?.[0] ?? graphWidth}
+                ascending={ascending}
+                head={metadata?.head ?? ''}
+                visibleStart={graphVisibleStart}
+                visibleEnd={graphVisibleEnd}
+                showWorkingNode={renderWorking}
+                rowHeight={ROW_HEIGHT}
+              />
             </div>
             {error ? (
               <div className="p-4 text-xs text-danger">{error}</div>

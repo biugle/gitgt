@@ -180,10 +180,12 @@ export type GitGraphQuery = {
   limit: number
   snapshot: string | null
   light: boolean
+  includeLayoutSeed?: boolean
 }
 export type GitGraphPage = {
   sources?: string[]
   commits: GitGraphCommit[]
+  layoutSeed?: Pick<GitGraphCommit, 'sha' | 'parents'>[]
   refs: GitGraphRef[]
   head: string
   branch: string
@@ -251,6 +253,18 @@ export type GitTag = {
   kind: 'local' | 'remote'
   remote?: string | null
 }
+export type GitTagSyncChange = { name: string; action: 'added' | 'updated' | 'removed' }
+export type GitTagSyncPreview = {
+  remote: string
+  fingerprint: string
+  localCount: number
+  remoteCount: number
+  added: number
+  updated: number
+  removed: number
+  changes: GitTagSyncChange[]
+  omitted: GitTagSyncChange[]
+}
 export type GitAction = { id: string; name: string; command: string }
 export type GitActions = { revision: string; actions: GitAction[] }
 export type GitCleanupKind = 'stashes' | 'tags' | 'branches'
@@ -258,6 +272,7 @@ export type GitCleanupPreview = {
   kind: GitCleanupKind
   count: number
   names: string[]
+  omittedNames: string[]
   protected: string[]
   unmerged: number
   force: boolean
@@ -762,6 +777,14 @@ export const api = {
       sourceFilter,
       light,
     }),
+  gitTagSyncPreview: (root: string, remote: string, expectedUrl: string, requestId: string) =>
+    invoke<GitTagSyncPreview>('git_tag_sync_preview', { root, remote, expectedUrl, requestId }),
+  gitTagSyncExecute: (
+    root: string,
+    remote: string,
+    expectedUrl: string,
+    expectedFingerprint: string,
+  ) => invoke<string>('git_tag_sync_execute', { root, remote, expectedUrl, expectedFingerprint }),
   gitCreateTag: (
     root: string,
     name: string,
@@ -893,6 +916,8 @@ export const api = {
   gitForcePush: (root: string) => invoke<string>('git_force_push', { root }),
   gitFetchBranch: (root: string, target: GitBranchTarget) =>
     invoke<string>('git_fetch_branch', { root, target }),
+  gitPullBranch: (root: string, target: GitBranchTarget) =>
+    invoke<string>('git_pull_branch', { root, target }),
   gitRenameBranch: (root: string, target: GitBranchTarget, name: string) =>
     invoke<string>('git_rename_branch', { root, target, name }),
   gitDeleteBranch: (root: string, target: GitBranchTarget, deleteRemote: boolean, force: boolean) =>

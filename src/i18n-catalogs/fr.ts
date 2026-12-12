@@ -142,4 +142,5 @@ export const catalog = {
   更新日志: 'Historique des versions',
   暂无更新日志: 'Aucune note de version',
   原生进程内存: 'RSS du processus natif · hors processus WebView',
+  双击刷新内存: 'Double-cliquez pour actualiser l’utilisation de la mémoire',
 } as const

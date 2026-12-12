@@ -4,6 +4,7 @@ export type BranchMenuTarget = {
   name: string
   kind: 'local' | 'remote'
   current?: boolean
+  upstream?: string
 }
 
 export type BranchMenuLabels = {
@@ -15,6 +16,7 @@ export type BranchMenuLabels = {
   merge: string
   rebase: string
   fetch: string
+  pull?: string
   delete: string
 }
 
@@ -31,6 +33,9 @@ export function branchContextMenuItems<T extends BranchMenuTarget>({
   onMerge,
   onRebase,
   onFetch,
+  onPull,
+  showFetch = true,
+  showPull = false,
   canDelete,
   onDelete,
 }: {
@@ -45,12 +50,25 @@ export function branchContextMenuItems<T extends BranchMenuTarget>({
   onMerge: (branch: T) => void
   onRebase: (branch: T) => void
   onFetch: (branch: T) => void
+  onPull?: (branch: T) => void
+  showFetch?: boolean
+  showPull?: boolean
   canDelete?: (branch: T) => boolean
   onDelete: (branch: T) => void
 }): MenuItem[] {
   const current = Boolean(branch.current)
   return [
     { label: labels.jump, onClick: () => onJump(branch) },
+    ...(showPull
+      ? [
+          {
+            label: labels.pull ?? labels.fetch,
+            tone: 'accent' as const,
+            disabled: busy || branch.kind !== 'local' || !branch.upstream,
+            onClick: () => onPull?.(branch),
+          },
+        ]
+      : []),
     {
       label: labels.checkout,
       disabled: busy || current,
@@ -70,19 +88,25 @@ export function branchContextMenuItems<T extends BranchMenuTarget>({
     },
     {
       label: labels.merge,
+      tone: 'accent',
       disabled: busy || current,
       onClick: () => onMerge(branch),
     },
     {
       label: labels.rebase,
+      tone: 'accent',
       disabled: busy || current,
       onClick: () => onRebase(branch),
     },
-    {
-      label: labels.fetch,
-      disabled: busy || branch.kind !== 'remote',
-      onClick: () => onFetch(branch),
-    },
+    ...(showFetch
+      ? [
+          {
+            label: labels.fetch,
+            disabled: busy || branch.kind !== 'remote',
+            onClick: () => onFetch(branch),
+          },
+        ]
+      : []),
     { type: 'separator' },
     {
       label: labels.delete,

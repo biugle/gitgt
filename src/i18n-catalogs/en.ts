@@ -142,4 +142,5 @@ export const catalog = {
   更新日志: 'Changelog',
   暂无更新日志: 'No release notes yet',
   原生进程内存: 'Native process RSS · excludes WebView helpers',
+  双击刷新内存: 'Double-click to refresh memory',
 } as const

@@ -77,6 +77,43 @@ it('reads every 30 seconds only in foreground and resumes on interaction without
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it('refreshes the memory readout on double-click and exposes an equivalent keyboard action', async () => {
+  vi.useFakeTimers()
+  memory
+    .mockResolvedValueOnce(1048576)
+    .mockResolvedValueOnce(2097152)
+    .mockResolvedValueOnce(3145728)
+  const root = document.createElement('div'),
+    controller = new AbortController()
+  root.innerHTML = '<span data-memory></span>'
+  document.body.append(root)
+  installRuntimeStatus(controller.signal, root)
+  const readout = root.querySelector<HTMLElement>('[data-memory]')!
+
+  await vi.advanceTimersByTimeAsync(0)
+  expect(readout.textContent).toBe('1.0 MB')
+  expect(readout.getAttribute('role')).toBe('button')
+  expect(readout.tabIndex).toBe(0)
+  expect(readout.getAttribute('aria-label')).toContain('Double-click')
+  expect(readout.title).toContain('Native process RSS')
+
+  readout.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(memory).toHaveBeenCalledTimes(2)
+  expect(readout.textContent).toBe('2.0 MB')
+
+  const keyboard = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+  readout.dispatchEvent(keyboard)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(keyboard.defaultPrevented).toBe(true)
+  expect(memory).toHaveBeenCalledTimes(3)
+  expect(readout.textContent).toBe('3.0 MB')
+
+  controller.abort()
+  expect(readout.hasAttribute('role')).toBe(false)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
 it('never overlaps a pending sample or re-arms it after backgrounding', async () => {
   vi.useFakeTimers()
   let finish!: (bytes: number) => void

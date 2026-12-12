@@ -10,16 +10,43 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
-The latest local source gate on 2026-12-10 (v0.1.9 working tree) passed formatting, both TypeScript
-projects, 95 frontend suites / 358 tests, 37 script tests, runtime contracts, Rust formatting/check,
-208 native tests, and desktop and website builds; six existing opt-in native cases remained ignored.
-Desktop startup/total gzip measured 33,291 / 39,936 and 420,555 / 524,288 bytes. Website JS/CSS was
-43,572 / 49,152 bytes and the six reviewed screenshots were 514,234 / 1,048,576 bytes. Vite emitted
-non-blocking chunk-size and native-config-loader advisories; configured budgets passed. The native
+The 2026-12-12 local source gate (v0.1.9 working tree) passed formatting, both TypeScript projects,
+96 frontend suites / 391 tests, 37 script tests, runtime contracts, Rust formatting/check, and 212
+native tests; six existing opt-in native cases remained ignored. The graph suite includes a 1000-commit
+repeated-merge history. Palette regression covers all 21 bundled themes, four custom
+light/dark/mid-tone backgrounds, all twelve lane colors, branch-label foreground contrast, neutral tag
+badges, and independent ahead/behind markers. Desktop startup/total gzip measured 34,518 / 39,936 and
+428,692 / 524,288 bytes. Website JS/CSS was 43,672 / 49,152 bytes and the refreshed six Demo
+screenshots were 484,630 / 1,048,576 bytes. Vite emitted non-blocking chunk-size and native-config-loader
+advisories; Rust reported two `dead_code` warnings for `AppState::tab_owner` and
+`window_activation::window_for_project`. All configured budgets passed.
+
+The 2026-12-11 local source gate on v0.1.9 passed formatting, both TypeScript
+projects, 96 frontend suites / 387 tests, 37 script tests, runtime contracts, Rust formatting/check,
+211 native tests, and desktop and website builds; six opt-in native cases remained ignored. The graph
+layout suite includes a 1000-commit repeated-merge history. Palette regression covers all 21 bundled
+themes, four custom light/dark/mid-tone backgrounds, all twelve lane colors, branch-label foreground
+contrast, neutral tag badges, and independent ahead/behind markers. Desktop startup/total gzip measured
+34,522 / 39,936 and 428,425 / 524,288 bytes. Website JS/CSS was 43,672 / 49,152 bytes and the six
+reviewed screenshots were 514,234 / 1,048,576 bytes. Vite emitted non-blocking chunk-size and
+native-config-loader advisories; configured budgets passed. The unused-code report initially found
+one internal-only exported type; its export was removed and the follow-up report was clean.
+
+The 2026-12-10 macOS source-Dev review compared SourceTree and GitGT on the same repository and merge
+row with all branches, remote branches, tags and newest-first order visible. After restarting Dev from
+source, the sticky graph header stayed opaque above the lines while scrolling, lane continuations
+remained connected across rows, and SHA search/selection returned to the full history. On 2026-12-11,
+SourceTree was refreshed before comparing its All Branches / Show Remote Branches / Date Order view.
+The first 1000 commit SHAs matched the GitGT All query with remote branches and tags enabled (zero
+sequence differences). Passing those real commits and parent SHAs through the graph layout produced
+1001 rows including the leading `*`, kept the working marker and HEAD on lane 0, validated 1054 parent
+edges, and kept all 23,683 row-local path segments within one 28 CSS px row; 234 segments were real
+lane-change curves. The actual SourceTree view was visually inspected at the leading working-tree row
+and a dense merge viewport within this range. This was a complete row-order/topology check with visual
+viewport samples, not a pixel comparison of every row. The native
 command-history regression verifies the configured shared 99-entry cap. Rebase UI regression covers
-the stacked current/base layout and full-name tooltip targets. The post-gate macOS Dev source restart
-kept the native app and Vite server running, and the local Dev URL returned HTTP 200. Five large-history
-cases and OpenPGP acceptance remain outside the ordinary gate. The 0.1.5 acceptance
+the stacked current/base layout and full-name tooltip targets. Five large-history cases and OpenPGP
+acceptance remain outside the ordinary gate. The 0.1.5 acceptance
 separately passed all five on a synthetic 1000-commit / 5002-ref / 2001-tag fixture and passed OpenPGP
 signing in an isolated temporary keyring. The first-release regression also reran all five successfully
 against an isolated 7438-ref / 1951-tag copy, without mutating the source repository. Private raw logs
@@ -32,10 +59,10 @@ six extra cases were not counted among its 180 passing native tests.
 
 | Resource                      | Measured bytes | Approved ceiling |
 | ----------------------------- | -------------: | ---------------: |
-| Desktop startup JS/CSS gzip   |         33,295 |           39,936 |
-| Complete desktop JS/CSS gzip  |        418,048 |          524,288 |
-| Website JS/CSS gzip           |         43,572 |           49,152 |
-| Six reviewed Demo screenshots |        514,234 |        1,048,576 |
+| Desktop startup JS/CSS gzip   |         34,518 |           39,936 |
+| Complete desktop JS/CSS gzip  |        428,692 |          524,288 |
+| Website JS/CSS gzip           |         43,672 |           49,152 |
+| Six reviewed Demo screenshots |        484,630 |        1,048,576 |
 
 These are compressed resource sizes, not process memory measurements. Re-run the production gate
 for the exact release commit; CI runs it on every release target before publication.
@@ -165,6 +192,22 @@ The independent website exercised desktop/mobile and light/dark layouts, English
 actual Demo screenshots, looping previous/next navigation, retained zoom and one active image. The
 unpublished state stayed honest, and resize-burst regression passed without console warnings. Screenshot
 capture and encoding do not alter UI contents; only reviewed Demo WebP images enter source.
+
+On 2026-12-12, the isolated `GitGT Demo` v0.1.9 application was restarted, reopened the Demo project,
+and loaded the first 200 history rows. The visible graph puts uncommitted changes before HEAD, keeps
+the main path on lane 0, shows parallel branches and their refs, and retains the ahead marker. The
+All branches menu exposed only Delete other local branches; the Tag menu exposed Sync tags; a tracked
+non-current branch exposed the accent Pull action immediately after Jump to commit. The native Git
+menu showed Refresh first, grouped Stash actions, and Reset previous commit before Reset All. No Pull
+or tag synchronization was run because the Demo origin is deliberately `example.invalid`; native tests
+exercise those mutations against isolated local remotes.
+
+Two post-restart footer samples reported 69.2 MB and 66.6 MB native-process RSS while the history view
+was loaded. A nearby `ps` sample measured the native process at 67,248 KiB; the three WebKit XPC
+processes launched with the Demo measured 27,424 KiB (GPU), 60,192 KiB (Web Content) and 12,336 KiB
+(Networking). Their raw RSS sum is 167,200 KiB (about 163 MiB) and can double-count shared pages, so it
+is not a unique physical-memory total. `vmmap` reported a 28.3 MB native-process physical footprint.
+This is a short post-restart idle sample, not a frame-time benchmark or a leak guarantee.
 
 ## Local macOS packages
 
@@ -753,3 +796,42 @@ detail-label styling and copying all detail refs separately from only the visibl
 Dock right-click menu, native tooltip appearance and actual window activation still need interactive
 acceptance; no automated Dock GUI run is claimed. The dev app was restarted with isolated development
 identity/settings after the source gate; the already-running packaged app was left untouched.
+
+## Graph fan-in and menu follow-up — 2026-12-11
+
+The focused graph-layout, title-menu and sidebar tests passed 44/44. The graph suite checks aligned fan-in
+control points in both date directions and all three row heights, preserves separate source lanes/colors and
+real parent-node arrivals, and includes a synthetic 1000-commit repeated-merge viewport-path case.
+
+The complete sequential `corepack pnpm verify` passed: 96 frontend suites / 387 tests, 37 script tests,
+runtime contracts, Rust formatting/checks and 211 native tests passed; six opt-in acceptance cases remain
+ignored. Desktop startup JS/CSS gzip measured 34,521 / 39,936 bytes and total runtime JS/CSS 428,382 /
+524,288 bytes. Website JS/CSS measured 43,672 / 49,152 bytes and reviewed screenshots 514,234 /
+1,048,576 bytes. The Rust check reported two existing dead-code warnings; the website build reported its
+existing Vite native-config compatibility warnings and completed successfully.
+
+For macOS visual comparison, SourceTree and GitGT Dev were open on the user's `ds-web` history with the
+same selected commit (`f3fb43b8`) and All Branches view. The visible merge region was compared directly.
+SourceTree reported a 100-row loaded table and GitGT showed its 0–200 page; this confirms a matching
+visible segment, not a manual visual walk through 1000 rows. The 1000-row result above is a synthetic
+layout/viewport regression, not a claim that 1000 real SourceTree viewports were visually aligned.
+
+After packaging and restarting the current macOS Dev bundle, the running executable resolved to
+`src-tauri/target/development/release/bundle/macos/GitGT Dev.app/Contents/MacOS/gitgt`. SourceTree and
+GitGT were compared on `ds-web` with All Branches, remote branches and tags visible, and newest-first
+date order. At `d862234d`, both showed the merge node on lane 7 of 8, with the first parent continuing
+on lane 7 and the existing second-parent path entering from lane 0. At `dec46763` (the 409th displayed
+row including the leading working-tree row), both showed the merge node on lane 3 of 25; its parents
+were `4c70865e` and `b9400309`, routed to lanes 3 and 0 respectively. The commit IDs and parent IDs
+matched in both applications, and the 25-lane graph span matched the SourceTree viewport. This
+confirms the rebuilt app is active and the reused-parent-lane correction is visible in a real merge.
+
+The updated layout was also run against the first 1000 real `ds-web` commits from the same
+date-ordered All Branches ref query. It produced 1001 rows including the working-tree marker, kept
+both `*` and HEAD on lane 0, and checked 1054 in-range parent edges with zero unreachable arrivals;
+28 parent commits fall outside this 1000-commit input range. Its 23,073 row paths all stayed
+within one 28 CSS px row, including 451 lane-change curves. These geometry counts supersede the
+earlier layout counts above, which were measured before the current parent-lane reuse iteration.
+SourceTree's first-1000 SHA sequence comparison remains the 2026-12-11 check recorded above; this
+restart added a direct visual comparison at the two real merge viewports, not a pixel-by-pixel walk of
+all 1000 rows.

@@ -9,15 +9,16 @@ use crate::{
     state::AppState,
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
-    collections::{HashMap, HashSet},
-    io::{BufReader, Error as IoError, ErrorKind as IoErrorKind},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    io::{BufReader, Error as IoError, ErrorKind as IoErrorKind, Read},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
 };
-use tauri::{State, Window};
+use tauri::{AppHandle, Emitter, State, Window};
 
 fn validate_stream_sha(sha: &str) -> std::io::Result<()> {
     if matches!(sha.len(), 40 | 64) && sha.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -44,6 +45,289 @@ pub struct GitTag {
 pub struct TagPage {
     tags: Vec<GitTag>,
     has_more: bool,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagSyncChange {
+    pub name: String,
+    pub action: String,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagSyncPreview {
+    pub remote: String,
+    pub fingerprint: String,
+    pub local_count: usize,
+    pub remote_count: usize,
+    pub added: usize,
+    pub updated: usize,
+    pub removed: usize,
+    pub changes: Vec<TagSyncChange>,
+    pub omitted: Vec<TagSyncChange>,
+}
+
+fn tag_sync_remote_url(root: &str, remote: &str, expected_url: &str) -> AppResult<()> {
+    if remote.is_empty() || remote.len() > 256 || expected_url.len() > 4096 {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let remotes = super::git_config::remotes(root)?;
+    let selected = remotes
+        .iter()
+        .find(|item| item.name == remote)
+        .ok_or_else(|| AppError::c("git.unknownRemote"))?;
+    if selected.url != expected_url {
+        return Err(AppError::c("git.tagSyncRemoteChanged"));
+    }
+    Ok(())
+}
+
+fn read_tag_map(
+    root: &str,
+    remote: Option<&str>,
+    byte_limit: usize,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<(BTreeMap<String, String>, usize)> {
+    let args = match remote {
+        Some(remote) => strings(&["ls-remote", "--tags", "--refs", "--", remote]),
+        None => strings(&[
+            "for-each-ref",
+            "--sort=refname",
+            "--format=%(refname:strip=2)%00%(objectname)",
+            "refs/tags/",
+        ]),
+    };
+    let mut command = git::git_cmd(root);
+    command.args(&args);
+    let done = Arc::new(AtomicBool::new(false));
+    let finish = done.clone();
+    let overflow = Arc::new(AtomicBool::new(false));
+    let too_large = overflow.clone();
+    let prefix = remote.map(|_| "refs/tags/");
+    let result = stream(
+        &mut command,
+        root,
+        &args,
+        cancel,
+        None,
+        limits().operation_timeout_seconds,
+        done,
+        move |stdout| {
+            let mut reader = BufReader::new(stdout);
+            let mut tags = BTreeMap::new();
+            let mut bytes = 0usize;
+            while let Some(line) = record(&mut reader, b'\n', 32 * 1024)? {
+                bytes = bytes.saturating_add(line.len());
+                if bytes > byte_limit || tags.len() >= limits().normal.refs {
+                    too_large.store(true, Ordering::Relaxed);
+                    finish.store(true, Ordering::Relaxed);
+                    break;
+                }
+                let text = String::from_utf8_lossy(&line);
+                let (sha, name) = if let Some(prefix) = prefix {
+                    let Some((sha, reference)) = text.trim_end().split_once('\t') else {
+                        continue;
+                    };
+                    let Some(name) = reference.strip_prefix(prefix) else {
+                        continue;
+                    };
+                    (sha, name)
+                } else {
+                    let Some((name, sha)) = text.trim_end().split_once('\0') else {
+                        continue;
+                    };
+                    (sha, name)
+                };
+                if name.is_empty() || name.len() > 1024 || name.chars().any(char::is_control) {
+                    return Err(IoError::new(IoErrorKind::InvalidData, "invalid tag name"));
+                }
+                validate_stream_sha(sha)?;
+                if tags.insert(name.to_owned(), sha.to_owned()).is_some() {
+                    return Err(IoError::new(
+                        IoErrorKind::InvalidData,
+                        "duplicate tag reference",
+                    ));
+                }
+            }
+            Ok((tags, bytes))
+        },
+    )?;
+    if overflow.load(Ordering::Relaxed) {
+        return Err(AppError::c("git.outputLimit"));
+    }
+    Ok(result)
+}
+
+fn tag_sync_preview(
+    root: &str,
+    remote: &str,
+    expected_url: &str,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<TagSyncPreview> {
+    let (local, remote_tags, fingerprint) = tag_sync_snapshot(root, remote, expected_url, cancel)?;
+    let names = local
+        .keys()
+        .chain(remote_tags.keys())
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    let mut added = 0;
+    let mut updated = 0;
+    let mut removed = 0;
+    let mut changes = Vec::new();
+    let mut omitted = Vec::new();
+    for name in names {
+        let action = match (local.get(&name), remote_tags.get(&name)) {
+            (None, Some(_)) => {
+                added += 1;
+                "added"
+            }
+            (Some(local), Some(remote)) if local != remote => {
+                updated += 1;
+                "updated"
+            }
+            (Some(_), None) => {
+                removed += 1;
+                "removed"
+            }
+            _ => continue,
+        };
+        let item = TagSyncChange {
+            name,
+            action: action.into(),
+        };
+        if changes.len() < 100 {
+            changes.push(item);
+        } else {
+            omitted.push(item);
+        }
+    }
+    Ok(TagSyncPreview {
+        remote: remote.into(),
+        fingerprint,
+        local_count: local.len(),
+        remote_count: remote_tags.len(),
+        added,
+        updated,
+        removed,
+        changes,
+        omitted,
+    })
+}
+
+fn tag_sync_snapshot(
+    root: &str,
+    remote: &str,
+    expected_url: &str,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<(BTreeMap<String, String>, BTreeMap<String, String>, String)> {
+    git::require_work_repo(root)?;
+    tag_sync_remote_url(root, remote, expected_url)?;
+    let (local, local_bytes) = read_tag_map(root, None, limits().structured_bytes, cancel)?;
+    let (remote_tags, _) = read_tag_map(
+        root,
+        Some(remote),
+        limits().structured_bytes.saturating_sub(local_bytes),
+        cancel,
+    )?;
+    let mut hash = Sha256::new();
+    hash.update(b"gitgt-tag-sync-v1\0");
+    for (kind, tags) in [
+        (b"local".as_slice(), &local),
+        (b"remote".as_slice(), &remote_tags),
+    ] {
+        hash.update(kind);
+        hash.update([0]);
+        for (name, sha) in tags {
+            hash.update((name.len() as u64).to_be_bytes());
+            hash.update(name.as_bytes());
+            hash.update(sha.as_bytes());
+        }
+    }
+    Ok((local, remote_tags, format!("{:x}", hash.finalize())))
+}
+
+#[tauri::command(async)]
+pub fn git_tag_sync_preview(
+    state: State<'_, AppState>,
+    window: Window,
+    root: String,
+    remote: String,
+    expected_url: String,
+    request_id: String,
+) -> AppResult<TagSyncPreview> {
+    let root = state.authorize(&root)?.to_string_lossy().into_owned();
+    let guard = read_job(&state, &window, &root, &request_id)?;
+    tag_sync_preview(&root, &remote, &expected_url, Some(&guard.job.cancel))
+}
+
+fn sync_tags(
+    root: &str,
+    remote: &str,
+    expected_url: &str,
+    expected_fingerprint: &str,
+) -> AppResult<String> {
+    if expected_fingerprint.len() != 64
+        || !expected_fingerprint
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let (_, _, fingerprint) = tag_sync_snapshot(root, remote, expected_url, None)?;
+    if fingerprint != expected_fingerprint {
+        return Err(AppError::c("git.tagSyncChanged"));
+    }
+    let refspec = "+refs/tags/*:refs/tags/*";
+    let args = strings(&[
+        "fetch",
+        "--no-tags",
+        "--prune",
+        "--force",
+        "--",
+        remote,
+        refspec,
+    ]);
+    let mut command = git::git_cmd(root);
+    command.args(&args);
+    let cap = limits().mutation_log_bytes;
+    let output = stream(
+        &mut command,
+        root,
+        &args,
+        None,
+        None,
+        limits().operation_timeout_seconds,
+        Arc::new(AtomicBool::new(false)),
+        move |mut stdout| {
+            let mut output = Vec::with_capacity(cap.min(64 * 1024));
+            let mut buffer = [0u8; 8192];
+            loop {
+                let count = stdout.read(&mut buffer)?;
+                if count == 0 {
+                    break;
+                }
+                let remaining = cap.saturating_sub(output.len());
+                output.extend_from_slice(&buffer[..count.min(remaining)]);
+            }
+            Ok(output)
+        },
+    )?;
+    Ok(String::from_utf8_lossy(&output).into_owned())
+}
+
+#[tauri::command(async)]
+pub fn git_tag_sync_execute(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+    remote: String,
+    expected_url: String,
+    expected_fingerprint: String,
+) -> AppResult<String> {
+    let _write = crate::state::begin_git_write()?;
+    let root = state.authorize(&root)?.to_string_lossy().into_owned();
+    let output = sync_tags(&root, &remote, &expected_url, &expected_fingerprint)?;
+    let _ = app.emit("git:refs-changed", ());
+    Ok(output)
 }
 fn local_page(
     root: &str,
@@ -708,6 +992,126 @@ fn tag_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tag_sync_mirrors_selected_remote_tags_without_changing_remote_or_branches() {
+        use super::super::git_test_repo::TestRepo;
+        let remote = TestRepo::new();
+        remote.write("base", "remote base");
+        let remote_head = remote.commit("remote base");
+        remote.git(&["tag", "remote-only", &remote_head]);
+        remote.git(&["tag", "-a", "same", "-m", "remote tag", &remote_head]);
+        let remote_tags_before = remote.git(&[
+            "for-each-ref",
+            "--format=%(refname) %(objectname)",
+            "refs/tags/",
+        ]);
+        let remote_head_before = remote.git(&["rev-parse", "HEAD"]);
+
+        let local = TestRepo::new();
+        local.write("base", "local base");
+        let local_head = local.commit("local base");
+        local.git(&["remote", "add", "origin", remote.path()]);
+        local.git(&["tag", "local-only", &local_head]);
+        local.git(&["tag", "same", &local_head]);
+        let local_branch_before = local.git(&[
+            "for-each-ref",
+            "--format=%(refname) %(objectname)",
+            "refs/heads/",
+        ]);
+
+        let preview = tag_sync_preview(local.path(), "origin", remote.path(), None).unwrap();
+        assert_eq!(preview.added, 1);
+        assert_eq!(preview.updated, 1);
+        assert_eq!(preview.removed, 1);
+        assert!(preview
+            .changes
+            .iter()
+            .any(|change| { change.name == "same" && change.action == "updated" }));
+
+        sync_tags(local.path(), "origin", remote.path(), &preview.fingerprint).unwrap();
+        let local_tags_after = local.git(&[
+            "for-each-ref",
+            "--format=%(refname) %(objectname)",
+            "refs/tags/",
+        ]);
+        assert_eq!(local_tags_after, remote_tags_before);
+        assert_eq!(
+            local.git(&[
+                "for-each-ref",
+                "--format=%(refname) %(objectname)",
+                "refs/heads/"
+            ]),
+            local_branch_before
+        );
+        assert_eq!(remote.git(&["rev-parse", "HEAD"]), remote_head_before);
+        assert_eq!(
+            remote.git(&[
+                "for-each-ref",
+                "--format=%(refname) %(objectname)",
+                "refs/tags/",
+            ]),
+            remote_tags_before
+        );
+        assert_eq!(
+            local.git(&["rev-parse", "refs/tags/same"]).trim(),
+            remote.git(&["rev-parse", "refs/tags/same"]).trim()
+        );
+        assert_ne!(local_head, remote_head);
+    }
+
+    #[test]
+    fn tag_sync_preview_keeps_every_omitted_name_and_rejects_a_changed_remote_url() {
+        use super::super::git_test_repo::TestRepo;
+        let remote = TestRepo::new();
+        remote.write("base", "base");
+        let head = remote.commit("base");
+        for index in 0..101 {
+            remote.git(&["tag", &format!("tag-{index:03}"), &head]);
+        }
+        let local = TestRepo::new();
+        local.write("base", "base");
+        local.commit("base");
+        local.git(&["remote", "add", "origin", remote.path()]);
+
+        let preview = tag_sync_preview(local.path(), "origin", remote.path(), None).unwrap();
+        assert_eq!(preview.added, 101);
+        assert_eq!(preview.changes.len(), 100);
+        assert_eq!(preview.omitted.len(), 1);
+        assert_eq!(preview.omitted[0].name, "tag-100");
+        assert!(tag_sync_preview(local.path(), "origin", "/changed/remote", None).is_err());
+    }
+
+    #[test]
+    fn tag_sync_refuses_to_apply_a_stale_preview() {
+        use super::super::git_test_repo::TestRepo;
+        let remote = TestRepo::new();
+        remote.write("base", "base");
+        let head = remote.commit("base");
+        remote.git(&["tag", "remote-only", &head]);
+
+        let local = TestRepo::new();
+        local.write("base", "base");
+        let local_head = local.commit("base");
+        local.git(&["remote", "add", "origin", remote.path()]);
+        let preview = tag_sync_preview(local.path(), "origin", remote.path(), None).unwrap();
+        local.git(&["tag", "created-after-preview", &local_head]);
+
+        assert!(sync_tags(local.path(), "origin", remote.path(), &preview.fingerprint).is_err());
+        assert_eq!(
+            local
+                .git(&["rev-parse", "refs/tags/created-after-preview"])
+                .trim(),
+            local_head
+        );
+        assert!(local
+            .git(&[
+                "for-each-ref",
+                "--format=%(refname)",
+                "refs/tags/remote-only"
+            ])
+            .is_empty());
+    }
+
     #[test]
     fn tags_page_annotated_targets_and_guard_atomic_deletion() {
         let repo = super::super::git_test_repo::TestRepo::new();

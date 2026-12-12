@@ -8,6 +8,7 @@ export const fr: Record<string, string> = {
   'git.cleanup.confirm': 'Supprimer {count} éléments locaux ? Cette action est irréversible.',
   'git.cleanup.preview':
     'Aperçu des {shown} premiers noms ; la confirmation traitera les {count} éléments.',
+  'git.cleanup.omittedCount': '+ {count} de plus',
   'git.cleanup.forceBranches': 'Supprimer aussi les branches non fusionnées',
   'git.cleanup.protected': 'Branches conservées',
   'git.cleanup.unmerged': '{count} branches non fusionnées seront conservées.',
@@ -166,9 +167,19 @@ export const fr: Record<string, string> = {
   'error.git.noCurrentBranch': 'Une branche actuelle est nécessaire',
   'error.git.noUpstream': 'Cette branche n’a pas de branche suivie',
   'error.git.unknownRemote': 'Dépôt distant introuvable',
+  'error.git.tagSyncRemoteChanged':
+    'La configuration du dépôt distant a changé. Sélectionnez-le à nouveau et vérifiez la synchronisation des tags.',
+  'error.git.tagSyncChanged':
+    'Les tags locaux ou distants ont changé. Vérifiez à nouveau leur synchronisation.',
   'error.git.currentBranchCannotDelete': 'Impossible de supprimer la branche actuelle',
   'error.git.branchDirty':
     'Enregistrez puis commitez ou remisez les modifications avant une fusion ou un rebase',
+  'error.git.branchInUse':
+    'Cette branche est extraite dans un autre worktree et ne peut pas être mise à jour ici.',
+  'error.git.pullDirty':
+    'Commitez ou mettez de côté les modifications avant de mettre à jour la branche extraite.',
+  'error.git.pullNotFastForward':
+    'La branche a divergé de sa branche amont ; aucune mise à jour n’a été appliquée. Basculez sur cette branche pour fusionner ou rebaser.',
   'error.git.remoteNotWeb': 'Ce dépôt distant n’a pas d’URL web',
   'error.git.configUnavailable': 'Le fichier de configuration Git est indisponible',
   'error.git.invalidStashMessage': 'Le message de remise est trop long ou invalide',
@@ -207,7 +218,7 @@ export const fr: Record<string, string> = {
   'git.refreshTip': 'Actualiser',
   'git.moreActions': 'Autres actions',
   'git.openChanges': 'Ouvrir les modifications',
-  'git.undoLastCommit': 'Annuler le dernier commit',
+  'git.undoLastCommit': 'Réinitialiser le commit précédent',
   'git.stashChanges': 'Remiser les modifications',
   'git.popStash': 'Appliquer et supprimer la remise',
   'git.popStashCount': 'Appliquer et supprimer la remise ({count})',
@@ -547,6 +558,16 @@ export const fr: Record<string, string> = {
   'git.graph.commitId': 'ID du commit',
   'git.graph.copyCommitId': 'Copier uniquement l’ID du commit',
   'git.tags.title': 'Étiquettes',
+  'git.tags.sync': 'Synchroniser les tags',
+  'git.tags.syncRemote': 'Dépôt distant',
+  'git.tags.syncLocalOnly':
+    'Seuls les tags locaux seront modifiés. Aucun tag ne sera envoyé ou supprimé sur le dépôt distant.',
+  'git.tags.syncSummary':
+    'Le dépôt distant {remote} contient {remoteCount} tags. En local : {added} ajoutés, {updated} mis à jour, {removed} supprimés.',
+  'git.tags.syncNoChanges': 'Les tags locaux correspondent déjà à ce dépôt distant.',
+  'git.tags.syncAdded': 'Ajouter · {name}',
+  'git.tags.syncUpdated': 'Mettre à jour · {name}',
+  'git.tags.syncRemoved': 'Supprimer en local · {name}',
   'git.tags.add': 'Ajouter une étiquette',
   'git.tags.remove': 'Supprimer une étiquette',
   'git.tags.removeConfirm': 'Supprimer {count} étiquette(s) sélectionnée(s) ?\n{names}',

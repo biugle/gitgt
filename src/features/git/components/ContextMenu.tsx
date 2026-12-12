@@ -10,6 +10,7 @@ export type MenuItem =
       description?: string
       shortcut?: string
       danger?: boolean
+      tone?: 'accent' | 'success' | 'warning' | 'danger'
       disabled?: boolean
       /** Checkable item: state is exposed as an aria-pressed toggle. */
       checked?: boolean
@@ -247,6 +248,14 @@ export function ContextMenu({
                 return <div key={`sep-${i}`} className="mx-2 my-1 h-px bg-line-soft" />
               }
               const highlighted = Boolean(item.checked && !item.checkOnly)
+              const tone = item.danger ? 'danger' : item.tone
+              const toneClass = {
+                accent: 'text-accent',
+                success: 'text-success',
+                warning: 'text-warning',
+                danger: 'text-danger',
+              }[tone ?? 'accent']
+              const selectionClass = tone === 'danger' ? 'bg-danger/10' : 'bg-row-selected'
               return (
                 <button
                   key={`${item.label}-${i}`}
@@ -264,14 +273,13 @@ export function ContextMenu({
                     event.stopPropagation()
                     item.onContextMenu?.({ x: event.clientX, y: event.clientY })
                   }}
+                  data-menu-tone={tone}
                   className={`mx-1 flex ${item.description ? 'min-h-7 py-1.5' : 'h-7'} w-[calc(100%_-_8px)] items-center justify-between gap-4 rounded-[var(--r-row)] px-2 text-left text-sm transition-colors duration-fast ${
                     item.disabled
                       ? highlighted
-                        ? item.danger
-                          ? 'cursor-not-allowed bg-danger/10 text-danger'
-                          : 'cursor-not-allowed bg-row-selected text-fg'
+                        ? `cursor-not-allowed ${selectionClass} ${tone ? toneClass : 'text-fg'}`
                         : 'cursor-not-allowed text-muted/50'
-                      : `cursor-pointer hover:bg-hover ${highlighted ? (item.danger ? 'bg-danger/10 text-danger' : 'bg-row-selected text-fg') : item.danger ? 'text-danger' : 'text-fg'}`
+                      : `cursor-pointer hover:bg-hover ${highlighted ? `${selectionClass} ${tone ? toneClass : 'text-fg'}` : tone ? toneClass : 'text-fg'}`
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2">
@@ -289,7 +297,7 @@ export function ContextMenu({
                   </span>
                   {item.checked !== undefined ? (
                     <span
-                      className={`flex h-3 w-3 shrink-0 items-center justify-center ${item.danger ? 'text-danger' : 'text-accent'}`}
+                      className={`flex h-3 w-3 shrink-0 items-center justify-center ${tone ? toneClass : 'text-accent'}`}
                     >
                       {item.checked ? <Icon name="check" size={11} /> : null}
                     </span>

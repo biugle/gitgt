@@ -113,16 +113,28 @@ it('starts oldest-first history at the beginning of the active query', async () 
         ),
       ),
     )
-    const firstGraphCell = host.querySelector<HTMLElement>('[data-git-graph-clip]')!
-    const firstGraphSvg = firstGraphCell.querySelector<SVGSVGElement>('svg[data-git-lane]')!
-    expect(firstGraphSvg.getAttribute('width')).toBe('240')
+    const graphLayer = host.querySelector<HTMLElement>('[data-git-graph-clip]')!
+    const firstGraphSvg = graphLayer.querySelector<SVGSVGElement>('svg[data-git-graph]')!
+    expect(firstGraphSvg.getAttribute('width')).toBe('306')
+    expect(host.querySelectorAll('svg[data-git-graph]')).toHaveLength(1)
+    expect(firstGraphSvg.querySelectorAll('[data-git-graph-row]')).toHaveLength(8)
+    const graphHeader = host.querySelector<HTMLElement>('[data-git-graph-header]')!
+    expect(graphLayer.getAttribute('aria-hidden')).toBe('true')
+    expect(graphLayer.classList.contains('absolute')).toBe(true)
+    expect(graphLayer.classList.contains('z-0')).toBe(true)
+    expect(graphLayer.style.overflow).toBe('hidden')
+    expect(graphHeader.classList.contains('z-30')).toBe(true)
+    expect(graphHeader.classList.contains('isolate')).toBe(true)
+    expect(graphHeader.style.isolation).toBe('isolate')
+    expect(graphHeader.style.backgroundColor).toBe('var(--c-panel)')
+    expect(Number(graphHeader.style.zIndex)).toBeGreaterThan(Number(graphLayer.style.zIndex || 0))
+    expect(graphHeader.style.zIndex).toBe('30')
+    expect(graphHeader.style.backgroundColor).toBe('var(--c-panel)')
     expect(
       [...firstGraphSvg.querySelectorAll('path')].some((path) =>
         path.getAttribute('d')?.includes(`${graphLaneX(sideParents.length)} `),
       ),
     ).toBe(true)
-    expect(firstGraphCell.style.overflowX).toBe('clip')
-    expect(firstGraphCell.style.overflowY).toBe('visible')
     const sourcePicker = host.querySelector<HTMLButtonElement>(
       `button[aria-label="${t('git.settings.remoteName')}"]`,
     )!
@@ -633,6 +645,119 @@ it('keeps history position after detached checkout and omits the return-branch b
     vi.unstubAllGlobals()
   }
 })
+it('uses a located page lane seed instead of restarting its graph at lane zero', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+  const root = '/graph-middle-page-seed'
+  const head = 'f'.repeat(40)
+  const branchTip = 'a'.repeat(40)
+  const target = 'b'.repeat(40)
+  const parent = 'c'.repeat(40)
+  const initial: GitGraphPage = {
+    commits: [
+      {
+        sha: head,
+        parents: [],
+        subject: 'head',
+        author: 'Demo',
+        email: 'demo@example.invalid',
+        time: 1000,
+      },
+    ],
+    refs: [],
+    head,
+    branch: 'main',
+    baseline: head,
+    snapshot: 'initial',
+    offset: 0,
+    hasMore: true,
+    branches: ['main'],
+    total: 1500,
+  }
+  const middle: GitGraphPage = {
+    ...initial,
+    commits: [
+      {
+        sha: target,
+        parents: [parent],
+        subject: 'located middle commit',
+        author: 'Demo',
+        email: 'demo@example.invalid',
+        time: 500,
+      },
+    ],
+    layoutSeed: [{ sha: branchTip, parents: [target] }],
+    offset: 1000,
+    hasMore: true,
+  }
+  gitGraphNavigation.set(root, {
+    scope: 'all',
+    branch: '',
+    returnBranch: '',
+    remote: true,
+    ascending: false,
+    search: '',
+    selected: '',
+    offset: 0,
+  })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'History', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, statuses: {}, identities: {} })
+  useSettings.setState({ graphDensity: 'default' })
+  vi.spyOn(api, 'gitGraphPage').mockResolvedValue(initial)
+  const locate = vi.spyOn(api, 'gitGraphLocate').mockResolvedValue(middle)
+  vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => ({
+    ...(middle.commits.find((commit) => commit.sha === sha) ?? middle.commits[0]),
+    body: '',
+    authorTime: 500,
+    labels: [],
+    labelsTruncated: false,
+  }))
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
+    await act(async () => vi.waitFor(() => expect(api.gitGraphPage).toHaveBeenCalled()))
+    await act(async () => jumpToGitCommit(root, target))
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(locate).toHaveBeenLastCalledWith(
+          root,
+          expect.any(String),
+          expect.objectContaining({ includeLayoutSeed: true }),
+          target,
+        ),
+      ),
+    )
+    const node = await vi.waitFor(() => {
+      const found = host.querySelector<SVGCircleElement>(`circle[data-git-sha="${target}"]`)
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(node.getAttribute('data-git-lane')).toBe('1')
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    gitGraphNavigation.delete(root)
+    gitGraphJumpTargets.delete(root)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
 it('locates a nonresident detached HEAD when selecting Current branch without switching branches', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
@@ -812,8 +937,11 @@ it('copies only rendered graph labels and shows every reference for the selected
     const row = [...host.querySelectorAll<HTMLElement>('[role="row"]')].find((item) =>
       item.textContent?.includes(commit.subject),
     )!
-    expect(row.querySelectorAll('svg[data-git-lane]')).toHaveLength(1)
-    expect(row.querySelector<SVGSVGElement>('svg[data-git-lane]')?.dataset.gitLane).toBe('0')
+    expect(row.querySelector('[data-git-graph-cell]')).not.toBeNull()
+    const graphNode = [...host.querySelectorAll<SVGCircleElement>('circle[data-git-sha]')].find(
+      (node) => node.dataset.gitSha === commit.sha,
+    )!
+    expect(graphNode.dataset.gitLane).toBe('0')
     const localBranchBadges = [...row.querySelectorAll<HTMLElement>('[data-ref-kind="local"]')]
     expect(localBranchBadges.map((badge) => badge.title)).toEqual(['main', 'topic/release'])
     expect(

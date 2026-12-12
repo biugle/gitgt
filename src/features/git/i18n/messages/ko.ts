@@ -8,6 +8,7 @@ export const ko: Record<string, string> = {
   'git.cleanup.confirm': '로컬 항목 {count}개를 삭제할까요? 되돌릴 수 없습니다.',
   'git.cleanup.preview':
     '이름은 처음 {shown}개만 미리 표시하며, 확인하면 후보 {count}개를 모두 처리합니다.',
+  'git.cleanup.omittedCount': '+ {count}개',
   'git.cleanup.forceBranches': '병합되지 않은 브랜치도 삭제',
   'git.cleanup.protected': '보존할 브랜치',
   'git.cleanup.unmerged': '병합되지 않은 브랜치 {count}개를 보존합니다.',
@@ -158,8 +159,18 @@ export const ko: Record<string, string> = {
   'error.git.noCurrentBranch': '현재 브랜치가 필요합니다',
   'error.git.noUpstream': '업스트림 브랜치가 없습니다',
   'error.git.unknownRemote': '원격 저장소를 찾을 수 없습니다',
+  'error.git.tagSyncRemoteChanged':
+    '원격 설정이 변경되었습니다. 원격을 다시 선택하고 태그 동기화를 확인하세요.',
+  'error.git.tagSyncChanged':
+    '로컬 또는 원격 태그가 변경되었습니다. 동기화 내용을 다시 확인하세요.',
   'error.git.currentBranchCannotDelete': '현재 브랜치를 삭제할 수 없습니다',
   'error.git.branchDirty': '병합 또는 리베이스 전에 저장하고 커밋하거나 stash 하세요',
+  'error.git.branchInUse':
+    '이 브랜치는 다른 worktree에서 체크아웃되어 있어 여기서 업데이트할 수 없습니다.',
+  'error.git.pullDirty':
+    '현재 체크아웃된 브랜치를 가져오기 전에 작업 트리 변경 사항을 커밋하거나 stash 하세요.',
+  'error.git.pullNotFastForward':
+    '이 브랜치는 upstream과 분기되어 로컬 브랜치에 변경 사항을 적용하지 않았습니다. 브랜치로 전환한 뒤 병합하거나 리베이스하세요.',
   'error.git.remoteNotWeb': '이 원격 주소는 웹 URL로 변환할 수 없습니다',
   'error.git.configUnavailable': 'Git 설정 파일을 사용할 수 없습니다',
   'error.git.invalidStashMessage': 'Stash 메시지가 너무 길거나 잘못됐습니다',
@@ -198,7 +209,7 @@ export const ko: Record<string, string> = {
   'git.refreshTip': '새로 고침',
   'git.moreActions': '추가 작업',
   'git.openChanges': '변경 사항 열기',
-  'git.undoLastCommit': '마지막 커밋 되돌리기',
+  'git.undoLastCommit': '이전 커밋 재설정',
   'git.stashChanges': '변경 사항 스태시',
   'git.popStash': '스태시 팝',
   'git.popStashCount': '스태시 팝 ({count})',
@@ -527,6 +538,16 @@ export const ko: Record<string, string> = {
   'git.graph.commitId': 'Commit Id',
   'git.graph.copyCommitId': 'Commit Id만 복사',
   'git.tags.title': 'Tags',
+  'git.tags.sync': '태그 동기화',
+  'git.tags.syncRemote': '원격 저장소',
+  'git.tags.syncLocalOnly':
+    '로컬 태그만 변경합니다. 원격으로 푸시하거나 원격 태그를 삭제하지 않습니다.',
+  'git.tags.syncSummary':
+    '원격 {remote}에 태그 {remoteCount}개가 있습니다. 로컬에 {added}개 추가, {updated}개 업데이트, {removed}개 삭제합니다.',
+  'git.tags.syncNoChanges': '로컬 태그가 이 원격과 일치합니다.',
+  'git.tags.syncAdded': '추가 · {name}',
+  'git.tags.syncUpdated': '업데이트 · {name}',
+  'git.tags.syncRemoved': '로컬에서 삭제 · {name}',
   'git.tags.add': '태그 추가',
   'git.tags.remove': '태그 삭제',
   'git.tags.removeConfirm': '선택한 태그 {count}개를 삭제할까요?\n{names}',
