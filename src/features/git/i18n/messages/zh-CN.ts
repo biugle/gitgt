@@ -277,6 +277,7 @@ export const zhCN: Record<string, string> = {
   'git.graph.resizeFileDetails': '调整文件列表与提交详情高度',
   'git.graph.resizeColumn': '调整{column}列宽',
   'git.graph.loading': '正在读取历史',
+  'git.graph.pathsTruncated': '图线达到绘制上限，部分提交路径未显示。',
   'git.graph.remote': '显示远端分支',
   'git.graph.graph': '分支图',
   'git.graph.message': '提交说明',

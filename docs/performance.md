@@ -27,6 +27,14 @@ loading or retaining the full history.
 
 Dense fan-in reuses one cubic control-point profile across the incoming lanes instead of individually offsetting each curve. It does not add lanes, edges or columns; when the current row cannot separate the paths, slight overlap is allowed. A global Sugiyama reordering pass is not used because commit rows must keep the current date order; local lane reuse and row-bounded curves preserve that contract.
 
+The shared graph limits cap active lanes and parent edges per commit at 64. Native parsing retains at most
+64 KiB of the raw parent field and drains the rest; the frontend keeps only bounded resident pages and
+does not redirect omitted ancestry through an occupied lane. Lane exhaustion omits the unrepresentable
+node/edges, parent overflow omits only excess parents, and both publish one localized truncated-graph
+status. This keeps parsing and layout bounded while preserving every visible edge with its exact parent
+SHA. A 1000-row synthetic viewport regression checks row-bucket path selection; it is not a platform
+paint-time measurement.
+
 Explicit Fetch keeps the busy state until the remote ref snapshot is refreshed. It skips the unrelated
 working-tree status read and does not start an early history load. Pull refreshes status and refs
 concurrently. Requested history refreshes wait for those snapshots, avoiding an early graph request

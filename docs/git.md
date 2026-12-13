@@ -40,6 +40,8 @@ Welcome supports adding an existing repository, clone from URL, creating a local
 
 File status has staged and unstaged collections, list/tree layouts, selected-file diff and commit editor. Each action runs against the active repository directory. Git state is reloaded after staging, unstaging, discarding, resolving and committing; UI state does not substitute for actual index status. Amend, author override, sign-off and bypass-hook options retain the migrated native contracts.
 
+The after-commit Push checkbox starts enabled and saves an explicit choice in that repository's view preferences. Toggling it off for one repository does not change another. A programmatically enabled, one-operation Force push does not rewrite this preference. In the Push dialog, a local branch without an upstream defaults to tracking the selected remote; an existing upstream is checked only when it belongs to that remote. Changing branch selection does not override a user's Track choice.
+
 Global and project-local author settings remain persistent in their corresponding Git config scopes;
 the project's effective identity uses its local value when configured and otherwise falls back to the
 global value. The alternate temporary identity is held in memory by repository tab, applies only to

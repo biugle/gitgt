@@ -277,6 +277,7 @@ export const zhTW: Record<string, string> = {
   'git.graph.resizeFileDetails': '調整檔案列表與提交詳情高度',
   'git.graph.resizeColumn': '調整{column}欄寬',
   'git.graph.loading': '正在讀取歷史',
+  'git.graph.pathsTruncated': '圖線達到繪製上限，部分提交路徑未顯示。',
   'git.graph.remote': '顯示遠端分支',
   'git.graph.graph': '分支圖',
   'git.graph.message': '提交說明',

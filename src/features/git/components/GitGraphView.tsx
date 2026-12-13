@@ -62,6 +62,7 @@ import {
   graphNodeCenterY,
   graphColumnWidthForLanes,
   layoutGitGraphWithState,
+  shouldConnectWorkingTreeRoute,
   type GraphLaneSlots,
   type GraphLayoutRow,
 } from '../lib/gitGraphLayout'
@@ -99,8 +100,10 @@ const iconButton =
 type GitGraphPageDirection = 'replace' | 'append' | 'prepend'
 type GitGraphLayoutPage = GitGraphPage & {
   layoutAscending: boolean
+  layoutFiltered?: boolean
   layoutLanes?: GraphLaneSlots
   layoutContinuation?: boolean
+  layoutTruncated?: boolean
 }
 
 const GraphCell = memo(function GraphCell() {
@@ -156,7 +159,7 @@ const GraphLayer = memo(function GraphLayer({
       .slice(visibleStart, visibleEnd)
       .map((row, index) => ({ row, index: visibleStart + index }))
     if (showWorkingNode && visibleStart === 1 && rows[0]) nodes.unshift({ row: rows[0], index: 0 })
-    return nodes
+    return nodes.filter(({ row }) => !row.nodeOmitted)
   }, [rows, visibleStart, visibleEnd, showWorkingNode])
   if (!rows.length) return null
   const height = rows.length * rowHeight
@@ -286,14 +289,17 @@ export function GitGraphView({
             {
               ...handoff,
               layoutAscending: (handoff as GitGraphLayoutPage).layoutAscending ?? ascending,
+              layoutFiltered:
+                (handoff as GitGraphLayoutPage).layoutFiltered ?? Boolean(search.trim()),
               layoutLanes:
                 (handoff as GitGraphLayoutPage).layoutLanes ??
                 (handoff.offset === 0 ? [] : undefined),
+              layoutTruncated: (handoff as GitGraphLayoutPage).layoutTruncated ?? false,
             },
           ]
         : [],
     )
-  const [sortTransitionRevision, setSortTransitionRevision] = useState(0)
+  const [resultTransitionRevision, setResultTransitionRevision] = useState(0)
   const handoffState = useRef({ signature, pages })
   handoffState.current = { signature, pages }
   const searchInput = useRef<HTMLInputElement>(null)
@@ -313,7 +319,8 @@ export function GitGraphView({
   const [loading, setLoading] = useState(false),
     [error, setError] = useState(''),
     [reload, setReload] = useState(0)
-  const [orderLoading, setOrderLoading] = useState(false)
+  const [orderLoading, setOrderLoading] = useState(false),
+    [filterLoading, setFilterLoading] = useState(false)
   const [detail, setDetail] = useState<GitGraphDetail | null>(null),
     [files, setFiles] = useState<GitFile[]>([]),
     [filesKey, setFilesKey] = useState(''),
@@ -437,6 +444,7 @@ export function GitGraphView({
           commit.author === old[index].author &&
           commit.email === old[index].email &&
           commit.time === old[index].time &&
+          commit.parentsTruncated === old[index].parentsTruncated &&
           commit.parents.length === old[index].parents.length &&
           commit.parents.every((sha, p) => sha === old[index].parents[p]),
       )
@@ -467,12 +475,12 @@ export function GitGraphView({
     visibleFile && selected ? `${selected}\u0000${selectedParent ?? ''}\u0000${visibleFile}` : ''
   const visibleDiffError = selectedDiffKey && diffKey === selectedDiffKey ? diffError : ''
   const diffLoading = Boolean(visibleFile && selectedDiffKey && diffKey !== selectedDiffKey)
-  const firstOffset = pages[0]?.offset ?? 0,
-    lastHasMore = pages.at(-1)?.hasMore
+  const firstOffset = pages[0]?.offset ?? 0
   const baseline = pages[0]?.baseline ?? info?.baseline ?? info?.head ?? ''
-  // A sort request can finish after several frames. Keep drawing the order
-  // belonging to the resident pages until the replacement page commits.
+  // Keep drawing the sort and search mode belonging to the resident pages
+  // until a replacement query commits, so rows and graph paths change together.
   const displayedAscending = pages[0]?.layoutAscending ?? ascending
+  const displayedSearching = pages[0]?.layoutFiltered ?? searching
   const layoutBoundaryPage = displayedAscending ? pages.at(-1) : pages[0]
   const layoutInitialLanes = layoutBoundaryPage?.layoutLanes
   const layoutContinuation =
@@ -480,40 +488,40 @@ export function GitGraphView({
     (displayedAscending
       ? Boolean(layoutBoundaryPage?.hasMore)
       : (layoutBoundaryPage?.offset ?? 0) > 0 && layoutInitialLanes === undefined)
-  const layout = useMemo(() => {
-    const connectWorking =
-      hasWorking &&
-      !searching &&
-      !displayedAscending &&
-      pages[0]?.offset === 0 &&
-      Boolean(
-        info?.head &&
-        (scope === 'branch'
-          ? commits.some((commit) => commit.sha === info.head)
-          : baseline === info.head),
-      )
+  const layoutState = useMemo(() => {
+    const connectWorking = shouldConnectWorkingTreeRoute({
+      enabled: hasWorking,
+      searching: displayedSearching,
+      ascending: displayedAscending,
+      firstPageOffset: firstOffset,
+      head: info?.head,
+      firstPageCommits: pages[0]?.commits ?? [],
+    })
     return layoutGitGraphWithState(
       connectWorking ? [workingCommit, ...commits] : commits,
       displayedAscending,
-      searching,
+      displayedSearching,
       layoutContinuation,
       layoutInitialLanes ?? [],
       baseline,
-    ).rows
+      layoutBoundaryPage?.layoutTruncated ?? false,
+    )
   }, [
     commits,
     firstOffset,
-    lastHasMore,
     displayedAscending,
     layoutInitialLanes,
     layoutContinuation,
-    searching,
-    scope,
+    layoutBoundaryPage?.layoutTruncated,
+    displayedSearching,
     hasWorking,
+    workingCommit,
     info?.baseline,
     info?.head,
     baseline,
   ])
+  const layout = layoutState.rows
+  const graphTruncated = layoutState.truncated
   const rows = useMemo(() => layout.filter((row) => row.commit.sha !== '*'), [layout])
   const workingRow = useMemo(
     () =>
@@ -615,6 +623,7 @@ export function GitGraphView({
       prefetched?: GitGraphPage,
       attempt = 0,
       scrollToStart = false,
+      filterTransition = false,
     ): Promise<void> => {
       const extending = direction !== 'replace'
       if (suspended || (extending && pageReadPending.current)) return
@@ -737,6 +746,7 @@ export function GitGraphView({
         let layoutPage: GitGraphLayoutPage = {
           ...pageWithoutSeed,
           layoutAscending: ascending,
+          layoutFiltered: Boolean(search.trim()),
         }
         const layoutSeedCount = ascending
           ? Math.max(
@@ -765,12 +775,14 @@ export function GitGraphView({
             ...layoutPage,
             layoutLanes: seeded.lanes,
             layoutContinuation: false,
+            layoutTruncated: seeded.truncated,
           }
         } else if (!ascending && page.offset === 0) {
           layoutPage = {
             ...layoutPage,
             layoutLanes: [],
             layoutContinuation: false,
+            layoutTruncated: false,
           }
         } else if (!ascending && direction === 'append' && pages.length > 0) {
           const firstPage = pages[0]
@@ -785,17 +797,20 @@ export function GitGraphView({
             continuation,
             initialLanes,
             firstPage.baseline ?? info?.baseline ?? info?.head ?? '',
+            firstPage.layoutTruncated ?? false,
           )
           layoutPage = {
             ...layoutPage,
             layoutLanes: preceding.lanes,
             layoutContinuation: continuation,
+            layoutTruncated: preceding.truncated,
           }
         } else if (query.includeLayoutSeed) {
           layoutPage = {
             ...layoutPage,
             layoutLanes: [],
             layoutContinuation: layoutSeedCount > 0,
+            layoutTruncated: false,
           }
         }
         if (target) {
@@ -828,10 +843,10 @@ export function GitGraphView({
           pendingPrependRows.current = { rows: page.commits.length, generation: version }
         if (
           direction === 'replace' &&
-          pages[0] &&
-          pages[0].layoutAscending !== layoutPage.layoutAscending
+          (filterTransition ||
+            (pages[0] && pages[0].layoutAscending !== layoutPage.layoutAscending))
         )
-          setSortTransitionRevision((revision) => revision + 1)
+          setResultTransitionRevision((revision) => revision + 1)
         setPages((current) =>
           direction === 'prepend'
             ? trimGitGraphPages([layoutPage, ...current], 'start')
@@ -879,6 +894,7 @@ export function GitGraphView({
               undefined,
               1,
               scrollToStart,
+              filterTransition,
             )
             return
           }
@@ -892,6 +908,7 @@ export function GitGraphView({
         if (version === generation.current) {
           pageReadPending.current = false
           setLoading(false)
+          if (filterTransition) setFilterLoading(false)
           if (!pendingReadRecovery.current) setOrderLoading(false)
           if (!pageResolved && scrollToStartGeneration.current === version)
             scrollToStartGeneration.current = null
@@ -982,7 +999,8 @@ export function GitGraphView({
     void load(0, 'replace', undefined, undefined, 0, true)
   }
   const priorQuery = useRef<{
-    signature: string
+    root: string
+    filterSignature: string
     epoch: number
     reload: number
     ascending: boolean
@@ -1001,6 +1019,14 @@ export function GitGraphView({
       ascending,
       search,
     ])
+    const filterSignature = JSON.stringify([
+      scope,
+      branch,
+      remoteSource,
+      remoteMode,
+      tagMode,
+      search,
+    ])
     if (signature !== restoredSignature.current) restoredNavigation.current = undefined
     const prefetched =
       resolvedQuery.current?.signature === querySignature ? resolvedQuery.current.page : undefined
@@ -1008,12 +1034,13 @@ export function GitGraphView({
     const prior = priorQuery.current
     const orderChanged = Boolean(prior && prior.ascending !== ascending)
     const filterChanged =
-      Boolean(prior && prior.signature !== signature) &&
+      Boolean(prior && prior.root === root && prior.filterSignature !== filterSignature) &&
       !orderChanged &&
-      !search.trim() &&
       !gitGraphJumpTargets.has(root)
     const preserve = Boolean(prior) && !orderChanged && !search.trim()
-    priorQuery.current = { signature, epoch, reload, ascending }
+    priorQuery.current = { root, filterSignature, epoch, reload, ascending }
+    if (filterChanged) setFilterLoading(true)
+    else setFilterLoading(false)
     const top = table.current?.scrollTop ?? 0
     const row = rows[Math.floor(top / ROW_HEIGHT)]
     const anchor =
@@ -1033,6 +1060,9 @@ export function GitGraphView({
           'replace',
           anchor,
           prefetched,
+          0,
+          false,
+          filterChanged,
         )
       },
       search ? 250 : 0,
@@ -1880,6 +1910,20 @@ export function GitGraphView({
               rememberView({ tagMode: value, tags: value !== 'none' })
             }}
           />
+          {filterLoading ? (
+            <span
+              role="status"
+              aria-live="polite"
+              aria-label={t('git.graph.loading')}
+              data-git-graph-filter-loading
+              data-tip={t('git.graph.loading')}
+              title={t('git.graph.loading')}
+              className="flex h-7 shrink-0 items-center text-muted"
+            >
+              <Icon name="spinner" size={12} className="animate-spin" />
+              <span className="sr-only">{t('git.graph.loading')}</span>
+            </span>
+          ) : null}
           <Picker
             label={t('git.graph.density')}
             value={density}
@@ -1901,6 +1945,19 @@ export function GitGraphView({
               { id: 'comfortable', label: t('git.graph.comfortable') },
             ]}
           />
+          {graphTruncated ? (
+            <span
+              role="status"
+              aria-live="polite"
+              aria-label={t('git.graph.pathsTruncated')}
+              data-git-graph-truncated
+              data-tip={t('git.graph.pathsTruncated')}
+              title={t('git.graph.pathsTruncated')}
+              className="flex h-7 shrink-0 items-center rounded border border-warning/40 px-2 text-2xs text-warning"
+            >
+              !
+            </span>
+          ) : null}
         </div>
       </div>
       <div className="flex min-h-[150px] flex-col" style={{ height: `${height * 100}%` }}>
@@ -2088,8 +2145,8 @@ export function GitGraphView({
               ))}
             </div>
             <div
-              key={sortTransitionRevision}
-              className={`relative ${sortTransitionRevision ? 'git-graph-order-enter' : ''}`}
+              key={resultTransitionRevision}
+              className={`relative ${resultTransitionRevision ? 'git-graph-result-enter' : ''}`}
               style={{ height: (renderWorking ? ROW_HEIGHT : 0) + rows.length * ROW_HEIGHT }}
             >
               {renderWorking ? (

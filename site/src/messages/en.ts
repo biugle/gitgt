@@ -97,7 +97,7 @@ export const catalog = {
     'Two rows of tabs keep projects organized. Reorder, move between groups or open a separate window.',
   暂存与历史: 'Changes and history',
   暂存历史说明:
-    'Review and stage changes, commit, explore three graph densities and follow file history across renames.',
+    'Review and stage changes, commit, and follow file history across renames. The history graph preserves Git date order and real parent links in stable lanes, with short cubic Bézier turns shaped by two control points at forks and merges; choose from three densities.',
   并行工作区: 'Parallel worktrees',
   并行工作区说明:
     'Keep parallel worktrees and reopen closed tabs. Optional Git-flow and installed Git LFS tools load only when opened.',

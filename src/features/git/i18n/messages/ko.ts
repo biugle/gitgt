@@ -296,6 +296,7 @@ export const ko: Record<string, string> = {
   'git.graph.resizeFileDetails': '파일 목록과 커밋 상세 높이 조정',
   'git.graph.resizeColumn': '{column} 열 너비 조정',
   'git.graph.loading': '기록 불러오는 중',
+  'git.graph.pathsTruncated': '그리기 한도에 도달해 일부 커밋 경로를 표시하지 않습니다.',
   'git.graph.remote': '원격 브랜치 표시',
   'git.graph.graph': '그래프',
   'git.graph.message': '설명',

@@ -82,6 +82,8 @@ buttons on pointer or accessibility activation, so keyboard selection must not r
 
 Git-domain preferences keep the shared stable field contracts (preview limits, Git language, commit templates and graph density) and save through the same shell preference boundary. Its catalogs live in `src/features/git/i18n/`; non-English Git catalogs load on demand. Migrated Git message keys remain compatible with their source rather than renaming IPC/JSON identifiers. System settings controls the shell language. Git Configuration separately controls `gitLocale`, defaulting to `system` (follow application language). Git pages, actions, dialogs, errors, dates and numbers use that override when supported; the Git root owns its `lang` attribute and never changes the shell document language. Unknown future Git locale values remain preserved and fall back to application language. Each complete Git catalog lives in its own `src/features/git/i18n/messages/<locale>.ts` and loads only when selected. There is no eager multi-language extras table or partial French/Russian overlay.
 
+`gitRepositoryViews` stores repository-specific controls. The commit editor's after-commit Push preference defaults to enabled and retains an explicit choice independently for each repository across view remounts and restarts.
+
 Same-section preference changes preserve the content scroll and focused control; section navigation
 starts at the top. Global/project Git signing lives in Git's configuration, not the app preference JSON.
 The shell preference schema owns gitSearchTemplates normalization/defaults. These bounded common

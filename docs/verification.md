@@ -10,6 +10,26 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-13 v0.1.10 release-candidate source gate
+
+`pnpm check:ai` passed: all six project skills matched their metadata, links and Codex copies, and
+Knip reported no unused JS/TS candidates. `pnpm verify` passed formatting, both TypeScript projects,
+the i18n gate (five catalog groups, eight languages, 1,124 source entries), 100 frontend suites /
+413 tests, 43 script tests, runtime contracts, Rust formatting/check and 217 native tests; six
+existing opt-in native cases remained ignored. Desktop and website production builds and all
+configured budgets passed. Desktop startup JS/CSS gzip measured 37,574 / 39,936 bytes and total
+runtime JS/CSS 435,626 / 524,288 bytes. Website JS/CSS gzip measured 44,495 / 49,152 bytes and
+screenshots 484,630 / 1,048,576 bytes.
+
+The earlier `dead_code` warnings were traced to `AppState::tab_owner` and
+`window_activation::window_for_project`. A repository-wide call-site review confirmed neither had a
+production caller; the Dock action already resolves an open project using its captured window label.
+Both helpers and the test that only exercised `tab_owner` were removed. The Rust source gate passed
+after that cleanup. Vite still reports a non-blocking large lazy Git chunk and website native-config
+compatibility advisories; the production byte budgets pass.
+
+### Earlier 2026-12-13 working-tree baseline
+
 The 2026-12-13 local working-tree source gate passed in the same sequence: formatting, both
 TypeScript projects, 100 frontend suites / 404 tests, 37 script tests, runtime contracts, Rust
 formatting/check and 217 native tests; six existing opt-in native cases remained ignored. Desktop

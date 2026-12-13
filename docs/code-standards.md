@@ -27,7 +27,9 @@ smallest coherent implementation that fulfills the requested behavior.
   constants; do not turn every internal detail into an option.
 - Use Chinese semantic i18n keys: `t('欢迎使用', { name })`. Keys describe intent and remain stable when copy
   changes. Update every registered language together; keep placeholder names identical. Put new
-  catalogs behind the shared locale registry, and test key/placeholder parity.
+  catalogs behind the shared locale registry. `pnpm check:i18n` checks all registered app, feature,
+  workspace-scan, repository and website catalogs for key/placeholder parity, blank or draft copy, and
+  obvious untranslated English sentences; it is part of `pnpm check` and the release source gate.
 - First-use defaults read the user's system language, OS and color scheme. Match supported regional
   languages, preserve manual choices, and never save an implicit website language as a manual override.
 - JSON preference names and IPC commands are stable machine contracts. Do not translate them when
@@ -57,6 +59,27 @@ smallest coherent implementation that fulfills the requested behavior.
   explicit X/Close controls available and let any nested confirmation handle Escape on its own.
 - Reuse the shared select control for shell and website dropdowns; keep native value/form/change behavior,
   keyboard choice/cancel, disabled state and focus restoration. Dispose its listeners with its page.
+
+## Commit messages
+
+Use a Conventional Commit subject with a required type prefix and an optional concise scope:
+`<type>(<scope>): <summary>`. Keep the type and scope lowercase, use a short verb-led summary without
+terminal punctuation, and keep one coherent behavior or documentation change in each commit. The
+summary may be English or Chinese. Use `feat` for user-visible capability, `fix` for a defect, `perf`
+for a measured or structurally clear efficiency improvement, `refactor` for behavior-preserving code
+structure, `docs` for documentation, `test` for tests, `build` for build tooling, `ci` for automation,
+`chore` for maintenance/release preparation, and `revert` for a reversal. Examples:
+
+```text
+feat(git-graph): keep merge lanes tied to parent SHA
+fix(i18n): reject missing translated catalog entries
+perf(history): bound resident graph geometry
+docs(release): describe the 0.1.10 workflow
+```
+
+For incompatible contracts, mark the subject with `!` and explain the migration in the body using
+`BREAKING CHANGE:`. Do not add a local/global commit hook or a commit-lint dependency as a side effect;
+the repository's release scripts and source gates remain the delivery controls.
 
 ## Tests and delivery
 

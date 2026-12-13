@@ -302,6 +302,8 @@ export const es: Record<string, string> = {
   'git.graph.resizeFileDetails': 'Ajustar altura de archivos y detalles del commit',
   'git.graph.resizeColumn': 'Ajustar columna {column}',
   'git.graph.loading': 'Cargando historial',
+  'git.graph.pathsTruncated':
+    'Se omitieron algunas rutas del gráfico al alcanzar el límite de dibujo.',
   'git.graph.remote': 'Mostrar ramas remotas',
   'git.graph.graph': 'Gráfico',
   'git.graph.message': 'Descripción',

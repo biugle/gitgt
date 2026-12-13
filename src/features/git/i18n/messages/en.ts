@@ -299,6 +299,7 @@ export const en: Record<string, string> = {
   'git.graph.resizeFileDetails': 'Resize file list and commit details',
   'git.graph.resizeColumn': 'Resize {column} column',
   'git.graph.loading': 'Loading history…',
+  'git.graph.pathsTruncated': 'Some graph paths are omitted because a drawing limit was reached.',
   'git.graph.remote': 'Show remote branches',
   'git.graph.graph': 'Graph',
   'git.graph.message': 'Description',

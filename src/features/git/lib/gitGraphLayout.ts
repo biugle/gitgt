@@ -1,10 +1,12 @@
 import type { GitGraphCommit } from './ipc'
+import graphLimits from './gitUiLimits.json'
 
 type GraphEdge = {
   from: number
   to: number
   colorLane: number
   dashed: boolean
+  toSha?: string
   working?: boolean
   overlayColorLanes?: number[]
   fromNode?: boolean
@@ -20,8 +22,16 @@ export type GraphLayoutRow = {
   incomingEdges: GraphEdge[]
   edges: GraphEdge[]
   width: number
+  /** The commit needs a lane beyond the bounded graph area and cannot be drawn truthfully. */
+  nodeOmitted?: boolean
 }
-type GraphLaneState = { sha: string; colorLane: number; overlayColorLanes?: number[] }
+type GraphLaneState = {
+  sha: string
+  colorLane: number
+  overlayColorLanes?: number[]
+  /** Reserves the baseline's position until a real path reaches this SHA. */
+  reserved?: true
+}
 export type GraphLaneSlots = Array<GraphLaneState | null>
 
 const GRAPH_LANE_CENTER = 22
@@ -64,7 +74,11 @@ export type GraphLinePath = {
 export type GraphLayoutState = {
   rows: GraphLayoutRow[]
   lanes: GraphLaneSlots
+  truncated: boolean
 }
+
+export const GRAPH_MAX_LANES = graphLimits.graph.maxLanes
+export const GRAPH_MAX_PARENTS_PER_COMMIT = graphLimits.graph.maxParentsPerCommit
 
 function firstOpenGraphLane(lanes: GraphLaneSlots) {
   const openLane = lanes.indexOf(null)
@@ -80,6 +94,12 @@ function compactGraphLanes(lanes: GraphLaneSlots) {
     compacted.push(path)
   }
   return { lanes: compacted, laneMap }
+}
+
+function activateGraphLane(path: GraphLaneState) {
+  if (!path.reserved) return path
+  const { reserved: _reserved, ...active } = path
+  return active
 }
 
 const graphCoordinate = (value: number) => String(Number(value.toFixed(3)))
@@ -201,7 +221,7 @@ export function graphRowPathsByRow(
         startY: centerY,
         endY: exitY,
         fromSha: row.commit.sha,
-        toSha: row.commit.parents[parentIndex],
+        toSha: edge.toSha ?? row.commit.parents[parentIndex],
       })
     }
 
@@ -316,16 +336,32 @@ export function layoutGitGraphWithState(
   continuation = false,
   initialLanes: GraphLaneSlots = [],
   baselineSha = '',
+  initialTruncated = false,
 ): GraphLayoutState {
   const workingCommit = commits.find((commit) => commit.sha === '*')
   const history = commits.filter((commit) => commit.sha !== '*')
   const ordered = ascending ? [...history].reverse() : history
-  let lanes = [...initialLanes].slice(0, 64)
   const baseline = baselineSha || workingCommit?.parents[0] || ''
+  // Unfiltered pages may not include a valid baseline yet because date-order
+  // can place many newer side commits first. Search results are a partial view:
+  // reserve their baseline only when that exact commit is present.
+  const hasBaseline = Boolean(
+    baseline &&
+    history.length > 0 &&
+    (!filtered || history.some((commit) => commit.sha === baseline)),
+  )
+  let truncated = initialTruncated || initialLanes.length > GRAPH_MAX_LANES
+  let lanes = [...initialLanes].slice(0, GRAPH_MAX_LANES)
   // SourceTree keeps the checked-out (or scoped) baseline on the left edge.
   // Reserve that lane before visiting newer side-branch tips so they grow right.
-  if (!continuation && lanes.length === 0 && baseline && history.length > 0) {
-    lanes = [{ sha: baseline, colorLane: 0 }]
+  if (!continuation && lanes.length === 0 && hasBaseline) {
+    lanes = [
+      {
+        sha: baseline,
+        colorLane: 0,
+        ...(workingCommit?.parents[0] === baseline ? {} : { reserved: true as const }),
+      },
+    ]
   }
   const output: GraphLayoutRow[] = []
   const workingParentSha = workingCommit?.parents[0]
@@ -333,21 +369,55 @@ export function layoutGitGraphWithState(
     const before = [...lanes]
     const incomingLanes = before.flatMap((path, index) => (path?.sha === commit.sha ? [index] : []))
     const lane = incomingLanes[0] ?? firstOpenGraphLane(before)
-    const colorLane = before[lane]?.colorLane ?? nextGraphColorLane(before)
-    // Follow the lane carrying the real HEAD SHA; lane numbers can change when
-    // paths compact, and other lanes must keep their own colors.
     const workingTrackLane = workingParentSha
       ? before.findIndex((path) => path?.sha === workingParentSha)
       : -1
+    if (lane >= GRAPH_MAX_LANES) {
+      // Preserve existing paths through this row. Reusing an occupied lane for
+      // an unrelated commit would invent ancestry, so omit its node and edges.
+      truncated = true
+      const edges: GraphEdge[] = before.flatMap((path, from) =>
+        path && !path.reserved
+          ? [
+              {
+                from,
+                to: from,
+                colorLane: path.colorLane,
+                dashed: false,
+                ...(path.overlayColorLanes?.length
+                  ? { overlayColorLanes: path.overlayColorLanes }
+                  : {}),
+                ...(from === workingTrackLane ? { working: true } : {}),
+              },
+            ]
+          : [],
+      )
+      output.push({
+        commit,
+        lane: GRAPH_MAX_LANES,
+        colorLane: 0,
+        incoming: false,
+        incomingEdges: [],
+        edges,
+        width: Math.max(1, before.length),
+        nodeOmitted: true,
+      })
+      continue
+    }
+    const colorLane = before[lane]?.colorLane ?? nextGraphColorLane(before)
+    // Follow the lane carrying the real HEAD SHA; lane numbers can change when
+    // paths compact, and other lanes must keep their own colors.
     const hasEarlierTrack = output.length > 0 || initialLanes.some(Boolean)
     const startsAtWorkingTree = workingParentSha === commit.sha
     const incomingWorking = startsAtWorkingTree && lane === workingTrackLane
     const incoming =
-      (incomingLanes.includes(lane) && (hasEarlierTrack || startsAtWorkingTree)) ||
+      (incomingLanes.includes(lane) &&
+        !before[lane]?.reserved &&
+        (hasEarlierTrack || startsAtWorkingTree)) ||
       (continuation && output.length === 0)
     const incomingEdges = incomingLanes.flatMap((from) => {
       const path = before[from]
-      return from !== lane && path
+      return from !== lane && path && !path.reserved
         ? [
             {
               from,
@@ -375,7 +445,11 @@ export function layoutGitGraphWithState(
     const next: (GraphLaneState | null)[] = [...before]
     for (const from of incomingLanes) next[from] = null
     const rawParentLanes: number[] = []
-    for (const [parentIndex, parent] of commit.parents.entries()) {
+    if (commit.parentsTruncated || commit.parents.length > GRAPH_MAX_PARENTS_PER_COMMIT)
+      truncated = true
+    for (const [parentIndex, parent] of commit.parents
+      .slice(0, GRAPH_MAX_PARENTS_PER_COMMIT)
+      .entries()) {
       // Keep the first parent on the node's lane. A merge's additional parent
       // rejoins the leftmost active lane already tracking that exact SHA, as
       // SourceTree does; only an untracked parent needs a new lane.
@@ -387,9 +461,15 @@ export function layoutGitGraphWithState(
           : matchingParentLane >= 0
             ? matchingParentLane
             : firstOpenGraphLane(next)
+      if (target >= GRAPH_MAX_LANES) {
+        truncated = true
+        rawParentLanes.push(-1)
+        continue
+      }
       const parentColorLane =
         next[target]?.colorLane ?? (parentIndex === 0 ? colorLane : nextGraphColorLane(next))
       if (!next[target]) next[target] = { sha: parent, colorLane: parentColorLane }
+      else next[target] = activateGraphLane(next[target])
       if (parentIndex > 0 && matchingParentLane >= 0 && next[target]) {
         // Preserve the exact matched parent lane's original branch color.
         // The merge node may belong to another parent path and have a different color.
@@ -407,19 +487,24 @@ export function layoutGitGraphWithState(
     // remaining tracks in order. The lane map becomes a short row-local curve
     // for any surviving path that moves left into a released column.
     const { lanes: nextLanes, laneMap } = compactGraphLanes(next)
-    const parentLanes = rawParentLanes.map((parentLane) => laneMap.get(parentLane) ?? parentLane)
-    const parentEdges: GraphEdge[] = commit.parents.map((_parent, parentIndex) => {
-      const rawLane = rawParentLanes[parentIndex]
-      return {
-        from: lane,
-        to: parentLanes[parentIndex],
-        colorLane: next[rawLane]!.colorLane,
-        dashed: filtered,
-        fromNode: true,
-      }
+    const parentLanes = rawParentLanes.map((parentLane) =>
+      parentLane < 0 ? -1 : (laneMap.get(parentLane) ?? parentLane),
+    )
+    const parentEdges: GraphEdge[] = rawParentLanes.flatMap((rawLane, parentIndex) => {
+      if (rawLane < 0) return []
+      return [
+        {
+          from: lane,
+          to: parentLanes[parentIndex],
+          colorLane: next[rawLane]!.colorLane,
+          dashed: filtered,
+          toSha: commit.parents[parentIndex],
+          fromNode: true,
+        },
+      ]
     })
     const edges: GraphEdge[] = before.flatMap((path, from) => {
-      if (!path) return []
+      if (!path || path.reserved) return []
       if (
         consumedLanes.has(from) ||
         !next[from] ||
@@ -464,10 +549,10 @@ export function layoutGitGraphWithState(
         1,
       ),
     })
-    lanes = nextLanes.slice(0, 64)
+    lanes = nextLanes.slice(0, GRAPH_MAX_LANES)
   }
   const rows = ascending ? output.reverse() : output
-  if (!workingCommit) return { rows, lanes }
+  if (!workingCommit) return { rows, lanes, truncated }
 
   const headRow = rows.find((row) => row.commit.sha === workingCommit.parents[0])
   // SourceTree starts the working-tree marker at the leftmost graph lane; the
@@ -497,6 +582,7 @@ export function layoutGitGraphWithState(
       ...rows,
     ],
     lanes,
+    truncated,
   }
 }
 
@@ -508,6 +594,7 @@ export function layoutGitGraph(
   continuation = false,
   initialLanes: GraphLaneSlots = [],
   baselineSha = '',
+  initialTruncated = false,
 ): GraphLayoutRow[] {
   return layoutGitGraphWithState(
     commits,
@@ -516,5 +603,24 @@ export function layoutGitGraph(
     continuation,
     initialLanes,
     baselineSha,
+    initialTruncated,
   ).rows
+}
+
+export function shouldConnectWorkingTreeRoute(input: {
+  enabled: boolean
+  searching: boolean
+  ascending: boolean
+  firstPageOffset: number | undefined
+  head: string | undefined
+  firstPageCommits: GitGraphCommit[]
+}) {
+  return Boolean(
+    input.enabled &&
+    !input.searching &&
+    !input.ascending &&
+    input.firstPageOffset === 0 &&
+    input.head &&
+    input.firstPageCommits.some((commit) => commit.sha === input.head),
+  )
 }

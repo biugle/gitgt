@@ -1,4 +1,5 @@
 import { useRepositoryView } from '../lib/repositoryView'
+import { DEFAULT_REPOSITORY_VIEW } from '../../../shared/repository-views'
 import { gitFileMenu } from '../lib/gitFileMenu'
 import { useGitFilePresence } from '../lib/useGitFilePresence'
 import {
@@ -91,7 +92,9 @@ export function GitFilesPage({ root }: { root: string }) {
     [skipHooks, setSkipHooks] = useState(saved?.skipHooks ?? false),
     [signOff, setSignOff] = useState(saved?.signOff ?? false),
     [sign, setSign] = useState(saved?.sign ?? false),
-    [push, setPush] = useState(saved?.push ?? false),
+    [push, setPush] = useState(
+      remembered.pushAfterCommit ?? DEFAULT_REPOSITORY_VIEW.pushAfterCommit,
+    ),
     [forcePush, setForcePush] = useState(false)
   const [signing, setSigning] = useState<GitSigningConfig | null>(null)
   const [signingError, setSigningError] = useState('')
@@ -1051,6 +1054,7 @@ export function GitFilesPage({ root }: { root: string }) {
               disabled={locked || Boolean(operation)}
               onChange={(checked) => {
                 setPush(checked)
+                rememberView({ pushAfterCommit: checked })
                 if (!checked) setForcePush(false)
               }}
             />

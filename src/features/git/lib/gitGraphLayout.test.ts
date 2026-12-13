@@ -6,9 +6,12 @@ import {
   graphColumnWidthForLanes,
   graphLaneX,
   graphNodeCenterY,
+  GRAPH_MAX_LANES,
+  GRAPH_MAX_PARENTS_PER_COMMIT,
   GRAPH_LANE_WIDTH,
   layoutGitGraph,
   layoutGitGraphWithState,
+  shouldConnectWorkingTreeRoute,
 } from './gitGraphLayout'
 import type { GitGraphCommit } from './ipc'
 const commit = (sha: string, parents: string[]): GitGraphCommit => ({
@@ -103,6 +106,156 @@ it('marks unresolved ancestry in filtered history without synthesizing commits',
     maxY: 28,
   })
   expect(path.d).toBe(`M ${graphLaneX(0)} 14 L ${graphLaneX(0)} 28`)
+})
+it('does not reserve a phantom baseline lane when the baseline commit is absent', () => {
+  const state = layoutGitGraphWithState(
+    [commit('filtered-tip', ['head'])],
+    false,
+    true,
+    false,
+    [],
+    'head',
+  )
+  const row = state.rows[0]
+  const [path] = graphRowPaths(state.rows, false, 28)
+
+  expect(row.lane).toBe(0)
+  expect(row.width).toBe(1)
+  expect(row.incoming).toBe(false)
+  expect(state.lanes).toEqual([{ sha: 'head', colorLane: 0 }])
+  expect(path).toMatchObject({ fromSha: 'filtered-tip', toSha: 'head', startLane: 0, endLane: 0 })
+  expect(state.truncated).toBe(false)
+})
+it('keeps an absent full-history baseline reserved but invisible until a real parent edge reaches it', () => {
+  const fanOut = 12
+  const firstPageCommits = Array.from({ length: fanOut }, (_, index) =>
+    commit(`tip-${index}`, [`parent-${index}`]),
+  )
+  const firstPage = layoutGitGraphWithState(firstPageCommits, false, false, false, [], 'head')
+  const initialPaths = graphRowPaths(firstPage.rows, false, 28)
+
+  expect(firstPage.rows.map((row) => row.lane)).toEqual(
+    Array.from({ length: fanOut }, (_, index) => index + 1),
+  )
+  expect(Math.max(...firstPage.rows.map((row) => row.width))).toBeGreaterThanOrEqual(fanOut + 1)
+  expect(firstPage.lanes[0]).toEqual({ sha: 'head', colorLane: 0, reserved: true })
+  expect(initialPaths.every((path) => path.startLane !== 0 && path.endLane !== 0)).toBe(true)
+
+  const continuation = layoutGitGraphWithState(
+    [commit('parent-3', ['head']), commit('head', ['root'])],
+    false,
+    false,
+    true,
+    firstPage.lanes,
+  )
+  const continuedPaths = graphRowPaths(continuation.rows, false, 28)
+
+  expect(continuation.rows[0].edges.find((edge) => edge.fromNode)).toMatchObject({
+    to: 4,
+    toSha: 'head',
+  })
+  expect(continuation.rows[1].incoming).toBe(false)
+  expect(continuation.rows[1].incomingEdges).toContainEqual({
+    from: 4,
+    to: 0,
+    colorLane: 4,
+    dashed: false,
+    toNode: true,
+  })
+  expect(
+    continuedPaths.some((path) => path.id === 'incoming:head:4' && path.toSha === 'head'),
+  ).toBe(true)
+  expect(continuation.lanes[0]).toEqual({ sha: 'root', colorLane: 0 })
+})
+it('connects the working route only when the actual HEAD is in the initial newest-first page', () => {
+  const commits = [commit('tip', ['head']), commit('head', ['root'])]
+  const input = {
+    enabled: true,
+    searching: false,
+    ascending: false,
+    firstPageOffset: 0,
+    head: 'head',
+    firstPageCommits: commits,
+  }
+
+  expect(shouldConnectWorkingTreeRoute(input)).toBe(true)
+  expect(shouldConnectWorkingTreeRoute({ ...input, firstPageCommits: [commits[0]] })).toBe(false)
+  expect(shouldConnectWorkingTreeRoute({ ...input, firstPageOffset: 200 })).toBe(false)
+  expect(shouldConnectWorkingTreeRoute({ ...input, ascending: true })).toBe(false)
+  expect(shouldConnectWorkingTreeRoute({ ...input, searching: true })).toBe(false)
+  expect(shouldConnectWorkingTreeRoute({ ...input, enabled: false })).toBe(false)
+})
+it('keeps the graph within shared lane and parent budgets and reports every omitted route', () => {
+  expect(GRAPH_MAX_LANES).toBe(64)
+  expect(GRAPH_MAX_PARENTS_PER_COMMIT).toBe(64)
+  const commits = [
+    ...Array.from({ length: GRAPH_MAX_LANES + 1 }, (_, index) =>
+      commit(`tip-${index}`, ['shared']),
+    ),
+    commit('shared', []),
+  ]
+  const state = layoutGitGraphWithState(commits, false, false)
+  const omitted = state.rows.find((row) => row.commit.sha === `tip-${GRAPH_MAX_LANES}`)!
+  const continuing = layoutGitGraphWithState(
+    [commit('later-tip', ['later-root'])],
+    false,
+    false,
+    false,
+    state.lanes,
+    '',
+    state.truncated,
+  )
+  const parentOverflow = layoutGitGraphWithState(
+    [
+      {
+        ...commit('wide-merge', ['first', 'second']),
+        parentsTruncated: true,
+      },
+    ],
+    false,
+    false,
+  )
+  const manyParents = Array.from(
+    { length: GRAPH_MAX_PARENTS_PER_COMMIT + 1 },
+    (_, index) => `parent-${index}`,
+  )
+  const cappedParents = layoutGitGraphWithState([commit('wide-merge', manyParents)], false, false)
+
+  expect(state.truncated).toBe(true)
+  expect(state.lanes.length).toBeLessThanOrEqual(GRAPH_MAX_LANES)
+  expect(omitted.nodeOmitted).toBe(true)
+  expect(omitted.edges).toHaveLength(GRAPH_MAX_LANES)
+  expect(omitted.edges.every((edge) => !edge.fromNode && edge.from === edge.to)).toBe(true)
+  expect(continuing.truncated).toBe(true)
+  expect(parentOverflow.truncated).toBe(true)
+  expect(parentOverflow.rows[0].edges).toHaveLength(2)
+  expect(cappedParents.truncated).toBe(true)
+  expect(cappedParents.rows[0].edges).toHaveLength(GRAPH_MAX_PARENTS_PER_COMMIT)
+  expect(
+    graphRowPaths(cappedParents.rows, false, 28)
+      .filter((path) => path.fromSha === 'wide-merge')
+      .map((path) => path.toSha),
+  ).toEqual(manyParents.slice(0, GRAPH_MAX_PARENTS_PER_COMMIT))
+})
+it('keeps surviving parent edges attached to their actual SHA after an earlier edge is omitted', () => {
+  const initialLanes = Array.from({ length: GRAPH_MAX_LANES }, (_, index) => ({
+    sha:
+      index === 0 ? 'shared-parent' : index === GRAPH_MAX_LANES - 1 ? 'merge' : `active-${index}`,
+    colorLane: index,
+  }))
+  const state = layoutGitGraphWithState(
+    [commit('merge', ['first-parent', 'omitted-parent', 'shared-parent'])],
+    false,
+    false,
+    false,
+    initialLanes,
+  )
+  const parentPaths = graphRowPaths(state.rows, false, 28).filter(
+    (path) => path.fromSha === 'merge',
+  )
+
+  expect(state.truncated).toBe(true)
+  expect(parentPaths.map((path) => path.toSha)).toEqual(['first-parent', 'shared-parent'])
 })
 it('uses one compact lane grid for graph nodes, connectors and column width', () => {
   expect(GRAPH_LANE_WIDTH).toBe(11)
@@ -993,6 +1146,7 @@ it('keeps date-ordered branches on their lanes and joins them at shared ancestry
     to: 1,
     colorLane: 1,
     dashed: false,
+    toSha: 'root',
     fromNode: true,
   })
   expect(row('root').incoming).toBe(true)
@@ -1070,6 +1224,7 @@ it('moves surviving paths left through one smooth connector when a lane ends', (
     to: 2,
     colorLane: 1,
     dashed: false,
+    toSha: 'new-side-root',
     fromNode: true,
   })
   expect(newSide.edges.filter((edge) => !edge.fromNode)).toContainEqual({

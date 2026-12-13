@@ -11,7 +11,11 @@ export type RepositoryView = {
   stagedTree?: boolean
   changesTree?: boolean
   branchTree?: boolean
+  pushAfterCommit?: boolean
 }
+export const DEFAULT_REPOSITORY_VIEW = {
+  pushAfterCommit: true,
+} satisfies Pick<RepositoryView, 'pushAfterCommit'>
 export function normalizeRepositoryViews(value: unknown): Record<string, RepositoryView> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
   const result: Record<string, RepositoryView> = {}
@@ -36,6 +40,10 @@ export function normalizeRepositoryViews(value: unknown): Record<string, Reposit
       'branchTree',
     ] as const)
       if (typeof source[key] === 'boolean') view[key] = source[key]
+    view.pushAfterCommit =
+      typeof source.pushAfterCommit === 'boolean'
+        ? source.pushAfterCommit
+        : DEFAULT_REPOSITORY_VIEW.pushAfterCommit
     for (const key of ['remoteMode', 'tagMode'] as const)
       if (['none', 'local', 'all'].includes(String(source[key])))
         view[key] = source[key] as RefVisibility

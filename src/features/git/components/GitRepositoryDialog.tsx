@@ -196,7 +196,7 @@ export function GitRepositoryDialog({
       next[ref.name] = {
         selected: ref.name === snapshot.current,
         remote: upstream || ref.name,
-        track: Boolean(upstream),
+        track: Boolean(upstream) || !ref.upstream,
       }
     }
     setDrafts(next)

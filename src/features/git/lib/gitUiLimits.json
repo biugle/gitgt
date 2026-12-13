@@ -23,6 +23,10 @@
     "minWidths": [48, 160, 64, 100, 110],
     "maxWidth": 1600
   },
+  "graph": {
+    "maxLanes": 64,
+    "maxParentsPerCommit": 64
+  },
   "graphPanes": {
     "history": {
       "initial": 0.56,

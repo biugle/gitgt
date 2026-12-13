@@ -30,6 +30,11 @@ pub(super) struct ProfileLimits {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub(super) struct GraphLimits {
+    pub max_parents_per_commit: usize,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct GitLimits {
     pub normal: ProfileLimits,
     pub light: ProfileLimits,
@@ -42,6 +47,7 @@ pub(super) struct GitLimits {
     pub hash_buffer_bytes: usize,
     pub rebase_message_bytes: usize,
     pub rebase_plan_bytes: usize,
+    pub graph: GraphLimits,
     pub command_history: CommandHistoryLimits,
 }
 #[derive(Deserialize)]
@@ -465,16 +471,31 @@ pub struct GraphRef {
 pub struct GraphCommit {
     pub sha: String,
     pub parents: Vec<String>,
+    pub parents_truncated: bool,
     pub subject: String,
     pub author: String,
     pub email: String,
     pub time: i64,
+}
+
+const GRAPH_PARENT_FIELD_BYTES: usize = 64 * 1024;
+
+fn graph_parents(field: &str, limit: usize, field_was_capped: bool) -> (Vec<String>, bool) {
+    let mut fields = field.split_whitespace();
+    let parents = fields
+        .by_ref()
+        .take(limit)
+        .map(String::from)
+        .collect::<Vec<_>>();
+    let truncated = field_was_capped || fields.next().is_some();
+    (parents, truncated)
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphLayoutSeedCommit {
     pub sha: String,
     pub parents: Vec<String>,
+    pub parents_truncated: bool,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -825,7 +846,7 @@ fn walk(
             loop {
                 let mut fields = Vec::new();
                 for _ in 0..if search.is_empty() { 6 } else { 8 } {
-                    let Some(field) = record(&mut reader, 0, 64 * 1024)? else {
+                    let Some(field) = record(&mut reader, 0, GRAPH_PARENT_FIELD_BYTES)? else {
                         return Ok((result, false, matched));
                     };
                     fields.push(String::from_utf8_lossy(&field).into_owned());
@@ -859,13 +880,15 @@ fn walk(
                     return Ok((result, true, matched));
                 }
                 bytes += fields.iter().take(6).map(String::len).sum::<usize>();
+                let (parents, parents_truncated) = graph_parents(
+                    &fields[1],
+                    limits().graph.max_parents_per_commit,
+                    fields[1].len() == GRAPH_PARENT_FIELD_BYTES,
+                );
                 result.push(GraphCommit {
                     sha: fields[0].clone(),
-                    parents: fields[1]
-                        .split_whitespace()
-                        .take(64)
-                        .map(String::from)
-                        .collect(),
+                    parents,
+                    parents_truncated,
                     author: fields[2].chars().take(256).collect(),
                     email: fields[3].chars().take(256).collect(),
                     time: fields[4].parse().unwrap_or(0),
@@ -1010,6 +1033,7 @@ fn read_graph_page_with_refs(
                     seed.push(GraphLayoutSeedCommit {
                         sha: commit.sha,
                         parents: commit.parents,
+                        parents_truncated: commit.parents_truncated,
                     });
                     true
                 });
@@ -1980,6 +2004,26 @@ pub fn git_graph_blame(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn graph_parent_budget_keeps_a_complete_prefix_and_reports_omitted_edges() {
+        let limit = limits().graph.max_parents_per_commit;
+        let parents = (0..limit)
+            .map(|index| format!("parent-{index}"))
+            .collect::<Vec<_>>();
+        let complete = parents.join(" ");
+        let (parsed, truncated) = graph_parents(&complete, limit, false);
+        assert_eq!(parsed, parents);
+        assert!(!truncated);
+
+        let excessive = format!("{complete} omitted-parent");
+        let (parsed, truncated) = graph_parents(&excessive, limit, false);
+        assert_eq!(parsed, parents);
+        assert!(truncated);
+
+        let (parsed, truncated) = graph_parents(&complete, limit, true);
+        assert_eq!(parsed, parents);
+        assert!(truncated);
+    }
     #[test]
     fn records_bound_large_messages_and_continue_after_them() {
         let mut input = std::io::Cursor::new(b"abcdefgh\x1exy\x1e".to_vec());

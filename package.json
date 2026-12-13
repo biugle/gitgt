@@ -1,6 +1,6 @@
 {
   "name": "gitgt",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -19,7 +19,8 @@
     "test": "vitest run --maxWorkers=1 && node --test scripts/*.test.mjs",
     "check:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo check --manifest-path src-tauri/Cargo.toml",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=4",
-    "check": "pnpm format:check && pnpm typecheck && pnpm test && node scripts/check.mjs",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "check": "pnpm format:check && pnpm check:i18n && pnpm typecheck && pnpm test && node scripts/check.mjs",
     "verify": "pnpm check && pnpm check:rust && pnpm test:rust && pnpm build && pnpm site:build",
     "release:notes": "node scripts/release-notes.mjs",
     "site:dev": "node scripts/site-prepare.mjs && vite --config site/vite.config.ts",

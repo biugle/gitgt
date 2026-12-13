@@ -30,7 +30,7 @@ vi.mock('./GitHistoryDialogs', () => ({
     </button>
   ),
 }))
-it('starts oldest-first history at the beginning of the active query', async () => {
+it('keeps graph order aligned and announces bounded graph omissions', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
     'ResizeObserver',
@@ -75,6 +75,7 @@ it('starts oldest-first history at the beginning of the active query', async () 
     author: 'Author',
     email: 'author@example.invalid',
     time: 1000 - index,
+    ...(index === 0 ? { parentsTruncated: true } : {}),
   }))
   const page: GitGraphPage = {
     commits,
@@ -90,9 +91,17 @@ it('starts oldest-first history at the beginning of the active query', async () 
   }
   let resolveAscendingPage: ((page: GitGraphPage) => void) | undefined
   let resolveDescendingPage: ((page: GitGraphPage) => void) | undefined
+  let resolveFilterPage: ((page: GitGraphPage) => void) | undefined
   let deferDescendingPage = false
+  let deferFilterPage = false
   const ascendingPage = { ...page, commits: [...commits].reverse() }
   vi.spyOn(api, 'gitGraphPage').mockImplementation(async (_root, _id, query) => {
+    if (query.search && deferFilterPage) {
+      deferFilterPage = false
+      return await new Promise<GitGraphPage>((resolve) => {
+        resolveFilterPage = resolve
+      })
+    }
     if (query.ascending) {
       return await new Promise<GitGraphPage>((resolve) => {
         resolveAscendingPage = resolve
@@ -135,6 +144,10 @@ it('starts oldest-first history at the beginning of the active query', async () 
     expect(firstGraphSvg.getAttribute('width')).toBe('306')
     expect(host.querySelectorAll('svg[data-git-graph]')).toHaveLength(1)
     expect(firstGraphSvg.querySelectorAll('[data-git-graph-row]')).toHaveLength(8)
+    const graphTruncated = host.querySelector<HTMLElement>('[data-git-graph-truncated]')!
+    expect(graphTruncated.getAttribute('role')).toBe('status')
+    expect(graphTruncated.getAttribute('aria-label')).toBe(t('git.graph.pathsTruncated'))
+    expect(graphTruncated.title).toBe(t('git.graph.pathsTruncated'))
     const graphHeader = host.querySelector<HTMLElement>('[data-git-graph-header]')!
     expect(graphLayer.getAttribute('aria-hidden')).toBe('true')
     expect(graphLayer.classList.contains('absolute')).toBe(true)
@@ -243,7 +256,7 @@ it('starts oldest-first history at the beginning of the active query', async () 
     await act(async () => vi.waitFor(() => expect(sortLoading()).toBeNull()))
     expect(historyRows()).not.toEqual(originalRows)
     expect(historyRows()).toEqual([...commits].reverse().map((commit) => commit.sha.slice(0, 8)))
-    expect(host.querySelector('.git-graph-order-enter')).not.toBeNull()
+    expect(host.querySelector('.git-graph-result-enter')).not.toBeNull()
     const oldest = host.querySelector<HTMLButtonElement>(
       `button[aria-label="${t('git.graph.oldest')}"]`,
     )!
@@ -314,6 +327,52 @@ it('starts oldest-first history at the beginning of the active query', async () 
     expect(new Set(densityIcons).size).toBe(3)
     expect(densityIcons[2]).toContain('M9 5h11M9 12h11M9 19h11')
     expect(densityIcons[2]).not.toContain('M4 9h5V4M20 15h-5v5')
+
+    const searchInput = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('git.graph.search')}"]`,
+    )!
+    const filteredLoading = () => host.querySelector('[data-git-graph-filter-loading]')
+    const residentRows = historyRows()
+    const residentGraphRows = graphRows()
+    const residentGraphPaths = graphPaths()
+    deferFilterPage = true
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        searchInput,
+        'filtered-only',
+      )
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(filteredLoading()).not.toBeNull()
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(api.gitGraphPage).toHaveBeenLastCalledWith(
+          root,
+          expect.any(String),
+          expect.objectContaining({ search: 'filtered-only' }),
+        ),
+      ),
+    )
+    expect(historyRows()).toEqual(residentRows)
+    expect(graphRows()).toEqual(residentGraphRows)
+    expect(graphPaths()).toEqual(residentGraphPaths)
+    expect(
+      [...host.querySelectorAll<SVGPathElement>('[data-git-graph-path]')].every(
+        (path) => !path.hasAttribute('stroke-dasharray'),
+      ),
+    ).toBe(true)
+    expect(resolveFilterPage).toBeDefined()
+    const filteredPage = { ...page, commits: [commits[0]], total: 1 }
+    await act(async () => resolveFilterPage!(filteredPage))
+    await act(async () => vi.waitFor(() => expect(graphRows()).toEqual([commits[0].sha])))
+    await act(async () => vi.waitFor(() => expect(filteredLoading()).toBeNull()))
+    expect(historyRows()).toEqual([commits[0].sha.slice(0, 8)])
+    expect(host.querySelector('.git-graph-result-enter')).not.toBeNull()
+    expect(
+      [...host.querySelectorAll<SVGPathElement>('[data-git-graph-path]')].some(
+        (path) => path.getAttribute('stroke-dasharray') === '3 2',
+      ),
+    ).toBe(true)
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

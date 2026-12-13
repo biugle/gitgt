@@ -27,6 +27,23 @@ it('downloads updates automatically by default while installing stays manual', (
     normalizePreferences({ downloadUpdatesAutomatically: 'yes' }).downloadUpdatesAutomatically,
   ).toBe(true)
 })
+it('defaults commit push on and preserves independent per-repository choices', () => {
+  expect(
+    normalizePreferences({
+      gitRepositoryViews: {
+        '/repo/default': {},
+        '/repo/disabled': { pushAfterCommit: false },
+        '/repo/enabled': { pushAfterCommit: true },
+        '/repo/invalid': { pushAfterCommit: 'yes' },
+      },
+    }).gitRepositoryViews,
+  ).toEqual({
+    '/repo/default': { pushAfterCommit: true },
+    '/repo/disabled': { pushAfterCommit: false },
+    '/repo/enabled': { pushAfterCommit: true },
+    '/repo/invalid': { pushAfterCommit: true },
+  })
+})
 it('defaults to a complete ISO-style timestamp while preserving manual and future choices', () => {
   expect(normalizePreferences({}).dateFormat).toBe('iso')
   expect(normalizePreferences({ dateFormat: null }).dateFormat).toBe('iso')

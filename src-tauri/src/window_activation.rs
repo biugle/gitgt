@@ -30,16 +30,6 @@ pub fn preferred_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> 
         .or_else(|| windows.into_values().next())
 }
 
-pub fn window_for_project(app: &tauri::AppHandle, root: &str) -> Option<tauri::WebviewWindow> {
-    let preferred = preferred_window(app);
-    let owner = app
-        .state::<crate::state::AppState>()
-        .tab_owner(root, preferred.as_ref().map(|window| window.label()));
-    owner
-        .and_then(|label| app.get_webview_window(&label))
-        .or(preferred)
-}
-
 pub fn activate(app: &tauri::AppHandle, label: &str) -> tauri::Result<()> {
     let window = if label == "main" {
         // Finder can send both single-instance and Reopen events. Keep the same target

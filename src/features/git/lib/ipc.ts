@@ -147,6 +147,7 @@ export type GitGraphRef = {
 export type GitGraphCommit = {
   sha: string
   parents: string[]
+  parentsTruncated?: boolean
   subject: string
   author: string
   email: string
@@ -185,7 +186,7 @@ export type GitGraphQuery = {
 export type GitGraphPage = {
   sources?: string[]
   commits: GitGraphCommit[]
-  layoutSeed?: Pick<GitGraphCommit, 'sha' | 'parents'>[]
+  layoutSeed?: Pick<GitGraphCommit, 'sha' | 'parents' | 'parentsTruncated'>[]
   refs: GitGraphRef[]
   head: string
   branch: string

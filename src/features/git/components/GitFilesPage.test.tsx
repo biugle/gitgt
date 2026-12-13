@@ -8,6 +8,10 @@ import { useWorkspace } from '../store/workspace'
 import { useUi } from '../store/ui'
 import { gitFilesNavigation } from '../lib/gitFilesState'
 import { useTabs } from '../store/tabs'
+import { useSettings } from '../store/settings'
+import { api as shellApi } from '../../../lib/api'
+import { DEFAULT_PREFERENCES, normalizePreferences } from '../../../lib/settings'
+import { t } from '../i18n'
 const repository = '/test/repository'
 let host: HTMLDivElement, renderer: Root, status: GitStatus
 const blank = (): GitStatus => ({
@@ -130,6 +134,7 @@ beforeEach(() => {
   vi.spyOn(api, 'gitBranches').mockResolvedValue({ current: 'main', detached: false, branches: [] })
   vi.spyOn(api, 'gitStage').mockResolvedValue(undefined)
   gitFilesNavigation.clear()
+  useSettings.setState({ gitRepositoryViews: {} })
 })
 afterEach(async () => {
   await act(async () => renderer.unmount())
@@ -492,6 +497,46 @@ describe('Git file status workflow', () => {
         identity: { name: 'User', email: 'user@example.test' },
       }),
     )
+  })
+  it('defaults commit push on and remembers the explicit choice per repository', async () => {
+    status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }
+    vi.spyOn(shellApi, 'patchPreferences').mockImplementation(async (patch) =>
+      normalizePreferences({ ...DEFAULT_PREFERENCES, ...patch }),
+    )
+    await render()
+
+    const label = 'Push changes immediately'
+    const push = host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)
+    expect(push?.checked).toBe(true)
+    await act(async () => push?.click())
+    expect(push?.checked).toBe(false)
+    expect(useSettings.getState().gitRepositoryViews[repository]?.pushAfterCommit).toBe(false)
+
+    await act(async () => renderer.unmount())
+    renderer = createRoot(host)
+    await act(async () => renderer.render(<GitFilesPage root={repository} />))
+    expect(host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)?.checked).toBe(
+      false,
+    )
+    await click(
+      [...host.querySelectorAll('button')].find(
+        (button) => button.textContent === t('git.commitOptions'),
+      ) ?? null,
+    )
+    await click(
+      [...document.querySelectorAll('button')].find((button) =>
+        button.textContent?.startsWith(t('git.forceCommitOption')),
+      ) ?? null,
+    )
+    expect(host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)?.checked).toBe(true)
+    expect(useSettings.getState().gitRepositoryViews[repository]?.pushAfterCommit).toBe(false)
+
+    const otherRepository = '/test/other-repository'
+    useGit.setState((state) => ({ statuses: { ...state.statuses, [otherRepository]: status } }))
+    await act(async () => renderer.unmount())
+    renderer = createRoot(host)
+    await act(async () => renderer.render(<GitFilesPage root={otherRepository} />))
+    expect(host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)?.checked).toBe(true)
   })
   it('disables signing until a key is configured and keeps sign-off independent', async () => {
     status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }

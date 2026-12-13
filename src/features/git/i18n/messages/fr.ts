@@ -307,6 +307,8 @@ export const fr: Record<string, string> = {
   'git.graph.resizeFileDetails': 'Redimensionner la liste des fichiers et les détails du commit',
   'git.graph.resizeColumn': 'Redimensionner la colonne {column}',
   'git.graph.loading': 'Chargement de l’historique',
+  'git.graph.pathsTruncated':
+    'Certains chemins du graphe sont omis car une limite de tracé a été atteinte.',
   'git.graph.remote': 'Afficher les branches distantes',
   'git.graph.graph': 'Graphe',
   'git.graph.message': 'Description',

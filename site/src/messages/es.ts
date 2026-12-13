@@ -97,7 +97,7 @@ export const catalog: Record<Key, string> = {
     'Dos filas de pestañas para ordenar proyectos, cambiar grupos o abrir otra ventana.',
   暂存与历史: 'Cambios e historial',
   暂存历史说明:
-    'Revisar, preparar y confirmar cambios, elegir la densidad del gráfico y seguir archivos renombrados.',
+    'Revisa, prepara y confirma cambios. El historial conserva el orden de Git por fecha y los vínculos reales con los padres, con carriles estables y breves curvas cúbicas de Bézier cuyos dos puntos de control suavizan las bifurcaciones y fusiones; ofrece tres densidades y seguimiento de renombres.',
   并行工作区: 'Worktrees paralelos',
   并行工作区说明:
     'Conservar árboles de trabajo paralelos. Git-flow y Git LFS instalado por separado se cargan al abrirlos.',

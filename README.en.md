@@ -11,7 +11,7 @@ GitGT is a lightweight Git desktop client for macOS and Windows. Manage reposito
 - **Lightweight architecture**: uses the system WebView and installed Git. Git views load on demand, long lists are virtualized, and inactive projects release history, diffs and images. Reads are cancellable and bounded; writes retain Git validation and lock protection.
 - **Repositories and windows**: two rows of groups and project tabs support dragging, pinning and ordering. Switch projects in one window, or open a project or a whole group in its own window.
 - **Everyday Git workflows**: stage, commit, fetch, pull, push, branches, tags, stashes, merge, rebase, cherry-pick, reset, submodules and subtrees.
-- **History and diffs**: graph density, filters, branch-tip navigation and rename-following file history. Compare text, images and SVGs; resolve individual or remaining conflict blocks.
+- **History and diffs**: preserve Git date order and real parent links in stable lanes, with short cubic Bézier turns—two control points keep each fork and merge smooth. Choose among three graph densities, filter and navigate branch tips, and follow file history across renames. Compare text, images and SVGs; resolve individual or remaining conflict blocks.
 - **File-type icons**: recognize common source, configuration, document, image and archive formats at a glance. Unknown types have a clear fallback, with change status shown separately.
 - **Parallel worktrees**: suggested branch names and directories, retained worktrees after tab close and easy reopening. Git-flow, optional Git LFS and macOS Quick Look are available when needed.
 - **Refined UI and UX**: aligned controls, rounded surfaces, smooth branch navigation and fast project switching across both systems and light/dark themes.
@@ -39,6 +39,6 @@ Open an existing repository, clone one or create a repository, then organize pro
 
 ## Learn more
 
-[Product specification](docs/spec.md) · [Development and builds](docs/development.md) · [Releases](docs/releases.md) · [Website deployment](docs/website.md) · [Architecture](docs/architecture.md)
+[Product specification](docs/spec.md) · [Commit graph specification](docs/git-graph.md) · [Development and builds](docs/development.md) · [Releases](docs/releases.md) · [Website deployment](docs/website.md) · [Architecture](docs/architecture.md)
 
 GitGT is licensed under [MIT](LICENSE). Third-party sources and required notices are in [NOTICE.md](NOTICE.md).

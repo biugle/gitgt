@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { GitRepositoryDialog } from './GitRepositoryDialog'
 import { api, type GitBranchPage, type GitRepositoryRefs } from '../lib/ipc'
 import { useGit } from '../store/git'
+import { useWorkspace } from '../store/workspace'
 import { applyLocale, t } from '../i18n'
 it('keeps the same focused search input and caret through debounced branch reads', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -509,6 +510,92 @@ it('chooses an existing push destination from a searchable remote branch menu', 
     await act(async () => renderer.unmount())
     host.remove()
     useGit.setState(initial, true)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('tracks a new local branch by default and keeps the user choice when it is reselected', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  applyLocale('en')
+  const initial = useGit.getState()
+  const initialWorkspace = useWorkspace.getState()
+  const root = '/push-tracking-test'
+  useGit.setState({ busy: null })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Push tracking', isGitRepo: true }],
+    activeRootId: root,
+  })
+  vi.spyOn(useGit.getState(), 'loadBranches').mockResolvedValue(undefined)
+  vi.spyOn(useGit.getState(), 'refresh').mockResolvedValue(undefined)
+  const refs: GitRepositoryRefs = {
+    head: 'a'.repeat(40),
+    current: 'main',
+    tagSnapshot: '',
+    remotes: [
+      { name: 'origin', url: '/remote.git' },
+      { name: 'upstream', url: '/upstream.git' },
+    ],
+    refs: [
+      { name: 'main', kind: 'local', sha: 'a'.repeat(40), upstream: 'origin/main' },
+      { name: 'feature', kind: 'local', sha: 'b'.repeat(40), upstream: '' },
+      { name: 'foreign', kind: 'local', sha: 'c'.repeat(40), upstream: 'upstream/foreign' },
+    ],
+  }
+  vi.spyOn(api, 'gitRepositoryRefs').mockResolvedValue(refs)
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const pushSelection = vi
+    .spyOn(api, 'gitPushSelection')
+    .mockResolvedValue({ output: '', trackingError: null })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitRepositoryDialog root={root} mode="push" onClose={() => {}} onChanged={() => {}} />,
+      ),
+    )
+    await act(async () => vi.waitFor(() => expect(api.gitRepositoryRefs).toHaveBeenCalledOnce()))
+
+    const branch = host.querySelector<HTMLInputElement>('input[aria-label="feature"]')!
+    const trackLabel = t('git.repo.trackBranch', { branch: 'feature' })
+    const track = host.querySelector<HTMLInputElement>(`input[aria-label="${trackLabel}"]`)!
+    expect(track.checked).toBe(true)
+    const foreignTrackLabel = t('git.repo.trackBranch', { branch: 'foreign' })
+    expect(
+      host.querySelector<HTMLInputElement>(`input[aria-label="${foreignTrackLabel}"]`)?.checked,
+    ).toBe(false)
+    await act(async () => branch.click())
+    await act(async () => track.click())
+    expect(track.checked).toBe(false)
+    await act(async () => branch.click())
+    await act(async () => branch.click())
+    expect(track.checked).toBe(false)
+
+    const submit = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.trim() === t('git.push'),
+    )!
+    expect(submit.disabled).toBe(false)
+    await act(async () => submit.click())
+    await act(async () => vi.waitFor(() => expect(pushSelection).toHaveBeenCalledOnce()))
+    expect(pushSelection.mock.calls[0]?.[1].branches).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ local: 'feature', remote: 'feature', track: false }),
+      ]),
+    )
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useGit.setState(initial, true)
+    useWorkspace.setState(initialWorkspace, true)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   }

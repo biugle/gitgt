@@ -300,6 +300,7 @@ export const ja: Record<string, string> = {
   'git.graph.resizeFileDetails': 'ファイル一覧とコミット詳細の高さを変更',
   'git.graph.resizeColumn': '{column}列の幅を変更',
   'git.graph.loading': '履歴を読み込み中',
+  'git.graph.pathsTruncated': '描画上限に達したため、一部のコミット経路を表示していません。',
   'git.graph.remote': 'リモートブランチを表示',
   'git.graph.graph': 'グラフ',
   'git.graph.message': '説明',

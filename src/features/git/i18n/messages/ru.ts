@@ -298,6 +298,8 @@ export const ru: Record<string, string> = {
   'git.graph.resizeFileDetails': 'Изменить размер списка файлов и сведений о коммите',
   'git.graph.resizeColumn': 'Изменить ширину столбца {column}',
   'git.graph.loading': 'Загрузка истории',
+  'git.graph.pathsTruncated':
+    'Достигнут предел построения графа; часть путей коммитов не показана.',
   'git.graph.remote': 'Показывать удалённые ветки',
   'git.graph.graph': 'Граф',
   'git.graph.message': 'Описание',
