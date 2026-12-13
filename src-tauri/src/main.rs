@@ -3,6 +3,7 @@
 compile_error!("GitGT desktop supports macOS and Windows.");
 mod commands;
 mod error;
+mod error_log;
 mod native_menu;
 mod paths;
 mod preferences;
@@ -109,6 +110,9 @@ fn main() {
             let _ = window_activation::activate(app, "main");
         }))
         .setup(|app| {
+            if let Err(error) = error_log::initialize_error_log(app.handle()) {
+                eprintln!("Could not initialize the local error log: {error}");
+            }
             commands::git_command_history::initialize(app.handle());
             app.set_menu(native_menu::build(
                 app.handle(),
@@ -181,6 +185,9 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            error_log::ensure_error_log,
+            error_log::append_error_log,
+            error_log::reveal_error_log,
             commands::git_file_history::git_file_history,
             commands::git_command_history::git_command_history,
             commands::git_command_history::git_clear_command_history,

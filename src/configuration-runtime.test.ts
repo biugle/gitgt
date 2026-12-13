@@ -52,6 +52,12 @@ it('shows the complete preferences path and no historical changelog without an o
   expect(root.querySelector('[data-preferences-path]')?.textContent).toBe(
     '/test/config/preferences.json',
   )
+  const viewLog = root.querySelector<HTMLButtonElement>('[data-view-error-log]')
+  expect(viewLog?.textContent).toContain('(error.log)')
+  expect(viewLog?.classList.contains('text-button')).toBe(true)
+  expect(viewLog?.classList.contains('primary')).toBe(false)
+  expect(viewLog?.disabled).toBe(true)
+  expect(viewLog?.getAttribute('data-tip')).toBeTruthy()
   expect(root.querySelector('.release-notes')).toBeNull()
   expect(
     root.querySelector('[data-repository-link]')?.getAttribute('href') ?? root.textContent,

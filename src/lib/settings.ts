@@ -16,6 +16,7 @@ export type Preferences = {
   dateFormat: string
   reduceMotion: boolean
   checkUpdatesOnLaunch: boolean
+  downloadUpdatesAutomatically: boolean
   lastUpdateCheckAt: number
   fontFamily: string
   customFont: string
@@ -52,6 +53,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   dateFormat: 'iso',
   reduceMotion: false,
   checkUpdatesOnLaunch: true,
+  downloadUpdatesAutomatically: true,
   lastUpdateCheckAt: 0,
   fontFamily: productAppearance.defaultFontFamily,
   customFont: '',
@@ -155,6 +157,10 @@ export function normalizePreferences(value: unknown): Preferences {
       typeof raw.checkUpdatesOnLaunch === 'boolean'
         ? raw.checkUpdatesOnLaunch
         : DEFAULT_PREFERENCES.checkUpdatesOnLaunch,
+    downloadUpdatesAutomatically:
+      typeof raw.downloadUpdatesAutomatically === 'boolean'
+        ? raw.downloadUpdatesAutomatically
+        : DEFAULT_PREFERENCES.downloadUpdatesAutomatically,
     lastUpdateCheckAt:
       typeof raw.lastUpdateCheckAt === 'number' &&
       Number.isSafeInteger(raw.lastUpdateCheckAt) &&

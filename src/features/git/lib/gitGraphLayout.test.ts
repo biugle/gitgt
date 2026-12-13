@@ -274,6 +274,296 @@ it('omits lines above new tips and below the root, retaining incoming root conne
   expect(rows[2].incoming).toBe(true)
   expect(rows[2].edges).toHaveLength(0)
 })
+it('does not add a leading stub to a checked-out tip without a working-tree row', () => {
+  const emptySeed = layoutGitGraphWithState([], false, false, false, [], 'head')
+  expect(emptySeed.lanes).toEqual([])
+
+  const rows = layoutGitGraph(
+    [
+      commit('head', ['base', 'side']),
+      commit('base', ['root']),
+      commit('side', ['root']),
+      commit('root', []),
+    ],
+    false,
+    false,
+    false,
+    emptySeed.lanes,
+    'head',
+  )
+  const paths = graphRowPaths(rows, false, 28)
+
+  expect(rows[0].incoming).toBe(false)
+  expect(paths.some((path) => path.id === 'incoming:head:0')).toBe(false)
+  expect(paths.filter((path) => path.fromSha === 'head').map((path) => path.toSha)).toEqual([
+    'base',
+    'side',
+  ])
+  expect(paths.filter((path) => path.fromSha === 'head').every((path) => path.startY === 14)).toBe(
+    true,
+  )
+
+  const withWorkingRow = layoutGitGraph(
+    [commit('*', ['head']), commit('head', ['base']), commit('base', [])],
+    false,
+    false,
+  )
+  const connectedPaths = graphRowPaths(withWorkingRow, false, 28)
+  const workingPath = connectedPaths.find((path) => path.id === 'edge:*:0')!
+  const headPath = connectedPaths.find((path) => path.id === 'incoming:head:0')!
+
+  expect(withWorkingRow.find((row) => row.commit.sha === 'head')?.incoming).toBe(true)
+  expect(workingPath.endY).toBe(headPath.startY)
+  expect(workingPath.endLane).toBe(headPath.startLane)
+})
+
+it('keeps the working-tree path muted through parallel history and stops at HEAD', () => {
+  const rows = layoutGitGraph(
+    [
+      commit('*', ['head']),
+      commit('side-tip', ['side-mid']),
+      commit('side-mid', ['side-parent']),
+      commit('side-parent', ['base']),
+      commit('head', ['base']),
+      commit('base', ['root']),
+      commit('root', []),
+    ],
+    false,
+    false,
+  )
+  const headIndex = rows.findIndex((row) => row.commit.sha === 'head')
+
+  for (const rowHeight of [22, 28, 36]) {
+    const paths = graphRowPaths(rows, false, rowHeight)
+    const workingPaths = paths.filter((path) => path.working).sort((a, b) => a.minY - b.minY)
+
+    expect(workingPaths).toHaveLength(headIndex + 1)
+    expect(workingPaths[0].id).toBe('edge:*:0')
+    expect(workingPaths.at(-1)?.id).toBe('incoming:head:0')
+    for (const [index, path] of workingPaths.slice(1).entries()) {
+      const previous = workingPaths[index]
+      expect(previous.endY).toBe(path.startY)
+      expect(previous.endLane).toBe(path.startLane)
+    }
+
+    const headParentPath = paths.find((path) => path.id === 'edge:head:0')!
+    const parallelTrack = paths.find((path) => path.id.startsWith('through:head:'))!
+    expect(headParentPath.working).toBe(false)
+    expect(parallelTrack.working).toBe(false)
+    expect(parallelTrack.colorLane).not.toBe(workingPaths[0].colorLane)
+  }
+})
+
+it('layers multiple colored paths over the muted route in every graph view', () => {
+  const history = [
+    commit('branch-a', ['head']),
+    commit('branch-b', ['head']),
+    commit('branch-c', ['head']),
+    commit('head', ['base']),
+    commit('base', []),
+  ]
+
+  for (const ascending of [false, true]) {
+    const input = ascending ? [...history].reverse() : history
+    const rows = layoutGitGraph([commit('*', ['head']), ...input], ascending, false)
+    const headRow = rows.findIndex((row) => row.commit.sha === 'head')
+
+    for (const rowHeight of [22, 28, 36]) {
+      const pathsByRow = graphRowPathsByRow(rows, ascending, rowHeight)
+      for (const [visibleStart, visibleEnd] of [
+        [0, rows.length],
+        [Math.max(1, headRow - 1), Math.min(rows.length, headRow + 2)],
+      ]) {
+        const candidates = pathsByRow
+          .slice(Math.max(0, visibleStart - 1), Math.min(pathsByRow.length, visibleEnd + 1))
+          .flat()
+          .filter(
+            (path) => path.maxY >= visibleStart * rowHeight && path.minY <= visibleEnd * rowHeight,
+          )
+        const painted = graphVisiblePaths(pathsByRow, visibleStart, visibleEnd, rowHeight, true)
+        const workingPaths = painted.filter((path) => path.working)
+        const coloredPaths = painted.filter((path) => !path.working && !path.overlay)
+        const overlayPaths = painted.filter((path) => path.overlay)
+        const mergeLayers = painted.filter((path) => path.id.startsWith('incoming:head:'))
+
+        expect(painted).toEqual([...workingPaths, ...coloredPaths, ...overlayPaths])
+        expect(coloredPaths).toEqual(candidates.filter((path) => !path.working && !path.overlay))
+        expect(overlayPaths).toEqual(candidates.filter((path) => path.overlay))
+        expect(mergeLayers.map((path) => [path.id, path.colorLane])).toEqual([
+          ['incoming:head:0', 0],
+          ['incoming:head:1', 1],
+          ['incoming:head:2', 2],
+          ['incoming:head:3', 3],
+        ])
+        expect(mergeLayers.at(-1)?.colorLane).toBe(3)
+        expect(mergeLayers.every((path) => path.toSha === 'head')).toBe(true)
+        expect(mergeLayers.slice(1).every((path) => !path.working)).toBe(true)
+        expect(
+          overlayPaths
+            .filter((path) => path.id.startsWith('overlay:incoming:head:0:'))
+            .map((path) => path.colorLane),
+        ).toEqual([1, 2, 3])
+      }
+    }
+  }
+})
+
+it('uses the matched parent lane color over the working underlay until HEAD', () => {
+  const rows = layoutGitGraph(
+    [
+      commit('*', ['head']),
+      commit('merge-yellow', ['yellow-base', 'head']),
+      commit('yellow-base', ['yellow-root']),
+      commit('merge-blue', ['blue-base', 'head']),
+      commit('blue-base', ['blue-root']),
+      commit('head', ['base']),
+      commit('base', ['root']),
+      commit('root', []),
+    ],
+    false,
+    false,
+  )
+  const pathsByRow = graphRowPathsByRow(rows, false, 28)
+  const path = (id: string) => pathsByRow.flat().find((item) => item.id === id)
+  const overlays = (id: string) =>
+    pathsByRow.flat().filter((item) => item.id.startsWith(`overlay:${id}:`))
+
+  expect(rows.find((row) => row.commit.sha === 'merge-yellow')).toMatchObject({
+    lane: 1,
+    colorLane: 1,
+  })
+  expect(rows.find((row) => row.commit.sha === 'merge-blue')).toMatchObject({
+    lane: 2,
+    colorLane: 2,
+  })
+  expect(path('edge:merge-yellow:1')).toMatchObject({ toSha: 'head', colorLane: 0 })
+  expect(path('edge:merge-blue:1')).toMatchObject({ toSha: 'head', colorLane: 0 })
+  expect(path('edge:merge-yellow:1')?.colorLane).not.toBe(
+    rows.find((row) => row.commit.sha === 'merge-yellow')?.colorLane,
+  )
+  expect(path('edge:merge-blue:1')?.colorLane).not.toBe(
+    rows.find((row) => row.commit.sha === 'merge-blue')?.colorLane,
+  )
+
+  expect(path('through:merge-yellow:0:0')).toMatchObject({ working: true, colorLane: 0 })
+  expect(overlays('through:merge-yellow:0:0')).toHaveLength(0)
+  expect(overlays('through:yellow-base:0:0').map((item) => item.colorLane)).toEqual([0])
+  expect(overlays('through:merge-blue:0:0').map((item) => item.colorLane)).toEqual([0])
+  expect(overlays('through:blue-base:0:0').map((item) => item.colorLane)).toEqual([0])
+  expect(overlays('incoming:head:0').map((item) => item.colorLane)).toEqual([0])
+
+  const visible = graphVisiblePaths(pathsByRow, 0, rows.length, 28, true)
+  expect(visible.filter((item) => item.overlay).every((item) => item.colorLane === 0)).toBe(true)
+  expect(visible.filter((item) => item.working).every((item) => item.colorLane === 0)).toBe(true)
+
+  const withoutWorking = layoutGitGraph(
+    [commit('merge', ['base', 'head']), commit('head', ['base']), commit('base', [])],
+    false,
+    false,
+  )
+  expect(graphRowPaths(withoutWorking, false, 28).some((item) => item.overlay)).toBe(false)
+})
+
+it('keeps the exact matched parent lane color until its real target', () => {
+  const history = [
+    commit('seed-target', ['target']),
+    commit('merge-yellow', ['yellow-parent', 'target']),
+    commit('yellow-parent', ['yellow-root']),
+    commit('merge-blue', ['blue-parent', 'target']),
+    commit('blue-parent', ['blue-root']),
+    commit('head', ['head-base']),
+    commit('target', ['target-root']),
+    commit('yellow-root', []),
+    commit('blue-root', []),
+    commit('head-base', []),
+    commit('target-root', []),
+  ]
+
+  for (const ascending of [false, true]) {
+    const input = ascending ? [...history].reverse() : history
+    const rows = layoutGitGraph([commit('*', ['head']), ...input], ascending, false)
+    const rowFor = (sha: string) => rows.find((row) => row.commit.sha === sha)!
+    const rowIndex = (sha: string) => rows.findIndex((row) => row.commit.sha === sha)
+    const destinationLane = rowFor('seed-target').edges.find((edge) => edge.fromNode)!.to
+    const yellowJoin = rowFor('merge-yellow').edges.find(
+      (edge) => edge.fromNode && edge.to === destinationLane,
+    )!
+    const blueJoin = rowFor('merge-blue').edges.find(
+      (edge) => edge.fromNode && edge.to === destinationLane,
+    )!
+    const yellowParentColor = yellowJoin.colorLane
+    const blueParentColor = blueJoin.colorLane
+    const target = rowFor('target')
+
+    expect(yellowJoin).toBeDefined()
+    expect(blueJoin).toBeDefined()
+    expect(yellowJoin.to).toBe(destinationLane)
+    expect(blueJoin.to).toBe(destinationLane)
+    expect(target.lane).toBe(destinationLane)
+    expect(rowFor('merge-yellow').colorLane).not.toBe(yellowParentColor)
+    expect(rowFor('merge-blue').colorLane).not.toBe(blueParentColor)
+    expect(yellowParentColor).toBe(rowFor('seed-target').colorLane)
+    expect(blueParentColor).toBe(yellowParentColor)
+
+    const viewportStart = Math.min(rowIndex('blue-parent'), rowIndex('target'))
+    const viewportEnd = Math.max(rowIndex('blue-parent'), rowIndex('target')) + 1
+    expect(Math.max(...rows.map((row) => row.width))).toBe(4)
+
+    for (const rowHeight of [22, 28, 36]) {
+      const pathsByRow = graphRowPathsByRow(rows, ascending, rowHeight)
+      const overlaysFor = (sha: string) =>
+        pathsByRow[rowIndex(sha)].filter(
+          (path) =>
+            path.overlay && path.startLane === destinationLane && path.endLane === destinationLane,
+        )
+
+      expect(overlaysFor('merge-yellow')).toHaveLength(0)
+      expect(overlaysFor('yellow-parent').map((path) => path.colorLane)).toEqual([
+        yellowParentColor,
+      ])
+      expect(overlaysFor('merge-blue').map((path) => path.colorLane)).toEqual([yellowParentColor])
+      expect(overlaysFor('blue-parent').map((path) => path.colorLane)).toEqual([yellowParentColor])
+      expect(overlaysFor('target').map((path) => path.colorLane)).toEqual([yellowParentColor])
+
+      const targetBase = pathsByRow[rowIndex('blue-parent')].find(
+        (path) =>
+          !path.overlay && path.startLane === destinationLane && path.endLane === destinationLane,
+      )!
+      expect(targetBase.colorLane).toBe(rowFor('seed-target').colorLane)
+      expect(overlaysFor('blue-parent').every((path) => path.d === targetBase.d)).toBe(true)
+
+      for (const [visibleStart, visibleEnd] of [
+        [0, rows.length],
+        [viewportStart, viewportEnd],
+      ]) {
+        const viewport = graphVisiblePaths(pathsByRow, visibleStart, visibleEnd, rowHeight, true)
+        const visibleOverlays = viewport.filter((path) => path.overlay)
+        expect(visibleOverlays.length).toBeGreaterThan(0)
+        expect(visibleOverlays.every((path) => path.colorLane === yellowParentColor)).toBe(true)
+      }
+    }
+  }
+
+  const complete = layoutGitGraphWithState(history, false, false, false, [], 'head')
+  const firstPage = layoutGitGraphWithState(history.slice(0, 3), false, false, false, [], 'head')
+  const targetLaneState = firstPage.lanes.find((path) => path?.sha === 'target')
+  const continuedPage = layoutGitGraphWithState(
+    history.slice(3),
+    false,
+    false,
+    false,
+    firstPage.lanes,
+  )
+
+  expect(targetLaneState?.overlayColorLanes).toEqual([
+    complete.rows
+      .find((row) => row.commit.sha === 'merge-yellow')
+      ?.edges.filter((edge) => edge.fromNode)[1]?.colorLane,
+  ])
+  expect(continuedPage.rows).toEqual(complete.rows.slice(3))
+  expect(continuedPage.lanes).toEqual(complete.lanes)
+})
+
 it('starts the working node and checked-out baseline on the first lane', () => {
   const rows = layoutGitGraph(
     [
@@ -537,7 +827,7 @@ it('keeps the checked-out baseline continuous when the working row is outside th
   )
 
   expect(visible.map((path) => path.id).sort()).toEqual(expected.map((path) => path.id).sort())
-  expect(visible.some((path) => path.working)).toBe(false)
+  expect(visible.some((path) => path.id === 'edge:*:0')).toBe(false)
   expect(visible.some((path) => path.id === 'incoming:target:0' && path.toSha === 'target')).toBe(
     true,
   )

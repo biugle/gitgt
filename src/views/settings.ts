@@ -9,7 +9,8 @@ import {
 } from '../../app.config.json'
 import { icon } from '../lib/icons'
 import { settingsUrl } from '../lib/config-transfer'
-import type { AppInfo } from '../lib/api'
+import { ERROR_LOG_FILE_NAME } from '../lib/error-log-api'
+import { native, type AppInfo } from '../lib/api'
 import type { Preferences } from '../lib/settings'
 import type { Section } from '../lib/navigation'
 import type { Key } from '../i18n'
@@ -70,7 +71,7 @@ export function renderSettings(context: Context): string {
   const { preferences: p, info, section, loadFailed } = context,
     t = translator(p.locale)
   const toggle = (
-    key: 'reduceMotion' | 'checkUpdatesOnLaunch' | 'fontItalic',
+    key: 'reduceMotion' | 'checkUpdatesOnLaunch' | 'downloadUpdatesAutomatically' | 'fontItalic',
     label: Key,
     disabled = loadFailed,
   ) =>
@@ -223,7 +224,12 @@ export function renderSettings(context: Context): string {
       row(
         h(t('启动时检查更新')),
         toggle('checkUpdatesOnLaunch', '启动时检查更新', !info.updatesReady || loadFailed),
-      ) + updatesView(context),
+      ) +
+        row(
+          h(t('自动下载更新')),
+          toggle('downloadUpdatesAutomatically', '自动下载更新', !info.updatesReady || loadFailed),
+        ) +
+        updatesView(context),
     )
     if (
       ['available', 'downloading', 'downloaded', 'installing'].includes(context.updateState) &&
@@ -245,7 +251,7 @@ export function renderSettings(context: Context): string {
     )
     .join(
       '',
-    )}</nav><div class="settings-scroll"><div class="settings-inner"><div class="settings-heading"><h1 tabindex="-1">${h(t(SECTIONS[section]))}</h1>${section === 'configuration' ? `<button class="text-button danger" data-reset>${h(t('恢复默认'))}</button>` : ''}</div><fieldset class="settings-content" aria-label="${h(t(SECTIONS[section]))}" ${loadFailed && section !== 'configuration' ? 'disabled' : ''}>${content}</fieldset></div></div></section>`
+    )}</nav><div class="settings-scroll"><div class="settings-inner"><div class="settings-heading"><h1 tabindex="-1">${h(t(SECTIONS[section]))}</h1>${section === 'configuration' ? `<button class="text-button danger" data-reset>${h(t('恢复默认'))}</button>` : section === 'about' ? `<button class="text-button" data-view-error-log ${native ? '' : `disabled data-tip="${h(t('浏览器预览不支持查看日志'))}"`}>${h(t('查看错误日志'))} (${h(ERROR_LOG_FILE_NAME)})</button>` : ''}</div><fieldset class="settings-content" aria-label="${h(t(SECTIONS[section]))}" ${loadFailed && section !== 'configuration' ? 'disabled' : ''}>${content}</fieldset></div></div></section>`
 }
 
 /** Bind only after the Settings surface is loaded. Controls are replaced by each render. */

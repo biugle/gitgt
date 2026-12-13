@@ -4,7 +4,7 @@ All production budgets live in `app.config.json`; the limits are 39 KiB for init
 
 ## Startup and view lifetime
 
-The shell uses framework-free TypeScript and the OS WebView. React/React DOM/Zustand are isolated in the dynamically loaded Git domain. No bundled browser, Monaco/editor, AI runtime, remote fonts, icon package, telemetry or hidden WebView is included.
+The shell uses framework-free TypeScript and the OS WebView. React/React DOM/Zustand are isolated in the dynamically loaded Git domain. Production includes no bundled browser, Monaco/editor, AI runtime, remote fonts, icon package, telemetry or hidden WebView. Development-only error reports require an explicitly configured `VITE_ERROR_BEACON`.
 
 the shared UI palette registry is shared by the shell and Git domain. The two default palettes are available
 for startup; the other nineteen local JSON palettes load only when selected. The first-paint script

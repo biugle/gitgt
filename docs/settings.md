@@ -54,8 +54,18 @@ native client uses the updater's existing Rust TLS stack; browser imports requir
 permission. Configuration size is currently capped at `app.config.json → preferences.maxBytes` (128 KiB).
 
 “Hot updates” mean three distinct behaviors: settings/appearance apply immediately, Vite supplies dev HMR,
-and production updates use signed Tauri packages with an explicit restart. No unsigned remote frontend
-code is downloaded or executed. Closing/restarting waits for pending settings writes.
+and production updates use signed Tauri packages with an explicit restart. The launch check downloads an
+offered package automatically by default; the independent preference can disable that behavior, and
+manual checks retain their existing flow. A verified package still needs an explicit install action. No
+unsigned remote frontend code is downloaded or executed. Closing/restarting waits for pending settings writes.
+
+Uncaught window errors, unhandled promise rejections and history-graph rendering errors open a centred
+dialog with a localized timestamp, source-kind and repeat-count badges, copy, close and reload actions.
+The badges use semantic palette colors, and the latest failure is the one copied when several occur in
+the same dialog. Escape and backdrop input do not dismiss the dialog; its accessible header close and
+footer Close actions remain available. Captured details are stored in a bounded, serialized `error.log`
+in the application log directory; About can reveal its location. Production never sends error reports.
+Development can send them only when the developer explicitly configures `VITE_ERROR_BEACON`.
 
 A damaged/unread preferences file never triggers an implicit write of defaults. Appearance controls stay
 locked, while Configuration permits an explicit, confirmed backup import or reset. Export is unavailable

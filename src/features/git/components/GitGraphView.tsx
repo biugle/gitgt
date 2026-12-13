@@ -5,6 +5,7 @@ import { orderedGitActions } from '../lib/gitActions'
 import { useRepositoryView } from '../lib/repositoryView'
 import { GitRefBadges } from './GitRefBadges'
 import {
+  Component,
   lazy,
   memo,
   Suspense,
@@ -14,7 +15,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react'
+import { reportFailure } from '../../../shell-errors'
 import {
   api,
   errorCode,
@@ -95,6 +98,7 @@ const iconButton =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
 type GitGraphPageDirection = 'replace' | 'append' | 'prepend'
 type GitGraphLayoutPage = GitGraphPage & {
+  layoutAscending: boolean
   layoutLanes?: GraphLaneSlots
   layoutContinuation?: boolean
 }
@@ -102,6 +106,23 @@ type GitGraphLayoutPage = GitGraphPage & {
 const GraphCell = memo(function GraphCell() {
   return <div data-git-graph-cell aria-hidden="true" className="h-full min-w-0" />
 })
+
+/**
+ * A graph that fails to draw must not take the history view down with it: the
+ * failure is reported to the shell dialog and the column simply stays empty.
+ */
+class GraphBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(error: unknown) {
+    reportFailure(error, 'graph')
+  }
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}
 
 const GraphLayer = memo(function GraphLayer({
   rows,
@@ -264,6 +285,7 @@ export function GitGraphView({
         ? [
             {
               ...handoff,
+              layoutAscending: (handoff as GitGraphLayoutPage).layoutAscending ?? ascending,
               layoutLanes:
                 (handoff as GitGraphLayoutPage).layoutLanes ??
                 (handoff.offset === 0 ? [] : undefined),
@@ -271,6 +293,7 @@ export function GitGraphView({
           ]
         : [],
     )
+  const [sortTransitionRevision, setSortTransitionRevision] = useState(0)
   const handoffState = useRef({ signature, pages })
   handoffState.current = { signature, pages }
   const searchInput = useRef<HTMLInputElement>(null)
@@ -290,6 +313,7 @@ export function GitGraphView({
   const [loading, setLoading] = useState(false),
     [error, setError] = useState(''),
     [reload, setReload] = useState(0)
+  const [orderLoading, setOrderLoading] = useState(false)
   const [detail, setDetail] = useState<GitGraphDetail | null>(null),
     [files, setFiles] = useState<GitFile[]>([]),
     [filesKey, setFilesKey] = useState(''),
@@ -446,18 +470,21 @@ export function GitGraphView({
   const firstOffset = pages[0]?.offset ?? 0,
     lastHasMore = pages.at(-1)?.hasMore
   const baseline = pages[0]?.baseline ?? info?.baseline ?? info?.head ?? ''
-  const layoutBoundaryPage = ascending ? pages.at(-1) : pages[0]
+  // A sort request can finish after several frames. Keep drawing the order
+  // belonging to the resident pages until the replacement page commits.
+  const displayedAscending = pages[0]?.layoutAscending ?? ascending
+  const layoutBoundaryPage = displayedAscending ? pages.at(-1) : pages[0]
   const layoutInitialLanes = layoutBoundaryPage?.layoutLanes
   const layoutContinuation =
     layoutBoundaryPage?.layoutContinuation ??
-    (ascending
+    (displayedAscending
       ? Boolean(layoutBoundaryPage?.hasMore)
       : (layoutBoundaryPage?.offset ?? 0) > 0 && layoutInitialLanes === undefined)
   const layout = useMemo(() => {
     const connectWorking =
       hasWorking &&
       !searching &&
-      !ascending &&
+      !displayedAscending &&
       pages[0]?.offset === 0 &&
       Boolean(
         info?.head &&
@@ -467,7 +494,7 @@ export function GitGraphView({
       )
     return layoutGitGraphWithState(
       connectWorking ? [workingCommit, ...commits] : commits,
-      ascending,
+      displayedAscending,
       searching,
       layoutContinuation,
       layoutInitialLanes ?? [],
@@ -477,7 +504,7 @@ export function GitGraphView({
     commits,
     firstOffset,
     lastHasMore,
-    ascending,
+    displayedAscending,
     layoutInitialLanes,
     layoutContinuation,
     searching,
@@ -707,7 +734,10 @@ export function GitGraphView({
         if (!page) return
         pageResolved = true
         const { layoutSeed, ...pageWithoutSeed } = page
-        let layoutPage: GitGraphLayoutPage = pageWithoutSeed
+        let layoutPage: GitGraphLayoutPage = {
+          ...pageWithoutSeed,
+          layoutAscending: ascending,
+        }
         const layoutSeedCount = ascending
           ? Math.max(
               0,
@@ -732,13 +762,13 @@ export function GitGraphView({
             baselineSha,
           )
           layoutPage = {
-            ...pageWithoutSeed,
+            ...layoutPage,
             layoutLanes: seeded.lanes,
             layoutContinuation: false,
           }
         } else if (!ascending && page.offset === 0) {
           layoutPage = {
-            ...pageWithoutSeed,
+            ...layoutPage,
             layoutLanes: [],
             layoutContinuation: false,
           }
@@ -757,13 +787,13 @@ export function GitGraphView({
             firstPage.baseline ?? info?.baseline ?? info?.head ?? '',
           )
           layoutPage = {
-            ...pageWithoutSeed,
+            ...layoutPage,
             layoutLanes: preceding.lanes,
             layoutContinuation: continuation,
           }
         } else if (query.includeLayoutSeed) {
           layoutPage = {
-            ...pageWithoutSeed,
+            ...layoutPage,
             layoutLanes: [],
             layoutContinuation: layoutSeedCount > 0,
           }
@@ -796,6 +826,12 @@ export function GitGraphView({
         if (direction === 'replace') setInfo({ ...pageWithoutSeed, commits: [], refs: [] })
         if (direction === 'prepend')
           pendingPrependRows.current = { rows: page.commits.length, generation: version }
+        if (
+          direction === 'replace' &&
+          pages[0] &&
+          pages[0].layoutAscending !== layoutPage.layoutAscending
+        )
+          setSortTransitionRevision((revision) => revision + 1)
         setPages((current) =>
           direction === 'prepend'
             ? trimGitGraphPages([layoutPage, ...current], 'start')
@@ -856,6 +892,7 @@ export function GitGraphView({
         if (version === generation.current) {
           pageReadPending.current = false
           setLoading(false)
+          if (!pendingReadRecovery.current) setOrderLoading(false)
           if (!pageResolved && scrollToStartGeneration.current === version)
             scrollToStartGeneration.current = null
         }
@@ -1529,9 +1566,11 @@ export function GitGraphView({
       return resizeGitGraphColumn(widths, index, delta)
     })
   const setHistoryOrder = (oldestFirst: boolean) => {
+    if (oldestFirst === ascending) return
     gitGraphJumpTargets.delete(root)
     gitGraphJumpRefs.delete(root)
     gitGraphFollowTargets.delete(root)
+    setOrderLoading(true)
     setAscending(oldestFirst)
     rememberView({ ascending: oldestFirst })
   }
@@ -1994,7 +2033,22 @@ export function GitGraphView({
                       <span className="min-w-0 truncate" title={label}>
                         {label}
                       </span>
-                      <Icon name={ascending ? 'arrow-down' : 'arrow-up'} size={14} />
+                      <span className="flex shrink-0 items-center gap-1">
+                        <Icon name={ascending ? 'arrow-down' : 'arrow-up'} size={14} />
+                        {orderLoading ? (
+                          <span
+                            role="status"
+                            aria-live="polite"
+                            data-git-graph-sort-loading
+                            data-tip={t('git.graph.loading')}
+                            title={t('git.graph.loading')}
+                            className="flex items-center"
+                          >
+                            <Icon name="spinner" size={12} className="animate-spin" />
+                            <span className="sr-only">{t('git.graph.loading')}</span>
+                          </span>
+                        ) : null}
+                      </span>
                     </button>
                   ) : (
                     <span className="block min-w-0 truncate" title={label}>
@@ -2034,7 +2088,8 @@ export function GitGraphView({
               ))}
             </div>
             <div
-              className="relative"
+              key={sortTransitionRevision}
+              className={`relative ${sortTransitionRevision ? 'git-graph-order-enter' : ''}`}
               style={{ height: (renderWorking ? ROW_HEIGHT : 0) + rows.length * ROW_HEIGHT }}
             >
               {renderWorking ? (
@@ -2137,16 +2192,18 @@ export function GitGraphView({
                   ))}
                 </div>
               </div>
-              <GraphLayer
-                rows={graphRows}
-                width={columnWidths?.[0] ?? graphWidth}
-                ascending={ascending}
-                head={metadata?.head ?? ''}
-                visibleStart={graphVisibleStart}
-                visibleEnd={graphVisibleEnd}
-                showWorkingNode={renderWorking}
-                rowHeight={ROW_HEIGHT}
-              />
+              <GraphBoundary>
+                <GraphLayer
+                  rows={graphRows}
+                  width={columnWidths?.[0] ?? graphWidth}
+                  ascending={displayedAscending}
+                  head={metadata?.head ?? ''}
+                  visibleStart={graphVisibleStart}
+                  visibleEnd={graphVisibleEnd}
+                  showWorkingNode={renderWorking}
+                  rowHeight={ROW_HEIGHT}
+                />
+              </GraphBoundary>
             </div>
             {error ? (
               <div className="p-4 text-xs text-danger">{error}</div>

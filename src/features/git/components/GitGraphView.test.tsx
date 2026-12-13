@@ -64,12 +64,12 @@ it('starts oldest-first history at the beginning of the active query', async () 
   useGit.setState({ busy: null, statuses: {}, identities: {} })
   useSettings.setState({ graphDensity: 'default' })
   const commits = Array.from({ length: 8 }, (_, index) => ({
-    sha: String(index + 1).padStart(40, '0'),
+    sha: String(index + 1).padEnd(40, '0'),
     parents:
       index === 0
-        ? [String(index + 2).padStart(40, '0'), ...sideParents]
+        ? [String(index + 2).padEnd(40, '0'), ...sideParents]
         : index < 7
-          ? [String(index + 2).padStart(40, '0')]
+          ? [String(index + 2).padEnd(40, '0')]
           : [],
     subject: `commit-${index}`,
     author: 'Author',
@@ -88,7 +88,24 @@ it('starts oldest-first history at the beginning of the active query', async () 
     sources: ['origin', 'upstream'],
     total: 8,
   }
-  vi.spyOn(api, 'gitGraphPage').mockResolvedValue(page)
+  let resolveAscendingPage: ((page: GitGraphPage) => void) | undefined
+  let resolveDescendingPage: ((page: GitGraphPage) => void) | undefined
+  let deferDescendingPage = false
+  const ascendingPage = { ...page, commits: [...commits].reverse() }
+  vi.spyOn(api, 'gitGraphPage').mockImplementation(async (_root, _id, query) => {
+    if (query.ascending) {
+      return await new Promise<GitGraphPage>((resolve) => {
+        resolveAscendingPage = resolve
+      })
+    }
+    if (deferDescendingPage) {
+      deferDescendingPage = false
+      return await new Promise<GitGraphPage>((resolve) => {
+        resolveDescendingPage = resolve
+      })
+    }
+    return page
+  })
   vi.spyOn(api, 'gitGraphLocate').mockResolvedValue(page)
   vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => ({
     ...(commits.find((commit) => commit.sha === sha) ?? { ...commits[0], sha }),
@@ -183,7 +200,25 @@ it('starts oldest-first history at the beginning of the active query', async () 
     expect(newest.querySelector('svg path')?.getAttribute('d')).toBe(
       'M12 19V5M5.5 11.5 12 5l6.5 6.5',
     )
+    const historyRows = () =>
+      [...host.querySelectorAll<HTMLElement>('[role="row"][aria-selected]')].map((row) =>
+        row.children[2]?.textContent?.trim(),
+      )
+    const graphRows = () =>
+      [...host.querySelectorAll<SVGElement>('[data-git-graph-row]')].map((row) =>
+        row.getAttribute('data-git-graph-row'),
+      )
+    const graphPaths = () =>
+      [...host.querySelectorAll<SVGPathElement>('[data-git-graph-path]')].map((path) =>
+        path.getAttribute('d'),
+      )
+    const sortLoading = () => host.querySelector('[data-git-graph-sort-loading]')
+    const originalRows = historyRows()
+    const originalGraphRows = graphRows()
+    const originalGraphPaths = graphPaths()
+    expect(sortLoading()).toBeNull()
     await act(async () => newest.click())
+    expect(sortLoading()).not.toBeNull()
     await act(async () =>
       vi.waitFor(() =>
         expect(api.gitGraphPage).toHaveBeenLastCalledWith(
@@ -193,6 +228,22 @@ it('starts oldest-first history at the beginning of the active query', async () 
         ),
       ),
     )
+    expect(historyRows()).toEqual(originalRows)
+    expect(graphRows()).toEqual(originalGraphRows)
+    expect(graphPaths()).toEqual(originalGraphPaths)
+    expect(resolveAscendingPage).toBeDefined()
+    await act(async () => {
+      resolveAscendingPage!(ascendingPage)
+    })
+    await act(async () => {
+      await vi.waitFor(() =>
+        expect(graphRows()).toEqual([...commits].reverse().map((commit) => commit.sha)),
+      )
+    })
+    await act(async () => vi.waitFor(() => expect(sortLoading()).toBeNull()))
+    expect(historyRows()).not.toEqual(originalRows)
+    expect(historyRows()).toEqual([...commits].reverse().map((commit) => commit.sha.slice(0, 8)))
+    expect(host.querySelector('.git-graph-order-enter')).not.toBeNull()
     const oldest = host.querySelector<HTMLButtonElement>(
       `button[aria-label="${t('git.graph.oldest')}"]`,
     )!
@@ -220,7 +271,12 @@ it('starts oldest-first history at the beginning of the active query', async () 
     expect(oldestOption.querySelector('svg path')?.getAttribute('d')).toBe(
       'M12 5v14M5.5 12.5 12 19l6.5-6.5',
     )
+    const oldestRows = historyRows()
+    const oldestGraphRows = graphRows()
+    const oldestGraphPaths = graphPaths()
+    deferDescendingPage = true
     await act(async () => newestOption.click())
+    expect(sortLoading()).not.toBeNull()
     await act(async () =>
       vi.waitFor(() =>
         expect(api.gitGraphPage).toHaveBeenLastCalledWith(
@@ -230,6 +286,16 @@ it('starts oldest-first history at the beginning of the active query', async () 
         ),
       ),
     )
+    expect(historyRows()).toEqual(oldestRows)
+    expect(graphRows()).toEqual(oldestGraphRows)
+    expect(graphPaths()).toEqual(oldestGraphPaths)
+    expect(resolveDescendingPage).toBeDefined()
+    await act(async () => resolveDescendingPage!(page))
+    await act(async () => {
+      await vi.waitFor(() => expect(graphRows()).toEqual(commits.map((commit) => commit.sha)))
+    })
+    await act(async () => vi.waitFor(() => expect(sortLoading()).toBeNull()))
+    expect(historyRows()).toEqual(commits.map((commit) => commit.sha.slice(0, 8)))
     const densityIcons: string[] = [densityPicker.querySelector('svg')!.innerHTML]
     for (const label of [t('git.graph.compact'), t('git.graph.comfortable')]) {
       const trigger = host.querySelector<HTMLButtonElement>(

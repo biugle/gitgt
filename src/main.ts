@@ -1,5 +1,6 @@
 import './styles.css'
 import './workspace-shell.css'
+import './shell-errors.css'
 import { productName, productStorageNamespace, productVersion } from './lib/product'
 import { api, native, type AppInfo } from './lib/api'
 import {
@@ -16,8 +17,10 @@ import { WorkspaceShell } from './workspace-shell'
 import { repositoryText, loadRepositoryCatalog } from './repository-copy'
 import { presentDialog } from './shared/dialog'
 import { enhanceSelects } from './shared/lazy-select'
+import { installErrorReporting } from './shell-errors'
 
 import type { UpdateState } from './shell-updates'
+installErrorReporting()
 const root = document.querySelector<HTMLDivElement>('#app')!
 const lifecycle = new AbortController()
 const loadTooltips = (event: Event) => {
@@ -742,6 +745,12 @@ function updates() {
 async function checkUpdate() {
   await (await updates()).check()
 }
+/** The launch check may fetch the package; installing always stays a user action. */
+async function checkUpdateOnLaunch() {
+  await checkUpdate()
+  if (updateState === 'available' && preferences.downloadUpdatesAutomatically)
+    await downloadUpdate()
+}
 async function downloadUpdate() {
   await (await updates()).download()
 }
@@ -848,7 +857,7 @@ async function start() {
     Date.now() - preferences.lastUpdateCheckAt > 24 * 60 * 60 * 1000
   ) {
     await patch({ lastUpdateCheckAt: Date.now() })
-    void checkUpdate()
+    void checkUpdateOnLaunch()
   }
   applicationReady = true
   syncDockRecentMenu(true)

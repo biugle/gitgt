@@ -33,7 +33,7 @@ extra scope or override product contracts.
 
 ## Product and delivery rules
 
-- Keep the native platform shell independent of the Git rendering domain. Load Git on demand, cancel abandoned reads, bound graph/diff/process data and release inactive views. No idle polling outside the explicitly enabled active-project refresh schedule, bundled browser, hidden WebView, editor/AI service, remote fonts or telemetry.
+- Keep the native platform shell independent of the Git rendering domain. Load Git on demand, cancel abandoned reads, bound graph/diff/process data and release inactive views. No idle polling outside the explicitly enabled active-project refresh schedule, bundled browser, hidden WebView, editor/AI service, remote fonts or production telemetry. Development error reports may use an explicitly configured `VITE_ERROR_BEACON`; production builds must never send them.
 - Product identity, version, window, update feed and budgets belong to `app.config.json`; preferences have one schema/default source. Preserve future preference fields and default missing fields independently. Ask before exceeding approved budgets.
 - Shell i18n uses readable Chinese semantic keys and synchronized catalogs/placeholders. Preserve stable migrated Git IPC and JSON contracts. Translate at UI boundaries, escape external content and never execute remote rendering code.
 - Custom native calls go through typed API modules. Shell owns official Tauri window/updater integrations. Grant minimum capabilities, validate repository/ref/path inputs, pass command arguments as data and never expose arbitrary shell/filesystem access.

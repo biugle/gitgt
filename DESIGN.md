@@ -113,6 +113,12 @@ Other Escape/focus/Tab behavior follows native control conventions; active write
 and read-only dialogs release their reads and virtualized previews on close. Missing optional tools are
 an explicit unavailable state, not an installation prompt or a forced default.
 
+The global shell failure dialog follows the command-record information hierarchy: a localized time,
+semantic severity and source badges, a repeat count when needed, the message and selectable details.
+Use theme-provided status colors, the shared tooltip layer for the full source location, visible focus,
+and compact text actions. Escape and backdrop input do not dismiss it; keep its accessible header close
+action and explicit footer Close action available. Keep the backdrop flat without blur.
+
 Use compact aligned controls, restrained borders and consistent surface spacing. Palette-provided shadow is
 available for transient overlays; ordinary content remains flat. Do not add gradients, blur, decorative illustration, background animation or continuous render loops to desktop pages. User-requested Gravatar images and Git image previews are bounded feature content. Version/title heart feedback and refresh rotation are brief and respect reduced motion. The user-requested memory number uses a subtle CSS heartbeat with pauses, stops hidden/reduced-motion, and stays one text size smaller with reserved scale space.
 
@@ -123,8 +129,11 @@ worktree operations describe their consequences and require a separate confirmat
 locked and stale worktrees refuse deletion with recovery information.
 
 Control feedback remains brief. Both OS and application reduced-motion settings remove unnecessary
-transitions without changing state. Page disposal removes listeners and cancels abandoned feature
-reads. No idle polling or hidden WebView supports appearance. A separately enabled status refresh runs only for the visible focused active project.
+transitions without changing state. Date-order replacements show a loading status immediately, then
+fade in the new history rows and graph together without moving lanes. Page disposal removes listeners
+and cancels abandoned feature reads.
+No idle polling or hidden WebView supports appearance. A separately enabled status refresh runs only
+for the visible focused active project.
 
 ## Identity and evidence
 
@@ -345,8 +354,10 @@ History toolbar places Locate current branch (Locate HEAD when detached) immedia
 
 Follow SourceTree's graph placement while keeping GitGT's date ordering: reserve lane 0 for the current
 HEAD in All/Current scope, or for the selected branch tip in single-branch scope, then grow independent
-histories to the right. Keep the working-tree `*` row first on lane 0 and connect it to HEAD with a short,
-muted line; it never consumes a commit lane. Preserve the same SHA-to-lane mapping when display order
+histories to the right. In the unsearched, newest-first initial view with HEAD present, keep the working-tree
+`*` row first on lane 0 and connect it to HEAD with a short muted start that follows the exact HEAD lane
+continuously through intermediate rows to the HEAD node; parent paths leaving HEAD resume their lane colors.
+The marker never consumes a commit lane. Preserve the same SHA-to-lane mapping when display order
 reverses. A bounded page restores saved lanes and shows a continuation marker when earlier graph context
 is missing. Each real parent path stays on its lane through intermediate rows and meets the shared
 ancestor only at its actual commit node. Reuse an ended lane for the next path without shifting active
@@ -356,7 +367,10 @@ radius, 4 CSS px HEAD/working-node radius and the selected row height. Keep stra
 one short cubic transition with vertical endpoint tangents only for a real lane change. Fan-in curves share
 the same 0.38/0.62 vertical control-point proportions; do not offset curves individually or add lanes to
 improve separation. When space is tight, allow local overlap while keeping every real node endpoint and
-lane color. The twelve lane colors follow the requested red, sky,
+lane color. Draw the muted working route first as an underlay. When a real path joins the tracked HEAD lane,
+carry that route's existing color over the remaining muted segments to HEAD; subsequent joins add overlays in
+stable graph order, so each covers earlier colors only on shared geometry. This paint-only layer must not alter
+SHA, parent edges, lane allocation or route colors. The twelve lane colors follow the requested red, sky,
 jade, purple, orange, cyan, pink, indigo, grass, silver, violet and brown order, adapted to the active
 theme; tags stay neutral and ahead/behind retain semantic colors. Draw visible rows and boundary segments
 in one SVG, keep it below the sticky opaque header, and clip horizontal overflow to the Graph column.

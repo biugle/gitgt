@@ -61,6 +61,17 @@
 .git-workspace [data-git-content] {
   overflow: hidden;
 }
+.git-graph-order-enter {
+  animation: git-graph-order-enter var(--dur) var(--ease-islands);
+}
+@keyframes git-graph-order-enter {
+  from {
+    opacity: 0.82;
+  }
+  to {
+    opacity: 1;
+  }
+}
 @layer components {
   .git-workspace
     input:where(:not([type='checkbox'], [type='radio'], [type='range'], [type='file'])),

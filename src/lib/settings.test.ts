@@ -17,6 +17,16 @@ it('recommends update checking while retaining an explicit opt-out', () => {
   expect(DEFAULT_PREFERENCES.checkUpdatesOnLaunch).toBe(true)
   expect(normalizePreferences({ checkUpdatesOnLaunch: false }).checkUpdatesOnLaunch).toBe(false)
 })
+it('downloads updates automatically by default while installing stays manual', () => {
+  expect(DEFAULT_PREFERENCES.downloadUpdatesAutomatically).toBe(true)
+  expect(normalizePreferences({}).downloadUpdatesAutomatically).toBe(true)
+  expect(
+    normalizePreferences({ downloadUpdatesAutomatically: false }).downloadUpdatesAutomatically,
+  ).toBe(false)
+  expect(
+    normalizePreferences({ downloadUpdatesAutomatically: 'yes' }).downloadUpdatesAutomatically,
+  ).toBe(true)
+})
 it('defaults to a complete ISO-style timestamp while preserving manual and future choices', () => {
   expect(normalizePreferences({}).dateFormat).toBe('iso')
   expect(normalizePreferences({ dateFormat: null }).dateFormat).toBe('iso')

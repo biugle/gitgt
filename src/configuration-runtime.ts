@@ -1,5 +1,6 @@
 import { api, native } from './lib/api'
 import { revealPreferences, openRepository } from './lib/settings-api'
+import { revealErrorLog } from './lib/error-log-api'
 import { settingsUrl } from './lib/config-transfer'
 
 /** Runs on foreground activity only, never an idle backup poll or a hidden renderer. */
@@ -109,6 +110,17 @@ export function installConfigurationRuntime(
           .catch(error)
       else if (target.getAttribute('aria-checked') !== 'true') void choose(true)
       else void api.patchPreferences({ configBackupEnabled: false }).catch(error)
+    },
+    { signal },
+  )
+  root.addEventListener(
+    'click',
+    (event) => {
+      const button =
+        event.target instanceof Element
+          ? event.target.closest<HTMLButtonElement>('[data-view-error-log]')
+          : null
+      if (button && !button.disabled) void revealErrorLog().catch(error)
     },
     { signal },
   )

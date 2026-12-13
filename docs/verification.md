@@ -10,6 +10,39 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+The 2026-12-13 local working-tree source gate passed in the same sequence: formatting, both
+TypeScript projects, 100 frontend suites / 404 tests, 37 script tests, runtime contracts, Rust
+formatting/check and 217 native tests; six existing opt-in native cases remained ignored. Desktop
+and website production builds and configured budgets passed. Desktop startup JS/CSS gzip measured
+37,544 / 39,936 bytes and total runtime JS/CSS 434,423 / 524,288 bytes. Website JS/CSS gzip measured
+43,672 / 49,152 bytes and screenshots 484,630 / 1,048,576 bytes. The Rust check reported two
+existing `dead_code` warnings (`AppState::tab_owner` and
+`window_activation::window_for_project`); Vite reported non-blocking chunk-size and native-config
+compatibility advisories. Graph regressions cover successive branch-color overlays on the muted
+working-tree baseline in both date directions, all three row heights, full and partial viewports,
+and confirm that overlay layers do not change parent targets or lane assignment. They also cover
+the initial-tip connector boundary and graph-view error isolation. A macOS Dev visual recheck is
+recorded separately below.
+
+## 2026-12-13 macOS Dev graph recheck
+
+Built the optimized development app with the project-pinned pnpm and restarted it through the
+in-app restart action. Reopened the existing `ds-web` All branches history and selected real merge
+`d862234d`; its displayed parents were `14cb5621` and `50a0cd18`, with `50a0cd18` also shown as
+HEAD. The graph rendered at the merge and neighboring rows without a graph error, and the app was
+left open on that merge for user acceptance. This is a current-host GUI smoke check, not a
+pixel-by-pixel SourceTree comparison.
+
+### 2026-12-13 macOS Dev Date-order transition recheck
+
+In the open `ds-web` history, switched Date order in All branches and Current branch scopes. While
+each replacement page was pending, the Date header showed loading feedback and the resident rows
+and graph kept the same order; each replacement then updated both together. In Current branch,
+oldest-first began at the initial commit with its single branch lane continuous, and newest-first
+returned to the checked-out tip with the working-tree marker connected. No graph error appeared.
+This verifies visible behavior on the current host; it is not a pixel comparison or a latency
+measurement.
+
 The 2026-12-12 local source gate (v0.1.9 working tree) passed formatting, both TypeScript projects,
 96 frontend suites / 391 tests, 37 script tests, runtime contracts, Rust formatting/check, and 212
 native tests; six existing opt-in native cases remained ignored. The graph suite includes a 1000-commit

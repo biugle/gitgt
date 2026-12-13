@@ -5,6 +5,8 @@ type GraphEdge = {
   to: number
   colorLane: number
   dashed: boolean
+  working?: boolean
+  overlayColorLanes?: number[]
   fromNode?: boolean
   toNode?: boolean
 }
@@ -13,11 +15,13 @@ export type GraphLayoutRow = {
   lane: number
   colorLane: number
   incoming: boolean
+  incomingWorking?: boolean
+  incomingOverlayColorLanes?: number[]
   incomingEdges: GraphEdge[]
   edges: GraphEdge[]
   width: number
 }
-type GraphLaneState = { sha: string; colorLane: number }
+type GraphLaneState = { sha: string; colorLane: number; overlayColorLanes?: number[] }
 export type GraphLaneSlots = Array<GraphLaneState | null>
 
 const GRAPH_LANE_CENTER = 22
@@ -49,6 +53,7 @@ export type GraphLinePath = {
   minY: number
   maxY: number
   working: boolean
+  overlay?: boolean
   startLane: number
   endLane: number
   startY: number
@@ -78,6 +83,27 @@ function compactGraphLanes(lanes: GraphLaneSlots) {
 }
 
 const graphCoordinate = (value: number) => String(Number(value.toFixed(3)))
+
+function addGraphOverlayColor(colorLanes: number[], colorLane: number) {
+  return colorLanes.includes(colorLane) ? colorLanes : [...colorLanes, colorLane]
+}
+
+function pushGraphPathAndOverlays(
+  paths: GraphLinePath[],
+  path: GraphLinePath,
+  overlayColorLanes: number[] | undefined,
+) {
+  paths.push(path)
+  for (const colorLane of overlayColorLanes ?? []) {
+    paths.push({
+      ...path,
+      id: `overlay:${path.id}:${colorLane}`,
+      colorLane,
+      working: false,
+      overlay: true,
+    })
+  }
+}
 
 function nextGraphColorLane(lanes: (GraphLaneState | null)[]) {
   const used = new Set(lanes.flatMap((lane) => (lane ? [lane.colorLane] : [])))
@@ -138,21 +164,25 @@ export function graphRowPathsByRow(
         // the uncommitted marker across unrelated commits.
         const endY = bottomY
         const endLane = target?.lane ?? connection.to
-        paths.push({
-          id: `edge:${row.commit.sha}:0`,
-          colorLane: row.colorLane,
-          dashed: false,
-          d: graphTransitionPath(row.lane, endLane, centerY, endY),
-          minY: Math.min(centerY, endY),
-          maxY: Math.max(centerY, endY),
-          working: true,
-          startLane: row.lane,
-          endLane,
-          startY: centerY,
-          endY,
-          fromSha: row.commit.sha,
-          toSha: row.commit.parents[0],
-        })
+        pushGraphPathAndOverlays(
+          paths,
+          {
+            id: `edge:${row.commit.sha}:0`,
+            colorLane: row.colorLane,
+            dashed: false,
+            d: graphTransitionPath(row.lane, endLane, centerY, endY),
+            minY: Math.min(centerY, endY),
+            maxY: Math.max(centerY, endY),
+            working: true,
+            startLane: row.lane,
+            endLane,
+            startY: centerY,
+            endY,
+            fromSha: row.commit.sha,
+            toSha: row.commit.parents[0],
+          },
+          undefined,
+        )
       }
       continue
     }
@@ -178,60 +208,72 @@ export function graphRowPathsByRow(
     for (const [edgeIndex, edge] of row.edges.filter((item) => !item.fromNode).entries()) {
       const startY = ascending ? bottomY : topY
       const endY = ascending ? topY : bottomY
-      paths.push({
-        id: `through:${row.commit.sha}:${edge.from}:${edgeIndex}`,
-        colorLane: edge.colorLane,
-        dashed: edge.dashed,
-        d: graphTransitionPath(edge.from, edge.to, startY, endY),
-        minY: Math.min(startY, endY),
-        maxY: Math.max(startY, endY),
-        working: false,
-        startLane: edge.from,
-        endLane: edge.to,
-        startY,
-        endY,
-      })
+      pushGraphPathAndOverlays(
+        paths,
+        {
+          id: `through:${row.commit.sha}:${edge.from}:${edgeIndex}`,
+          colorLane: edge.colorLane,
+          dashed: edge.dashed,
+          d: graphTransitionPath(edge.from, edge.to, startY, endY),
+          minY: Math.min(startY, endY),
+          maxY: Math.max(startY, endY),
+          working: edge.working ?? false,
+          startLane: edge.from,
+          endLane: edge.to,
+          startY,
+          endY,
+        },
+        edge.overlayColorLanes,
+      )
     }
 
     if (row.incoming) {
-      paths.push({
-        id: `incoming:${row.commit.sha}:${row.lane}`,
-        colorLane: row.colorLane,
-        dashed: false,
-        d: graphTransitionPath(row.lane, row.lane, entryY, centerY),
-        minY: Math.min(entryY, centerY),
-        maxY: Math.max(entryY, centerY),
-        working: false,
-        startLane: row.lane,
-        endLane: row.lane,
-        startY: entryY,
-        endY: centerY,
-        toSha: row.commit.sha,
-      })
+      pushGraphPathAndOverlays(
+        paths,
+        {
+          id: `incoming:${row.commit.sha}:${row.lane}`,
+          colorLane: row.colorLane,
+          dashed: false,
+          d: graphTransitionPath(row.lane, row.lane, entryY, centerY),
+          minY: Math.min(entryY, centerY),
+          maxY: Math.max(entryY, centerY),
+          working: row.incomingWorking ?? false,
+          startLane: row.lane,
+          endLane: row.lane,
+          startY: entryY,
+          endY: centerY,
+          toSha: row.commit.sha,
+        },
+        row.incomingOverlayColorLanes,
+      )
     }
 
     for (const edge of row.incomingEdges) {
-      paths.push({
-        id: `incoming:${row.commit.sha}:${edge.from}`,
-        colorLane: edge.colorLane,
-        dashed: edge.dashed,
-        d: graphTransitionPath(edge.from, edge.to, entryY, centerY),
-        minY: Math.min(entryY, centerY),
-        maxY: Math.max(entryY, centerY),
-        working: false,
-        startLane: edge.from,
-        endLane: edge.to,
-        startY: entryY,
-        endY: centerY,
-        toSha: row.commit.sha,
-      })
+      pushGraphPathAndOverlays(
+        paths,
+        {
+          id: `incoming:${row.commit.sha}:${edge.from}`,
+          colorLane: edge.colorLane,
+          dashed: edge.dashed,
+          d: graphTransitionPath(edge.from, edge.to, entryY, centerY),
+          minY: Math.min(entryY, centerY),
+          maxY: Math.max(entryY, centerY),
+          working: false,
+          startLane: edge.from,
+          endLane: edge.to,
+          startY: entryY,
+          endY: centerY,
+          toSha: row.commit.sha,
+        },
+        edge.overlayColorLanes,
+      )
     }
   }
 
   return pathsByRow
 }
 
-/** Include only visible rows plus their boundary segments and any working-to-HEAD connector. */
+/** Select visible paths, then keep the muted working route below colored graph paths. */
 export function graphVisiblePaths(
   pathsByRow: GraphLinePath[][],
   visibleStart: number,
@@ -247,12 +289,23 @@ export function graphVisiblePaths(
     .slice(firstRow, afterLastRow)
     .flat()
     .filter((path) => path.maxY >= visibleTop && path.minY <= visibleBottom)
-  if (!includeWorkingConnector || firstRow === 0 || !pathsByRow[0]) return paths
-
-  for (const path of pathsByRow[0]) {
-    if (path.working && path.maxY >= visibleTop && path.minY <= visibleBottom) paths.push(path)
+  if (includeWorkingConnector && firstRow !== 0 && pathsByRow[0]) {
+    for (const path of pathsByRow[0]) {
+      if (path.working && path.maxY >= visibleTop && path.minY <= visibleBottom) paths.push(path)
+    }
   }
-  return paths
+
+  // Keep the muted working route as an underlay. Colored Git paths retain the
+  // graph's stable row/path order and cover it only where their geometry meets.
+  const workingPaths: GraphLinePath[] = []
+  const coloredPaths: GraphLinePath[] = []
+  const overlayPaths: GraphLinePath[] = []
+  for (const path of paths) {
+    if (path.working) workingPaths.push(path)
+    else if (path.overlay) overlayPaths.push(path)
+    else coloredPaths.push(path)
+  }
+  return [...workingPaths, ...coloredPaths, ...overlayPaths]
 }
 
 /** Only the bounded resident pages are laid out. Unknown parents continue beyond the viewport. */
@@ -271,16 +324,27 @@ export function layoutGitGraphWithState(
   const baseline = baselineSha || workingCommit?.parents[0] || ''
   // SourceTree keeps the checked-out (or scoped) baseline on the left edge.
   // Reserve that lane before visiting newer side-branch tips so they grow right.
-  if (!continuation && lanes.length === 0 && baseline) {
+  if (!continuation && lanes.length === 0 && baseline && history.length > 0) {
     lanes = [{ sha: baseline, colorLane: 0 }]
   }
   const output: GraphLayoutRow[] = []
+  const workingParentSha = workingCommit?.parents[0]
   for (const commit of ordered) {
     const before = [...lanes]
     const incomingLanes = before.flatMap((path, index) => (path?.sha === commit.sha ? [index] : []))
     const lane = incomingLanes[0] ?? firstOpenGraphLane(before)
     const colorLane = before[lane]?.colorLane ?? nextGraphColorLane(before)
-    const incoming = incomingLanes.includes(lane) || (continuation && output.length === 0)
+    // Follow the lane carrying the real HEAD SHA; lane numbers can change when
+    // paths compact, and other lanes must keep their own colors.
+    const workingTrackLane = workingParentSha
+      ? before.findIndex((path) => path?.sha === workingParentSha)
+      : -1
+    const hasEarlierTrack = output.length > 0 || initialLanes.some(Boolean)
+    const startsAtWorkingTree = workingParentSha === commit.sha
+    const incomingWorking = startsAtWorkingTree && lane === workingTrackLane
+    const incoming =
+      (incomingLanes.includes(lane) && (hasEarlierTrack || startsAtWorkingTree)) ||
+      (continuation && output.length === 0)
     const incomingEdges = incomingLanes.flatMap((from) => {
       const path = before[from]
       return from !== lane && path
@@ -290,11 +354,23 @@ export function layoutGitGraphWithState(
               to: lane,
               colorLane: path.colorLane,
               dashed: filtered,
+              ...(path.overlayColorLanes?.length
+                ? { overlayColorLanes: path.overlayColorLanes }
+                : {}),
               toNode: true,
             },
           ]
         : []
     })
+    const inheritedOverlayColorLanes = before[lane]?.overlayColorLanes ?? []
+    const incomingOverlayColorLanes =
+      incoming && (inheritedOverlayColorLanes.length > 0 || incomingWorking)
+        ? incomingEdges.reduce(
+            (colors, edge) =>
+              incomingWorking ? addGraphOverlayColor(colors, edge.colorLane) : colors,
+            inheritedOverlayColorLanes,
+          )
+        : undefined
     const consumedLanes = new Set(incomingLanes)
     const next: (GraphLaneState | null)[] = [...before]
     for (const from of incomingLanes) next[from] = null
@@ -314,6 +390,17 @@ export function layoutGitGraphWithState(
       const parentColorLane =
         next[target]?.colorLane ?? (parentIndex === 0 ? colorLane : nextGraphColorLane(next))
       if (!next[target]) next[target] = { sha: parent, colorLane: parentColorLane }
+      if (parentIndex > 0 && matchingParentLane >= 0 && next[target]) {
+        // Preserve the exact matched parent lane's original branch color.
+        // The merge node may belong to another parent path and have a different color.
+        next[target] = {
+          ...next[target],
+          overlayColorLanes: addGraphOverlayColor(
+            next[target].overlayColorLanes ?? [],
+            parentColorLane,
+          ),
+        }
+      }
       rawParentLanes.push(target)
     }
     // Once paths reach a real commit node, release their lanes and compact the
@@ -333,9 +420,32 @@ export function layoutGitGraphWithState(
     })
     const edges: GraphEdge[] = before.flatMap((path, from) => {
       if (!path) return []
-      if (consumedLanes.has(from) || next[from] !== path) return []
+      if (
+        consumedLanes.has(from) ||
+        !next[from] ||
+        next[from].sha !== path.sha ||
+        next[from].colorLane !== path.colorLane
+      )
+        return []
       const to = laneMap.get(from)
-      return to === undefined ? [] : [{ from, to, colorLane: path.colorLane, dashed: false }]
+      return to === undefined
+        ? []
+        : [
+            {
+              from,
+              to,
+              colorLane: path.colorLane,
+              dashed: false,
+              ...(path.overlayColorLanes?.length
+                ? { overlayColorLanes: path.overlayColorLanes }
+                : {}),
+              ...(from === workingTrackLane
+                ? {
+                    working: true,
+                  }
+                : {}),
+            },
+          ]
     })
     edges.push(...parentEdges)
     output.push({
@@ -343,6 +453,8 @@ export function layoutGitGraphWithState(
       lane,
       colorLane,
       incoming,
+      ...(incomingWorking ? { incomingWorking: true } : {}),
+      ...(incomingOverlayColorLanes?.length ? { incomingOverlayColorLanes } : {}),
       incomingEdges,
       edges,
       width: Math.max(
