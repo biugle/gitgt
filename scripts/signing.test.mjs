@@ -94,6 +94,15 @@ test('workflow policy limits releases to version tags or explicit existing-draft
   assert.throws(() =>
     checkWorkflowTriggers(
       release.replace(
+        'gh release view "${tag}" --json assets --jq \'.assets[].name\'',
+        'gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${release_id}/assets"',
+      ),
+      website,
+    ),
+  )
+  assert.throws(() =>
+    checkWorkflowTriggers(
+      release.replace(
         'tauriScript: pnpm exec node scripts/native.mjs',
         'tauriScript: node scripts/native.mjs',
       ),

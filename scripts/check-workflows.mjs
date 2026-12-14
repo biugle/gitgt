@@ -49,6 +49,15 @@ export function checkWorkflowTriggers(release, website) {
     (release.match(/ref: \$\{\{ needs\.prepare\.outputs\.source_sha \}\}/g) ?? []).length !== 3
   )
     throw new Error('Manual recovery must reuse a draft and build its immutable tag commit')
+  if (
+    !release.includes('gh release view "${tag}" --json assets --jq \'.assets[].name\'') ||
+    !release.includes('gh release delete-asset "${tag}" "${asset_name}" --yes') ||
+    release.includes('gh api "repos/${GITHUB_REPOSITORY}/releases/${release_id}"') ||
+    release.includes('releases/${release_id}/assets')
+  )
+    throw new Error(
+      'Draft recovery must inspect and clean assets through the tag-based release CLI',
+    )
   const mac = release.match(
     /- name: macOS Universal\n([\s\S]*?)(?=\n          - name:|\n    name:)/,
   )?.[1]
