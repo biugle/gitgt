@@ -106,13 +106,24 @@ the website live endpoint also works independently of deployment timing.
 
 An initial repository push sends main before the release tag so GitHub can register its workflow.
 Text files check out with LF on every OS; icons, fonts and screenshots retain binary attributes.
-When preparation is rerun for an unpublished draft, it rechecks draft state by tag, removes only that
-draft's old assets by name through `gh release`, and sets its target/notes from the current tag commit
-before building. Publication still requires every current target and signature; published releases
-are never cleared or reused.
-Draft database IDs are resolved through `gh release view` and validated before they enter job outputs.
-The REST release-by-tag endpoint returns published releases and must not be used to find an unpublished
-draft. A failed lookup stops preparation rather than passing its error JSON to the builder.
+When preparation is rerun for an unpublished draft, it verifies the same draft through GraphQL by
+tag, reads its assets in pages of 100, removes them by GraphQL asset ID, and sets the target and
+notes from the current tag commit. Recovery stops before deletion if the draft is missing,
+published, mismatched or contains more than 1,000 assets. Publication still requires every current
+target and signature; published releases are never cleared or reused.
+The workflow grants `contents: write` only to preparation and publication jobs; the rest of the
+workflow receives read access. Draft lookup, creation, edits, asset listing/deletion and publication
+use GraphQL with the tag as the release identity. This avoids the Actions-token-denied REST read by
+numeric release ID. For draft assets, the only REST operation is upload-only `POST`; its numeric
+release ID comes from the GraphQL-verified draft. Separate REST reads may list published history and
+stable tags, but never identify or mutate a draft.
+Platform builds have no release token and only stage their packages as Actions artifacts. The Tauri
+Action reports macOS `artifactPaths` before it drops the `.app` directory and finishes archive
+normalization, so staging skips that directory, requires its signed `.app.tar.gz` companions and
+preserves Tauri Action's `_universal` updater asset name. Publication downloads both target artifacts
+after every build passes, verifies updater signatures, uploads the combined files and only then
+publishes the draft through GraphQL. This keeps the release state transition out of platform builds
+and prevents either target from clearing the other target's assets.
 The matrix invokes `scripts/native.mjs` through `pnpm exec`, matching local builds and preserving the
 pinned package-manager/runtime identity checked by the native preflight. Empty optional Apple secret
 variables are removed before invoking the bundler; nonempty caller signing settings and an empty

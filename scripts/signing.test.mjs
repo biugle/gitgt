@@ -54,61 +54,59 @@ test('signature verification deduplicates universal artifacts and stops publicat
   }
 })
 
-// Catch accidental broadening of regular release triggers and the draft-only recovery contract.
-test('workflow policy limits releases to version tags or explicit existing-draft recovery', async () => {
+// Catch accidental broadening of regular release triggers and draft API regressions.
+test('workflow policy keeps draft access tag-scoped and separates builds from release upload', async () => {
   const { checkWorkflowTriggers } = await import('./check-workflows.mjs')
   const { readFileSync } = await import('node:fs')
   const release = readFileSync('.github/workflows/release.yml', 'utf8')
   const website = JSON.parse(readFileSync('vercel.json', 'utf8'))
-  checkWorkflowTriggers(release, website)
-  assert.throws(() =>
-    checkWorkflowTriggers(release.replace('bundles: nsis', 'bundles: nsis,msi'), website),
+  const releaseApi = readFileSync('scripts/release-github.mjs', 'utf8')
+  const reject = (changedRelease = release, changedApi = releaseApi) =>
+    assert.throws(() => checkWorkflowTriggers(changedRelease, website, changedApi))
+  checkWorkflowTriggers(release, website, releaseApi)
+
+  reject(release.replace('bundles: nsis', 'bundles: nsis,msi'))
+  reject(release.replace('bundles: app,dmg', 'bundles: dmg'))
+  reject(release.replace('includeUpdaterJson: false', 'uploadUpdaterJson: false'))
+  reject(release.replace("tags: ['v*']", 'branches: [main]'))
+  reject(release.replace(/  workflow_dispatch:\n[\s\S]*?(?=^permissions:)/m, ''))
+  reject(
+    release.replace('node .workflow-tools/scripts/release-github.mjs prepare', 'gh release view'),
   )
-  assert.throws(() =>
-    checkWorkflowTriggers(release.replace('bundles: app,dmg', 'bundles: dmg'), website),
-  )
-  assert.throws(() =>
-    checkWorkflowTriggers(
-      release.replace('includeUpdaterJson: false', 'uploadUpdaterJson: false'),
-      website,
+
+  const releaseIdExpression = '$' + '{{ needs.prepare.outputs.release_id }}'
+  reject(
+    release.replace(
+      '          tauriScript: pnpm exec node scripts/native.mjs',
+      '          releaseId: ' +
+        releaseIdExpression +
+        '\n          tauriScript: pnpm exec node scripts/native.mjs',
     ),
   )
-  assert.throws(() =>
-    checkWorkflowTriggers(release.replace('releaseDraft: true', 'releaseDraft: false'), website),
-  )
-  assert.throws(() =>
-    checkWorkflowTriggers(release.replace("tags: ['v*']", 'branches: [main]'), website),
-  )
-  assert.throws(() =>
-    checkWorkflowTriggers(
-      release.replace(/  workflow_dispatch:\n[\s\S]*?(?=^permissions:)/m, ''),
-      website,
+  reject(
+    release.replace(
+      'node .workflow-tools/scripts/release-github.mjs upload-assets',
+      'gh release upload',
     ),
   )
-  assert.throws(() =>
-    checkWorkflowTriggers(
-      release.replace('Manual recovery requires an existing draft', 'Recovery is enabled'),
-      website,
+  reject(
+    release,
+    releaseApi.replace(
+      'deleteReleaseAsset(input: { releaseAssetId: $assetId })',
+      'deleteReleaseAssetByName',
     ),
   )
-  assert.throws(() =>
-    checkWorkflowTriggers(
-      release.replace(
-        'gh release view "${tag}" --json assets --jq \'.assets[].name\'',
-        'gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${release_id}/assets"',
-      ),
-      website,
+  reject(release, releaseApi.replace('updateRelease(input: $input)', 'PATCH /repos/{release_id}'))
+  reject(
+    release,
+    releaseApi.replace(
+      /transport\(\s*endpoint,\s*\{\s*method: 'POST'/m,
+      "transport(endpoint, { method: 'GET'",
     ),
   )
-  assert.throws(() =>
-    checkWorkflowTriggers(
-      release.replace(
-        'tauriScript: pnpm exec node scripts/native.mjs',
-        'tauriScript: node scripts/native.mjs',
-      ),
-      website,
-    ),
-  )
+  reject(release, releaseApi.replace(/makeLatest/g, 'makeLegacy'))
+  reject(release, releaseApi.replace(/release\(tagName: \$tagName\)/g, 'releases/latest'))
+
   assert.throws(() =>
     checkWorkflowTriggers(release, {
       ...website,

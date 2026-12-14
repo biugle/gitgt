@@ -108,10 +108,10 @@ rtk proxy pnpm check:ai       # 本地 skill 一致性 + Knip 报告
 工作流命令及兼容协议后，可自主清理证据充分且不改变行为的死代码。无法确认真实调用、兼容性、
 所有权或用户期望时才暂停询问。报告本身不代表必须删除全部候选。
 
-`knip.json` 显式补充 Vercel handlers、workflow 通过 `require` 调用的 archive bot，以及该 bot
-通过 `pathToFileURL` 加载的发布历史模块。
-package scripts、桌面/网站 HTML 入口、首屏 bootstrap、Vite/Vitest 和其他 workflow
-命令由 Knip 插件识别；CSS import 也纳入分析。明确保留以下检测例外：
+`knip.json` 显式补充 Vercel handlers、workflow 通过 `require` 调用的 archive bot、该 bot
+通过 `pathToFileURL` 加载的发布历史模块，以及直接从 Actions 调用的下载清单和公开发布校验入口。
+package scripts、桌面/网站 HTML 入口、首屏 bootstrap、Vite/Vitest 由 Knip 插件识别；CSS
+import 也纳入分析。脚本若只由工作流直接执行，必须显式加入 `entry`。明确保留以下检测例外：
 
 - `@tauri-apps/cli`：`scripts/native.mjs` 通过固定 node_modules 路径调用原生 CLI。
 - `lipo`、`skillshare`：Apple 系统工具和开发者 CLI，非 npm binary。

@@ -22,15 +22,25 @@ jobs:
       version: ${{ steps.prepare.outputs.version }}
       tag: ${{ steps.prepare.outputs.tag }}
       source_sha: ${{ steps.prepare.outputs.source_sha }}
-      release_id: ${{ steps.prepare.outputs.release_id }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-tools
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check release workflow source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd .workflow-tools
+          node --test scripts/release-github.test.mjs scripts/release-artifacts.test.mjs
+          node scripts/check-workflows.mjs
       - name: Restore published history
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,9 +56,10 @@ jobs:
           fi
       - id: prepare
         env:
-          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           UPDATER_KEY: ${{ secrets.GITGT_UPDATER_PUBLIC_KEY }}
           RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         shell: bash
         run: |
@@ -56,28 +67,15 @@ jobs:
           tag="${RELEASE_TAG}"
           version="${tag#v}"
           source_sha=$(git rev-parse "${tag}^{commit}")
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            [[ "${GITHUB_REF}" == "refs/heads/${DEFAULT_BRANCH}" ]] || {
+              echo "::error::Run manual draft recovery from the default branch so it uses the current release workflow"
+              exit 1
+            }
+          fi
           GITHUB_REF_NAME="${tag}" node scripts/release-preflight.mjs
           node scripts/release-notes.mjs "${version}"
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            draft=$(gh release view "${tag}" --json isDraft --jq .isDraft 2>/dev/null || true)
-            [[ "${draft}" == true ]] || { echo "::error::Manual recovery requires an existing draft; it cannot create or republish a release"; exit 1; }
-          else
-            if gh release view "${tag}" --json isDraft --jq '.isDraft == false' 2>/dev/null | grep -qx true; then
-              echo "::error::This version is already published; use a new tag"
-              exit 1
-            fi
-            gh release view "${tag}" >/dev/null 2>&1 || gh release create "${tag}" --draft --title "${tag}" --notes-file release-notes.md
-          fi
-          release_id=$(gh release view "${tag}" --json databaseId --jq .databaseId)
-          [[ "${release_id}" =~ ^[1-9][0-9]*$ ]]
-          gh release view "${tag}" --json assets --jq '.assets[].name' | while IFS= read -r asset_name; do
-            gh release delete-asset "${tag}" "${asset_name}" --yes
-          done
-          gh release edit "${tag}" --draft --target "${source_sha}" --notes-file release-notes.md
-          echo "version=${version}" >> "${GITHUB_OUTPUT}"
-          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
-          echo "source_sha=${source_sha}" >> "${GITHUB_OUTPUT}"
-          echo "release_id=${release_id}" >> "${GITHUB_OUTPUT}"
+          SOURCE_SHA="${source_sha}" node .workflow-tools/scripts/release-github.mjs prepare
       - uses: actions/upload-artifact@v4
         with:
           name: release-history
@@ -109,8 +107,6 @@ jobs:
       - run: pnpm check
       - run: pnpm site:build
   build:
-    permissions:
-      contents: write
     needs: [prepare, source]
     strategy:
       fail-fast: false
@@ -136,6 +132,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.source_sha }}
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-tools
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -194,8 +194,8 @@ jobs:
             ('args=--config "' + $config.Replace('\', '/') + '"') >> $env:GITHUB_OUTPUT
           } finally { Remove-Item $pfx -Force -ErrorAction SilentlyContinue }
       - uses: tauri-apps/tauri-action@v0
+        id: bundle
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -206,11 +206,21 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           tauriScript: pnpm exec node scripts/native.mjs
-          releaseId: ${{ needs.prepare.outputs.release_id }}
-          tagName: ${{ needs.prepare.outputs.tag }}
-          releaseDraft: true
           includeUpdaterJson: false
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ steps.winsign.outputs.args }}
+      - name: Stage signed build outputs
+        shell: bash
+        env:
+          ARTIFACT_PATHS: ${{ steps.bundle.outputs.artifactPaths }}
+          TARGET_TRIPLE: ${{ matrix.target }}
+        run: node .workflow-tools/scripts/release-artifacts.mjs "${ARTIFACT_PATHS}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-${{ matrix.target }}
+          path: release-assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
   publish:
     concurrency:
       group: release-publication
@@ -223,35 +233,43 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.source_sha }}
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-tools
       - uses: actions/download-artifact@v4
         with:
           name: release-history
           path: .
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-assets-*
+          path: release-assets
+          merge-multiple: true
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: sudo apt-get update && sudo apt-get install -y minisign
       - env:
+          GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
           UPDATER_KEY: ${{ secrets.GITGT_UPDATER_PUBLIC_KEY }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         shell: bash
         run: |
           set -euo pipefail
-          gh release download "v${VERSION}" --dir release-assets
           node scripts/updater-manifest.mjs release-assets
           node scripts/verify-updater-assets.mjs release-assets
           node scripts/make-downloads.mjs release-assets
-          gh release upload "v${VERSION}" latest.json downloads.json SHA256SUMS.txt changes/releases.json CHANGELOG.md CHANGELOG.en.md CHANGELOG.zh.md release-notes.en.md release-notes.zh.md release-fragment.md release-fragment.zh.md --clobber
+          node .workflow-tools/scripts/release-github.mjs upload-assets release-assets latest.json downloads.json SHA256SUMS.txt changes/releases.json CHANGELOG.md CHANGELOG.en.md CHANGELOG.zh.md release-notes.en.md release-notes.zh.md release-fragment.md release-fragment.zh.md
           latest=false
           if [[ "${VERSION}" = *-* ]]; then
-            gh release edit "v${VERSION}" --draft=false --prerelease --notes-file release-notes.md
+            MAKE_LATEST=false node .workflow-tools/scripts/release-github.mjs publish
           else
-            release_id=$(gh release view "v${VERSION}" --json databaseId --jq .databaseId)
-            [[ "${release_id}" =~ ^[1-9][0-9]*$ ]]
             gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > stable-release-tags.txt
             latest=$(node scripts/select-release-latest.mjs "${VERSION}" stable-release-tags.txt)
-            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${release_id}" -F draft=false -F prerelease=false -f make_latest="${latest}" -F body=@release-notes.md
+            MAKE_LATEST="${latest}" node .workflow-tools/scripts/release-github.mjs publish
           fi
           VERIFY_LATEST="${latest}" node scripts/verify-public-release.mjs
       - name: Archive release metadata with bot
