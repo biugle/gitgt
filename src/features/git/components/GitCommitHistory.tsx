@@ -217,7 +217,7 @@ export function GitCommitHistory({
             setQuery(event.target.value)
             setIndex(0)
           }}
-          className="h-7 min-w-0 flex-1 rounded border border-line bg-bg px-2 text-sm outline-none placeholder:text-muted/60 focus:border-accent"
+          className="h-7 min-w-0 flex-1 rounded border border-line bg-bg px-2 text-sm outline-none placeholder:text-muted placeholder:opacity-100 focus:border-accent"
         />
         <button
           type="button"

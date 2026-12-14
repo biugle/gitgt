@@ -157,7 +157,7 @@ export function BranchMenu({
             placeholder={t('branch.searchPlaceholder')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            className="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted/60"
+            className="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted placeholder:opacity-100"
             onKeyDown={(event) => {
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault()
@@ -251,12 +251,12 @@ export function BranchMenu({
                   className={branch.current ? 'shrink-0 text-accent' : 'shrink-0 text-muted'}
                 />
                 <span className="min-w-0 max-w-[40%] truncate text-sm text-fg">{branch.name}</span>
-                <span className="min-w-0 flex-1 truncate text-2xs text-muted/60">
+                <span className="min-w-0 flex-1 truncate text-2xs text-muted">
                   {branch.subject || branch.sha}
                 </span>
                 {branch.time ? (
                   <span
-                    className="max-w-[55%] shrink-0 truncate text-2xs text-muted/60"
+                    className="max-w-[55%] shrink-0 truncate text-2xs text-muted"
                     title={`${shortSha(branch.sha)} · ${absoluteTime(branch.time)}`}
                   >
                     {shortSha(branch.sha)} · {absoluteTime(branch.time)}

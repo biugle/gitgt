@@ -302,7 +302,7 @@ export function ContextMenu({
                       {item.checked ? <Icon name="check" size={11} /> : null}
                     </span>
                   ) : item.shortcut ? (
-                    <span className="shrink-0 text-xs text-muted/70">{item.shortcut}</span>
+                    <span className="shrink-0 text-xs text-muted">{item.shortcut}</span>
                   ) : null}
                 </button>
               )

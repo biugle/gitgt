@@ -47,6 +47,11 @@ accent foreground, hover, active, selection, success, warning, danger, activity 
 status bar, active tab and overlay shadow. Components use these semantic properties rather than fixed
 palette colors. Swatches are small previews of the registered palettes.
 
+Foreground and muted text colors maintain at least 4.5:1 contrast against each palette's content,
+panel and alternate-panel surfaces across all registered palettes. Muted text remains secondary in
+the hierarchy while staying readable. Shared form placeholders use full-opacity muted text; opacity
+reduction on text is reserved for disabled or intentionally supplementary content.
+
 `data-theme` contains the actual palette ID. `data-scheme` and CSS `color-scheme` describe whether that
 palette is light or dark. The early [bootstrap](public/theme-boot.js) restores the last valid palette
 cache only when its scheme and selected slot still agree. If the OS scheme changed or a cache is

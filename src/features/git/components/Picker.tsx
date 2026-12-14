@@ -121,8 +121,8 @@ export function Picker({
                 {icon}
               </span>
             ) : null}
-            {label && !hideLabel ? <span className="shrink-0 text-muted/70">{label}</span> : null}
-            <span className="min-w-0 truncate text-fg/80">{currentLabel}</span>
+            {label && !hideLabel ? <span className="shrink-0 text-muted">{label}</span> : null}
+            <span className="min-w-0 truncate text-fg">{currentLabel}</span>
             <Icon name="chevron-down" size={10} className="shrink-0 text-muted/70" />
           </>
         )}
