@@ -1,6 +1,6 @@
 export const graphLaneKeys = [
-  'red',
   'sky-blue',
+  'red',
   'jade',
   'purple',
   'orange',
@@ -14,8 +14,8 @@ export const graphLaneKeys = [
 ] as const
 
 export const graphLaneSeedColors = [
-  '#ff5252',
   '#29b6f6',
+  '#ff5252',
   '#26c6a6',
   '#e040fb',
   '#ffb300',
@@ -140,7 +140,7 @@ export function graphLanePaletteCssVars(background: string, dark: boolean): Reco
       ]),
     ),
     '--c-action-blue': colorForLane(
-      graphLaneSeedColors[1],
+      graphLaneSeedColors[0],
       backgroundLuminance,
       preferredLightness,
       4.5,

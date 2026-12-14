@@ -11,8 +11,8 @@ import {
 } from './gitGraphColors'
 
 const expectedKeys = [
-  'red',
   'sky-blue',
+  'red',
   'jade',
   'purple',
   'orange',
@@ -25,8 +25,8 @@ const expectedKeys = [
   'brown',
 ]
 const expectedSeeds = [
-  '#ff5252',
   '#29b6f6',
+  '#ff5252',
   '#26c6a6',
   '#e040fb',
   '#ffb300',
@@ -80,7 +80,7 @@ const expectedHues = expectedSeeds.map(hue)
 const hueDistance = (first: number, second: number) =>
   Math.min(Math.abs(first - second), 360 - Math.abs(first - second))
 
-it('uses the requested twelve lane colors and wraps after twelve', () => {
+it('uses the existing twelve lane colors with blue first and wraps after twelve', () => {
   expect(gitLaneKeys).toEqual(expectedKeys)
   expect(graphLaneSeedColors).toEqual(expectedSeeds)
   expect(expectedHues).toHaveLength(gitLaneKeys.length)
@@ -92,7 +92,7 @@ it('uses the requested twelve lane colors and wraps after twelve', () => {
   expect(gitLaneColor(-1)).toBe(gitLaneColor(11))
 })
 
-it('generates visible hue-ordered lanes and readable branch text for every bundled theme', () => {
+it('generates visible lanes and readable branch text for every bundled theme', () => {
   const directory = new URL('../../../theme/palettes/', import.meta.url)
   for (const name of readdirSync(directory)) {
     const palette = JSON.parse(readFileSync(new URL(name, directory), 'utf8'))
@@ -138,12 +138,13 @@ it('adapts all twelve colors to custom light, dark and mid-tone backgrounds', ()
       ).toBeGreaterThanOrEqual(3)
     }
   }
+  expect(graphLanePaletteCssVars('#1f1f1f', true)['--c-action-blue']).toBe('#29b6f6')
 })
 
 it('reads foreground colors for all twelve current theme lanes', () => {
   const colors = [
-    '#a00000',
     '#0e79b2',
+    '#a00000',
     '#087e65',
     '#a900cc',
     '#a76600',
