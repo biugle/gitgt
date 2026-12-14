@@ -66,15 +66,21 @@ its EXE directly. The `.sig` files and JSON/history/checksum metadata support ve
 and updates; they are not additional installers. Historical published packages remain unchanged.
 
 The selected `.github/workflows/release.yml` starts normal releases **only on pushed `v*` tags**.
-An explicit manual dispatch can only resume an existing unpublished draft by its version tag; it checks
-out that tag's immutable commit, cannot create a draft or move a tag, and still runs every normal build,
-signature and publication gate. Branch pushes, PRs and schedules do not build releases. Optional
-Check/Dependabot examples stay inactive.
+An explicit manual dispatch can start or resume an unpublished release for an existing version tag.
+It creates a draft only after checking the tag, signing configuration and bilingual notes; a published
+version is refused. Preparation uses the selected branch for updated workflow/release tooling while
+all builds and release records stay bound to the exact immutable tag commit. It never moves a tag.
+Branch pushes, PRs and schedules do not build releases. Optional Check/Dependabot examples stay
+inactive.
 
 Use `pnpm release:prepare <version>` in GitGT's own Git checkout first. It validates semantic version/tag
 reuse, prepares actual notes and synchronizes product/Cargo/lock/Tauri metadata. It does not commit, tag
-or push. Review `changes/unreleased.md`, run `pnpm verify`, then commit/push main and push the reviewed
-`vX.Y.Z` tag when authorized.
+or push. It composes the English summary with the actual tag-range commit subjects, filters automatic
+release-archive commits before formatting and validates both languages before changing version files.
+The final note limit is 16,000 characters per language, with a 512-character reserve for the release
+commit. Shorten the summaries before tagging when the preflight reports an overflow. Review
+`changes/unreleased.md`, run `pnpm verify`, then commit/push main and push the reviewed `vX.Y.Z` tag
+when authorized.
 
 1. Validate the version/key configuration, collect real notes and create a draft release.
 2. Build macOS Universal (Intel + Apple Silicon), Windows x64 NSIS.
@@ -87,10 +93,11 @@ or push. Review `changes/unreleased.md`, run `pnpm verify`, then commit/push mai
 4. Upload metadata, `releases.json`, `CHANGELOG.md` and `release-fragment.md`, then publish the draft.
    Stable releases use semantic latest selection. Prereleases remain outside the stable updater feed.
 
-A failed build leaves a draft; fix the cause and rerun. When a workflow or source fix was pushed after
-the original tag, use the manual recovery input to resume that existing draft from the unchanged tag
-commit. This route refuses missing/published drafts and never moves a tag. Published tags cannot be
-reused or moved.
+A failed build leaves a draft; fix the cause and rerun. If preparation fails before a draft exists,
+push the workflow/source fix to main and use the manual input for the existing unpublished tag. That
+run starts a draft after the same preflight, or reuses an existing draft without changing its title or
+notes; it builds the unchanged tag commit. Published releases are refused, and published tags cannot
+be reused or moved.
 After publication the same run checks public installer/update URLs, exact generated metadata,
 checksums, both note files and the stable feed when promoted. A post-publication verification failure
 reports failure without deleting or republishing the already public version.
@@ -113,6 +120,11 @@ Recovery run #22 reached the draft preparation step and failed at the numeric re
 though the draft was correctly bound to `v0.1.10` and its original commit; preparation now leaves that
 release record untouched. Publication still requires every current target and signature; published
 releases are never cleared or reused.
+Run #24 stopped before draft creation because the English summary and tag-range commits totaled 16,141
+characters. The archive-commit filter had been applied after the subjects were joined, so it did not
+remove that commit. Filtering individual subjects, shortening the overlong summary and validating with
+headroom in `release:prepare` prevent the same late failure. Release workflow actions now use Node 24
+runtimes.
 
 Draft database IDs are resolved through `gh release view` and validated before they enter job outputs.
 Use tag-addressed `gh release` commands for the recovery guard and stale-asset lookup/deletion. Do not

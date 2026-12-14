@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Resume an existing unpublished version draft (for example v0.1.10)
+        description: Start or resume an unpublished release for an existing immutable tag
         required: true
         type: string
 permissions:
@@ -24,11 +24,11 @@ jobs:
       source_sha: ${{ steps.prepare.outputs.source_sha }}
       release_id: ${{ steps.prepare.outputs.release_id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ github.ref }}
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Restore published history
@@ -55,12 +55,18 @@ jobs:
           set -euo pipefail
           tag="${RELEASE_TAG}"
           version="${tag#v}"
-          source_sha=$(git rev-parse "${tag}^{commit}")
           GITHUB_REF_NAME="${tag}" node scripts/release-preflight.mjs
-          node scripts/release-notes.mjs "${version}"
+          git fetch origin "refs/tags/${tag}:refs/tags/${tag}"
+          source_sha=$(git rev-parse "${tag}^{commit}")
+          RELEASE_SOURCE_SHA="${source_sha}" node scripts/release-notes.mjs "${version}"
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             draft=$(gh release view "${tag}" --json isDraft --jq .isDraft 2>/dev/null || true)
-            [[ "${draft}" == true ]] || { echo "::error::Manual recovery requires an existing draft; it cannot create or republish a release"; exit 1; }
+            if [[ "${draft}" == false ]]; then
+              echo "::error::This version is already published; use a new tag"
+              exit 1
+            elif [[ "${draft}" != true ]]; then
+              gh release create "${tag}" --draft --title "${tag}" --notes-file release-notes.md
+            fi
           else
             if gh release view "${tag}" --json isDraft --jq '.isDraft == false' 2>/dev/null | grep -qx true; then
               echo "::error::This version is already published; use a new tag"
@@ -78,7 +84,7 @@ jobs:
           echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
           echo "source_sha=${source_sha}" >> "${GITHUB_OUTPUT}"
           echo "release_id=${release_id}" >> "${GITHUB_OUTPUT}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: release-history
           path: |
@@ -97,11 +103,11 @@ jobs:
     needs: prepare
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ needs.prepare.outputs.source_sha }}
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: pnpm
@@ -133,11 +139,11 @@ jobs:
     env:
       CARGO_BUILD_JOBS: ${{ matrix.build_jobs }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ needs.prepare.outputs.source_sha }}
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: pnpm
@@ -169,7 +175,7 @@ jobs:
         run: pnpm configure --version "${VERSION}" --repository "${GITHUB_REPOSITORY}" --updater-key "${PUBLIC_KEY}" --updates
       - run: pnpm check:rust
       - run: pnpm test:rust
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: release-history
           path: .
@@ -225,14 +231,14 @@ jobs:
     needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ needs.prepare.outputs.source_sha }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: release-history
           path: .
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - run: sudo apt-get update && sudo apt-get install -y minisign
@@ -260,7 +266,7 @@ jobs:
           fi
           VERIFY_LATEST="${latest}" node scripts/verify-public-release.mjs
       - name: Archive release metadata with bot
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         with:

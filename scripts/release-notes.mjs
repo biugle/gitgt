@@ -3,12 +3,41 @@ import { execFileSync } from 'node:child_process'
 import { compareVersions, validVersion } from './versions.mjs'
 import { bilingualReleaseBody } from '../src/shared/release-notes.mjs'
 import { writeReleaseHistory } from './release-history.mjs'
+export const RELEASE_NOTES_LIMIT = 16000
+export const RELEASE_NOTES_PREPARATION_RESERVE = 512
+
 export function composeNotes(summary, commits) {
   const lines = summary.replace(/^#.*\n/, '').trim()
-  return [lines, commits.length ? commits.map((commit) => `- ${commit}`).join('\n') : '']
-    .filter(Boolean)
+  const commitNotes = commits
     .filter((commit) => !commit.startsWith('docs(release): archive '))
-    .join('\n\n')
+    .map((commit) => '- ' + commit)
+    .join('\n')
+  return [lines, commitNotes].filter(Boolean).join('\n\n')
+}
+
+export function assertReleaseNotesFit(englishNotes, chineseNotes, reserve = 0) {
+  const available = RELEASE_NOTES_LIMIT - reserve
+  const oversized = [
+    ['English', englishNotes.length],
+    ['Chinese', chineseNotes.length],
+  ].filter(([, length]) => length > available)
+  if (oversized.length) {
+    const details = oversized.map(([language, length]) => language + ': ' + length).join(', ')
+    throw new Error(
+      'Release notes exceed the ' +
+        available +
+        '-character limit (' +
+        details +
+        '). Shorten changes/unreleased.md or changes/unreleased.zh.md before tagging.',
+    )
+  }
+}
+
+export function prepareReleaseNotes(englishSummary, chineseSummary, commits) {
+  const englishNotes = composeNotes(englishSummary, commits)
+  const chineseNotes = composeNotes(chineseSummary, [])
+  assertReleaseNotesFit(englishNotes, chineseNotes, RELEASE_NOTES_PREPARATION_RESERVE)
+  return { englishNotes, chineseNotes }
 }
 export function releaseNotes(version, output = 'release-notes.md') {
   if (!validVersion(version)) throw new Error('Invalid release version')
@@ -16,7 +45,11 @@ export function releaseNotes(version, output = 'release-notes.md') {
   const chineseSummary = readFileSync('changes/unreleased.zh.md', 'utf8')
   const chineseNotes = composeNotes(chineseSummary, [])
   if (!chineseNotes) throw new Error('Write Chinese release notes in changes/unreleased.zh.md')
-  const tags = execFileSync('git', ['tag', '--merged', 'HEAD', '--list', 'v*'], {
+  const sourceRef = process.env.RELEASE_SOURCE_SHA || 'HEAD'
+  const sourceSha = execFileSync('git', ['rev-parse', sourceRef + '^{commit}'], {
+    encoding: 'utf8',
+  }).trim()
+  const tags = execFileSync('git', ['tag', '--merged', sourceSha, '--list', 'v*'], {
     encoding: 'utf8',
   })
     .trim()
@@ -26,7 +59,7 @@ export function releaseNotes(version, output = 'release-notes.md') {
     .sort((a, b) => compareVersions(b, a))[0]
   const commits = execFileSync(
     'git',
-    ['log', '--no-merges', '--format=%s (%h)', previous ? `${previous}..HEAD` : 'HEAD'],
+    ['log', '--no-merges', '--format=%s (%h)', previous ? previous + '..' + sourceSha : sourceSha],
     { encoding: 'utf8' },
   )
     .trim()
@@ -34,16 +67,14 @@ export function releaseNotes(version, output = 'release-notes.md') {
     .filter(Boolean)
   const notes = composeNotes(summary, commits)
   if (!notes) throw new Error('Release notes are empty')
-  if (notes.length > 16000 || chineseNotes.length > 16000)
-    throw new Error('Keep each language release summary within 16000 characters')
+  assertReleaseNotesFit(notes, chineseNotes)
   const releases = existsSync('changes/releases.json')
     ? JSON.parse(readFileSync('changes/releases.json', 'utf8'))
     : []
-  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
   const records = [
     {
       version,
-      sha,
+      sha: sourceSha,
       date: new Date().toISOString(),
       notes,
       notesByLanguage: { en: notes, zh: chineseNotes },

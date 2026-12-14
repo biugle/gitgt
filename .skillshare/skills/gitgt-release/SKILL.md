@@ -29,7 +29,9 @@ target tag. Published tags are immutable.
 
 Ensure the actual scope is described in both unreleased summaries, then run
 `rtk proxy pnpm release:prepare <version>`. This existing script owns metadata synchronization;
-do not copy Tide's tag-stamping scheme or manually maintain additional version sources.
+it also validates the complete bilingual notes and reserves 512 characters for the release commit
+before changing version files. Shorten either summary if that preflight fails. Do not copy Tide's
+tag-stamping scheme or manually maintain additional version sources.
 
 Follow [gitgt-release-check](../gitgt-release-check/SKILL.md). A UI pass is optional and requires
 acceptance; do not wait for it to perform technical checks. If this session already completed the
@@ -47,7 +49,10 @@ any new edits before proceeding. Do not amend other commits or use `--no-verify`
 Recheck the target tag remotely, create only `v<version>` on the tested commit, and push `main` and
 that one tag atomically using explicit refspecs. Never use force, `--tags`, `--follow-tags`, move/delete
 tags or create a GitHub Release manually. The selected workflow owns draft, both target builds,
-signature checks, publication and metadata archival.
+signature checks, publication and metadata archival. If the tag workflow fails before creating a
+draft, a user-authorized manual dispatch on the fixed main workflow may start or resume that existing
+unpublished tag after the same preflight. It builds the exact immutable tag commit and refuses
+published versions; never move the tag to retry.
 
 Verify remote main/tag commit identities and report the workflow link. Follow its completion when
 requested; failures after publication must not delete or republish the immutable version. If a push

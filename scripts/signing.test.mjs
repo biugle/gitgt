@@ -66,7 +66,7 @@ test('Windows release initializes the x64 MSVC environment before native packagi
   assert.match(setupStep, /arch: x64/)
 })
 
-test('workflow policy limits releases to version tags or explicit existing-draft recovery', async () => {
+test('workflow policy limits releases to version tags or explicit unpublished-tag dispatch', async () => {
   const { checkWorkflowTriggers } = await import('./check-workflows.mjs')
   const release = readFileSync('.github/workflows/release.yml', 'utf8')
   const website = JSON.parse(readFileSync('vercel.json', 'utf8'))
@@ -97,15 +97,15 @@ test('workflow policy limits releases to version tags or explicit existing-draft
   )
   assert.throws(() =>
     checkWorkflowTriggers(
-      release.replace('Manual recovery requires an existing draft', 'Recovery is enabled'),
+      release.replace('This version is already published; use a new tag', 'This is allowed'),
       website,
     ),
   )
   assert.throws(() =>
     checkWorkflowTriggers(
       release.replace(
-        '[[ "${draft}" == true ]] || { echo "::error::Manual recovery requires an existing draft; it cannot create or republish a release"; exit 1; }',
-        '[[ "${draft}" == true ]] || { echo "::error::Manual recovery requires an existing draft; it cannot create or republish a release"; exit 1; }\n            gh release edit "${tag}" --draft --target "${source_sha}" --notes-file release-notes.md',
+        'gh release create "${tag}" --draft --title "${tag}" --notes-file release-notes.md',
+        'gh release view "${tag}" >/dev/null',
       ),
       website,
     ),

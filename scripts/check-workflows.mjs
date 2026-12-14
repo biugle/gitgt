@@ -10,7 +10,7 @@ export function checkWorkflowTriggers(release, website) {
       trigger,
     )
   )
-    throw new Error('Release must use version-tag pushes and explicit existing-draft recovery only')
+    throw new Error('Release must use version-tag pushes and explicit unpublished-tag dispatch')
   if (
     website.git?.deploymentEnabled?.main !== true ||
     website.git?.deploymentEnabled?.['*'] !== false ||
@@ -39,18 +39,24 @@ export function checkWorkflowTriggers(release, website) {
   )
   const prepare = release.match(/^  prepare:\n([\s\S]*?)(?=^  source:)/m)?.[1] ?? ''
   if (
-    !release.includes('github.event.inputs.tag || github.ref') ||
+    !release.includes('ref: ${{ github.ref }}') ||
     !recovery ||
-    !recovery[1].includes('Manual recovery requires an existing draft') ||
-    recovery[1].includes('gh release create') ||
+    !recovery[1].includes('gh release create') ||
+    !recovery[1].includes('This version is already published') ||
     !recovery[2].includes('gh release create') ||
     prepare.includes('gh release edit') ||
     !release.includes('GITHUB_REF_NAME="${tag}" node scripts/release-preflight.mjs') ||
+    !release.includes('git fetch origin "refs/tags/${tag}:refs/tags/${tag}"') ||
+    !release.includes(
+      'RELEASE_SOURCE_SHA="${source_sha}" node scripts/release-notes.mjs "${version}"',
+    ) ||
     !release.includes('tagName: ${{ needs.prepare.outputs.tag }}') ||
     !release.includes('source_sha: ${{ steps.prepare.outputs.source_sha }}') ||
     (release.match(/ref: \$\{\{ needs\.prepare\.outputs\.source_sha \}\}/g) ?? []).length !== 3
   )
-    throw new Error('Manual recovery must reuse a draft and build its immutable tag commit')
+    throw new Error(
+      'Manual dispatch must start or resume an unpublished tag and build its immutable commit',
+    )
   if (
     !release.includes('gh release view "${tag}" --json assets --jq \'.assets[].name\'') ||
     !release.includes('gh release delete-asset "${tag}" "${asset_name}" --yes') ||
@@ -91,12 +97,20 @@ export function checkWorkflowTriggers(release, website) {
   )
     throw new Error('Publication must restore authoritative history and verify public metadata')
   if (
-    !release.includes('actions/github-script@v7') ||
+    !release.includes('actions/checkout@v6') ||
+    !release.includes('actions/setup-node@v6') ||
+    !release.includes('actions/upload-artifact@v6') ||
+    !release.includes('actions/download-artifact@v7') ||
+    !release.includes('actions/github-script@v8') ||
+    !release.includes('pnpm/action-setup@v5') ||
+    /uses: actions\/(?:checkout|setup-node|upload-artifact)@v[1-5](?:\s|$)|uses: actions\/download-artifact@v[1-6](?:\s|$)|uses: actions\/github-script@v[1-7](?:\s|$)|uses: pnpm\/action-setup@v[1-4](?:\s|$)/m.test(
+      release,
+    ) ||
     !release.includes('archive-release-bot.cjs') ||
     release.indexOf('Archive release metadata with bot') <
       release.indexOf('node scripts/verify-public-release.mjs')
   )
-    throw new Error('The archive bot must run after public release verification')
+    throw new Error('Use Node 24 Actions and archive only after public release verification')
 }
 export function checkWorkflows() {
   checkWorkflowTriggers(

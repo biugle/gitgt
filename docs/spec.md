@@ -1,6 +1,6 @@
 # GitGT 产品与开发规格
 
-本文以 0.1.9 已发布功能及当前未发布的工作区改动为基线，汇总软件功能、交互规则、工程边界与本轮交付调整，供开发、维护和验收使用。实现细节由对应领域文档维护；新增需求应先明确行为与边界，再更新代码、测试和文档。发布状态、平台实测结果以 [验收记录](verification.md) 和实际发布流程为准。
+本文以 0.1.10 已发布功能及当前未发布的工作区改动为基线，汇总软件功能、交互规则、工程边界与本轮交付调整，供开发、维护和验收使用。实现细节由对应领域文档维护；新增需求应先明确行为与边界，再更新代码、测试和文档。发布状态、平台实测结果以 [验收记录](verification.md) 和实际发布流程为准。
 
 ## 1. 产品定位
 
@@ -271,9 +271,9 @@ rtk proxy pnpm verify
 
 ### 9.2 自动发布
 
-main 推送只触发 Vercel 官网部署；推送经审阅的 `vX.Y.Z` 才启动普通 Release。显式手动恢复只接受已有的未发布草稿，通过 `gh release` 的 tag 操作校验草稿并按名称清理旧资产，再从原始不可变 tag commit 构建；准备阶段保留正确绑定的 draft 元数据，不重复编辑 release 记录。普通分支、PR 与 schedule 不生成桌面安装包。
+main 推送只触发 Vercel 官网部署；推送经审阅的 `vX.Y.Z` 才启动普通 Release。显式手动流程可为已有不可变 tag 启动或恢复未发布 Release：签名与中英发布文案检查通过后才创建 draft，已发布版本会被拒绝。使用 main 上修复后的 workflow 时，构建和发布记录仍绑定原 tag commit。已有 draft 按名称清理旧资产并保留其标题、正文；tag 不会移动。普通分支、PR 与 schedule 不生成桌面安装包。
 
-1. 维护独立中英文变更，运行 `pnpm release:prepare X.Y.Z` 同步产品、Cargo、lock 和 Tauri 版本。
+1. 维护独立中英文变更，运行 `pnpm release:prepare X.Y.Z` 同步产品、Cargo、lock 和 Tauri 版本；先组合摘要与真实提交列表校验 16,000 字符上限，并预留 512 字符给发布提交。
 2. 顺序运行 `pnpm verify`，审阅后提交 main 与版本标签。
 3. Actions 恢复已有公开历史、生成真实日志和 draft，共用源码检查，各目标保留原生检查；Windows runner 在原生打包前显式初始化 x64 MSVC 与 Windows SDK 环境。
 4. 分别生成 macOS Universal DMG、Windows x64 NSIS EXE，每个平台一个手动安装包。

@@ -21,6 +21,16 @@ test('release notes retain human notes and actual commits', () => {
     '- A change\n\n- fix: real change (abc)',
   )
 })
+test('release notes exclude the automatic archive commit before measuring the full copy', () => {
+  assert.equal(
+    composeNotes('# Unreleased\n\n- A change\n', [
+      'feat: user change (abc)',
+      'docs(release): archive v0.1.10 (def)',
+      'fix: another user change (ghi)',
+    ]),
+    '- A change\n\n- feat: user change (abc)\n- fix: another user change (ghi)',
+  )
+})
 test('updates are versioned and signed for every supported desktop architecture', () => {
   const args = {
     files: ['Box.app.tar.gz', 'Box_1.0.0_x64-setup.exe'],
