@@ -634,6 +634,9 @@ export const fr: Record<string, string> = {
   'git.forceCommit': 'Commiter et pousser de force',
   'git.forceCommitOption': 'Pousser de force après le commit',
   'git.forceCommitConfirm': 'Créer le commit et forcer l’envoi avec protection lease ?',
+  'git.emptyCommitTitle': 'Commit sans message',
+  'git.emptyCommitConfirm':
+    'Le message de commit est vide ou ne contient que des espaces. Continuer ce commit ?',
   'git.amendConfirm': 'Remplacer le dernier commit ?',
   'git.copyRelativePath': 'Copier le chemin relatif',
   'git.copyProjectPath': 'Copier le chemin du projet',

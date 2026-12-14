@@ -615,6 +615,9 @@ export const ja: Record<string, string> = {
   'git.forceCommit': 'コミットして強制プッシュ',
   'git.forceCommitOption': 'コミット後に強制プッシュ',
   'git.forceCommitConfirm': 'コミット後、リース保護付きで強制プッシュしますか？',
+  'git.emptyCommitTitle': 'メッセージなしでコミット',
+  'git.emptyCommitConfirm':
+    'コミットメッセージが空か、空白文字のみです。このままコミットしますか？',
   'git.amendConfirm': '前回のコミットを置き換えますか？',
   'git.copyRelativePath': '相対パスをコピー',
   'git.copyProjectPath': 'プロジェクトのパスをコピー',

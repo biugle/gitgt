@@ -620,6 +620,9 @@ export const en: Record<string, string> = {
   'git.forceCommitOption': 'Force push after committing',
   'git.forceCommitConfirm':
     'Commit and force push with lease protection? Remote history may be replaced.',
+  'git.emptyCommitTitle': 'Commit without a message',
+  'git.emptyCommitConfirm':
+    'The commit message is empty or contains only whitespace. Continue with this commit?',
   'git.amendConfirm': 'Replace the last commit with the staged changes and current message?',
   'git.copyRelativePath': 'Copy relative path',
   'git.copyProjectPath': 'Copy project path',

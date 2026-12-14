@@ -578,6 +578,8 @@ export const zhTW: Record<string, string> = {
   'git.forceCommit': '強制提交',
   'git.forceCommitOption': '本次強制推送',
   'git.forceCommitConfirm': '提交後使用租約保護強制推送？遠端歷史可能被替換。',
+  'git.emptyCommitTitle': '空白訊息提交',
+  'git.emptyCommitConfirm': '提交訊息為空或僅包含空白字元。仍要建立此提交嗎？',
   'git.amendConfirm': '使用暫存內容和目前訊息取代上一次提交？',
   'git.copyRelativePath': '複製相對路徑',
   'git.copyProjectPath': '複製專案路徑',

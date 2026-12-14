@@ -489,6 +489,7 @@ describe('Git file status workflow', () => {
       ) ?? null,
     )
     await click(host.querySelector('button[type="submit"]'))
+    expect(useUi.getState().confirmReq).toBeNull()
     expect(commit).toHaveBeenCalledWith(
       repository,
       'Document the change',
@@ -497,6 +498,69 @@ describe('Git file status workflow', () => {
         identity: { name: 'User', email: 'user@example.test' },
       }),
     )
+  })
+  it.each(['', '  \t\n  '])(
+    'asks before committing an empty or whitespace-only message (%j)',
+    async (message) => {
+      status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }
+      gitFilesNavigation.set(repository, {
+        message,
+        amend: false,
+        skipHooks: false,
+        signOff: false,
+        push: false,
+        tree: false,
+        search: '',
+        width: 0.42,
+        upper: 0.48,
+      })
+      const commit = vi
+        .spyOn(api, 'gitCommit')
+        .mockResolvedValue({ output: '', historyError: null })
+      await render()
+
+      expect(host.querySelector('textarea')?.className).toContain('placeholder:text-muted')
+      const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!
+      expect(submit.disabled).toBe(false)
+      await click(submit)
+      expect(useUi.getState().confirmReq).toMatchObject({
+        title: t('git.emptyCommitTitle'),
+        message: t('git.emptyCommitConfirm'),
+        confirmText: t('git.commit'),
+      })
+      expect(commit).not.toHaveBeenCalled()
+
+      await act(async () => useUi.getState().answerConfirm(true))
+      await vi.waitFor(() =>
+        expect(commit).toHaveBeenCalledWith(
+          repository,
+          message,
+          expect.objectContaining({ allowEmptyMessage: true }),
+        ),
+      )
+    },
+  )
+  it('does not create an empty-message commit when its confirmation is declined', async () => {
+    status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }
+    gitFilesNavigation.set(repository, {
+      message: '',
+      amend: false,
+      skipHooks: false,
+      signOff: false,
+      push: false,
+      tree: false,
+      search: '',
+      width: 0.42,
+      upper: 0.48,
+    })
+    const commit = vi.spyOn(api, 'gitCommit').mockResolvedValue({ output: '', historyError: null })
+    await render()
+
+    await click(host.querySelector('button[type="submit"]'))
+    expect(useUi.getState().confirmReq?.title).toBe(t('git.emptyCommitTitle'))
+    await act(async () => useUi.getState().answerConfirm(false))
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(commit).not.toHaveBeenCalled()
   })
   it('defaults commit push on and remembers the explicit choice per repository', async () => {
     status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }
@@ -537,6 +601,66 @@ describe('Git file status workflow', () => {
     renderer = createRoot(host)
     await act(async () => renderer.render(<GitFilesPage root={otherRepository} />))
     expect(host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)?.checked).toBe(true)
+  })
+  it('marks push, amend, and bypass states on the commit action without carrying them into an operation', async () => {
+    status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }
+    await render()
+
+    const push = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('git.pushAfterCommit')}"]`,
+    )!
+    const amend = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('git.amendOption')}"]`,
+    )!
+    const bypass = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('git.skipHooksOption')}"]`,
+    )!
+    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    const pushMarker = () => submit.querySelector('[data-git-commit-push-marker]')
+
+    expect(push.checked).toBe(true)
+    expect(submit.classList.contains('git-button-primary')).toBe(true)
+    expect(pushMarker()?.classList.contains('git-commit-push-marker')).toBe(true)
+    expect(pushMarker()?.classList.contains('font-bold')).toBe(true)
+    expect(pushMarker()?.textContent).toBe(`(${t('git.push')})`)
+    expect(submit.classList.contains('git-button-amend')).toBe(false)
+    expect(submit.classList.contains('git-button-bypass')).toBe(false)
+
+    await act(async () => amend.click())
+    expect(pushMarker()?.textContent).toBe(`(${t('git.push')})`)
+    expect(submit.classList.contains('git-button-amend')).toBe(true)
+
+    await act(async () => bypass.click())
+    expect(submit.classList.contains('git-button-amend')).toBe(true)
+    expect(submit.classList.contains('git-button-bypass')).toBe(true)
+
+    await act(async () => push.click())
+    expect(pushMarker()).toBeNull()
+    expect(submit.classList.contains('git-button-amend')).toBe(true)
+    expect(submit.classList.contains('git-button-bypass')).toBe(true)
+
+    await act(async () => amend.click())
+    expect(pushMarker()).toBeNull()
+    expect(submit.classList.contains('git-button-amend')).toBe(false)
+    expect(submit.classList.contains('git-button-bypass')).toBe(true)
+
+    await act(async () => push.click())
+    await act(async () => amend.click())
+    await act(async () => {
+      const current = useGit.getState().statuses[repository]!
+      useGit.setState({
+        statuses: {
+          ...useGit.getState().statuses,
+          [repository]: {
+            ...current,
+            operation: { kind: 'merge', label: 'merge', canSkip: false },
+          },
+        },
+      })
+    })
+    expect(pushMarker()).toBeNull()
+    expect(submit.classList.contains('git-button-amend')).toBe(false)
+    expect(submit.classList.contains('git-button-bypass')).toBe(false)
   })
   it('disables signing until a key is configured and keeps sign-off independent', async () => {
     status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }

@@ -2020,7 +2020,8 @@ pub(super) fn commit_with_options(
     options: &super::git_ui::GitCommitOptions,
 ) -> AppResult<String> {
     let root_str = root_path.to_string_lossy().to_string();
-    if message.trim().is_empty() {
+    let empty_message = message.trim().is_empty();
+    if empty_message && !options.allow_empty_message {
         return Err(AppError::c("git.emptyMessage"));
     }
     if check_submodules_enabled(&root_str)? {
@@ -2062,6 +2063,9 @@ pub(super) fn commit_with_options(
     ]);
     if options.amend {
         command.arg("--amend");
+    }
+    if empty_message {
+        command.arg("--allow-empty-message");
     }
     if options.skip_hooks {
         command.arg("--no-verify");
@@ -4125,6 +4129,7 @@ mod tests {
         repo.git(&["add", "a"]);
         let defaults: super::super::git_ui::GitCommitOptions = serde_json::from_str("{}").unwrap();
         assert!(!defaults.sign_off);
+        assert!(!defaults.allow_empty_message);
         super::commit_with_options(&repo.root, "No sign-off", &defaults).unwrap();
         assert!(!repo
             .git(&["log", "-1", "--format=%B"])
@@ -4158,6 +4163,34 @@ mod tests {
             "Temporary <temp@example.invalid>|Temporary <temp@example.invalid>"
         );
         assert_eq!(repo.read(".git/config"), before);
+    }
+    #[test]
+    fn empty_or_whitespace_commit_messages_require_explicit_opt_in() {
+        use super::super::git_ui::GitCommitOptions;
+
+        let repo = TestRepo::new();
+        repo.git(&["config", "commit.gpgsign", "false"]);
+        repo.write("a", "first\n");
+        repo.git(&["add", "a"]);
+        assert_eq!(
+            super::commit_with_options(&repo.root, "", &GitCommitOptions::default())
+                .unwrap_err()
+                .code,
+            "git.emptyMessage"
+        );
+
+        let allow_empty = GitCommitOptions {
+            allow_empty_message: true,
+            ..Default::default()
+        };
+        super::commit_with_options(&repo.root, "", &allow_empty).unwrap();
+        assert!(repo.git(&["log", "-1", "--format=%B"]).trim().is_empty());
+
+        repo.write("a", "second\n");
+        repo.git(&["add", "a"]);
+        super::commit_with_options(&repo.root, "  \t  ", &allow_empty).unwrap();
+        assert!(repo.git(&["log", "-1", "--format=%B"]).trim().is_empty());
+        assert_eq!(repo.git(&["rev-list", "--count", "HEAD"]).trim(), "2");
     }
     #[cfg(unix)]
     #[test]

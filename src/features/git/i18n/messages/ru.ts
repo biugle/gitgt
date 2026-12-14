@@ -622,6 +622,8 @@ export const ru: Record<string, string> = {
   'git.forceCommit': 'Создать коммит и принудительно отправить',
   'git.forceCommitOption': 'Принудительно отправить после коммита',
   'git.forceCommitConfirm': 'Создать коммит и отправить с защитой lease?',
+  'git.emptyCommitTitle': 'Коммит без сообщения',
+  'git.emptyCommitConfirm': 'Сообщение коммита пустое или содержит только пробелы. Продолжить?',
   'git.amendConfirm': 'Заменить последний коммит?',
   'git.copyRelativePath': 'Копировать относительный путь',
   'git.copyProjectPath': 'Копировать путь проекта',

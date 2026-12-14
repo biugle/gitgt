@@ -425,6 +425,9 @@ html[data-scheme='dark'] .git-workspace {
   color: var(--git-accent-button-hover-fg, var(--c-accent-fg));
   background: var(--git-accent-button-hover, var(--c-accent));
 }
+.git-commit-push-marker {
+  color: inherit;
+}
 .git-button-danger {
   color: var(--git-danger-button-fg, var(--c-accent-fg));
   background: var(--git-danger-button-bg, var(--c-danger));
@@ -441,6 +444,39 @@ html[data-scheme='dark'] .git-workspace {
   color: color-mix(in srgb, var(--c-fg) 60%, var(--c-panel));
   background: var(--c-panel);
   border-color: var(--c-border);
+}
+.git-button-amend {
+  border: 1px dashed var(--c-warning);
+}
+.git-button-amend:disabled {
+  border-color: var(--c-warning);
+}
+.git-button-bypass {
+  border: 1px dashed var(--c-danger);
+}
+.git-button-bypass:disabled {
+  border-color: var(--c-danger);
+}
+.git-button-amend.git-button-bypass {
+  border-color: transparent;
+  position: relative;
+}
+.git-button-amend.git-button-bypass::before,
+.git-button-amend.git-button-bypass::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1px dashed;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.git-button-amend.git-button-bypass::before {
+  border-color: var(--c-warning);
+  clip-path: inset(0 50% 0 0);
+}
+.git-button-amend.git-button-bypass::after {
+  border-color: var(--c-danger);
+  clip-path: inset(0 0 0 50%);
 }
 
 .git-branch-badge {

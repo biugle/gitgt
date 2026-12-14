@@ -610,6 +610,8 @@ export const ko: Record<string, string> = {
   'git.forceCommit': '커밋 후 강제 푸시',
   'git.forceCommitOption': '커밋 후 강제로 푸시',
   'git.forceCommitConfirm': '커밋 후 임대 보호로 강제 푸시할까요?',
+  'git.emptyCommitTitle': '메시지 없이 커밋',
+  'git.emptyCommitConfirm': '커밋 메시지가 비어 있거나 공백만 있습니다. 그래도 커밋할까요?',
   'git.amendConfirm': '마지막 커밋을 교체할까요?',
   'git.copyRelativePath': '상대 경로 복사',
   'git.copyProjectPath': '프로젝트 경로 복사',

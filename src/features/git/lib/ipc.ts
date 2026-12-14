@@ -129,6 +129,7 @@ export type GitSigningKey = {
 }
 export type GitCommitOptions = {
   amend?: boolean
+  allowEmptyMessage?: boolean
   skipHooks?: boolean
   signOff?: boolean
   sign?: boolean

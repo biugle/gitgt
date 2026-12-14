@@ -579,6 +579,8 @@ export const zhCN: Record<string, string> = {
   'git.forceCommit': '强制提交',
   'git.forceCommitOption': '本次强制推送',
   'git.forceCommitConfirm': '提交后使用租约保护强制推送？远端历史可能被替换。',
+  'git.emptyCommitTitle': '空消息提交',
+  'git.emptyCommitConfirm': '提交信息为空或仅包含空格。仍要创建此提交吗？',
   'git.amendConfirm': '使用暂存内容和当前信息替换上一次提交？',
   'git.copyRelativePath': '复制相对路径',
   'git.copyProjectPath': '复制项目路径',

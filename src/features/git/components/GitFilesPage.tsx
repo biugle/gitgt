@@ -607,18 +607,30 @@ export function GitFilesPage({ root }: { root: string }) {
     baseLabel = operation
       ? t(operationLabel[operation.kind])
       : t(amend ? 'git.amendCommit' : 'git.commit'),
-    submitLabel = forcePush && push && !operation ? t('git.forceCommit') : baseLabel
+    submitLabel = forcePush && push && !operation ? t('git.forceCommit') : baseLabel,
+    showPushMarker = push && !operation,
+    emptyMessage = !message.trim()
   const canCommit = Boolean(
     status &&
     !locked &&
     !pendingIndex &&
     !status.conflicts.length &&
     (operation || !sign || signing?.ready) &&
-    message.trim() &&
+    (operation ? !emptyMessage : true) &&
     (operation || amend || status.staged.length),
   )
   const submit = async () => {
     if (!canCommit) return
+    if (
+      !operation &&
+      emptyMessage &&
+      !(await useUi.getState().confirm({
+        title: t('git.emptyCommitTitle'),
+        message: t('git.emptyCommitConfirm'),
+        confirmText: t('git.commit'),
+      }))
+    )
+      return
     if (
       !operation &&
       (amend || (forcePush && push)) &&
@@ -632,7 +644,13 @@ export function GitFilesPage({ root }: { root: string }) {
     const git = useGit.getState()
     const success = operation
       ? await git.continueOperation(root, message)
-      : await git.commit(root, message, { amend, skipHooks, signOff, sign })
+      : await git.commit(root, message, {
+          amend,
+          skipHooks,
+          signOff,
+          sign,
+          allowEmptyMessage: emptyMessage,
+        })
     if (success) {
       saveGitFilesNavigation(root, {
         ...navigation.current,
@@ -1119,11 +1137,16 @@ export function GitFilesPage({ root }: { root: string }) {
           ) : null}
           <button
             type="submit"
-            className={`ml-auto flex min-h-8 items-center justify-center rounded px-5 text-xs font-semibold text-accent-fg disabled:cursor-not-allowed disabled:opacity-40 ${forcePush && push ? 'git-button-danger' : 'git-button-primary'}`}
+            className={`ml-auto flex min-h-8 items-center justify-center gap-1 rounded px-5 text-xs font-semibold text-accent-fg disabled:cursor-not-allowed disabled:opacity-40 ${forcePush && push ? 'git-button-danger' : 'git-button-primary'} ${amend && !operation ? 'git-button-amend' : ''} ${skipHooks && !operation ? 'git-button-bypass' : ''}`}
             disabled={!canCommit}
             title={status?.conflicts.length ? t('git.commitBlockedConflicts') : undefined}
           >
             {submitLabel}
+            {showPushMarker ? (
+              <span className="git-commit-push-marker font-bold" data-git-commit-push-marker>
+                ({t('git.push')})
+              </span>
+            ) : null}
           </button>
         </div>
       </form>
