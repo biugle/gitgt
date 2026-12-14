@@ -14,11 +14,11 @@ sequentially. Do not run Rust and TypeScript gates concurrently.
 
 `pnpm check:ai` passed: all six project skills matched their metadata, links and Codex copies, and
 Knip reported no unused JS/TS candidates. `pnpm verify` passed formatting, both TypeScript projects,
-the i18n gate (five catalog groups, eight languages, 1,124 source entries), 100 frontend suites /
-413 tests, 43 script tests, runtime contracts, Rust formatting/check and 217 native tests; six
+the i18n gate (five catalog groups, eight languages, 1,126 source entries), 101 frontend suites /
+419 tests, 43 script tests, runtime contracts, Rust formatting/check and 220 native tests; six
 existing opt-in native cases remained ignored. Desktop and website production builds and all
-configured budgets passed. Desktop startup JS/CSS gzip measured 37,574 / 39,936 bytes and total
-runtime JS/CSS 435,626 / 524,288 bytes. Website JS/CSS gzip measured 44,495 / 49,152 bytes and
+configured budgets passed. Desktop startup JS/CSS gzip measured 37,577 / 39,936 bytes and total
+runtime JS/CSS 436,581 / 524,288 bytes. Website JS/CSS gzip measured 44,495 / 49,152 bytes and
 screenshots 484,630 / 1,048,576 bytes.
 
 The earlier `dead_code` warnings were traced to `AppState::tab_owner` and
@@ -27,6 +27,31 @@ production caller; the Dock action already resolves an open project using its ca
 Both helpers and the test that only exercised `tab_owner` were removed. The Rust source gate passed
 after that cleanup. Vite still reports a non-blocking large lazy Git chunk and website native-config
 compatibility advisories; the production byte budgets pass.
+
+The history transition regression covers remote-source, remote-branch visibility and tag visibility
+changes. During each pending read, the current rows and graph paths remain together, loading is
+announced without blocking filter controls, and the replacement appears together after the read.
+Git-snapshot recovery retains the selected SHA anchor and keeps the resident result until recovery
+finishes. The full gate also covers the commit-option border markers and English error-log labels
+while preserving non-English error details. This is source-level evidence; no GUI frame-time or
+animation-latency measurement was made in this run.
+
+After the Worktree location fix, the combined graph regression was repeated 10 times across both date
+orders. It switches between local branch scopes, jumps to another local branch, filters out the
+selected tip, and locates the Worktree HEAD; each cycle ends with the target row selected and the
+pending jump cleared only after that row is present in the committed graph layout.
+
+### 2026-12-14 date-order location regression
+
+`rtk proxy pnpm exec vitest run src/features/git/components/GitGraphView.test.tsx -t "keeps the selected commit located when sorting a paged history"` passed. The mounted view uses a 450-commit history, switches newest→oldest→newest, and verifies each replacement locates the selected SHA in the full active query, keeps its row selected and visible, and does not fall back to a plain offset-zero page read. This is frontend regression evidence with a mocked native boundary; the real current-host Dev interaction check is recorded below.
+
+The complete `rtk proxy pnpm verify` gate then passed: formatting, i18n (five catalog groups, eight
+languages, 1,126 source entries), both TypeScript projects, 101 frontend suites / 420 tests, script
+and runtime-contract tests, Rust formatting/check/tests, and desktop plus website production builds
+and budgets. Desktop startup JS/CSS gzip measured 37,574 / 39,936 bytes and total runtime JS/CSS
+436,769 / 524,288 bytes. Website JS/CSS gzip measured 44,495 / 49,152 bytes and screenshots
+484,630 / 1,048,576 bytes. Vite's large lazy chunk and native-config compatibility advisories
+remain non-blocking under the configured budgets. This source gate does not claim GUI acceptance.
 
 ### Earlier 2026-12-13 working-tree baseline
 
@@ -62,6 +87,65 @@ oldest-first began at the initial commit with its single branch lane continuous,
 returned to the checked-out tip with the working-tree marker connected. No graph error appeared.
 This verifies visible behavior on the current host; it is not a pixel comparison or a latency
 measurement.
+
+### 2026-12-13 macOS Dev Worktree filter-and-location recheck
+
+In the real `ds-web` Worktree tab, tested oldest-first with Graph filtered to a different local
+`VEHICLE-181__hank_20261211` branch. Clicking the Worktree's `LINEHAUL-835__jarvis` branch and
+using Locate current branch both completed the pending history read, widened the Graph scope to
+All branches, and selected the Worktree HEAD row `6014a40d`. Commit details showed `HEAD`,
+`LINEHAUL-835__jarvis` and `origin/LINEHAUL-835__jarvis`. The rows, selection and graph remained
+available after the filter transition. The newest-first Worktree path was also checked in the same
+Dev run. This is a current-host GUI interaction check, not a pixel comparison or a frame-time
+measurement.
+
+## 2026-12-14 macOS Dev sort-and-location recheck
+
+Built the optimized development app with the pinned pnpm 10.20.0 and restarted it through the
+in-app restart action. Reopened the real `ds-web` Worktree history, initially oldest-first and
+filtered to `VEHICLE-120__hank_20260908`. Switching to newest-first located the selected `Initial
+commit` on page 10,400–10,410; switching back returned it to page 0–200 with the same row selected
+and visible. From that filtered view, Locate current branch expanded the scope to All branches and
+selected Worktree HEAD `6014a40d` (`LINEHAUL-835__jarvis`) on page 30,200–30,400. Switching date
+order again kept that SHA selected and visible on page 200–400. No graph fault appeared. The app is
+left open on the Worktree history for user acceptance. This is a current-host UI check, not a pixel
+comparison or frame-time measurement.
+
+### 2026-12-14 macOS Dev viewport-anchor sort recheck
+
+In the real `ds-web` Worktree History view with All branches, kept `Initial commit` selected in the
+details pane and scrolled the graph to the 2023-09-01 history region. Toggled oldest-first to
+newest-first and back. The first visible row (`98600d84`, 2023-09-01 11:35:37) stayed at the same
+viewport edge while the surrounding rows reversed; the page indicator moved to 30,400–30,550 and
+returned to 0–200. The `Initial commit` detail selection remained unchanged throughout. The app is
+left open in the Worktree History view, oldest-first. This is current-host GUI evidence, not a pixel
+comparison or frame-time measurement.
+
+### 2026-12-14 macOS Dev oldest-first single-branch filter recheck
+
+The GitGraphView suite passed 10/10 tests, including a 40-commit Worktree case where filtering out
+the Worktree HEAD must select and scroll to the single branch tip at the tail of an oldest-first page.
+The viewport regression also checks that filtering preserves the visible selected row's screen offset.
+`prettier --check` and `git diff --check` passed. `rtk proxy corepack pnpm app:build:dev` built the
+optimized Dev app with pnpm 10.20.0.
+
+Restarted the real `ds-web` Worktree tab with Date order set to Oldest first. Locate current branch
+selected Worktree HEAD `6014a40d` on page 30,200–30,400. Selecting the single Graph scope
+`SAS-2358__hank_20261112` loaded page 10,600–10,666 and selected its actual tip `2ead47f0` at the
+page end; commit details showed the local and matching origin references. From that filtered scope,
+Locate current branch expanded to All branches and returned to `6014a40d`. Reapplying the single
+branch filter returned to `2ead47f0`, and the app was left open on that result for acceptance. This
+is current-host GUI evidence, not a pixel comparison or frame-time measurement.
+
+The complete sequential `rtk proxy pnpm verify` gate passed after this regression was added:
+formatting, i18n (five catalog groups, eight languages, 1,126 source entries), both TypeScript
+projects, 101 frontend suites / 421 tests, 43 script tests, runtime contracts, Rust formatting/check
+and 220 native tests; six existing opt-in native cases remained ignored. Desktop and website builds
+and all configured budgets passed. Desktop startup JS/CSS gzip measured 37,584 / 39,936 bytes and
+total runtime JS/CSS 436,898 / 524,288 bytes. Website JS/CSS gzip measured 44,495 / 49,152 bytes
+and screenshots 484,630 / 1,048,576 bytes. Vite's large lazy Git chunk and native-config
+compatibility advisories remain non-blocking under the configured budgets. This source gate does
+not replace user acceptance of the running Dev app.
 
 The 2026-12-12 local source gate (v0.1.9 working tree) passed formatting, both TypeScript projects,
 96 frontend suites / 391 tests, 37 script tests, runtime contracts, Rust formatting/check, and 212

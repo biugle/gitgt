@@ -38,7 +38,9 @@ Welcome supports adding an existing repository, clone from URL, creating a local
 
 ## Staging and commits
 
-File status has staged and unstaged collections, list/tree layouts, selected-file diff and commit editor. Each action runs against the active repository directory. Git state is reloaded after staging, unstaging, discarding, resolving and committing; UI state does not substitute for actual index status. Amend, author override, sign-off and bypass-hook options retain the migrated native contracts.
+File status has staged and unstaged collections, list/tree layouts, selected-file diff and commit editor. Each action runs against the active repository directory. Git state is reloaded after staging, unstaging, discarding, resolving and committing; UI state does not substitute for actual index status. Amend, author override, sign-off and bypass-hook options retain the migrated native contracts. When after-commit Push is enabled, the commit action adds a bold `(Push)` marker using the button's contrasting foreground color. Selecting Amend shows a warning-colored dashed border; selecting Bypass commit hooks shows a danger-colored dashed border. When both are selected, the left half of the border is warning-colored and the right half is danger-colored. These markers apply only while the action will create a commit, not while it continues an active Git operation.
+
+Ordinary nonempty commits do not ask for an extra confirmation. An empty or whitespace-only message keeps the Commit action enabled and requires a confirmation; only the confirmed native request passes Git's `--allow-empty-message` option. Continuing an active Git operation still requires its operation message. Existing Amend and Force push confirmations remain in effect.
 
 The after-commit Push checkbox starts enabled and saves an explicit choice in that repository's view preferences. Toggling it off for one repository does not change another. A programmatically enabled, one-operation Force push does not rewrite this preference. In the Push dialog, a local branch without an upstream defaults to tracking the selected remote; an existing upstream is checked only when it belongs to that remote. Changing branch selection does not override a user's Track choice.
 
@@ -127,6 +129,15 @@ The diff size guard checks the selected commit and parent in one NUL-delimited G
 with spaces; older Git versions that lack NUL batch mode retain the existing per-object check.
 
 History rows offer compact/default/comfortable presentation with identical commit data. Normal history pages contain up to 200 commits and retain three pages (600 rows); light mode uses 100 per page (300 retained). Graph references are capped at 5000 normally and 2000 in light mode. Tag/stash file views also retain at most three pages. Diff preview is capped at 200 KiB/2000 lines, halved in light mode. Graph references, search/filtering, changed files, metadata and diff load on request. Paged history and diff output use bounded limits. Changing view, tab or repository cancels obsolete requests and releases heavy state. Writes serialize per repository; shared-worktree Git operations must also respect shared repository locks.
+
+Changing history filters keeps the resident rows, graph and search styling together until the matching
+query resolves. A selected commit remains the navigation anchor across repeated filter changes; its
+screen position is preserved when visible and it is centered after loading when offscreen. With no
+selected commit, the top visible SHA and its row offset anchor the new page. If the selected commit is
+excluded, locate and select the current HEAD or selected branch tip inside the chosen scope, then scroll
+to that exact fallback SHA even when it is the last row on an oldest-first page. From a linked
+Worktree, a jump to another local branch first reveals that shared repository ref in All branches; it
+does not check out the branch or mutate Git state. See the [graph filter and navigation contract](git-graph.md).
 
 ## Platform integrations
 
@@ -439,8 +450,11 @@ remote deletion and force are separate unchecked confirmations with danger-color
 ordinary Push Tags choice retains normal text styling. Local tag deletion can synchronize same-name
 remote tags only after the user opts in. Remote tag deletes revalidate the selected cache
 and live remote object ID, use a lease, then remove only the matching cached ref. Local tags and cache
-refs remain separate. Oldest-first history starts from offset zero for the complete active query; it
-does not reverse only the pages currently retained in the view.
+refs remain separate. Date-order changes query the complete active history instead of reversing only
+resident pages, then locate the selected SHA directly in the new ordering. Keep its screen position
+when visible and center it when offscreen; with no selected commit, anchor the first visible commit.
+A pending explicit jump takes priority, while a target excluded by filters follows the existing
+branch-tip or Worktree HEAD fallback.
 
 The requested Disable SSL certificate validation default is on. GitGT applies the default only to its
 managed Git network child when no explicit global/local/URL-specific SSL rule or environment override

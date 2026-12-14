@@ -64,7 +64,8 @@ dialog with a localized timestamp, source-kind and repeat-count badges, copy, cl
 The badges use semantic palette colors, and the latest failure is the one copied when several occur in
 the same dialog. Escape and backdrop input do not dismiss the dialog; its accessible header close and
 footer Close actions remain available. Captured details are stored in a bounded, serialized `error.log`
-in the application log directory; About can reveal its location. Production never sends error reports.
+in the application log directory; About can reveal its location. Log field labels use English (`Reason`
+and `Details`), while the original error text is preserved without translation. Production never sends error reports.
 Development can send them only when the developer explicitly configures `VITE_ERROR_BEACON`.
 
 A damaged/unread preferences file never triggers an implicit write of defaults. Appearance controls stay
