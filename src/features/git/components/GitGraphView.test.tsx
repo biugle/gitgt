@@ -10,6 +10,7 @@ import { useSettings } from '../store/settings'
 import {
   gitGraphNavigation,
   gitGraphJumpTargets,
+  gitGraphJumpRefs,
   jumpToGitCommit,
   previewGitBranch,
 } from '../lib/gitGraphState'
@@ -92,16 +93,14 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
   let resolveAscendingPage: ((page: GitGraphPage) => void) | undefined
   let resolveDescendingPage: ((page: GitGraphPage) => void) | undefined
   let resolveFilterPage: ((page: GitGraphPage) => void) | undefined
+  let resolveRecoveryPage: ((page: GitGraphPage) => void) | undefined
+  let deferAscendingPage = false
   let deferDescendingPage = false
   let deferFilterPage = false
+  let deferRecoveryPage = false
+  let graphChangedAttempts = 0
   const ascendingPage = { ...page, commits: [...commits].reverse() }
   vi.spyOn(api, 'gitGraphPage').mockImplementation(async (_root, _id, query) => {
-    if (query.search && deferFilterPage) {
-      deferFilterPage = false
-      return await new Promise<GitGraphPage>((resolve) => {
-        resolveFilterPage = resolve
-      })
-    }
     if (query.ascending) {
       return await new Promise<GitGraphPage>((resolve) => {
         resolveAscendingPage = resolve
@@ -115,7 +114,37 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     }
     return page
   })
-  vi.spyOn(api, 'gitGraphLocate').mockResolvedValue(page)
+  vi.spyOn(api, 'gitGraphLocate').mockImplementation(async (_root, _id, query) => {
+    if (query.ascending && deferAscendingPage) {
+      deferAscendingPage = false
+      return await new Promise<GitGraphPage>((resolve) => {
+        resolveAscendingPage = resolve
+      })
+    }
+    if (deferDescendingPage) {
+      deferDescendingPage = false
+      return await new Promise<GitGraphPage>((resolve) => {
+        resolveDescendingPage = resolve
+      })
+    }
+    if (query.search === 'busy-recovery' && graphChangedAttempts < 2) {
+      graphChangedAttempts++
+      throw { code: 'git.graphChanged', params: {} }
+    }
+    if (query.search === 'busy-recovery' && deferRecoveryPage) {
+      deferRecoveryPage = false
+      return await new Promise<GitGraphPage>((resolve) => {
+        resolveRecoveryPage = resolve
+      })
+    }
+    if (query.search && deferFilterPage) {
+      deferFilterPage = false
+      return await new Promise<GitGraphPage>((resolve) => {
+        resolveFilterPage = resolve
+      })
+    }
+    return page
+  })
   vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => ({
     ...(commits.find((commit) => commit.sha === sha) ?? { ...commits[0], sha }),
     body: '',
@@ -174,6 +203,9 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     const tagsFilter = host.querySelector<HTMLButtonElement>(
       `button[aria-label="${t('git.graph.tags')}"]`,
     )!
+    const remoteFilter = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.graph.remote')}"]`,
+    )!
     const densityPicker = host.querySelector<HTMLButtonElement>(
       `button[aria-label="${t('git.graph.density')}"]`,
     )!
@@ -230,14 +262,16 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     const originalGraphRows = graphRows()
     const originalGraphPaths = graphPaths()
     expect(sortLoading()).toBeNull()
+    deferAscendingPage = true
     await act(async () => newest.click())
     expect(sortLoading()).not.toBeNull()
     await act(async () =>
       vi.waitFor(() =>
-        expect(api.gitGraphPage).toHaveBeenLastCalledWith(
+        expect(api.gitGraphLocate).toHaveBeenLastCalledWith(
           root,
           expect.any(String),
           expect.objectContaining({ ascending: true, offset: 0 }),
+          commits[0].sha,
         ),
       ),
     )
@@ -292,10 +326,11 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     expect(sortLoading()).not.toBeNull()
     await act(async () =>
       vi.waitFor(() =>
-        expect(api.gitGraphPage).toHaveBeenLastCalledWith(
+        expect(api.gitGraphLocate).toHaveBeenLastCalledWith(
           root,
           expect.any(String),
           expect.objectContaining({ ascending: false, offset: 0 }),
+          commits[0].sha,
         ),
       ),
     )
@@ -346,10 +381,11 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     expect(filteredLoading()).not.toBeNull()
     await act(async () =>
       vi.waitFor(() =>
-        expect(api.gitGraphPage).toHaveBeenLastCalledWith(
+        expect(api.gitGraphLocate).toHaveBeenLastCalledWith(
           root,
           expect.any(String),
           expect.objectContaining({ search: 'filtered-only' }),
+          expect.any(String),
         ),
       ),
     )
@@ -373,6 +409,142 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
         (path) => path.getAttribute('stroke-dasharray') === '3 2',
       ),
     ).toBe(true)
+
+    const finishDeferredFilter = async (
+      change: () => Promise<void>,
+      query: Record<string, unknown>,
+      nextPage: GitGraphPage,
+    ) => {
+      const residentRows = historyRows()
+      const residentGraphRows = graphRows()
+      const residentGraphPaths = graphPaths()
+      const residentPathDashes = [
+        ...host.querySelectorAll<SVGPathElement>('[data-git-graph-path]'),
+      ].map((path) => path.getAttribute('stroke-dasharray'))
+      const previousResult = host.querySelector('.git-graph-result-enter')
+      deferFilterPage = true
+      await change()
+      const status = filteredLoading()
+      expect(status).not.toBeNull()
+      expect(status?.getAttribute('role')).toBe('status')
+      expect(status?.getAttribute('aria-live')).toBe('polite')
+      const sourcePicker = host.querySelector<HTMLButtonElement>(
+        `button[aria-label="${t('git.settings.remoteName')}"]`,
+      )!
+      expect(
+        Boolean(status!.compareDocumentPosition(sourcePicker) & Node.DOCUMENT_POSITION_FOLLOWING),
+      ).toBe(true)
+      expect(status?.classList.contains('text-accent')).toBe(true)
+      expect(status?.classList.contains('items-center')).toBe(true)
+      const spinner = status?.querySelector('[data-git-graph-filter-spinner]')
+      expect(spinner?.classList.contains('git-graph-filter-spinner')).toBe(true)
+      expect(spinner?.getAttribute('aria-hidden')).toBe('true')
+      expect(
+        host.querySelector<HTMLButtonElement>(`button[aria-label="${t('git.graph.remote')}"]`)
+          ?.disabled,
+      ).toBe(false)
+      expect(
+        host.querySelector<HTMLButtonElement>(`button[aria-label="${t('git.graph.tags')}"]`)
+          ?.disabled,
+      ).toBe(false)
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(api.gitGraphLocate).toHaveBeenLastCalledWith(
+            root,
+            expect.any(String),
+            expect.objectContaining(query),
+            expect.any(String),
+          ),
+        ),
+      )
+      expect(historyRows()).toEqual(residentRows)
+      expect(graphRows()).toEqual(residentGraphRows)
+      expect(graphPaths()).toEqual(residentGraphPaths)
+      expect(
+        [...host.querySelectorAll<SVGPathElement>('[data-git-graph-path]')].map((path) =>
+          path.getAttribute('stroke-dasharray'),
+        ),
+      ).toEqual(residentPathDashes)
+      expect(resolveFilterPage).toBeDefined()
+      await act(async () => resolveFilterPage!(nextPage))
+      await act(async () =>
+        vi.waitFor(() => expect(graphRows()).toEqual(nextPage.commits.map((commit) => commit.sha))),
+      )
+      await act(async () => vi.waitFor(() => expect(filteredLoading()).toBeNull()))
+      expect(historyRows()).toEqual(nextPage.commits.map((commit) => commit.sha.slice(0, 8)))
+      expect(host.querySelector('.git-graph-result-enter')).not.toBe(previousResult)
+    }
+
+    await finishDeferredFilter(
+      async () => {
+        await act(async () =>
+          host
+            .querySelector<HTMLButtonElement>(
+              `button[aria-label="${t('git.settings.remoteName')}"]`,
+            )
+            ?.click(),
+        )
+        const option = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')].find(
+          (button) => button.textContent?.trim() === 'origin',
+        )!
+        await act(async () => option.click())
+      },
+      { remoteSource: 'origin' },
+      { ...page, commits: commits.slice(0, 2), total: 2 },
+    )
+    await finishDeferredFilter(
+      async () => act(async () => remoteFilter.click()),
+      { remote: true, relatedRemotes: false },
+      { ...page, commits: [commits[0]], total: 1 },
+    )
+    await finishDeferredFilter(
+      async () => act(async () => tagsFilter.click()),
+      { remoteTags: true },
+      { ...page, commits: commits.slice(0, 2), total: 2 },
+    )
+
+    const previousResult = host.querySelector('.git-graph-result-enter')
+    const recoveryResidentRows = historyRows()
+    const recoveryResidentGraphRows = graphRows()
+    deferRecoveryPage = true
+    await act(async () => useGit.setState({ busy: 'pull' }))
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        searchInput,
+        'busy-recovery',
+      )
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => vi.waitFor(() => expect(graphChangedAttempts).toBe(2)))
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    const recoveryCalls = () =>
+      vi
+        .mocked(api.gitGraphLocate)
+        .mock.calls.filter(([, , query]) => query.search === 'busy-recovery').length
+    expect(useGit.getState().busy).toBe('pull')
+    expect(recoveryCalls()).toBe(2)
+    expect(filteredLoading()).not.toBeNull()
+    expect(historyRows()).toEqual(recoveryResidentRows)
+    expect(graphRows()).toEqual(recoveryResidentGraphRows)
+
+    await act(async () => useGit.setState({ busy: null }))
+    await act(async () => vi.waitFor(() => expect(recoveryCalls()).toBe(3)))
+    expect(resolveRecoveryPage).toBeDefined()
+    expect(api.gitGraphLocate).toHaveBeenLastCalledWith(
+      root,
+      expect.any(String),
+      expect.objectContaining({ search: 'busy-recovery' }),
+      commits[0].sha,
+    )
+    expect(filteredLoading()).not.toBeNull()
+    const recoveredPage = { ...page, commits: commits.slice(0, 2), total: 2 }
+    await act(async () => resolveRecoveryPage!(recoveredPage))
+    await act(async () =>
+      vi.waitFor(() => expect(graphRows()).toEqual(commits.slice(0, 2).map((item) => item.sha))),
+    )
+    await act(async () => vi.waitFor(() => expect(filteredLoading()).toBeNull()))
+    expect(historyRows()).toEqual(commits.slice(0, 2).map((item) => item.sha.slice(0, 8)))
+    expect(host.querySelector('.git-graph-result-enter')).not.toBe(previousResult)
   } finally {
     await act(async () => renderer.unmount())
     host.remove()
@@ -721,7 +893,7 @@ it('keeps history position after detached checkout and omits the return-branch b
     const beforeFilter = visibleRows()
     expect(beforeFilter.length).toBeGreaterThan(0)
     let completeFilter!: (value: GitGraphPage) => void
-    vi.mocked(api.gitGraphPage).mockReturnValueOnce(
+    vi.mocked(api.gitGraphLocate).mockReturnValueOnce(
       new Promise((resolve) => {
         completeFilter = resolve
       }),
@@ -735,10 +907,11 @@ it('keeps history position after detached checkout and omits the return-branch b
     })
     await act(async () =>
       vi.waitFor(() =>
-        expect(api.gitGraphPage).toHaveBeenLastCalledWith(
+        expect(api.gitGraphLocate).toHaveBeenLastCalledWith(
           root,
           expect.any(String),
           expect.objectContaining({ scope: 'all', search: 'main tip' }),
+          expect.any(String),
         ),
       ),
     )
@@ -770,6 +943,847 @@ it('keeps history position after detached checkout and omits the return-branch b
     vi.unstubAllGlobals()
   }
 })
+it('keeps the selected Worktree commit located across both date orders of a paged history', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+  const root = '/paged-history-sort-location'
+  const shas = Array.from({ length: 450 }, (_, index) => String(index + 1).padStart(40, '0'))
+  const commits = shas.map((sha, index) => ({
+    sha,
+    parents: shas[index + 1] ? [shas[index + 1]] : [],
+    subject: `history-${index}`,
+    author: 'Demo',
+    email: 'demo@example.invalid',
+    time: shas.length - index,
+  }))
+  const selectedCommit = commits[24]
+  const orderedCommits = (ascending: boolean) => (ascending ? [...commits].reverse() : commits)
+  const pageAt = (ascending: boolean, offset: number, limit: number): GitGraphPage => {
+    const ordered = orderedCommits(ascending)
+    const pageCommits = ordered.slice(offset, offset + limit)
+    return {
+      commits: pageCommits,
+      refs: [],
+      head: commits[0].sha,
+      branch: 'main',
+      snapshot: `paged-history-${ascending}`,
+      offset,
+      hasMore: offset + pageCommits.length < ordered.length,
+      branches: ['main'],
+      total: ordered.length,
+    }
+  }
+  gitGraphNavigation.delete(root)
+  gitGraphNavigation.set(root, {
+    scope: 'all',
+    branch: '',
+    returnBranch: 'main',
+    remote: false,
+    remoteMode: 'none',
+    tagMode: 'none',
+    ascending: false,
+    search: '',
+    selected: selectedCommit.sha,
+    offset: 0,
+  })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Paged history', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({
+    busy: null,
+    statuses: {
+      [root]: {
+        isRepo: true,
+        branch: 'main',
+        head: commits[0].sha,
+        ahead: 0,
+        behind: 0,
+        staged: [],
+        changes: [{ path: 'worktree.txt', status: ' M' }],
+        untracked: [],
+        conflicts: [],
+        operation: null,
+        pendingMessage: '',
+        error: null,
+      },
+    },
+    identities: {},
+  })
+  useSettings.setState({ graphDensity: 'default' })
+  const read = vi
+    .spyOn(api, 'gitGraphPage')
+    .mockImplementation(async (_root, _id, query) =>
+      pageAt(query.ascending, query.offset, query.limit),
+    )
+  const locate = vi
+    .spyOn(api, 'gitGraphLocate')
+    .mockImplementation(async (_root, _id, query, sha) => {
+      const ordered = orderedCommits(query.ascending)
+      const index = ordered.findIndex((commit) => commit.sha === sha)
+      if (index < 0) return null
+      const offset = Math.floor(index / query.limit) * query.limit
+      return pageAt(query.ascending, offset, query.limit)
+    })
+  vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => {
+    const commit = commits.find((item) => item.sha === sha) ?? selectedCommit
+    return {
+      ...commit,
+      body: '',
+      authorTime: commit.time,
+      labels: [],
+      labelsTruncated: false,
+    }
+  })
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () => renderer.render(<GitGraphView root={root} />))
+    await act(async () =>
+      vi.waitFor(() => expect(host.textContent).toContain(selectedCommit.subject)),
+    )
+    const sortLoading = () => host.querySelector('[data-git-graph-sort-loading]')
+    const graphRows = () =>
+      [...host.querySelectorAll<SVGElement>('[data-git-graph-row]')].map((row) =>
+        row.getAttribute('data-git-graph-row'),
+      )
+    const table = () => host.querySelector('[role="row"]')!.closest<HTMLElement>('.overflow-auto')!
+    Object.defineProperty(table(), 'scrollHeight', { configurable: true, value: 10_000 })
+    const viewportCommit = commits[20]
+    const viewportOffset = 7
+    const selectedScreenOffset = (24 + 1) * 28 - (21 * 28 + viewportOffset)
+    await act(async () => {
+      table().scrollTop = 21 * 28 + viewportOffset
+      table().dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    expect(viewportCommit.sha).not.toBe(selectedCommit.sha)
+    const changeOrder = async (
+      currentLabel: string,
+      nextAscending: boolean,
+      expectedScreenOffset = selectedScreenOffset,
+    ) => {
+      const previousReads = read.mock.calls.length
+      const previousLocations = locate.mock.calls.length
+      const orderButton = host.querySelector<HTMLButtonElement>(
+        `button[aria-label="${currentLabel}"]`,
+      )!
+      await act(async () => orderButton.click())
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(
+            locate.mock.calls
+              .slice(previousLocations)
+              .some(
+                ([, , query, sha]) =>
+                  query.ascending === nextAscending &&
+                  query.offset === 0 &&
+                  sha === selectedCommit.sha,
+              ),
+          ).toBe(true),
+        ),
+      )
+      await act(async () =>
+        vi.waitFor(() => {
+          expect(sortLoading()).toBeNull()
+          expect(graphRows()).toContain(selectedCommit.sha)
+          expect(
+            host.querySelector<HTMLElement>('[role="row"][aria-selected="true"]')?.textContent,
+          ).toContain(selectedCommit.subject)
+        }),
+      )
+      const location = locate.mock.calls
+        .slice(previousLocations)
+        .find(([, , query]) => query.ascending === nextAscending)!
+      const targetIndex = orderedCommits(nextAscending).findIndex(
+        (commit) => commit.sha === selectedCommit.sha,
+      )
+      const pageIndex = targetIndex % location[2].limit
+      const selectedTop = (pageIndex + 1) * 28
+      expect(selectedTop - table().scrollTop).toBe(expectedScreenOffset)
+      expect(selectedTop).toBeGreaterThanOrEqual(table().scrollTop)
+      expect(selectedTop + 28).toBeLessThanOrEqual(table().scrollTop + table().clientHeight)
+      expect(read).toHaveBeenCalledTimes(previousReads)
+    }
+
+    await changeOrder(t('git.graph.newest'), true)
+    await act(async () => {
+      table().scrollTop = 42 * 28 + viewportOffset
+      table().dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    await changeOrder(t('git.graph.oldest'), false, table().clientHeight / 2)
+    await changeOrder(t('git.graph.newest'), true, table().clientHeight / 2)
+    await changeOrder(t('git.graph.oldest'), false, table().clientHeight / 2)
+    await act(async () => {
+      table().scrollTop = 15
+      table().dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    const previousReads = read.mock.calls.length
+    const previousLocations = locate.mock.calls.length
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(`button[aria-label="${t('git.graph.newest')}"]`)
+        ?.click(),
+    )
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(
+          locate.mock.calls
+            .slice(previousLocations)
+            .some(
+              ([, , query, sha]) =>
+                query.ascending && query.offset === 0 && sha === selectedCommit.sha,
+            ),
+        ).toBe(true),
+      ),
+    )
+    await act(async () =>
+      vi.waitFor(() => {
+        expect(sortLoading()).toBeNull()
+        expect(graphRows()).toContain(selectedCommit.sha)
+        expect(
+          host.querySelector<HTMLElement>('[role="row"][aria-selected="true"]')?.textContent,
+        ).toContain(selectedCommit.subject)
+      }),
+    )
+    const selectedLocation = locate.mock.calls
+      .slice(previousLocations)
+      .find(([, , query, sha]) => query.ascending && sha === selectedCommit.sha)!
+    const selectedIndex = orderedCommits(true).findIndex(
+      (commit) => commit.sha === selectedCommit.sha,
+    )
+    const selectedTop = ((selectedIndex % selectedLocation[2].limit) + 1) * 28
+    expect(selectedTop - table().scrollTop).toBe(table().clientHeight / 2)
+    expect(selectedTop).toBeGreaterThanOrEqual(table().scrollTop)
+    expect(selectedTop + 28).toBeLessThanOrEqual(table().scrollTop + table().clientHeight)
+    expect(read).toHaveBeenCalledTimes(previousReads)
+
+    const workingLabel = [...host.querySelectorAll<HTMLElement>('span')].find(
+      (span) => span.textContent === t('git.graph.working'),
+    )!
+    await act(async () => workingLabel.parentElement!.click())
+    await act(async () => {
+      table().scrollTop = 15
+      table().dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    const starReads = read.mock.calls.length
+    const starLocations = locate.mock.calls.length
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(`button[aria-label="${t('git.graph.oldest')}"]`)
+        ?.click(),
+    )
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(
+          read.mock.calls
+            .slice(starReads)
+            .some(([, , query]) => !query.ascending && query.offset === 0),
+        ).toBe(true),
+      ),
+    )
+    await act(async () => vi.waitFor(() => expect(sortLoading()).toBeNull()))
+    expect(locate).toHaveBeenCalledTimes(starLocations)
+    expect(table().scrollTop).toBe(15)
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    gitGraphNavigation.delete(root)
+    gitGraphJumpTargets.delete(root)
+    gitGraphJumpRefs.delete(root)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps Worktree filters and branch location coherent after either date sort', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+  const root = '/worktree-branch-filter-location'
+  const commits = [
+    {
+      sha: '1'.repeat(40),
+      parents: ['4'.repeat(40)],
+      subject: 'feature-b tip',
+      author: 'Worktree',
+      email: 'worktree@example.invalid',
+      time: 5000,
+    },
+    {
+      sha: '2'.repeat(40),
+      parents: ['4'.repeat(40)],
+      subject: 'feature-a tip',
+      author: 'Worktree',
+      email: 'worktree@example.invalid',
+      time: 4000,
+    },
+    {
+      sha: '3'.repeat(40),
+      parents: ['4'.repeat(40)],
+      subject: 'main tip',
+      author: 'Main repository',
+      email: 'main@example.invalid',
+      time: 3000,
+    },
+    {
+      sha: '4'.repeat(40),
+      parents: ['5'.repeat(40)],
+      subject: 'shared base',
+      author: 'Worktree',
+      email: 'worktree@example.invalid',
+      time: 2000,
+    },
+    {
+      sha: '5'.repeat(40),
+      parents: [],
+      subject: 'root commit',
+      author: 'Worktree',
+      email: 'worktree@example.invalid',
+      time: 1000,
+    },
+  ]
+  const [featureBTip, featureATip, mainTipCommit, sharedBase] = commits
+  const mainTip = mainTipCommit.sha
+  const page = (
+    name: string,
+    pageCommits: GitGraphPage['commits'],
+    refs: GitGraphPage['refs'],
+  ): GitGraphPage => ({
+    commits: pageCommits,
+    refs,
+    head: featureBTip.sha,
+    branch: 'feature-b',
+    snapshot: `worktree-${name}`,
+    offset: 0,
+    hasMore: false,
+    branches: ['feature-a', 'feature-b', 'main'],
+    total: pageCommits.length,
+  })
+  const featureA = page(
+    'feature-a',
+    [commits[1], commits[3], commits[4]],
+    [{ name: 'feature-a', kind: 'local', sha: featureATip.sha }],
+  )
+  const featureB = page(
+    'feature-b',
+    [commits[0], commits[3], commits[4]],
+    [{ name: 'feature-b', kind: 'local', sha: featureBTip.sha }],
+  )
+  const all = page('all', commits, [
+    { name: 'feature-a', kind: 'local', sha: featureATip.sha },
+    { name: 'feature-b', kind: 'local', sha: featureBTip.sha },
+    { name: 'main', kind: 'local', sha: mainTip },
+  ])
+  gitGraphNavigation.delete(root)
+  gitGraphNavigation.set(root, {
+    scope: 'branch',
+    branch: 'feature-a',
+    returnBranch: 'feature-b',
+    remote: false,
+    remoteMode: 'none',
+    tagMode: 'none',
+    ascending: false,
+    search: '',
+    selected: sharedBase.sha,
+    offset: 0,
+  })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Worktree', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, statuses: {}, identities: {} })
+  useSettings.setState({ graphDensity: 'default' })
+  const orderPage = (result: GitGraphPage, ascending: boolean) =>
+    ascending ? { ...result, commits: [...result.commits].reverse() } : result
+  const pageFor = (scope: string, branch: string | null | undefined) =>
+    scope === 'all'
+      ? all
+      : scope === 'current'
+        ? featureB
+        : branch === 'feature-a'
+          ? featureA
+          : featureB
+  const read = vi
+    .spyOn(api, 'gitGraphPage')
+    .mockImplementation(async (_root, _id, query) =>
+      orderPage(pageFor(query.scope, query.branch), query.ascending),
+    )
+  const locate = vi
+    .spyOn(api, 'gitGraphLocate')
+    .mockImplementation(async (_root, _id, query, sha) => {
+      const result = pageFor(query.scope, query.branch)
+      return result.commits.some((commit) => commit.sha === sha)
+        ? orderPage(result, query.ascending)
+        : null
+    })
+  const branchTip = vi
+    .spyOn(api, 'gitBranchTip')
+    .mockImplementation(async (_root, name) =>
+      name === 'feature-a' ? featureATip.sha : featureBTip.sha,
+    )
+  vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => ({
+    ...(commits.find((commit) => commit.sha === sha) ?? { ...commits[0], sha }),
+    body: '',
+    authorTime: 1000,
+    labels: [],
+    labelsTruncated: false,
+  }))
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () => renderer.render(<GitGraphView root={root} />))
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(read).toHaveBeenCalledWith(
+          root,
+          expect.any(String),
+          expect.objectContaining({ scope: 'branch', branch: 'feature-a' }),
+        ),
+      ),
+    )
+    let ascending = false
+    const selectedSubject = () =>
+      host.querySelector<HTMLElement>('[role="row"][aria-selected="true"]')?.textContent ?? ''
+    const graphRows = () =>
+      [...host.querySelectorAll<SVGElement>('[data-git-graph-row]')].map((row) =>
+        row.getAttribute('data-git-graph-row'),
+      )
+    const sortLoading = () => host.querySelector('[data-git-graph-sort-loading]')
+    const filterLoading = () => host.querySelector('[data-git-graph-filter-loading]')
+    const sortTo = async (next: boolean) => {
+      const previousLocations = locate.mock.calls.length
+      const trigger = host.querySelector<HTMLButtonElement>(
+        `button[aria-label="${t(ascending ? 'git.graph.oldest' : 'git.graph.newest')}"]`,
+      )!
+      await act(async () => trigger.click())
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(
+            locate.mock.calls
+              .slice(previousLocations)
+              .some(([, , query]) => query.ascending === next),
+          ).toBe(true),
+        ),
+      )
+      const query = locate.mock.calls
+        .slice(previousLocations)
+        .map(([, , value]) => value)
+        .find((value) => value.ascending === next)!
+      await act(async () => vi.waitFor(() => expect(sortLoading()).toBeNull(), { timeout: 5000 }))
+      await act(async () =>
+        vi.waitFor(
+          () =>
+            expect(graphRows()).toEqual(
+              orderPage(pageFor(query.scope, query.branch), next).commits.map(
+                (commit) => commit.sha,
+              ),
+            ),
+          { timeout: 5000 },
+        ),
+      )
+      ascending = next
+    }
+    const pickBranch = async (name: string) => {
+      const picker = host.querySelector<HTMLButtonElement>(
+        `button[aria-label="${t('git.graph.graph')}"]`,
+      )!
+      await act(async () => picker.click())
+      const option = [
+        ...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
+      ].find((button) => button.title === name)!
+      await act(async () => option.click())
+    }
+    const pickScope = async (scope: 'current' | 'all') => {
+      const picker = host.querySelector<HTMLButtonElement>(
+        `button[aria-label="${t('git.graph.graph')}"]`,
+      )!
+      await act(async () => picker.click())
+      const option = [
+        ...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
+      ].find((button) => button.title === t(`git.graph.${scope}`))!
+      await act(async () => option.click())
+    }
+    const chooseBranch = async (name: string) => {
+      const previousReads = locate.mock.calls.length
+      await pickBranch(name)
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(
+            locate.mock.calls
+              .slice(previousReads)
+              .some(
+                ([, , query, sha]) =>
+                  query.scope === 'branch' &&
+                  query.branch === name &&
+                  query.ascending === ascending &&
+                  sha === sharedBase.sha,
+              ),
+          ).toBe(true),
+        ),
+      )
+      await act(async () =>
+        vi.waitFor(
+          () => {
+            expect(selectedSubject()).toContain(sharedBase.subject)
+            expect(graphRows()).toEqual(
+              orderPage(pageFor('branch', name), ascending).commits.map((commit) => commit.sha),
+            )
+            expect(filterLoading()).toBeNull()
+          },
+          { timeout: 5000 },
+        ),
+      )
+    }
+    const jumpToMainFromFilteredBranch = async () => {
+      const previousReads = locate.mock.calls.length
+      await act(async () => jumpToGitCommit(root, mainTip, false, { name: 'main', kind: 'local' }))
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(
+            locate.mock.calls
+              .slice(previousReads)
+              .some(
+                ([, , query, sha]) =>
+                  query.scope === 'all' && query.ascending === ascending && sha === mainTip,
+              ),
+          ).toBe(true),
+        ),
+      )
+      await act(async () =>
+        vi.waitFor(() => expect(selectedSubject()).toContain(mainTipCommit.subject)),
+      )
+      expect(host.querySelector('[title="main"]')).not.toBeNull()
+      expect(gitGraphJumpTargets.has(root)).toBe(false)
+    }
+    const chooseCurrentScope = async () => {
+      const previousReads = locate.mock.calls.length
+      await pickScope('current')
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(
+            locate.mock.calls
+              .slice(previousReads)
+              .some(
+                ([, , query, sha]) =>
+                  query.scope === 'current' &&
+                  query.ascending === ascending &&
+                  sha === sharedBase.sha,
+              ),
+          ).toBe(true),
+        ),
+      )
+      await act(async () =>
+        vi.waitFor(
+          () => {
+            expect(selectedSubject()).toContain(sharedBase.subject)
+            expect(graphRows()).toEqual(
+              orderPage(featureB, ascending).commits.map((commit) => commit.sha),
+            )
+            expect(filterLoading()).toBeNull()
+          },
+          { timeout: 5000 },
+        ),
+      )
+    }
+    const locateCurrentScopeHead = async () => {
+      const button = host.querySelector<HTMLButtonElement>(
+        `button[aria-label="${t('git.graph.locateCurrent')}"]`,
+      )!
+      await act(async () => button.click())
+      await act(async () =>
+        vi.waitFor(() => expect(selectedSubject()).toContain(featureBTip.subject)),
+      )
+      expect(gitGraphJumpTargets.has(root)).toBe(false)
+    }
+    const jumpToMainFromCurrentScope = async () => {
+      const previousReads = locate.mock.calls.length
+      await act(async () => jumpToGitCommit(root, mainTip, false, { name: 'main', kind: 'local' }))
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(
+            locate.mock.calls
+              .slice(previousReads)
+              .some(
+                ([, , query, sha]) =>
+                  query.scope === 'all' && query.ascending === ascending && sha === mainTip,
+              ),
+          ).toBe(true),
+        ),
+      )
+      await act(async () =>
+        vi.waitFor(() => expect(selectedSubject()).toContain(mainTipCommit.subject)),
+      )
+      expect(gitGraphJumpTargets.has(root)).toBe(false)
+    }
+    const filterOutSelectedTip = async () => {
+      const previousReads = locate.mock.calls.length
+      await pickBranch('feature-a')
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(
+            locate.mock.calls
+              .slice(previousReads)
+              .some(([, , query, sha]) => query.branch === 'feature-a' && sha === mainTip),
+          ).toBe(true),
+        ),
+      )
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(
+            locate.mock.calls
+              .slice(previousReads)
+              .some(([, , query, sha]) => query.branch === 'feature-a' && sha === featureATip.sha),
+          ).toBe(true),
+        ),
+      )
+      expect(branchTip).toHaveBeenLastCalledWith(root, 'feature-a', expect.any(String), 'local')
+      await act(async () =>
+        vi.waitFor(
+          () => {
+            expect(host.querySelector('[role="row"][aria-selected="true"]')).not.toBeNull()
+            expect(selectedSubject()).toContain(featureATip.subject)
+            expect(graphRows()).toEqual(
+              orderPage(featureA, ascending).commits.map((commit) => commit.sha),
+            )
+            expect(filterLoading()).toBeNull()
+          },
+          { timeout: 5000 },
+        ),
+      )
+    }
+    const locateWorktreeHeadFromFilteredBranch = async () => {
+      const previousReads = locate.mock.calls.length
+      const button = host.querySelector<HTMLButtonElement>(
+        `button[aria-label="${t('git.graph.locateCurrent')}"]`,
+      )!
+      await act(async () => button.click())
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(
+            locate.mock.calls
+              .slice(previousReads)
+              .some(
+                ([, , query, sha]) =>
+                  query.scope === 'all' && query.ascending === ascending && sha === featureBTip.sha,
+              ),
+          ).toBe(true),
+        ),
+      )
+      await vi.waitFor(
+        async () => {
+          await act(async () => {})
+          expect(selectedSubject()).toContain(featureBTip.subject)
+          expect(gitGraphJumpTargets.has(root)).toBe(false)
+        },
+        { timeout: 5000 },
+      )
+    }
+
+    await sortTo(true)
+    await chooseCurrentScope()
+    await locateCurrentScopeHead()
+    await jumpToMainFromCurrentScope()
+    await act(async () => jumpToGitCommit(root, sharedBase.sha))
+    await act(async () => vi.waitFor(() => expect(selectedSubject()).toContain(sharedBase.subject)))
+    await chooseBranch('feature-b')
+    await chooseBranch('feature-a')
+    await jumpToMainFromFilteredBranch()
+    await filterOutSelectedTip()
+    await locateWorktreeHeadFromFilteredBranch()
+
+    await sortTo(false)
+    await act(async () => jumpToGitCommit(root, sharedBase.sha))
+    await act(async () => vi.waitFor(() => expect(selectedSubject()).toContain(sharedBase.subject)))
+    await chooseBranch('feature-b')
+    await chooseBranch('feature-a')
+    await jumpToMainFromFilteredBranch()
+    await filterOutSelectedTip()
+    await locateWorktreeHeadFromFilteredBranch()
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    gitGraphNavigation.delete(root)
+    gitGraphJumpTargets.delete(root)
+    gitGraphJumpRefs.delete(root)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+}, 15000)
+
+it('locates the oldest-first filtered branch tip instead of the Worktree HEAD', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+  const root = '/oldest-first-single-branch-tip'
+  const branchCommits = Array.from({ length: 40 }, (_, index) => ({
+    sha: String(index + 1).padStart(40, '0'),
+    parents: index < 39 ? [String(index + 2).padStart(40, '0')] : [],
+    subject: index === 0 ? 'single-branch tip' : `single-branch-${index}`,
+    author: 'Branch',
+    email: 'branch@example.invalid',
+    time: 5000 - index,
+  }))
+  const tip = branchCommits[0]
+  const worktreeHead = {
+    sha: 'f'.repeat(40),
+    parents: [],
+    subject: 'Worktree head',
+    author: 'Worktree',
+    email: 'worktree@example.invalid',
+    time: 6000,
+  }
+  const oldestBranchCommits = [...branchCommits].reverse()
+  const page = (
+    name: string,
+    commits: GitGraphPage['commits'],
+    baseline: string,
+  ): GitGraphPage => ({
+    commits,
+    refs: [
+      { name: 'feature', kind: 'local', sha: tip.sha },
+      { name: 'worktree', kind: 'local', sha: worktreeHead.sha },
+    ],
+    head: worktreeHead.sha,
+    branch: 'worktree',
+    baseline,
+    snapshot: `oldest-branch-${name}`,
+    offset: 0,
+    hasMore: false,
+    branches: ['feature', 'worktree'],
+    total: commits.length,
+  })
+  const allPage = page('all', [...oldestBranchCommits, worktreeHead], worktreeHead.sha)
+  const branchPage = page('feature', oldestBranchCommits, tip.sha)
+  gitGraphNavigation.delete(root)
+  gitGraphNavigation.set(root, {
+    scope: 'all',
+    branch: '',
+    returnBranch: 'worktree',
+    remote: false,
+    remoteMode: 'none',
+    tagMode: 'none',
+    ascending: true,
+    search: '',
+    selected: worktreeHead.sha,
+    offset: 0,
+  })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Worktree', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, statuses: {}, identities: {} })
+  useSettings.setState({ graphDensity: 'default' })
+  const read = vi
+    .spyOn(api, 'gitGraphPage')
+    .mockImplementation(async (_root, _id, query) =>
+      query.scope === 'branch' ? branchPage : allPage,
+    )
+  const locate = vi
+    .spyOn(api, 'gitGraphLocate')
+    .mockImplementation(async (_root, _id, query, sha) => {
+      if (query.scope === 'all' && sha === worktreeHead.sha) return allPage
+      if (query.scope === 'branch' && query.branch === 'feature' && sha === tip.sha)
+        return branchPage
+      return null
+    })
+  const branchTip = vi.spyOn(api, 'gitBranchTip').mockResolvedValue(tip.sha)
+  vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => {
+    const commit = [...branchCommits, worktreeHead].find((item) => item.sha === sha) ?? tip
+    return {
+      ...commit,
+      body: '',
+      authorTime: commit.time,
+      labels: [],
+      labelsTruncated: false,
+    }
+  })
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () => renderer.render(<GitGraphView root={root} />))
+    await act(async () => vi.waitFor(() => expect(read).toHaveBeenCalled()))
+    const picker = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.graph.graph')}"]`,
+    )!
+    await act(async () => picker.click())
+    const feature = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
+    ].find((button) => button.title === 'feature')!
+    await act(async () => feature.click())
+    await act(async () =>
+      vi.waitFor(() => {
+        expect(locate).toHaveBeenCalledWith(
+          root,
+          expect.any(String),
+          expect.objectContaining({ scope: 'branch', branch: 'feature', ascending: true }),
+          worktreeHead.sha,
+        )
+        expect(locate).toHaveBeenCalledWith(
+          root,
+          expect.any(String),
+          expect.objectContaining({ scope: 'branch', branch: 'feature', ascending: true }),
+          tip.sha,
+        )
+        expect(branchTip).toHaveBeenCalledWith(root, 'feature', expect.any(String), 'local')
+      }),
+    )
+    await act(async () =>
+      vi.waitFor(() => {
+        const selectedRow = host.querySelector<HTMLElement>('[role="row"][aria-selected="true"]')
+        expect(selectedRow?.textContent).toContain(tip.subject)
+        const renderedRows = [...host.querySelectorAll<SVGElement>('[data-git-graph-row]')].map(
+          (row) => row.getAttribute('data-git-graph-row'),
+        )
+        expect(renderedRows.at(-1)).toBe(tip.sha)
+      }),
+    )
+    const table = host.querySelector('[role="row"]')!.closest<HTMLElement>('.overflow-auto')!
+    expect(table.scrollTop).toBe((oldestBranchCommits.length - 1) * 28 - table.clientHeight / 2)
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    gitGraphNavigation.delete(root)
+    gitGraphJumpTargets.delete(root)
+    gitGraphJumpRefs.delete(root)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('uses a located page lane seed instead of restarting its graph at lane zero', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
@@ -1320,8 +2334,12 @@ it('locates resident commits during a pending page read and restores a deep tab 
       subject: `new-root-${index}`,
     }))
     locate.mockResolvedValue({ ...page, commits: [...prefix, ...commits] })
+    const selectedViewportOffset = clampedTop - 30 * 28
+    const expectedSelectedScrollTop = (prefix.length + 30) * 28 + selectedViewportOffset
     await act(async () => tags.click())
-    await act(async () => vi.waitFor(() => expect(restoredTable.scrollTop).toBe(2140)))
+    await act(async () =>
+      vi.waitFor(() => expect(restoredTable.scrollTop).toBe(expectedSelectedScrollTop)),
+    )
     expect(host.querySelector('[role="row"][aria-selected="true"]')?.textContent).toContain(
       'resident-30',
     )

@@ -2198,6 +2198,76 @@ mod tests {
         }
     }
     #[test]
+    fn locate_finds_the_main_worktree_branch_from_a_linked_worktree() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        let base = repo.commit("base");
+        repo.git(&["branch", "feature", &base]);
+        repo.write("a", "main tip");
+        let main_tip = repo.commit("main tip");
+        let worktree = std::env::temp_dir().join(format!(
+            "gitgt-worktree-locate-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let worktree_path = worktree.to_string_lossy().into_owned();
+        repo.git(&["worktree", "add", "--quiet", &worktree_path, "feature"]);
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: worktree_path.clone(),
+            cancel: AtomicBool::new(false),
+        });
+
+        for ascending in [false, true] {
+            let mut current = query("current");
+            current.ascending = ascending;
+            assert!(
+                locate_graph_page(&worktree_path, current.clone(), &main_tip, &job)
+                    .unwrap()
+                    .is_none()
+            );
+
+            let mut feature = query("branch");
+            feature.branch = Some("feature".into());
+            feature.ascending = ascending;
+            assert!(locate_graph_page(&worktree_path, feature, &main_tip, &job)
+                .unwrap()
+                .is_none());
+            let current_page = locate_graph_page(&worktree_path, current, &base, &job)
+                .unwrap()
+                .unwrap();
+            assert_eq!(current_page.head, base);
+            assert_eq!(current_page.branch, "feature");
+            assert_eq!(current_page.commits[0].sha, base);
+
+            let mut all = query("all");
+            all.ascending = ascending;
+            let page = locate_graph_page(&worktree_path, all, &main_tip, &job)
+                .unwrap()
+                .unwrap();
+            assert_eq!(page.head, base);
+            assert_eq!(page.branch, "feature");
+            assert!(page.commits.iter().any(|commit| commit.sha == main_tip));
+            assert_eq!(
+                if ascending {
+                    page.commits.last().map(|commit| commit.sha.as_str())
+                } else {
+                    page.commits.first().map(|commit| commit.sha.as_str())
+                },
+                Some(main_tip.as_str())
+            );
+        }
+        assert_eq!(
+            read_branch_tip(&worktree_path, "main", &job.cancel).unwrap(),
+            main_tip
+        );
+
+        repo.git(&["worktree", "remove", &worktree_path]);
+    }
+    #[test]
     fn sha_only_location_and_native_paging_match_git_order_through_merges() {
         let repo = super::super::git_test_repo::TestRepo::new();
         repo.write("base", "base");

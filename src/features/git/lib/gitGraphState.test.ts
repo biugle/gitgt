@@ -50,9 +50,39 @@ it('keeps unrelated visibility unchanged while proving the smallest jump fallbac
   expect(tag.every((view) => view.remoteMode === 'none')).toBe(true)
 })
 it('reveals the requested reference independently of commit residency and retains compatible filters', () => {
-  const view = { scope: 'current' as const, remoteMode: 'none' as const, tagMode: 'none' as const }
+  const view = {
+    scope: 'current' as const,
+    branch: '',
+    currentBranch: 'main',
+    remoteMode: 'none' as const,
+    tagMode: 'none' as const,
+  }
   expect(revealGitJumpRef(view, { name: 'v1', kind: 'tag' }, false)).toEqual({ tagMode: 'local' })
   expect(revealGitJumpRef(view, { name: 'main', kind: 'local' }, false)).toEqual({})
+  expect(
+    revealGitJumpRef({ ...view, currentBranch: 'feature' }, { name: 'main', kind: 'local' }, false),
+  ).toEqual({ scope: 'all', branch: '' })
+  expect(
+    revealGitJumpRef(
+      { ...view, scope: 'branch', branch: 'feature', currentBranch: 'feature' },
+      { name: 'main', kind: 'local' },
+      false,
+    ),
+  ).toEqual({ scope: 'all', branch: '' })
+  expect(
+    revealGitJumpRef(
+      { ...view, scope: 'branch', branch: 'main', currentBranch: 'feature' },
+      { name: 'main', kind: 'local' },
+      false,
+    ),
+  ).toEqual({})
+  expect(
+    revealGitJumpRef(
+      { ...view, scope: 'branch', branch: 'feature', currentBranch: 'feature' },
+      { name: 'main', kind: 'local' },
+      true,
+    ),
+  ).toEqual({})
   expect(revealGitJumpRef(view, { name: 'origin/topic', kind: 'remote' }, false)).toEqual({
     remoteMode: 'all',
   })

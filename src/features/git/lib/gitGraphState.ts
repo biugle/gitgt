@@ -95,11 +95,22 @@ export function gitJumpFallbacks(current: GitJumpFilters, ref?: GitJumpRef): Git
 export const gitGraphJumpRefs = new Map<string, GitJumpRef>()
 /** A visible commit does not prove that its requested reference is visible. */
 export function revealGitJumpRef(
-  view: Pick<GitGraphNavigation, 'scope' | 'remoteMode' | 'tagMode' | 'remoteSource'>,
+  view: Pick<GitGraphNavigation, 'scope' | 'branch' | 'remoteMode' | 'tagMode' | 'remoteSource'> & {
+    currentBranch: string
+  },
   ref: GitJumpRef,
   visible: boolean,
 ) {
   const patch: Partial<GitGraphNavigation> = {}
+  const localBranchIsFiltered =
+    ref.kind === 'local' &&
+    !visible &&
+    ((view.scope === 'branch' && view.branch !== ref.name) ||
+      (view.scope === 'current' && view.currentBranch !== ref.name))
+  if (localBranchIsFiltered) {
+    patch.scope = 'all'
+    patch.branch = ''
+  }
   if (ref.kind === 'tag' && view.tagMode === 'none') patch.tagMode = 'local'
   if (ref.kind === 'remote-tag' && view.tagMode !== 'all') patch.tagMode = 'all'
   // An unloaded page or hidden badge does not prove that the scope excludes its commit.

@@ -64,9 +64,24 @@
 .git-graph-result-enter {
   animation: git-graph-result-enter var(--dur) var(--ease-islands);
 }
+.git-graph-filter-spinner {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  border: 1.5px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: git-graph-filter-spin 720ms linear infinite;
+}
+@keyframes git-graph-filter-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
 @keyframes git-graph-result-enter {
   from {
-    opacity: 0.82;
+    opacity: 0.78;
   }
   to {
     opacity: 1;
