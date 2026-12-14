@@ -122,6 +122,9 @@ pinned package-manager/runtime identity checked by the native preflight. Empty o
 variables are removed before invoking the bundler; nonempty caller signing settings and an empty
 updater-key password remain unchanged. Without an OS identity macOS uses an ad-hoc signature, while
 updater signatures are still required. Developer ID/notarization remain separate optional credentials.
+Before native Windows packaging, the runner initializes the x64 Visual Studio environment with
+`ilammy/msvc-dev-cmd@v1`, making the linker and Windows SDK variables available to the native preflight
+and Tauri build.
 The macOS matrix explicitly selects `app,dmg`: a DMG-only Tauri build cleans the temporary app and
 does not emit its signed updater archive. The source gate protects this target selection; publication
 also requires exactly one actual macOS updater archive and its signature before it can proceed.

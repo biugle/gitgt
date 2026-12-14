@@ -1,5 +1,6 @@
 # Unreleased
 
+- Initialize the Windows x64 Visual Studio and Windows SDK environment before native release packaging.
 - Bound commit-graph rendering to 64 active lanes and 64 parent edges per commit from shared limits. Keep each rendered edge attached to its actual parent SHA, avoid inventing ancestry when a limit is reached, and announce omitted graph paths. Reserve a search baseline only when its exact commit is present.
 - Add a release source-gate check for all eight app and website locales. It catches missing locale files/keys, blank or draft copy, interpolation mismatches and obvious untranslated English sentences.
 - Keep draft recovery checks and old-asset cleanup on the tag-based GitHub release CLI, avoiding numeric release-ID REST lookups that the Actions integration token rejected while retaining the existing-draft guard.

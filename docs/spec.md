@@ -268,7 +268,7 @@ main 推送只触发 Vercel 官网部署；推送经审阅的 `vX.Y.Z` 才启动
 
 1. 维护独立中英文变更，运行 `pnpm release:prepare X.Y.Z` 同步产品、Cargo、lock 和 Tauri 版本。
 2. 顺序运行 `pnpm verify`，审阅后提交 main 与版本标签。
-3. Actions 恢复已有公开历史、生成真实日志和 draft，共用源码检查，各目标保留原生检查。
+3. Actions 恢复已有公开历史、生成真实日志和 draft，共用源码检查，各目标保留原生检查；Windows runner 在原生打包前显式初始化 x64 MSVC 与 Windows SDK 环境。
 4. 分别生成 macOS Universal DMG、Windows x64 NSIS EXE，每个平台一个手动安装包。
 5. 所有目标完成且更新签名验证成功后，生成统一更新清单、下载清单、校验和与日志并公开 Release。
 6. 同一流程核验公开地址与元数据，GitHub Actions bot 非强制归档日志和官网快照，保留并发 main 改动，不改版本和标签。

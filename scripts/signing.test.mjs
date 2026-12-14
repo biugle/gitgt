@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { checkReleaseEnvironment, decodeSigningText } from './release-preflight.mjs'
@@ -55,9 +55,19 @@ test('signature verification deduplicates universal artifacts and stops publicat
 })
 
 // Catch accidental broadening of regular release triggers and the draft-only recovery contract.
+test('Windows release initializes the x64 MSVC environment before native packaging', () => {
+  const release = readFileSync('.github/workflows/release.yml', 'utf8')
+  const setupIndex = release.indexOf('uses: ilammy/msvc-dev-cmd@v1')
+  const buildIndex = release.indexOf('uses: tauri-apps/tauri-action@v0')
+  assert.ok(setupIndex >= 0 && setupIndex < buildIndex)
+  const stepStart = release.lastIndexOf('\n      -', setupIndex)
+  const setupStep = release.slice(stepStart, buildIndex)
+  assert.match(setupStep, /if: runner\.os == 'Windows'/)
+  assert.match(setupStep, /arch: x64/)
+})
+
 test('workflow policy limits releases to version tags or explicit existing-draft recovery', async () => {
   const { checkWorkflowTriggers } = await import('./check-workflows.mjs')
-  const { readFileSync } = await import('node:fs')
   const release = readFileSync('.github/workflows/release.yml', 'utf8')
   const website = JSON.parse(readFileSync('vercel.json', 'utf8'))
   checkWorkflowTriggers(release, website)
