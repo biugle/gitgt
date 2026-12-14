@@ -1,5 +1,84 @@
 # Changelog
 
+## 0.1.10
+
+- Bound commit-graph rendering to 64 active lanes and 64 parent edges per commit from shared limits. Keep each rendered edge attached to its actual parent SHA, avoid inventing ancestry when a limit is reached, and announce omitted graph paths. Reserve a search baseline only when its exact commit is present.
+- Add a release source-gate check for all eight app and website locales. It catches missing locale files/keys, blank or draft copy, interpolation mismatches and obvious untranslated English sentences.
+- Keep draft recovery checks and old-asset cleanup on the tag-based GitHub release CLI, avoiding numeric release-ID REST lookups that the Actions integration token rejected while retaining the existing-draft guard.
+- Specify the complete graph ordering, lane allocation/reuse, pagination, overflow and viewport rules. Explain the cubic Bézier turns in the English/Chinese READMEs and all localized website feature descriptions, and document the Conventional Commit subject policy.
+- Default local branches without an upstream to track the selected push remote while preserving existing tracking for other remotes. Enable after-commit Push by default and remember the user's choice per repository.
+- Mark the commit action with a bold `(Push)` label in the button's contrasting foreground color when push-after-commit is enabled. Amend shows a warning-colored dashed border, Bypass commit hooks shows a danger-colored dashed border, and both selections split the border yellow on the left and red on the right. Use these markers only on commit actions, not active-operation continuations. Error-log field labels now use English `Reason` and `Details` while preserving the original error text.
+- Keep normal foreground and secondary text readable in all 21 registered themes with at least 4.5:1 contrast on content, panel, and alternate-panel surfaces.
+- Allow empty and whitespace-only commits after a localized confirmation; regular commits need no added confirmation, and only the confirmed native request opts into Git's `--allow-empty-message` behavior.
+
+- Show immediate loading feedback in the Date header while newest/oldest order reloads, keep the resident commit rows and graph direction aligned, then fade the replacement in as one surface. OS or app reduced-motion settings disable the spinner and fade.
+- Locate the selected commit SHA in the complete active query when switching newest/oldest order. Keep its screen position and pixel offset when visible; center it in the replacement page when it is offscreen. With no selected commit, preserve the first visible SHA; keep the Worktree row at the top only when no real commit is selected. A selected commit and pending explicit jumps take priority over the Worktree row anchor.
+- Keep filter-query loading in the filter bar and hold resident rows, graph paths, and search styling together until replacement results arrive; then fade in the new view as one surface. Continue the loading state through a graph-change recovery while Git is busy, then retry around the same selected commit.
+- Place a UI-font-sized accent ring spinner, vertically centered immediately before the remote-source filter. Its full track and linear rotation keep the loading cue continuous; graph replacements retain a brief group fade without moving lanes, and reduced-motion preferences disable both effects.
+- Keep the selected commit as the anchor across repeated history-filter changes, preserving its screen position when visible and centering it after loading when offscreen. When a linked Worktree hides another local branch under Current or single-branch scope, reveal the main repository ref in All branches before locating its tip without checking it out.
+- When a history filter excludes the selected commit, select and scroll to the exact current HEAD or chosen branch tip used as the fallback; oldest-first single-branch views must land on the tip even when it is the last row on the located page.
+- Keep cross-filter jump intent until the replacement graph page contains and presents the target SHA as the selected row. A query response or filter change alone does not complete a jump, and stale results cannot clear a newer target.
+- Keep every matched parent lane's existing stroke as its base. Carry the exact matched extra-parent lane's original color through the target SHA to its real node; never take the overlay color from the merge node's lane. Later joins stack only over shared segments. The working-tree-to-HEAD route keeps its muted base. These paint-only overlays leave SHA, parent edges, lane assignment and existing path colors unchanged.
+- Reserve an absent initial baseline in lane 0 without drawing its placeholder; start the path only when a real commit or parent edge reaches that SHA. Keep the Worktree connector hidden until its HEAD is present in the first resident page.
+- Show unhandled errors and failures inside the history graph in a centred dialog with localized time, source-kind and repeat-count badges, a copyable stack and a reload action; a drawing fault no longer takes down the repository view. A repository whose history has not loaded yet draws just the uncommitted marker instead of throwing.
+- Add an automatic update download preference, on by default: the launch check fetches the new package in the background while installing stays a user action. Manual checks keep their existing behaviour.
+- Record every captured error in a local `error.log` inside the app log directory, created empty at startup so it always exists. Each record stores time, type, reason and content, separated by three blank lines and bounded in size. Settings → About gains a secondary "View error log (error.log)" action that opens the file's folder and selects the file on macOS, Windows and Linux.
+
+- Direct middle-page graph loads replay a bounded SHA/parent lane seed so their lanes match full-history placement in both date directions; oversized seeds keep the continuation boundary.
+- Remove the graph column's fixed 240px width ceiling. Its default width now covers the widest active lane set while lane reuse keeps it tied to parallelism, not history depth.
+- Validate Node, the pinned pnpm version, and the MSVC/Windows SDK before Windows Dev or packaging. Keep nested Tauri commands on the same Node runtime and resolve linker/SDK tools from the active Visual Studio environment.
+- Show the selected history row's commit summary immediately, load full details and changed files concurrently, start the diff as soon as its file path is available, and ignore results from superseded selections.
+- Batch current and parent blob-size checks into one Git request. A Windows `ds-web` sample reduced this preflight by about 145 ms; older Git versions retain the existing fallback.
+- Reduce redundant Git process launches during repository activation and avoid locking the global toolbar for optional background Fetch.
+- Skip unrelated working-tree status reads for explicit Fetch. Refresh history once required Fetch/Pull status and ref snapshots are current.
+- Avoid starting Windows `taskkill` after an owned Git process has exited; suppress helper output while preserving cancellation of live process trees.
+- Limit parallel Rust test execution to four threads on high-core Windows hosts; keep application read deadlines unchanged. Fix isolated acceptance-repository setup for strict `safe.bareRepository` configurations.
+- Document Windows source-development prerequisites, PowerShell Node/pnpm paths, generated platform window configuration, and the official RTK source.
+- Add a reusable Windows performance checklist covering source-Dev reproduction, latency/resource measurements, Git-state recovery, and disposable Fetch/Pull fixtures.
+
+- History now loads earlier commits when scrolling upward, keeps the visible row anchored, and returns to the filtered newest page directly. Current-branch history follows actual HEAD and tracking changes from Git operations.
+- Command history keeps the latest 99 project operations newest first and expands only the newest row on open. Title-row filters avoid a separate toolbar line. The default checked view allows multiple rows to remain expanded, with single-row and all-row modes available. Each row shows time, operation, a shortened command and a distinct success/failure/cancel/abort/other status; clicking the row toggles its detail, and the copy button copies the complete record. Execution details and error dialogs reuse the same record summary and terminal output style.
+- Git error details offer a red Return and abort action only when an operation is still active and no unresolved conflicts remain. Clicking the explicit recovery action aborts directly without a second confirmation and closes the details after success; Close, Copy details and Return remain in that order.
+- Branch and stash context menus now contain actions for the selected item only. Branch management menus share Jump to and single-branch actions; remote branch rename input uses light danger-red text and a subtle red border, while local branch fields retain the standard style.
+- Opening the stash browser from a sidebar stash row now selects that entry; other entry points select the first entry, and Apply remains disabled for an empty list.
+- Edit message and Git Actions dialogs no longer dismiss from backdrop clicks or Escape.
+- macOS Dock context menus now show open projects and up to ten recent projects in flat sections, with truncated names available in tooltips and direct window navigation. The title menu adds a confirmed, fully quitting action.
+- Commit graph placement now follows SourceTree's date-ordered view: the checked-out HEAD or selected branch tip reserves lane 0, and independent histories grow to its right. The uncommitted `*` row appears first on lane 0; its short muted connector follows the HEAD lane through intermediate rows and ends at the HEAD node, then parent paths resume their lane colors. It never affects commit-lane allocation. Reversing the visible date order preserves each SHA's lane; bounded pages restore compacted lane state and retain continuation markers. After a real node resolves paths, remaining lanes compact left in order, preserving path identity and color; moved tracks use one row-bounded cubic, with straight parallel lanes on the next row. Every parent edge keeps its real target SHA; an additional merge parent reuses the leftmost active lane already tracking that exact SHA, retains its color and avoids a duplicate lane. Unmatched parents use the leftmost free lane. Same-lane paths stay straight; dense merges share one aligned control-point profile instead of per-line offsets. The shared SVG keeps exact row boundaries, stays below the sticky header, draws viewport path buckets and clips to the Graph column. The requested twelve hues adapt to the active theme; branch badges retain lane colors and readable current-branch text, tags stay neutral, and ahead/behind retain independent semantic colors. Rebase confirmation stacks the current branch and base vertically, truncates long names with full-name tooltips and shows current branch + base → rewritten current branch while preserving the history-rewrite warning.
+- Keep the existing twelve graph swatches and lane rules, with sky blue as lane 0; the other colors retain their prior relative order.
+- All branches context menus show the icon-free “Delete other local branches” action. Git menus label the action “Reset previous commit” and place it immediately before “Reset All” in the shared and native menus.
+- Merge/Rebase use short refs only when they resolve to the validated commit, keeping normal generated merge summaries free of internal `refs/heads/` prefixes without changing ambiguous-target behavior or raw command output.
+- Conflicted file menus support confirmed Discard (keep current side, or the Rebase target side) and Remove. Mixed selections are scoped to the applicable file type, and batch conflict discard refreshes Git status after partial failure.
+- Temporary author identity is scoped to the current project tab, leaves other projects and Git configuration unchanged, and is cleared when the tab closes. Its scope hint appears only in temporary mode.
+- Commit details show all refs for the selected SHA as consistent light tags with a copy button; graph-row copy includes only labels currently visible.
+- Cleanup confirmations now explain when the visible names are only the first 100 of the full candidate count; the verified operation still covers the complete set.
+- Sync tags from the selected remote through the sidebar, footer, project title menu or application Git menu. Preview additions, local deletions and same-name target updates; verify the preview fingerprint before changing local refs, and never write remote refs.
+- Add right-click to blank project and group strips, give All branches a single Delete other local branches action, and replace the ambiguous title-bar refresh glyph with a dedicated restart icon.
+- Show omitted cleanup/tag names as a separate `+N` pill at the bottom of the list; its fixed-height interactive tooltip lists every omitted item on separate scrollable lines.
+- Double-click the footer memory readout, or focus it and press Enter/Space, to refresh the native RSS sample immediately using the existing foreground and single-read guards.
+- Refresh all six website and README product screenshots from the isolated fictional Demo in light and dark themes; keep the captured set within the 1 MiB image budget.
+
+- chore(ai-workflow): remove redundant knip entries (1a42b57)
+- feat(git-graph): prioritize blue lane color (c96ab3c)
+- fix(release): restore the established tag workflow (eabc5dc)
+- fix(release): use tag-scoped reads and REST writes (ae6227f)
+- fix(release): route draft operations through GraphQL (d2bb8a8)
+- fix(release): resume drafts with tag-based asset operations (baf5a84)
+- fix(release): run packaging through pinned pnpm (accdd62)
+- docs(git-graph): format refinement spec (fcc4491)
+- docs(git-graph): add complete refinement spec (c27886f)
+- docs(release): sync v0.1.10 rules and verification (6e6ccf9)
+- fix(errors): use stable English log labels (302196f)
+- fix(theme): improve palette text contrast (2338336)
+- feat(git): confirm empty commits and clarify commit actions (8a337d8)
+- feat(git-graph): preserve sort and filter navigation anchors (1db7bf7)
+- feat: harden graph rendering and release checks (18d5106)
+- feat: refine graph and diagnostics UX (6e614f8)
+- feat: Improve graph layout and Git workspace actions (ea541d9)
+- feat: refine Git workflows and history (f88ddb3)
+- fix: windows 体验实机优化 (8bd4d27)
+- docs(verification): record 0.1.9 CI retry (729bb80)
+- docs(release): archive v0.1.9 (1f75983)
+
 ## 0.1.9
 
 ## Git
