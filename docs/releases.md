@@ -123,8 +123,8 @@ releases are never cleared or reused.
 Run #24 stopped before draft creation because the English summary and tag-range commits totaled 16,141
 characters. The archive-commit filter had been applied after the subjects were joined, so it did not
 remove that commit. Filtering individual subjects, shortening the overlong summary and validating with
-headroom in `release:prepare` prevent the same late failure. Release workflow actions now use Node 24
-runtimes.
+headroom in `release:prepare` prevent the same late failure. Release actions now run on Node 24; the
+build runtime stays on Node 22 to meet the product's engine requirement.
 
 Draft database IDs are resolved through `gh release view` and validated before they enter job outputs.
 Use tag-addressed `gh release` commands for the recovery guard and stale-asset lookup/deletion. Do not
@@ -136,9 +136,9 @@ pinned package-manager/runtime identity checked by the native preflight. Empty o
 variables are removed before invoking the bundler; nonempty caller signing settings and an empty
 updater-key password remain unchanged. Without an OS identity macOS uses an ad-hoc signature, while
 updater signatures are still required. Developer ID/notarization remain separate optional credentials.
-Before native Windows packaging, the runner initializes the x64 Visual Studio environment with
-`ilammy/msvc-dev-cmd@v1`, making the linker and Windows SDK variables available to the native preflight
-and Tauri build.
+Before native Windows packaging, `ilammy/msvc-dev-cmd@v1` initializes the x64 Visual Studio
+environment. `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24` also covers older third-party actions that still
+declare Node 20, without changing the project's Node 22 build runtime.
 The macOS matrix explicitly selects `app,dmg`: a DMG-only Tauri build cleans the temporary app and
 does not emit its signed updater archive. The source gate protects this target selection; publication
 also requires exactly one actual macOS updater archive and its signature before it can proceed.
@@ -173,6 +173,11 @@ Maintain English changes in `changes/unreleased.md` and Chinese changes in
 `changes/unreleased.zh.md`. Release preparation and CI require a nonempty Chinese summary;
 English notes also retain the actual commit range. Do not append untranslated commit subjects to
 the Chinese notes. Both source summaries remain independent of the interface language catalogs.
+Keep these summaries concise and user-facing: combine related improvements and omit internal
+implementation or workflow detail that does not help users understand a change. The English output adds actual tag-range commit
+subjects automatically; the Chinese output uses the authored summary only. The local preparation
+check reserves 512 characters for its release commit and ignores automatic archive commits when
+measuring the final notes.
 
 Publication emits `release-notes.en.md`, `release-notes.zh.md`, `CHANGELOG.en.md` and
 `CHANGELOG.zh.md`. The GitHub release body contains both languages in marked sections. The updater,

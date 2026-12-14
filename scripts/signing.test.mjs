@@ -64,6 +64,7 @@ test('Windows release initializes the x64 MSVC environment before native packagi
   const setupStep = release.slice(stepStart, buildIndex)
   assert.match(setupStep, /if: runner\.os == 'Windows'/)
   assert.match(setupStep, /arch: x64/)
+  assert.match(release, /FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true/)
 })
 
 test('workflow policy limits releases to version tags or explicit unpublished-tag dispatch', async () => {

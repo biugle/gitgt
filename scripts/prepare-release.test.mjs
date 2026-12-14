@@ -23,3 +23,14 @@ test('release preparation reserves room for the release commit before tagging', 
   )
   assert.throws(() => prepareReleaseNotes('English', 'x'.repeat(16001), []), /Chinese: 16001/)
 })
+
+test('automatic archive commits are removed before the note-length reserve is checked', () => {
+  const archiveCommit = 'docs(release): archive v0.1.10 (' + 'x'.repeat(256) + ')'
+  assert.doesNotThrow(() =>
+    prepareReleaseNotes('x'.repeat(15488), '# 未发布\n\n- 中文说明', [archiveCommit]),
+  )
+  assert.throws(
+    () => prepareReleaseNotes('x'.repeat(15488), '- 中文说明', ['feat: real change (abc)']),
+    /15488-character limit/,
+  )
+})
