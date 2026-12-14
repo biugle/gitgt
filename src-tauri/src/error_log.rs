@@ -53,7 +53,7 @@ fn format_entry(entry: &ErrorEntry) -> String {
     let reason = clamp(&entry.reason, MAX_ENTRY_BYTES);
     let content = clamp(&entry.content, MAX_ENTRY_BYTES);
     let reason = reason.replace('\n', " ").replace('\r', " ");
-    format!("[{time}] [{kind}]\n原因: {reason}\n内容:\n{content}\n")
+    format!("[{time}] [{kind}]\nReason: {reason}\nDetails:\n{content}\n")
 }
 
 /// Ensure the log file exists (empty on first launch), creating the log directory as needed.
@@ -190,8 +190,8 @@ mod tests {
             content: "at graphDotBandPaths\nat render".into(),
         });
         assert!(text.starts_with("[2026-12-13T02:00:00.000Z] [graph]\n"));
-        assert!(text.contains("原因: undefined is not an object\n"));
-        assert!(text.contains("内容:\nat graphDotBandPaths\nat render\n"));
+        assert!(text.contains("Reason: undefined is not an object\n"));
+        assert!(text.contains("Details:\nat graphDotBandPaths\nat render\n"));
     }
 
     #[test]
@@ -202,8 +202,8 @@ mod tests {
             reason: "line1\nline2\r\nline3".into(),
             content: "stack\n  at fn".into(),
         });
-        assert!(text.contains("原因: line1 line2  line3\n"));
-        assert!(text.contains("内容:\nstack\n  at fn\n"));
+        assert!(text.contains("Reason: line1 line2  line3\n"));
+        assert!(text.contains("Details:\nstack\n  at fn\n"));
     }
 
     #[test]
@@ -222,7 +222,7 @@ mod tests {
         append_entry(&path, &entry()).unwrap();
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.contains("stack\n\n\n\n[2026"));
-        assert_eq!(text.matches("原因: boom").count(), 2);
+        assert_eq!(text.matches("Reason: boom").count(), 2);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -284,12 +284,27 @@ mod tests {
         let text = fs::read_to_string(&path).unwrap();
         let mut reasons = text
             .lines()
-            .filter_map(|line| line.strip_prefix("原因: "))
+            .filter_map(|line| line.strip_prefix("Reason: "))
             .collect::<Vec<_>>();
         reasons.sort_unstable();
         reasons.dedup();
         assert_eq!(reasons.len(), WORKERS * RECORDS_PER_WORKER);
         assert!(text.len() as u64 <= MAX_LOG_BYTES);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn english_log_labels_preserve_non_english_error_text() {
+        let text = format_entry(&ErrorEntry {
+            time: "t".into(),
+            kind: "error".into(),
+            reason: "权限被拒绝".into(),
+            content: "操作系统错误：无法访问文件".into(),
+        });
+
+        assert!(text.contains("Reason: 权限被拒绝\n"));
+        assert!(text.contains("Details:\n操作系统错误：无法访问文件\n"));
+        assert!(!text.contains("原因:"));
+        assert!(!text.contains("内容:"));
     }
 }
