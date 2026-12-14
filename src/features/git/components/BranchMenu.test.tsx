@@ -71,6 +71,7 @@ beforeEach(() => {
     }),
   )
   vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  vi.spyOn(api, 'gitWorktreeList').mockResolvedValue([])
 })
 afterEach(async () => {
   await act(async () => renderer.unmount())
@@ -108,6 +109,59 @@ it('opens remote-only search, does not offer local creation and preserves click/
   await act(async () => item.click())
   expect(pick).toHaveBeenCalledWith(expect.objectContaining({ name: 'origin/main' }))
   expect(close).toHaveBeenCalledOnce()
+})
+
+it('orders the current branch first, worktree branches next, and marks occupied rows with the shared yellow icon', async () => {
+  const refs = [
+    branch('normal-a'),
+    branch('used-a'),
+    branch('main', 'local', true),
+    branch('normal-b'),
+    branch('origin/main', 'remote'),
+  ]
+  vi.spyOn(api, 'gitBranchPage').mockResolvedValue({
+    head: 'a'.repeat(40),
+    current: 'main',
+    detached: false,
+    remotes: [],
+    branches: refs,
+    hasMore: false,
+    nextCursor: '',
+  })
+  const used = new Set(['used-a'])
+  await act(async () =>
+    renderer.render(
+      <BranchMenu
+        root={root}
+        worktreeBranches={used}
+        onClose={() => {}}
+        onPick={() => {}}
+        actions={() => []}
+      />,
+    ),
+  )
+  await act(async () =>
+    vi.waitFor(() => expect(host.querySelector('[data-branch-ref="local:main"]')).not.toBeNull()),
+  )
+  expect(
+    [...host.querySelectorAll<HTMLElement>('[data-branch-ref]')].map((row) =>
+      row.getAttribute('data-branch-ref'),
+    ),
+  ).toEqual([
+    'local:main',
+    'local:used-a',
+    'local:normal-a',
+    'local:normal-b',
+    'remote:origin/main',
+  ])
+  const usedRow = host.querySelector<HTMLElement>('[data-branch-ref="local:used-a"]')!
+  expect(usedRow.querySelector('svg')?.getAttribute('class')).toContain('text-warning')
+  expect(usedRow.title).toContain('used by worktree')
+  const currentBranchName = host
+    .querySelector<HTMLElement>('[data-branch-ref="local:main"]')!
+    .querySelector('.text-sm.text-fg')
+  expect(currentBranchName?.classList).toContain('text-fg')
+  expect(currentBranchName?.classList).toContain('font-semibold')
 })
 
 it('dismisses from the backdrop, keeps inside clicks isolated and protects an active Git operation', async () => {
@@ -149,6 +203,23 @@ it('the workspace sidebar shows only local branches and routes bottom/all-branch
   const trigger = host.querySelector<HTMLButtonElement>('[aria-label="Worktree"]')!
   await act(async () => trigger.click())
   expect(worktree).toHaveBeenCalledWith(trigger)
+})
+
+it('marks branches checked out in another worktree in the sidebar without changing branch actions', async () => {
+  vi.spyOn(api, 'gitWorktreeList').mockResolvedValue([{ branch: 'feature/local' }])
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const branch = await vi.waitFor(() => {
+    const row = host.querySelector<HTMLElement>('[data-branch-ref="local:feature/local"]')
+    expect(row).not.toBeNull()
+    return row!
+  })
+  expect(branch.querySelector('svg')?.getAttribute('class')).toContain('text-warning')
+  expect(branch.title).toContain('used by worktree')
+  expect(branch.tagName).toBe('BUTTON')
 })
 
 it('resolves abbreviated branch IDs, ignores stale replies and leaves history filters untouched', async () => {

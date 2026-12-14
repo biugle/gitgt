@@ -1,3 +1,4 @@
+import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkspaceShell } from './workspace-shell'
 import { moveRepository, emptyWorkspace, type Repository, type Workspace } from './lib/workspace'
@@ -186,6 +187,10 @@ describe('repository shell interactions', () => {
         ),
       ).toBe(true),
     )
+    const groupLabels = [
+      ...document.querySelectorAll<HTMLButtonElement>('.repository-menu-items button'),
+    ].map((button) => button.textContent?.trim())
+    expect(groupLabels.indexOf('Pin to left')).toBeLessThan(groupLabels.indexOf('Move left'))
     Array.from(document.querySelectorAll<HTMLButtonElement>('[data-menu]'))
       .find((el) => el.textContent === 'Pin to left')!
       .click()
@@ -256,6 +261,8 @@ describe('repository shell interactions', () => {
     const labels = buttons.map((button) => button.textContent?.trim())
     expect(labels).toEqual([
       'Pin to left',
+      'Move left',
+      'Move right',
       'Open in new window',
       'Open project folder',
       'Open terminal',
@@ -269,8 +276,6 @@ describe('repository shell interactions', () => {
     ])
     expect(labels).not.toContain('Open')
     expect(labels).not.toContain('Close tab')
-    expect(labels).not.toContain('Move left')
-    expect(labels).not.toContain('Move right')
     for (const label of ['Open in new window', 'Open project folder', 'Open terminal']) {
       expect(buttons.find((button) => button.textContent?.trim() === label)?.classList).toContain(
         'emphasis-accent',
@@ -290,6 +295,39 @@ describe('repository shell interactions', () => {
       )
     }
     expect(labels.at(-1)).toBe('Delete project')
+  })
+  it('moves project tabs left and right within their group without changing group membership', async () => {
+    shell.initialize(state([repo('/a'), repo('/b'), repo('/c')]))
+    render()
+    const openMenu = async () => {
+      element('[data-tab="/b"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+      await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+      return [...document.querySelectorAll<HTMLButtonElement>('.repository-menu-items button')]
+    }
+
+    let buttons = await openMenu()
+    expect(buttons.find((button) => button.textContent?.trim() === 'Move left')?.disabled).toBe(
+      false,
+    )
+    await act(async () =>
+      buttons.find((button) => button.textContent?.trim() === 'Move left')!.click(),
+    )
+    await vi.waitFor(() =>
+      expect(shell.state.tabs.map((tab) => tab.id)).toEqual(['/b', '/a', '/c']),
+    )
+    expect(shell.state.tabs.every((tab) => tab.groupId === 'default')).toBe(true)
+    expect(boundary.call.mock.calls.some(([command]) => command === 'shell_move_repository')).toBe(
+      false,
+    )
+
+    buttons = await openMenu()
+    await act(async () =>
+      buttons.find((button) => button.textContent?.trim() === 'Move right')!.click(),
+    )
+    await vi.waitFor(() =>
+      expect(shell.state.tabs.map((tab) => tab.id)).toEqual(['/a', '/b', '/c']),
+    )
+    expect(shell.state.tabs.every((tab) => tab.groupId === 'default')).toBe(true)
   })
   it.each(['contextmenu', 'dblclick'])(
     'opens the group editor from a blank group strip via %s',
@@ -355,12 +393,41 @@ describe('repository shell interactions', () => {
     expect(shell.state.recent.find((item) => item.root === '/a')?.groupId).toBe('work')
     expect(host.querySelector('[data-open-tab="/a"]')).not.toBeNull()
   })
+  it('ignores a group drop target removed after the tab strip was rendered', () => {
+    shell.initialize(state([repo('/a')]))
+    render()
+    shell.state.groups = shell.state.groups.filter((group) => group.id !== 'work')
+
+    drag(element('[data-tab="/a"]'), element('[data-group="work"]'))
+
+    expect(shell.state.tabs[0]?.groupId).toBe('default')
+    expect(boundary.call.mock.calls.some(([command]) => command === 'shell_move_repository')).toBe(
+      false,
+    )
+    expect(saves).toHaveLength(0)
+  })
+  it('ignores a stale cross-group project-tab target instead of moving the project', () => {
+    shell.initialize(state([repo('/a'), repo('/b')]))
+    render()
+    shell.receiveWorkspace(state([repo('/a', 'work'), repo('/b')]))
+
+    drag(element('[data-tab="/b"]'), element('[data-tab="/a"]'))
+
+    expect(shell.state.tabs.find((tab) => tab.id === '/b')?.groupId).toBe('default')
+    expect(boundary.call.mock.calls.some(([command]) => command === 'shell_move_repository')).toBe(
+      false,
+    )
+    expect(saves).toHaveLength(0)
+  })
   it('reorders tabs within a group and reorders the two-level group row', async () => {
     shell.initialize(state([repo('/a'), repo('/b'), repo('/c')]))
     render()
     drag(element('[data-tab="/c"]'), element('[data-tab="/a"]'))
     await vi.waitFor(() => expect(saves).toHaveLength(1))
     expect(shell.state.tabs.map((item) => item.root)).toEqual(['/c', '/a', '/b'])
+    expect(boundary.call.mock.calls.some(([command]) => command === 'shell_move_repository')).toBe(
+      false,
+    )
     drag(element('[data-group="other"]'), element('[data-group="work"]'))
     await vi.waitFor(() => expect(saves).toHaveLength(2))
     expect(shell.state.groups.map((group) => group.id)).toEqual(['default', 'other', 'work'])

@@ -13,6 +13,7 @@ type Host = {
   common: (key: Key) => string
   groupName: (id: string) => string
   moveTab: (id: string, group: string, before?: string) => Promise<void>
+  reorderTab: (id: string, before?: string) => Promise<void>
   save: (state: Workspace) => Promise<void>
   open: (repo: Repository) => Promise<void>
   closeTab: (id: string) => Promise<void>
@@ -37,13 +38,23 @@ export function renderGroupMenu(
 ) {
   const reorder = (offset: number) => {
     const groups = [...host.state().groups]
-    const from = groups.findIndex((group) => group.id === id),
+    const group = groups.find((item) => item.id === id)
+    if (!group) return
+    const siblings = groups.filter((item) => Boolean(item.pinned) === Boolean(group.pinned))
+    const from = siblings.findIndex((item) => item.id === id),
       to = from + offset
-    if (to < 0 || to >= groups.length) return
-    ;[groups[from], groups[to]] = [groups[to], groups[from]]
+    if (to < 0 || to >= siblings.length) return
+    ;[siblings[from], siblings[to]] = [siblings[to], siblings[from]]
+    let next = 0
+    for (let index = 0; index < groups.length; index++)
+      if (Boolean(groups[index].pinned) === Boolean(group.pinned)) groups[index] = siblings[next++]
     void host.save({ ...host.state(), groups })
   }
   const group = host.state().groups.find((group) => group.id === id)
+  const groupSiblings = host
+    .state()
+    .groups.filter((item) => Boolean(item.pinned) === Boolean(group?.pinned))
+  const groupPosition = groupSiblings.findIndex((item) => item.id === id)
   const projects = host.state().tabs.filter((repo) => repo.groupId === id)
   const tools = (label: RepositoryKey, open: (root: string) => Promise<void>): ShellMenuItem => ({
     label: host.t(label),
@@ -77,11 +88,19 @@ export function renderGroupMenu(
             .groups.map((group) => (group.id === id ? { ...group, pinned: !group.pinned } : group)),
         }),
     },
+    {
+      label: host.t('移到左边'),
+      disabled: groupPosition <= 0,
+      action: () => reorder(-1),
+    },
+    {
+      label: host.t('移到右边'),
+      disabled: groupPosition < 0 || groupPosition >= groupSiblings.length - 1,
+      action: () => reorder(1),
+    },
     { label: host.t('重命名'), action: () => host.editGroup(id) },
     tools('打开项目文件夹', openRepositoryDirectory),
     tools('打开终端', openRepositoryTerminal),
-    { label: host.t('移到左边'), action: () => reorder(-1) },
-    { label: host.t('移到右边'), action: () => reorder(1) },
     ...(id === 'default'
       ? []
       : [
@@ -128,6 +147,20 @@ export function renderRepositoryMenu(repo: Repository, recent: boolean, host: Ho
       void host.moveTab(repo.id, g.id)
     },
   }))
+  const siblings = host
+    .state()
+    .tabs.filter(
+      (tab) => tab.groupId === repo.groupId && Boolean(tab.pinned) === Boolean(repo.pinned),
+    )
+  const position = siblings.findIndex((tab) => tab.id === repo.id)
+  const moveLeft = () => {
+    const beforeId = siblings[position - 1]?.id
+    if (beforeId) void host.reorderTab(repo.id, beforeId)
+  }
+  const moveRight = () => {
+    const beforeId = siblings[position + 2]?.id
+    void host.reorderTab(repo.id, beforeId)
+  }
   const opens: ShellMenuItem[] = [
     ...(recent
       ? [
@@ -181,6 +214,12 @@ export function renderRepositoryMenu(repo: Repository, recent: boolean, host: Ho
                   .state()
                   .recent.map((r) => (r.root === repo.root ? { ...r, pinned: !repo.pinned } : r)),
               }),
+          },
+          { label: host.t('移到左边'), disabled: position <= 0, action: moveLeft },
+          {
+            label: host.t('移到右边'),
+            disabled: position < 0 || position >= siblings.length - 1,
+            action: moveRight,
           },
           separator,
         ]),

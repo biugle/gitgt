@@ -3,6 +3,7 @@ import {
   emptyWorkspace,
   moveRepository,
   normalizeWorkspace,
+  reorderRepository,
   rememberRepository,
   removeGroup,
 } from './workspace'
@@ -48,6 +49,34 @@ describe('repository workspace persistence', () => {
     expect(s.recent.find((t) => t.id === 'a')?.groupId).toBe('work')
     s = removeGroup(s, 'work')
     expect(s.tabs.every((t) => t.groupId === 'default')).toBe(true)
+  })
+  it('reorders a tab within its group without changing group membership or recents', () => {
+    let s = emptyWorkspace()
+    s.groups.push({ id: 'work', name: 'Work' })
+    s = rememberRepository(
+      s,
+      { id: 'a', root: '/a', name: 'A', groupId: 'default', isWorktree: false },
+      1,
+    )
+    s = rememberRepository(
+      s,
+      { id: 'b', root: '/b', name: 'B', groupId: 'default', isWorktree: false },
+      2,
+    )
+    s = rememberRepository(
+      s,
+      { id: 'c', root: '/c', name: 'C', groupId: 'work', isWorktree: false },
+      3,
+    )
+
+    const next = reorderRepository(s, 'b', 'a')
+    expect(next.tabs.map((tab) => tab.id)).toEqual(['b', 'a', 'c'])
+    expect(next.tabs.map((tab) => tab.groupId)).toEqual(['default', 'default', 'work'])
+    expect(next.recent.map((tab) => [tab.id, tab.groupId])).toEqual([
+      ['c', 'work'],
+      ['b', 'default'],
+      ['a', 'default'],
+    ])
   })
   it('does not erase recents when a tab closes, and opening again replaces its timestamp', () => {
     const r = { id: 'a', root: '/a', name: 'A', groupId: 'default', isWorktree: false }

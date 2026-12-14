@@ -27,6 +27,8 @@ export type PickerProps = {
   searchable?: boolean
   /** Keep the active Git reference visible first while preserving the remaining order. */
   selectedFirst?: boolean
+  /** Override the current value color when it represents a not-yet-created reference. */
+  valueClassName?: string
   minMenuWidth?: number
   maxMenuWidth?: number
 }
@@ -46,6 +48,7 @@ export function Picker({
   className,
   searchable = false,
   selectedFirst = false,
+  valueClassName,
   minMenuWidth = 190,
   maxMenuWidth = 240,
 }: PickerProps) {
@@ -122,7 +125,9 @@ export function Picker({
               </span>
             ) : null}
             {label && !hideLabel ? <span className="shrink-0 text-muted">{label}</span> : null}
-            <span className="min-w-0 truncate text-fg">{currentLabel}</span>
+            <span className={`min-w-0 truncate ${valueClassName ?? 'text-fg'}`}>
+              {currentLabel}
+            </span>
             <Icon name="chevron-down" size={10} className="shrink-0 text-muted/70" />
           </>
         )}

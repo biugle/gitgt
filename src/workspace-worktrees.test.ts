@@ -12,13 +12,22 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.resetAllMocks()
 })
-async function setup() {
+async function setup(currentBranch: string | null = 'main') {
   const repo = { id: '/repo', root: '/repo', name: 'repo', groupId: 'default', isWorktree: false }
   let form!: HTMLFormElement
   let submit!: (form: HTMLFormElement) => Promise<unknown>
   const actions: { action: () => void }[] = []
   vi.mocked(nativeCall).mockImplementation(async (command) => {
-    if (command === 'git_worktree_list') return [] as never
+    if (command === 'git_worktree_list')
+      return [
+        {
+          path: '/repo',
+          name: 'repo',
+          branch: currentBranch ?? '',
+          head: 'a'.repeat(40),
+          isMain: true,
+        },
+      ] as never
     if (command === 'git_branches')
       return {
         branches: [
@@ -55,22 +64,55 @@ async function setup() {
   await Promise.resolve()
   return { form, submit, open }
 }
+it('uses a short millisecond timestamp for the default worktree, branch, and folder names', async () => {
+  const { form } = await setup()
+  const name = form.elements.namedItem('name') as HTMLInputElement
+  const branch = form.elements.namedItem('branch') as HTMLInputElement
+  const destination = form.elements.namedItem('destination') as HTMLInputElement
+
+  expect(name.value).toMatch(/^repo_\d{17}$/)
+  expect(branch.value).toMatch(/^main_\d{17}$/)
+  expect(branch.value.slice(-17)).toBe(name.value.slice(-17))
+  expect(destination.value).toBe(`/.gitgt-worktrees/repo/${name.value}`)
+  expect(destination.readOnly).toBe(true)
+})
+it('falls back to a portable worktree branch name when the current branch is missing', async () => {
+  const { form } = await setup(null)
+  const branch = form.elements.namedItem('branch') as HTMLInputElement
+  expect(branch.value).toMatch(/^worktree_\d{17}$/)
+})
+it('blocks nonportable worktree names while keeping the generated path read-only', async () => {
+  const { form } = await setup()
+  const name = form.elements.namedItem('name') as HTMLInputElement
+  const destination = form.elements.namedItem('destination') as HTMLInputElement
+
+  name.value = 'CON'
+  name.dispatchEvent(new Event('input'))
+  expect(name.validity.customError).toBe(true)
+  expect(destination.readOnly).toBe(true)
+
+  name.value = 'safe worktree'
+  name.dispatchEvent(new Event('input'))
+  expect(name.validity.customError).toBe(false)
+  expect(destination.value).toBe('/.gitgt-worktrees/repo/safe worktree')
+})
 it('creates a new branch from an explicit start point and keeps the proposed destination synchronized', async () => {
   const { form, submit } = await setup()
   const name = form.elements.namedItem('name') as HTMLInputElement
   const branch = form.elements.namedItem('branch') as HTMLInputElement
   const base = form.elements.namedItem('base') as HTMLSelectElement
   const destination = form.elements.namedItem('destination') as HTMLInputElement
+  const initialBranch = branch.value
   name.value = 'isolated-work'
   name.dispatchEvent(new Event('input'))
-  expect(branch.value).toBe('isolated-work')
+  expect(branch.value).toBe(initialBranch)
   expect(destination.value).toBe('/.gitgt-worktrees/repo/isolated-work')
   base.value = 'refs/remotes/origin/main'
   await submit(form)
   expect(nativeCall).toHaveBeenLastCalledWith(
     'git_worktree_create',
     expect.objectContaining({
-      branch: 'isolated-work',
+      branch: initialBranch,
       createNewBranch: true,
       base: 'refs/remotes/origin/main',
     }),

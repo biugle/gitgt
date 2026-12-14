@@ -10,6 +10,7 @@ import { useT } from '../i18n'
 import { useBranchPages } from '../lib/useBranchPages'
 import { VirtualList } from './VirtualList'
 import { dismissOnBackdrop } from './dialogBackdrop'
+import { orderBranchesForDisplay } from '../lib/branchOrder'
 
 /** A searchable, cursor-paged branch list. Only scrolling requests subsequent pages. */
 export function BranchMenu({
@@ -18,6 +19,7 @@ export function BranchMenu({
   onClose: close,
   onPick,
   onLocate,
+  worktreeBranches = null,
   actions,
 }: {
   root: string
@@ -25,6 +27,7 @@ export function BranchMenu({
   onClose: () => void
   onPick: (branch: GitBranch) => void
   onLocate?: (branch: GitBranch) => void
+  worktreeBranches?: ReadonlySet<string> | null
   actions: (branch: GitBranch) => MenuItem[]
 }) {
   const t = useT(),
@@ -36,7 +39,10 @@ export function BranchMenu({
   const dialogRef = useRef<HTMLDivElement>(null)
   const pages = useBranchPages(root, query, remoteOnly),
     data = pages.data
-  const shown = data?.branches ?? []
+  const shown = useMemo(
+    () => orderBranchesForDisplay(data?.branches ?? [], data?.current ?? '', worktreeBranches),
+    [data?.branches, data?.current, worktreeBranches],
+  )
   const createName = query.trim()
   const canCreate =
     !remoteOnly &&
@@ -233,6 +239,7 @@ export function BranchMenu({
             return (
               <button
                 data-active={row.index === index}
+                data-branch-ref={`${branch.kind}:${branch.name}`}
                 onMouseEnter={() => setHighlight(keyForBranch(branch))}
                 onClick={() => (onLocate ? onLocate(branch) : pick(branch))}
                 onDoubleClick={() => {
@@ -243,14 +250,18 @@ export function BranchMenu({
                   setContext({ x: event.clientX, y: event.clientY, branch })
                 }}
                 className={`flex h-full w-full items-center gap-2 whitespace-nowrap px-3 text-left ${row.index === index ? 'bg-active' : ''}`}
-                title={`${branch.name}${branch.subject ? '\n' + branch.subject : ''}`}
+                title={`${branch.name}${branch.subject ? '\n' + branch.subject : ''}${branch.kind === 'local' && branch.name !== data?.current && worktreeBranches?.has(branch.name) ? `\n${t('git.repo.usedByWorktree')}` : ''}`}
               >
                 <Icon
                   name="git"
                   size={13}
-                  className={branch.current ? 'shrink-0 text-accent' : 'shrink-0 text-muted'}
+                  className={`shrink-0 ${branch.kind === 'local' && branch.name !== data?.current && worktreeBranches?.has(branch.name) ? 'text-warning' : branch.current ? 'text-accent' : 'text-muted'}`}
                 />
-                <span className="min-w-0 max-w-[40%] truncate text-sm text-fg">{branch.name}</span>
+                <span
+                  className={`min-w-0 max-w-[40%] truncate text-sm text-fg ${branch.name === data?.current ? 'font-semibold' : ''}`}
+                >
+                  {branch.name}
+                </span>
                 <span className="min-w-0 flex-1 truncate text-2xs text-muted">
                   {branch.subject || branch.sha}
                 </span>

@@ -3,6 +3,64 @@ import { escapeHtml as h } from './lib/settings'
 import type { Repository, Workspace } from './lib/workspace'
 import type { RepositoryKey } from './repository-copy'
 import type { PopupAnchor } from './shared/popup'
+
+function worktreeTimestamp(date = new Date()) {
+  const pad = (value: number, width = 2) => String(value).padStart(width, '0')
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}${pad(date.getMilliseconds(), 3)}`
+}
+function worktreePrefix(value: string) {
+  const encoder = new TextEncoder()
+  let prefix = '',
+    characters = 0,
+    bytes = 0
+  for (const original of value) {
+    const character = /[<>:"/\\|?*\u0000-\u001f\u007f-\u009f]/u.test(original) ? '_' : original
+    const size = encoder.encode(character).length
+    if (characters >= 40 || bytes + size > 63) break
+    prefix += character
+    characters++
+    bytes += size
+  }
+  const safePrefix = prefix.replace(/^[ .]+|[ .]+$/gu, '')
+  return !safePrefix || safePrefix === '.' || safePrefix === '..' || safePrefix.startsWith('-')
+    ? 'repository'
+    : safePrefix
+}
+function defaultWorktreeBranch(currentBranch: string | undefined, timestamp: string) {
+  if (!currentBranch) return `worktree_${timestamp}`
+  const candidate = `${currentBranch}_${timestamp}`
+  const encoder = new TextEncoder()
+  return candidate.length <= 200 &&
+    encoder.encode(candidate).length <= 200 &&
+    candidate.split('/').every((part) => encoder.encode(part).length <= 255)
+    ? candidate
+    : `worktree_${timestamp}`
+}
+function isPortableWorktreeName(value: string) {
+  const bytes = new TextEncoder().encode(value).length
+  const reservedStem = value.split('.')[0].trimEnd().toUpperCase()
+  const reserved =
+    ['CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$', 'CLOCK$'].includes(reservedStem) ||
+    /^(COM|LPT)[1-9]$/.test(reservedStem)
+  return (
+    Boolean(value) &&
+    value === value.trim() &&
+    value.length <= 100 &&
+    bytes <= 100 &&
+    !value.startsWith('-') &&
+    value !== '.' &&
+    value !== '..' &&
+    !/[<>:"/\\|?*]/u.test(value) &&
+    !Array.from(value).some((character) => {
+      const code = character.codePointAt(0)!
+      return code <= 0x1f || (code >= 0x7f && code <= 0x9f)
+    }) &&
+    !value.endsWith('.') &&
+    !value.endsWith(' ') &&
+    !reserved
+  )
+}
+
 type Worktree = {
   path: string
   name?: string
@@ -68,7 +126,14 @@ export class Worktrees {
       this.host.menu(
         this.host.t('工作树'),
         [
-          { label: this.host.t('创建工作树'), action: () => this.createWorktree(repo) },
+          {
+            label: this.host.t('创建工作树'),
+            action: () =>
+              this.createWorktree(
+                repo,
+                list.find((worktree) => worktree.path === repo.root)?.branch,
+              ),
+          },
           ...extras.map((w) => ({
             label: `${w.name || w.branch || w.head.slice(0, 8)} · ${w.path}`,
             action: () => void this.openWorktree(repo, w),
@@ -172,17 +237,19 @@ export class Worktrees {
         this.host.error(error)
     }
   }
-  private createWorktree(repo: Repository) {
+  private createWorktree(repo: Repository, currentBranch?: string) {
     const source = repo.parentRoot || repo.root
     const basename = source.split(/[\\/]/).at(-1) || 'repository'
-    const initialName = `${basename.slice(0, 40)}-${crypto.randomUUID()}`
+    const timestamp = worktreeTimestamp()
+    const initialName = `${worktreePrefix(basename)}_${timestamp}`
+    const initialBranch = defaultWorktreeBranch(currentBranch, timestamp)
     const separator = source.includes('\\') ? '\\' : '/'
     const home = `${source.replace(/[\\/][^\\/]+$/, '')}${separator}.gitgt-worktrees${separator}${basename}`
-    let automaticPath = `${home}${separator}${initialName}`,
-      automaticBranch = initialName
+    let automaticPath = `${home}${separator}${initialName}`
+    const nameError = this.host.t('工作树名称无效')
     const form = this.host.show(
       this.host.t('创建工作树'),
-      `<label>${h(this.host.t('工作树名称'))}<input class="text-input" name="name" required maxlength="100" value="${h(initialName)}" autofocus></label><label>${h(this.host.t('创建方式'))}<select name="mode" aria-label="${h(this.host.t('创建方式'))}"><option value="new">${h(this.host.t('创建新分支'))}</option><option value="existing">${h(this.host.t('已有分支方式'))}</option></select></label><label data-new>${h(this.host.t('新分支'))}<input name="branch" class="text-input" required maxlength="200" value="${h(initialName)}"></label><label data-existing hidden>${h(this.host.t('已有本地分支'))}<select name="existing" aria-label="${h(this.host.t('已有本地分支'))}" disabled></select></label><label data-base>${h(this.host.t('基于引用'))}<select name="base" aria-label="${h(this.host.t('基于引用'))}"><option value="HEAD">HEAD</option><option value="__commit">${h(this.host.t('指定提交'))}</option></select></label><label data-commit hidden>SHA<input class="text-input" name="commit" maxlength="64" pattern="[a-fA-F0-9]{7,64}"></label><label>${h(this.host.t('目标路径'))}<input name="destination" class="text-input" required maxlength="4096" value="${h(automaticPath)}"></label><label>${h(this.host.t('移至分组'))}<select name="groupId" aria-label="${h(this.host.t('移至分组'))}">${this.host
+      `<label>${h(this.host.t('工作树名称'))}<input class="text-input" name="name" required maxlength="100" value="${h(initialName)}" autofocus></label><label>${h(this.host.t('创建方式'))}<select name="mode" aria-label="${h(this.host.t('创建方式'))}"><option value="new">${h(this.host.t('创建新分支'))}</option><option value="existing">${h(this.host.t('已有分支方式'))}</option></select></label><label data-new>${h(this.host.t('新分支'))}<input name="branch" class="text-input" required maxlength="200" value="${h(initialBranch)}"></label><label data-existing hidden>${h(this.host.t('已有本地分支'))}<select name="existing" aria-label="${h(this.host.t('已有本地分支'))}" disabled></select></label><label data-base>${h(this.host.t('基于引用'))}<select name="base" aria-label="${h(this.host.t('基于引用'))}"><option value="HEAD">HEAD</option><option value="__commit">${h(this.host.t('指定提交'))}</option></select></label><label data-commit hidden>SHA<input class="text-input" name="commit" maxlength="64" pattern="[a-fA-F0-9]{7,64}"></label><label>${h(this.host.t('目标路径'))}<input name="destination" class="text-input" readonly required maxlength="4096" title="${h(automaticPath)}" value="${h(automaticPath)}"></label><label>${h(this.host.t('移至分组'))}<select name="groupId" aria-label="${h(this.host.t('移至分组'))}">${this.host
         .state()
         .groups.map(
           (group) =>
@@ -223,10 +290,14 @@ export class Worktrees {
       base = form.elements.namedItem('base') as HTMLSelectElement,
       mode = form.elements.namedItem('mode') as HTMLSelectElement,
       existing = form.elements.namedItem('existing') as HTMLSelectElement
+    const validateName = () => {
+      name.setCustomValidity(isPortableWorktreeName(name.value) ? '' : nameError)
+    }
+    validateName()
     name.addEventListener('input', () => {
-      if (branch.value === automaticBranch) branch.value = automaticBranch = name.value
-      if (destination.value === automaticPath)
-        destination.value = automaticPath = `${home}${separator}${name.value}`
+      validateName()
+      destination.value = automaticPath = `${home}${separator}${name.value}`
+      destination.title = automaticPath
     })
     const updateMode = () => {
       const isNew = mode.value === 'new'

@@ -68,6 +68,12 @@ function GitDialogForm({
   const defaultIdentity = info?.effective
   const [mode, setMode] = useState<'default' | 'temporary'>(temporary ? 'temporary' : 'default')
   const branch = 'branch' in dialog ? dialog.branch : null
+  const current = 'current' in dialog ? dialog.current : ''
+  const branchActionNeedsPreflight =
+    (dialog.kind === 'rename' || dialog.kind === 'delete') && branch?.kind === 'local'
+  const [branchWorktreeStatus, setBranchWorktreeStatus] = useState<
+    'checking' | 'available' | 'blocked' | 'failed'
+  >(() => (branchActionNeedsPreflight ? 'checking' : 'available'))
   const tag = dialog.kind === 'deleteTag' ? dialog.tag : null
   const tagDisplayName = tag ? (tag.kind === 'remote' ? `${tag.remote}/${tag.name}` : tag.name) : ''
   const tagPromptTemplate = tag
@@ -116,6 +122,27 @@ function GitDialogForm({
     if (dialog.kind === 'identity') void useGit.getState().loadIdentity(dialog.root, true)
   }, [dialog.kind, dialog.root])
   useEffect(() => {
+    if (!branchActionNeedsPreflight || !branch) return
+    let alive = true
+    setBranchWorktreeStatus('checking')
+    void api
+      .gitWorktreeList(dialog.root)
+      .then((worktrees) => {
+        if (!alive) return
+        const usedElsewhere =
+          branch.name !== current && worktrees.some((worktree) => worktree.branch === branch.name)
+        setBranchWorktreeStatus(usedElsewhere ? 'blocked' : 'available')
+      })
+      .catch((error) => {
+        if (!alive) return
+        setBranchWorktreeStatus('failed')
+        reportGitError(error, dialog.root)
+      })
+    return () => {
+      alive = false
+    }
+  }, [branchActionNeedsPreflight, branch?.name, current, dialog.root])
+  useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (document.querySelector('[data-context-menu]') || useUi.getState().confirmReq) return
@@ -160,7 +187,6 @@ function GitDialogForm({
     clearStash: 'git.clearStash',
     deleteTag: 'git.tags.remove',
   } as const
-  const current = 'current' in dialog ? dialog.current : ''
   const danger =
     ['delete', 'deleteTag', 'forcePush', 'rebase', 'clearStash'].includes(dialog.kind) ||
     (['rename', 'checkoutAs'].includes(dialog.kind) && branch?.kind === 'remote')
@@ -172,10 +198,15 @@ function GitDialogForm({
     (dialog.kind === 'identity'
       ? mode === 'default' || identityValid
       : ['create', 'rename', 'checkoutAs'].includes(dialog.kind)
-        ? Boolean(name.trim()) && (dialog.kind === 'checkoutAs' || name.trim() !== branch?.name)
+        ? Boolean(name.trim()) &&
+          (dialog.kind === 'checkoutAs' || name.trim() !== branch?.name) &&
+          (!branchActionNeedsPreflight || branchWorktreeStatus === 'available')
         : dialog.kind === 'popStash'
           ? Boolean(selected) && !loading
-          : dialog.kind !== 'delete' || !branch?.current)
+          : dialog.kind === 'delete'
+            ? !branch?.current &&
+              (!branchActionNeedsPreflight || branchWorktreeStatus === 'available')
+            : true)
   useEffect(() => {
     if (dialog.kind !== 'popStash') return
     let disposed = false
@@ -398,6 +429,12 @@ function GitDialogForm({
                 >
                   {t('git.currentBranchLabel')} <span className="text-fg">{current}</span>
                 </div>
+              ) : null}
+              {branchActionNeedsPreflight && branchWorktreeStatus === 'checking' ? (
+                <p className="text-xs text-muted">{t('diff.loading')}</p>
+              ) : null}
+              {branchActionNeedsPreflight && branchWorktreeStatus === 'blocked' ? (
+                <p className="text-sm leading-relaxed text-warning">{t('error.git.branchInUse')}</p>
               ) : null}
               {['create', 'rename', 'checkoutAs'].includes(dialog.kind) ? (
                 <>

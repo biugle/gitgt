@@ -42,7 +42,9 @@ File status has staged and unstaged collections, list/tree layouts, selected-fil
 
 Ordinary nonempty commits do not ask for an extra confirmation. An empty or whitespace-only message keeps the Commit action enabled and requires a confirmation; only the confirmed native request passes Git's `--allow-empty-message` option. Continuing an active Git operation still requires its operation message. Existing Amend and Force push confirmations remain in effect.
 
-The after-commit Push checkbox starts enabled and saves an explicit choice in that repository's view preferences. Toggling it off for one repository does not change another. A programmatically enabled, one-operation Force push does not rewrite this preference. In the Push dialog, a local branch without an upstream defaults to tracking the selected remote; an existing upstream is checked only when it belongs to that remote. Changing branch selection does not override a user's Track choice.
+The after-commit Push checkbox starts enabled and saves an explicit choice in that repository's view preferences. Toggling it off for one repository does not change another. A programmatically enabled, one-operation Force push does not rewrite this preference. A checked-out branch without an upstream shows a mixed checkbox until the user explicitly chooses after-commit Push for that branch. Its first push targets the same branch name and sets tracking only after the push succeeds. The remote is selected in this order: `branch.<name>.pushRemote`, `remote.pushDefault`, `origin`, then the sole configured remote; when multiple remotes remain, the user chooses one. A target absent from the local remote-tracking refs appears after the target on the same commit-option row with the target name in the accent color and the parenthetical “created on push” annotation in warning yellow. A failed push leaves the commit in place and does not configure tracking.
+
+In the Push dialog, the checked-out local branch without an upstream is also shown in a mixed state; the Track checkbox starts unchecked and the destination stays empty. Selecting that branch for push opts into tracking and fills the same-name destination. The destination selector can be changed to another known remote branch. Destinations absent from the local remote-tracking refs use a muted dashed “created on push” label; the selector's missing-ref snapshot is local and can lag until Fetch. Existing upstreams are checked only when they belong to the selected remote. Unchecking Track for a no-upstream branch clears its pending destination and returns its row checkbox to mixed while keeping the branch selected; unchecking the branch clears its push selection, Track choice and destination. Other upstream and destination behavior is unchanged.
 
 Global and project-local author settings remain persistent in their corresponding Git config scopes;
 the project's effective identity uses its local value when configured and otherwise falls back to the
@@ -102,7 +104,7 @@ available.
 
 ## Worktrees
 
-Worktree creation uses a validated name with a UUID suffix by default; the name and destination can be edited. A created worktree opens as a tab in the original repository's group unless another group is chosen. Closing its tab unloads the view and leaves the worktree intact.
+Worktree creation defaults the worktree name to `<repository-name>_<yyyyMMddHHmmssSSS>` using local time to millisecond precision. The new branch defaults to `<current-branch>_<timestamp>`; if the current branch is detached or unavailable, use `worktree_<timestamp>`. The generated directory is `<main-parent>/.gitgt-worktrees/<main-name>/<worktree-name>`; its path is read-only and follows edits to the worktree name. Names reject path separators, control characters, Windows-reserved characters/device names, a leading hyphen and trailing dots/spaces on every platform. The native fallback uses the same underscore timestamp format. A created worktree opens as a tab in the original repository's group unless another group is chosen. Closing its tab unloads the view and leaves the worktree intact.
 
 The worktree selector reads Git's current registered worktrees, including ones created externally.
 Existing entries can be reopened; deletion from the list requires a second confirmation. Main, locked,
@@ -240,9 +242,11 @@ the fetch and integration as one Pull operation, including when local and remote
 advanced; ordinary Git conflict and refusal behavior remains authoritative. Actions confirm once,
 execute quietly and expose failure output.
 Push rows choose each local branch's destination from a searchable menu of the selected remote's
-existing branches. The local branch name remains available when it does not yet exist remotely, so
-the ordinary same-name first push remains possible. Changing remotes refreshes each row's upstream
-default.
+known branches. A branch without an upstream starts with its Track box unchecked and an empty
+destination; selecting it for push opts into tracking and fills the same-name destination. If that
+name is not in the local remote-tracking refs, it is displayed as a muted dashed target that will be
+created by the push. The destination remains editable so the user can track another remote branch.
+Changing remotes refreshes each row's upstream default.
 Submodule and subtree lists load only when expanded; registration paths, refs, clean state and heads
 are validated. Submodule init/update/sync/removal and subtree add/configure/pull/push/split/removal use
 the installed Git. Git subtree availability is checked; no tool or hook is installed automatically.
@@ -296,8 +300,9 @@ Images use only side-by-side or latest-result preview, including stashes. Apply 
 checkbox: enabled applies; disabled pops. Interactive rebase supports contiguous multi-selection squash
 with the prior base and expandable grouped commit rows, refusing merge/segment boundaries.
 
-Worktree creation proposes a UUID name, a branch/ref picker and
-`<main-parent>/.gitgt-worktrees/<main-name>/<name>`. Its menu offers repair/prune of registrations and
+Worktree creation proposes a repository-prefixed, millisecond-timestamp name, a current-branch-prefixed
+new branch (or `worktree_<timestamp>` when no current branch is available) and a read-only destination
+under `<main-parent>/.gitgt-worktrees/<main-name>/<name>`. Its menu offers repair/prune of registrations and
 retains its parent while a nested context menu is open. Closing waits for writes before revoking a grant;
 switching projects releases obsolete reads and remains available during operations. Project deletion
 confirms separately, defaults to removing records only and optionally deletes the local folder, with
@@ -666,6 +671,24 @@ matching remote tags in the confirmation; remote tag rows remain explicit remote
 browser puts Clear all stashes in its header. Opening it from a sidebar stash row selects that row;
 other entry points select the first available stash. Apply is disabled when the list is empty. Apply
 previous stash stays at the footer's left edge.
+
+The Branch dialog appends warning-colored `(only local)` to local branches without an upstream and
+`(used by worktree)` to branches checked out in another registered worktree; both tags appear when
+both conditions apply. Those branch rows cannot be selected for deletion, and force delete does not
+override the restriction. Opening or refreshing the dialog reloads worktree occupancy. Checkout,
+rename, delete, creating a worktree from an existing branch and Git Flow finish recheck occupancy in
+the native command before changing refs or worktrees and report the localized branch-in-use reason.
+Branch lists keep the checked-out branch first, local branches used by another worktree next, then
+other local branches; remote refs follow local refs. This order applies to the Branch dialog's All
+and Local filters, the sidebar and the Branch search popup. The sidebar and search popup use a small
+yellow Git-branch icon for worktree occupancy; it is a visual cue and does not change branch actions.
+The current project branch name uses the primary foreground and semibold text in the All branches,
+Branch search and Push dialogs.
+Batch deletion preflights every selected local branch before removing any ref, so a worktree conflict
+cannot leave an avoidable partial deletion. Bulk branch cleanup already excludes registered worktree
+branches, and Reset Return already checks its selected branch against the live worktree list.
+Merge/rebase from a source branch and pushing that branch read its ref without moving its worktree and
+remain available.
 
 The All branches sidebar heading has one right-click action: Delete other local branches. It reuses
 the existing cleanup preview, protected-ref inventory, merged-only default and explicit unmerged

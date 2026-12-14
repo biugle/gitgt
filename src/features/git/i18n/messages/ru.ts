@@ -169,7 +169,10 @@ export const ru: Record<string, string> = {
   'error.git.currentBranchCannotDelete': 'Нельзя удалить текущую ветку',
   'error.git.branchDirty':
     'Сохраните изменения и создайте коммит или stash перед слиянием или перебазированием',
-  'error.git.branchInUse': 'Эта ветка открыта в другом worktree и не может быть обновлена здесь.',
+  'error.git.branchInUse':
+    'Эта ветка уже открыта в worktree: её нельзя изменить или открыть в другом worktree.',
+  'error.git.batchDeleteBranchInUse':
+    'Пакетное удаление остановлено: ветка {branch} открыта в другом worktree. Ни одна ветка не удалена.',
   'error.git.pullDirty':
     'Перед обновлением текущей ветки создайте коммит или сохраните изменения в stash.',
   'error.git.pullNotFastForward':
@@ -529,11 +532,18 @@ export const ru: Record<string, string> = {
   'git.repo.localBranch': 'Локальная ветка',
   'git.repo.remoteBranch': 'Удалённая ветка',
   'git.repo.typeLocal': 'Локальная',
+  'git.repo.onlyLocal': '(только локальная)',
+  'git.repo.usedByWorktree': '(используется в worktree)',
   'git.repo.typeRemote': 'Удалённая',
   'git.repo.type': 'Тип',
   'git.repo.track': 'Отслеживать',
   'git.repo.trackBranch': 'Настроить отслеживание для {branch}',
   'git.repo.destination': 'Удалённое назначение для {branch}',
+  'git.repo.newRemoteBranch': '{branch} (создаётся при отправке)',
+  'git.repo.firstPushTrack': 'Отправить {branch} и настроить upstream',
+  'git.repo.firstPushRemote': 'Удалённый репозиторий для первой отправки',
+  'git.repo.firstPushTarget': 'Цель отправки: {target}',
+  'git.repo.firstPushWillCreate': '{target} будет создана при отправке',
   'git.repo.pushTags': 'Отправить все теги',
   'git.repo.forceDelete': 'Принудительно удалить неслитые локальные ветки',
   'git.repo.deleteConfirm': 'Удалить выбранные ветки ({count})?\n{names}',

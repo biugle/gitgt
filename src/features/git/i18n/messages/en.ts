@@ -168,7 +168,10 @@ export const en: Record<string, string> = {
   'error.git.tagSyncChanged': 'Local or remote tags changed. Review the tag sync again.',
   'error.git.currentBranchCannotDelete': 'Cannot delete the current branch',
   'error.git.branchDirty': 'Save and commit or stash changes before merging or rebasing',
-  'error.git.branchInUse': 'This branch is checked out in another worktree.',
+  'error.git.branchInUse':
+    'This branch is already checked out in a worktree and cannot be changed or checked out elsewhere.',
+  'error.git.batchDeleteBranchInUse':
+    'Batch deletion stopped: {branch} is checked out in another worktree. No branches were deleted.',
   'error.git.pullDirty':
     'Commit or stash working-tree changes before pulling into this checked-out branch.',
   'error.git.pullNotFastForward':
@@ -524,11 +527,18 @@ export const en: Record<string, string> = {
   'git.repo.localBranch': 'Local branch',
   'git.repo.remoteBranch': 'Remote branch',
   'git.repo.typeLocal': 'Local',
+  'git.repo.onlyLocal': '(only local)',
+  'git.repo.usedByWorktree': '(used by worktree)',
   'git.repo.typeRemote': 'Remote',
   'git.repo.type': 'Type',
   'git.repo.track': 'Track',
   'git.repo.trackBranch': 'Set tracking for {branch}',
   'git.repo.destination': 'Remote destination for {branch}',
+  'git.repo.newRemoteBranch': '{branch} (new on remote)',
+  'git.repo.firstPushTrack': 'Push {branch} and set its upstream',
+  'git.repo.firstPushRemote': 'Remote for first push',
+  'git.repo.firstPushTarget': 'Push target: {target}',
+  'git.repo.firstPushWillCreate': 'Will create {target} on push',
   'git.repo.pushTags': 'Push all tags',
   'git.repo.forceDelete': 'Force delete unmerged local branches',
   'git.repo.deleteConfirm': 'Delete {count} selected branch(es)?\n{names}',

@@ -85,6 +85,11 @@ window controls. Repository groups occupy the first row and repository tabs the 
 releases its Git view; it leaves the worktree on disk. File state is a dedicated staging/diff/commit
 surface, and history is a separate graph/filter/details surface.
 
+Group drops change group membership; tab drops reorder within the same group. Keep those targets and
+updates separate so ordinary tab sorting never calls the move-to-group action. Group menus place Pin to
+left before Move left/Move right. Project tab menus place Move left/Move right directly below Pin to
+left; those actions stay within the current group and pinned/unpinned strip.
+
 Welcome places repository creation/opening, recent repositories and project groups in the workspace.
 Settings use a compact left navigation and a scrolling content column. Appearance presents mode pills,
 day/night palette slots, grouped swatch choices and distinct code/UI typography previews. Controls
@@ -337,8 +342,11 @@ the same contextual action on right-click; actual tab, group and button targets 
 
 Typed input/textarea values use the primary theme foreground and medium weight independently of
 secondary parent labels and native placeholder text. Commit message
-textareas have fixed dimensions and no native resize handle. Push-after-commit target text is
-semibold/accent, or danger for one-shot force push. Branch/tag remote-delete and force-delete choices
+textareas have fixed dimensions and no native resize handle. Existing Push-after-commit targets remain
+semibold/accent, or danger for one-shot force push. A missing first-push target name uses the accent
+color and its parenthetical “created on push” annotation uses warning yellow on the same row.
+Branch/tag
+remote-delete and force-delete choices
 use danger-colored labels; ordinary push-tag choices retain normal text.
 Linked worktree tabs have dashed frames and unchanged project-name text; their toolbar omits Worktree.
 Worktree creation selects fill their field row. Searches retain focus through loading.
@@ -353,7 +361,7 @@ Prefer one scrolling owner in the same direction, especially sidebar lists. Virt
 
 History descriptions reserve at least 10% of their column for the ellipsized commit subject; references use the remaining space first. This replaces the earlier fixed 30-character reservation. Keep HEAD/local/remote/tag priority, collect tags and extreme branch overflow into separate +N controls, and never expand the column. Empty history searches show only saved-search access; Clear appears after input, with reserved input padding updated to the actual number of buttons.
 
-Tab/group drops use the hovered target's left/right half to insert before/after it. Left-to-right movement must reach the position after the target, including the final tab; exclude the dragged item when finding the successor. Preserve pin state and the pinned/unpinned strips, group membership, current view, native ghost and dashed placeholder.
+Tab/group drops use the hovered target's left/right half to insert before/after it. Left-to-right movement must reach the position after the target, including the final tab; exclude the dragged item when finding the successor. A same-group tab drop reorders the tab without invoking group movement; only a group-row drop changes group membership. Preserve pin state and the pinned/unpinned strips, group membership, current view, native ghost and dashed placeholder.
 
 History toolbar places Locate current branch (Locate HEAD when detached) immediately after the search field. Explicit jumps/top use browser-native smooth scrolling, while system/application reduced motion and viewport restoration use instant movement. Select the destination immediately, retain virtual rows, avoid loading intermediate pages for animation, and suppress paging caused by programmatic scroll until scroll end or actual user scrolling. At the top of a noninitial page, load and prepend the preceding page while restoring the visible commit and pixel offset; the bounded page window drops only the far edge. Return-to-top reads page zero directly with current filters. Fresh Git status follows the current HEAD when its branch, SHA or upstream ahead/behind counts change, independent of the operation name. Complete branch/tag +N text is reserved before labels; if actual font/border widths still overflow, hide another trailing label rather than clip a counter.
 
@@ -415,9 +423,20 @@ repository entrypoints and state-aware Git operations. Move to group is a nested
 flat actions. Empty groups disable folder/terminal actions; multi-project groups offer project submenus.
 
 Push rows and header share column tracks; tracking checkboxes are centered beneath their header.
+An untracked checked-out branch uses an indeterminate row checkbox until first-push tracking is
+explicitly selected. Missing remote destinations remain empty until selection, then use muted italic
+text and a dashed border with a “created on push” label; known remote refs keep their normal style.
+Unchecking an untracked branch clears its pending tracking choice and destination; unchecking Track
+also clears that virtual destination while leaving the selected branch in its indeterminate state.
 Branch/tag browser single clicks locate without dismissal; selection checkboxes remain independent.
 All-branches and tag dialogs have a top-right Close; refresh precedes filtering/search, and list-level
 checkboxes align with the corresponding list edge. Reference filters use short All/Local/Remote labels.
-Remote Type cells add `source.Remote` only when multiple remotes are configured. Destructive branch/tag
-choices use danger-colored text; cleanup uses red menu/control text and one explicit preview
+Remote Type cells add `source.Remote` only when multiple remotes are configured. Branch dialog rows append
+warning-colored parenthetical status tags after the name for local-only branches and branches used by
+another worktree. A branch used by another worktree cannot be selected for deletion, including force delete.
+Branch lists show the current branch first, then worktree-used local branches, remaining local branches,
+and finally remote branches. A small yellow Git-branch icon marks worktree-used branches in the sidebar
+and Branch search popup without changing their actions. The current project branch name uses the primary
+foreground and semibold text in the All branches dialog, Branch search popup and Push dialog.
+Destructive branch/tag actions and list-level choices use danger-colored text; cleanup uses red menu/control text and one explicit preview
 confirmation; unmerged branch inclusion is a separate choice.

@@ -338,16 +338,30 @@ pub(super) fn finish(
     if pending.config != state.config || tip(root, &pending.branch)? != pending.sha {
         return Err(AppError::c("git.flowSourceChanged"));
     }
-    let path = plan_path(root)?;
-    crate::paths::write_atomic(
-        &path,
-        &serde_json::to_vec(&pending).map_err(|_| AppError::c("git.flowInvalidState"))?,
-    )?;
     let targets: Vec<&str> = if pending.kind == "feature" {
         vec![&pending.config.development]
     } else {
         vec![&pending.config.production, &pending.config.development]
     };
+    let root_text = root.to_string_lossy();
+    for target in &targets {
+        if !merged(root, &pending.sha, target)?
+            && super::git_ui::branch_is_checked_out_elsewhere(&root_text, target)?
+        {
+            return Err(AppError::c("git.branchInUse"));
+        }
+    }
+    if super::git_ui::branch_is_checked_out_elsewhere(&root_text, &pending.config.development)?
+        || (pending.delete_branch
+            && super::git_ui::branch_is_checked_out_elsewhere(&root_text, &pending.branch)?)
+    {
+        return Err(AppError::c("git.branchInUse"));
+    }
+    let path = plan_path(root)?;
+    crate::paths::write_atomic(
+        &path,
+        &serde_json::to_vec(&pending).map_err(|_| AppError::c("git.flowInvalidState"))?,
+    )?;
     for target in targets {
         if !merged(root, &pending.sha, target)? {
             run(root, &["checkout", target])?;
@@ -535,5 +549,33 @@ mod tests {
             std::fs::read_to_string(repo.root.join("file")).unwrap(),
             "manual result\n"
         );
+    }
+
+    #[test]
+    fn refuses_to_finish_when_a_flow_target_is_checked_out_in_another_worktree() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("base", "base\n");
+        repo.commit("Base");
+        initialize(&repo.root, config()).unwrap();
+        start(&repo.root, "feature", "guard").unwrap();
+        let linked = repo
+            .root
+            .parent()
+            .unwrap()
+            .join(format!("gitgt-flow-{}", uuid::Uuid::new_v4()));
+        repo.git(&["worktree", "add", linked.to_str().unwrap(), "develop"]);
+
+        assert_eq!(
+            finish(&repo.root, "feature/guard", "feature", None, true)
+                .unwrap_err()
+                .code,
+            "git.branchInUse"
+        );
+        assert_eq!(
+            repo.git(&["branch", "--show-current"]).trim(),
+            "feature/guard"
+        );
+        assert!(info(&repo.root, None).unwrap().pending.is_none());
+        repo.git(&["worktree", "remove", linked.to_str().unwrap()]);
     }
 }

@@ -10,6 +10,66 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-14 v0.1.11 release source gate
+
+After preparing version 0.1.11, `pnpm verify` passed formatting, i18n (five catalogs, eight
+languages, 1,135 source entries), both TypeScript projects, 103 frontend suites / 435 tests, 44
+script tests, runtime contracts, Rust formatting/check and 228 native tests; six opt-in native
+acceptance tests remained ignored. Desktop and website builds passed their configured budgets.
+Desktop startup JS/CSS gzip measured 37,759 / 39,936 bytes and total runtime JS/CSS 442,169 /
+524,288 bytes. Website JS/CSS gzip measured 44,495 / 49,152 bytes and screenshots 484,630 /
+1,048,576 bytes. Vite reported the existing large lazy chunk and native-config compatibility advisories.
+The timestamp regression test was renamed to satisfy Rust naming style and passed again individually.
+
+Regression coverage includes mixed first-push intent, same-name virtual destination styling in the
+accent color with a warning-yellow creation annotation, cancellation synchronization, current-branch
+emphasis across branch and Push dialogs, worktree timestamp/name validation, occupied-branch guards,
+branch ordering and independent project-tab sorting/group drops. UI review and Knip were skipped at
+the user's explicit request. Native GUI, installers, signed upgrades and the release workflow have
+not yet been accepted by their target environments.
+
+### 2026-12-14 first-push and worktree branch-guard source gate
+
+The `pnpm check` stage passed formatting, i18n (five catalogs, eight languages, 1,133 source
+entries), both TypeScript projects, 101 frontend suites / 423 tests, 44 script tests and runtime
+contracts. The first composite `pnpm verify` run stopped at Rust formatting because the new regression
+tests needed rustfmt. After formatting, `pnpm check:rust`, `pnpm test:rust` (224 passed, six existing
+opt-in acceptance tests ignored), `pnpm build` and `pnpm site:build` passed in sequence. The top-level
+command was not rerun because its earlier frontend stages had already passed and the correction only
+changed Rust formatting/test code.
+
+Desktop production startup JS/CSS gzip measured 37,570 / 39,936 bytes and total runtime JS/CSS
+439,648 / 524,288 bytes. Website JS/CSS gzip measured 44,495 / 49,152 bytes and screenshots
+484,630 / 1,048,576 bytes. Vite's native-config compatibility notice remains non-blocking under the
+configured budgets.
+
+Frontend regressions cover an untracked current branch's mixed after-commit Push control, muted
+same-name remote target, tracking on first opt-in, Push-dialog unchecking and manually selected
+destinations. Branch-dialog regressions cover yellow local-only/worktree suffixes, disabled deletion
+even with Force, and a muted “new on remote” destination. Native tests cover branch checkout from
+the files and history entry points, rename, forced single/batch deletion, preflight of all batch
+targets before mutation, existing-branch worktree creation and Git Flow finish. Existing cleanup and
+Reset Return protections were also reviewed. The optimized macOS Dev app was rebuilt with pinned
+pnpm 10.20.0, the previous process was quit, and the new workspace app bundle was launched and
+confirmed running. GUI interaction acceptance remains with the user; no GUI behavior is claimed as
+tested by this source gate.
+
+### 2026-12-14 branch ordering and project-tab drag follow-up
+
+The follow-up passed `pnpm format:check`, i18n (five catalogs, eight languages, 1,134 source entries),
+TypeScript for both projects, all 103 frontend suites / 430 tests, and 44 script tests. Rust formatting
+and `cargo check` passed; Rust tests passed 224 tests with six opt-in environment tests ignored. The
+development desktop app was rebuilt and relaunched from the workspace bundle after removing `dist/`
+and the unused DMG output.
+
+Regression coverage verifies current/worktree/other/remote branch ordering, the yellow occupancy icon
+in the sidebar and Branch search popup, and worktree suffixes plus delete protection in the Branch
+dialog. Workspace coverage distinguishes same-group tab reordering from moving a tab into a group,
+ignores cross-group project-tab targets even when the rendered target is stale, ignores a stale group
+drop target, and verifies the new Move left/Move right menu actions. The focused workspace/drop suites
+passed all 35 tests after the follow-up. Manual GUI acceptance remains pending; the running Dev app is
+ready for review.
+
 ### 2026-12-14 v0.1.10 recovery and graph-color source gate
 
 `pnpm check:ai` passed. The complete sequential `pnpm verify` gate passed formatting, i18n (five

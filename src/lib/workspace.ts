@@ -144,6 +144,11 @@ export function moveRepository(
     recent: state.recent.map((r) => (r.root === repo.root ? { ...r, groupId } : r)),
   }
 }
+/** Reorder an open project tab without changing its group. */
+export function reorderRepository(state: Workspace, id: string, beforeId?: string): Workspace {
+  const repo = state.tabs.find((tab) => tab.id === id)
+  return repo ? moveRepository(state, id, repo.groupId, beforeId) : state
+}
 export function removeGroup(state: Workspace, id: string): Workspace {
   if (id === 'default') return state
   return {

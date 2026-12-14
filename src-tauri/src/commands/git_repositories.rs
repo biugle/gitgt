@@ -13,6 +13,7 @@ use std::{
     collections::VecDeque,
     io::Read,
     path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, State, Window};
 use tauri_plugin_dialog::DialogExt;
@@ -23,6 +24,37 @@ pub struct RepositoryInfo {
     pub root: String,
     pub name: String,
     pub is_worktree: bool,
+}
+fn worktree_timestamp_from_millis(unix_millis: u128) -> String {
+    let unix_seconds = (unix_millis / 1_000) as i64;
+    let days = unix_seconds.div_euclid(86_400);
+    let seconds_of_day = unix_seconds.rem_euclid(86_400);
+
+    // Convert days since the Unix epoch to a Gregorian calendar date.
+    let shifted_days = days + 719_468;
+    let era = shifted_days.div_euclid(146_097);
+    let day_of_era = shifted_days - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = month_prime + if month_prime < 10 { 3 } else { -9 };
+    let year = year + if month <= 2 { 1 } else { 0 };
+    let hour = seconds_of_day / 3_600;
+    let minute = seconds_of_day % 3_600 / 60;
+    let second = seconds_of_day % 60;
+    let millis = unix_millis % 1_000;
+
+    format!("{year:04}{month:02}{day:02}{hour:02}{minute:02}{second:02}{millis:03}")
+}
+fn worktree_timestamp() -> String {
+    let unix_millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    worktree_timestamp_from_millis(unix_millis)
 }
 fn repository_info(path: &Path) -> AppResult<RepositoryInfo> {
     let canonical = paths::canon(path).map_err(|e| AppError::io(path, e))?;
@@ -113,6 +145,49 @@ fn valid_name(name: &str) -> AppResult<()> {
         return Err(AppError::c("git.invalidQuery"));
     }
     Ok(())
+}
+fn valid_worktree_name(name: &str) -> AppResult<()> {
+    valid_name(name)?;
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or(name)
+        .trim_end()
+        .to_ascii_uppercase();
+    let reserved = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" | "CLOCK$"
+    ) || ((stem.starts_with("COM") || stem.starts_with("LPT"))
+        && stem.len() == 4
+        && matches!(stem.as_bytes()[3], b'1'..=b'9'));
+    if name.len() > 100
+        || name.trim() != name
+        || name.chars().any(char::is_control)
+        || name.contains([':', '*', '?', '"', '<', '>', '|'])
+        || name.ends_with('.')
+        || name.ends_with(' ')
+        || reserved
+    {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    Ok(())
+}
+fn default_worktree_branch(root: &str, timestamp: &str) -> String {
+    let current = git::run_text_with_timeout(root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+        .ok()
+        .filter(|(ok, _)| *ok)
+        .map(|(_, branch)| branch.trim().to_owned())
+        .filter(|branch| !branch.is_empty());
+    let candidate = current.map(|branch| format!("{branch}_{timestamp}"));
+    if let Some(branch) = candidate.filter(|branch| {
+        branch.len() <= 200
+            && git::run_text_with_timeout(root, &["check-ref-format", "--branch", branch])
+                .is_ok_and(|(ok, _)| ok)
+    }) {
+        branch
+    } else {
+        format!("worktree_{timestamp}")
+    }
 }
 fn new_destination(raw: &str) -> AppResult<PathBuf> {
     plan_destination(raw, false)
@@ -606,31 +681,37 @@ fn create_worktree_mode(
 ) -> AppResult<GitWorktree> {
     let root_string = root.to_string_lossy();
     git::require_work_repo(&root_string)?;
+    let timestamp = worktree_timestamp();
     let name = name
         .filter(|name| !name.trim().is_empty())
         .unwrap_or_else(|| {
             let source = root.file_name().unwrap_or_default().to_string_lossy();
             let mut prefix = String::new();
+            let mut characters = 0;
             for character in source.chars() {
-                if prefix.len() + character.len_utf8() > 63 {
+                let character = if character.is_control() || "<>:\"/\\|?*".contains(character) {
+                    '_'
+                } else {
+                    character
+                };
+                if characters >= 40 || prefix.len() + character.len_utf8() > 63 {
                     break;
                 }
                 prefix.push(character);
+                characters += 1;
             }
-            format!("{prefix}-{}", uuid::Uuid::new_v4())
+            let prefix = prefix.trim_matches(|character| character == '.' || character == ' ');
+            let prefix = if prefix.is_empty() || prefix.starts_with('-') {
+                "repository"
+            } else {
+                prefix
+            };
+            format!("{prefix}_{timestamp}")
         });
-    valid_name(&name)?;
+    valid_worktree_name(&name)?;
     let branch = branch
         .filter(|branch| !branch.is_empty())
-        .unwrap_or_else(|| {
-            if git::run_text_with_timeout(&root_string, &["check-ref-format", "--branch", &name])
-                .is_ok_and(|(ok, _)| ok)
-            {
-                name.clone()
-            } else {
-                format!("worktree-{}", uuid::Uuid::new_v4())
-            }
-        });
+        .unwrap_or_else(|| default_worktree_branch(&root_string, &timestamp));
     let (ok, text) =
         git::run_text_with_timeout(&root_string, &["check-ref-format", "--branch", &branch])?;
     if !ok {
@@ -646,6 +727,9 @@ fn create_worktree_mode(
     }
     if create_new_branch == Some(false) && !exists {
         return Err(AppError::c("git.graphChanged"));
+    }
+    if exists && super::git_ui::branch_is_checked_out(&root_string, &branch)? {
+        return Err(AppError::c("git.branchInUse"));
     }
     // Existing branches keep their own tip; the start point is only relevant to a new branch.
     let resolved = if exists {
@@ -984,6 +1068,58 @@ pub(super) fn resolve_conflict_region(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn worktree_timestamps_follow_millisecond_format() {
+        assert_eq!(
+            worktree_timestamp_from_millis(1_709_210_096_789),
+            "20240229123456789"
+        );
+        assert_eq!(worktree_timestamp_from_millis(0), "19700101000000000");
+    }
+    #[test]
+    fn default_worktree_name_and_branch_share_an_underscore_timestamp() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("file", "base\n");
+        repo.commit("base");
+        let root = repo.root.to_string_lossy().into_owned();
+        let current_branch =
+            git::run_text_with_timeout(&root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+                .unwrap()
+                .1
+                .trim()
+                .to_owned();
+
+        let tree = create_worktree_mode(&repo.root, None, None, None, None, None).unwrap();
+        let suffix = tree.name.rsplit('_').next().unwrap_or_default();
+        assert_eq!(suffix.len(), 17);
+        assert!(suffix.bytes().all(|byte| byte.is_ascii_digit()));
+        assert_eq!(tree.branch, format!("{current_branch}_{suffix}"));
+        assert!(Path::new(&tree.path).ends_with(&tree.name));
+        repo.git(&["worktree", "remove", &tree.path]);
+    }
+    #[test]
+    fn worktree_names_reject_nonportable_path_components() {
+        for name in [
+            "../bad", "bad/name", "bad:name", "bad.", "bad ", "CON", "Lpt1.txt",
+        ] {
+            assert!(valid_worktree_name(name).is_err(), "accepted {name:?}");
+        }
+        assert!(valid_worktree_name("feature_20261214123456789").is_ok());
+        assert!(valid_worktree_name("修复_20261214123456789").is_ok());
+    }
+    #[test]
+    fn detached_worktree_branch_default_uses_the_generic_timestamp_name() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("file", "base\n");
+        repo.commit("base");
+        repo.git(&["checkout", "--detach"]);
+
+        let root = repo.root.to_string_lossy().into_owned();
+        assert_eq!(
+            default_worktree_branch(&root, "20261214123456789"),
+            "worktree_20261214123456789"
+        );
+    }
     #[test]
     fn explicit_worktree_modes_keep_branch_tips_and_refuse_implicit_reuse_or_force() {
         let repo = super::super::git_test_repo::TestRepo::new();

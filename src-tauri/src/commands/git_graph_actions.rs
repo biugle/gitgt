@@ -261,6 +261,9 @@ fn checkout_args(root: &str, sha: &str, name: Option<&str>) -> AppResult<Vec<Str
         {
             return Err(AppError::c("git.graphChanged"));
         }
+        if super::git_ui::branch_is_checked_out_elsewhere(root, name)? {
+            return Err(AppError::c("git.branchInUse"));
+        }
         Ok(strings(&["switch", "--", name]))
     } else {
         Ok(strings(&["switch", "--detach", sha]))
@@ -1305,6 +1308,29 @@ mod tests {
         assert!(branch(repo.path()).is_err());
         assert!(history_branch_args(repo.path(), &base, "--bad", true).is_err());
     }
+
+    #[test]
+    fn history_checkout_rejects_a_branch_checked_out_in_a_linked_worktree() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("base", "base\n");
+        let sha = repo.commit("base");
+        repo.git(&["branch", "occupied"]);
+        let linked = repo
+            .root
+            .parent()
+            .unwrap()
+            .join(format!("gitgt-history-checkout-{}", uuid::Uuid::new_v4()));
+        repo.git(&["worktree", "add", linked.to_str().unwrap(), "occupied"]);
+
+        assert_eq!(
+            checkout_args(repo.path(), &sha, Some("occupied"))
+                .unwrap_err()
+                .code,
+            "git.branchInUse"
+        );
+        repo.git(&["worktree", "remove", linked.to_str().unwrap()]);
+    }
+
     #[test]
     fn reset_primary_aborts_conflicts_discards_tracked_changes_and_keeps_untracked() {
         let repo = super::super::git_test_repo::TestRepo::new();

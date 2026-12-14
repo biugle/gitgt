@@ -3307,6 +3307,9 @@ fn checkout_branch(root_str: &str, branch: &str, kind: &str) -> AppResult<String
             &["rev-parse", "--verify", &format!("refs/heads/{local}")],
         )?;
         let (ok, text) = if exists {
+            if super::git_ui::branch_is_checked_out_elsewhere(root_str, local)? {
+                return Err(AppError::c("git.branchInUse"));
+            }
             mutation_text(&root_str, &["checkout", local])?
         } else {
             mutation_text(&root_str, &["checkout", "-t", name])?
@@ -3317,6 +3320,9 @@ fn checkout_branch(root_str: &str, branch: &str, kind: &str) -> AppResult<String
         return Ok(text.trim().to_string());
     }
 
+    if super::git_ui::branch_is_checked_out_elsewhere(root_str, name)? {
+        return Err(AppError::c("git.branchInUse"));
+    }
     let (ok, text) = mutation_text(&root_str, &["checkout", name])?;
     if !ok {
         return Err(AppError::new(text.trim().to_string()));
@@ -3583,6 +3589,31 @@ mod tests {
         repo.write("renamed.txt", "uncommitted\n");
         assert!(super::checkout_branch(repo.path(), "main", "local").is_err());
         assert_eq!(read_status(&repo.root).unwrap().branch, "feature");
+    }
+
+    #[test]
+    fn checkout_rejects_a_branch_checked_out_in_a_linked_worktree() {
+        use super::super::git_test_repo::TestRepo;
+
+        let repo = TestRepo::new();
+        repo.write("base", "base\n");
+        repo.commit("base");
+        repo.git(&["branch", "occupied"]);
+        let linked = repo
+            .root
+            .parent()
+            .unwrap()
+            .join(format!("gitgt-checkout-{}", uuid::Uuid::new_v4()));
+        repo.git(&["worktree", "add", linked.to_str().unwrap(), "occupied"]);
+
+        assert_eq!(
+            super::checkout_branch(repo.path(), "occupied", "local")
+                .unwrap_err()
+                .code,
+            "git.branchInUse"
+        );
+        assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "main");
+        repo.git(&["worktree", "remove", linked.to_str().unwrap()]);
     }
 
     #[test]

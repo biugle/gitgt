@@ -9,7 +9,7 @@ export function Checkbox({
   showTip = false,
   onChange,
 }: {
-  checked: boolean
+  checked: boolean | 'mixed'
   label: string
   disabled?: boolean
   showTip?: boolean
@@ -25,8 +25,11 @@ export function Checkbox({
     >
       <input
         type="checkbox"
-        checked={checked}
-        aria-checked={checked}
+        checked={checked === true}
+        ref={(input) => {
+          if (input) input.indeterminate = checked === 'mixed'
+        }}
+        aria-checked={checked === 'mixed' ? 'mixed' : checked}
         aria-label={label}
         data-tip={showTip ? label : undefined}
         disabled={disabled}
@@ -34,7 +37,12 @@ export function Checkbox({
           if (!disabled) onChange(event.target.checked)
         }}
       />
-      <Icon name="check" size={12} strokeWidth={2.5} className="checkbox-mark" />
+      <Icon
+        name={checked === 'mixed' ? 'minus' : 'check'}
+        size={12}
+        strokeWidth={2.5}
+        className="checkbox-mark"
+      />
     </span>
   )
 }

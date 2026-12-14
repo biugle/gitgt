@@ -166,7 +166,9 @@ export const ko: Record<string, string> = {
   'error.git.currentBranchCannotDelete': '현재 브랜치를 삭제할 수 없습니다',
   'error.git.branchDirty': '병합 또는 리베이스 전에 저장하고 커밋하거나 stash 하세요',
   'error.git.branchInUse':
-    '이 브랜치는 다른 worktree에서 체크아웃되어 있어 여기서 업데이트할 수 없습니다.',
+    '이 브랜치는 이미 worktree에서 체크아웃되어 있어 변경하거나 다른 worktree에서 체크아웃할 수 없습니다.',
+  'error.git.batchDeleteBranchInUse':
+    '일괄 삭제를 중단했습니다. {branch} 브랜치가 다른 worktree에서 체크아웃되어 있습니다. 브랜치는 삭제되지 않았습니다.',
   'error.git.pullDirty':
     '현재 체크아웃된 브랜치를 가져오기 전에 작업 트리 변경 사항을 커밋하거나 stash 하세요.',
   'error.git.pullNotFastForward':
@@ -518,11 +520,18 @@ export const ko: Record<string, string> = {
   'git.repo.localBranch': '로컬 브랜치',
   'git.repo.remoteBranch': '원격 브랜치',
   'git.repo.typeLocal': '로컬',
+  'git.repo.onlyLocal': '(로컬에만 있음)',
+  'git.repo.usedByWorktree': '(worktree에서 사용 중)',
   'git.repo.typeRemote': '원격',
   'git.repo.type': '유형',
   'git.repo.track': '추적',
   'git.repo.trackBranch': '{branch} 추적 설정',
   'git.repo.destination': '{branch}의 원격 대상',
+  'git.repo.newRemoteBranch': '{branch} (푸시할 때 원격에 생성)',
+  'git.repo.firstPushTrack': '{branch} 푸시 및 upstream 설정',
+  'git.repo.firstPushRemote': '첫 푸시 원격',
+  'git.repo.firstPushTarget': '푸시 대상: {target}',
+  'git.repo.firstPushWillCreate': '푸시할 때 {target} 생성',
   'git.repo.pushTags': '모든 태그 푸시',
   'git.repo.forceDelete': '병합되지 않은 로컬 브랜치 강제 삭제',
   'git.repo.deleteConfirm': '선택한 브랜치 {count}개를 삭제할까요?\n{names}',

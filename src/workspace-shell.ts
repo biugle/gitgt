@@ -5,6 +5,7 @@ import {
   emptyWorkspace,
   moveRepository,
   normalizeWorkspace,
+  reorderRepository,
   rememberRepository,
   type Repository,
   type Workspace,
@@ -140,6 +141,10 @@ export class WorkspaceShell {
       if (repo.root === this.activeRoot) moved.activeGroupId = groupId
       await this.save(moved)
     }
+  }
+  private async reorderTab(id: string, beforeId?: string) {
+    const next = reorderRepository(this.state, id, beforeId)
+    if (next !== this.state) await this.save(next)
   }
   private newId() {
     return crypto.randomUUID()
@@ -289,7 +294,9 @@ export class WorkspaceShell {
         clearDrag()
         if (!d || (d.kind === 'group' && d.id === el.dataset.group)) return
         if (d.kind === 'tab') {
-          void this.moveTab(d.id, el.dataset.group!)
+          const groupId = el.dataset.group!
+          if (this.state.groups.some((group) => group.id === groupId))
+            void this.moveTab(d.id, groupId)
           return
         }
         try {
@@ -340,7 +347,8 @@ export class WorkspaceShell {
           const { droppedTab } = await import('./workspace-drop')
           if (this.disposed) return
           const target = droppedTab(this.state.tabs, d.id, el.dataset.tab!, e.clientX, rect)
-          if (target) await this.moveTab(d.id, target.groupId, target.beforeId)
+          if (!target) return
+          await this.reorderTab(d.id, target.beforeId)
         } catch (error) {
           this.error(error)
         }
@@ -602,6 +610,7 @@ export class WorkspaceShell {
       common: this.common,
       groupName: (id) => this.groupName(id),
       moveTab: (id, group, before) => this.moveTab(id, group, before),
+      reorderTab: (id, before) => this.reorderTab(id, before),
       save: (state) => this.save(state),
       open: (repo) => this.open(repo),
       closeTab: (id) => this.closeTab(id),

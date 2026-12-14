@@ -41,7 +41,13 @@ export function droppedTab(
 ) {
   const target = tabs.find((tab) => tab.id === targetId)
   const source = tabs.find((tab) => tab.id === id)
-  if (!target || !source || id === targetId || Boolean(source.pinned) !== Boolean(target.pinned))
+  if (
+    !target ||
+    !source ||
+    id === targetId ||
+    source.groupId !== target.groupId ||
+    Boolean(source.pinned) !== Boolean(target.pinned)
+  )
     return null
   const siblings = tabs.filter(
     (tab) =>
@@ -49,10 +55,8 @@ export function droppedTab(
       tab.groupId === target.groupId &&
       Boolean(tab.pinned) === Boolean(target.pinned),
   )
-  return {
-    groupId: target.groupId,
-    beforeId: afterTarget(tabs, id, targetId, clientX, bounds)
-      ? siblings[siblings.indexOf(target) + 1]?.id
-      : targetId,
-  }
+  const beforeId = afterTarget(tabs, id, targetId, clientX, bounds)
+    ? siblings[siblings.indexOf(target) + 1]?.id
+    : targetId
+  return { beforeId }
 }

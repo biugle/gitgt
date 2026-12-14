@@ -170,7 +170,9 @@ export const es: Record<string, string> = {
   'error.git.currentBranchCannotDelete': 'No se puede eliminar la rama actual',
   'error.git.branchDirty': 'Guarde y confirme o haga stash antes de fusionar o rebasar',
   'error.git.branchInUse':
-    'Esta rama está extraída en otro worktree y no se puede actualizar aquí.',
+    'Esta rama ya está extraída en un worktree y no se puede modificar ni extraer en otro.',
+  'error.git.batchDeleteBranchInUse':
+    'Se canceló el borrado por lotes: {branch} está extraída en otro worktree. No se eliminó ninguna rama.',
   'error.git.pullDirty':
     'Confirme o guarde en stash los cambios antes de actualizar la rama activa.',
   'error.git.pullNotFastForward':
@@ -530,11 +532,18 @@ export const es: Record<string, string> = {
   'git.repo.localBranch': 'Rama local',
   'git.repo.remoteBranch': 'Rama remota',
   'git.repo.typeLocal': 'Local',
+  'git.repo.onlyLocal': '(solo local)',
+  'git.repo.usedByWorktree': '(en uso por un worktree)',
   'git.repo.typeRemote': 'Remota',
   'git.repo.type': 'Tipo',
   'git.repo.track': 'Seguir',
   'git.repo.trackBranch': 'Configurar seguimiento de {branch}',
   'git.repo.destination': 'Destino remoto de {branch}',
+  'git.repo.newRemoteBranch': '{branch} (se creará al enviar)',
+  'git.repo.firstPushTrack': 'Enviar {branch} y configurar su upstream',
+  'git.repo.firstPushRemote': 'Remoto del primer envío',
+  'git.repo.firstPushTarget': 'Destino del envío: {target}',
+  'git.repo.firstPushWillCreate': '{target} se creará al enviar',
   'git.repo.pushTags': 'Enviar todas las etiquetas',
   'git.repo.forceDelete': 'Forzar eliminación de ramas locales sin fusionar',
   'git.repo.deleteConfirm': '¿Eliminar {count} ramas seleccionadas?\n{names}',

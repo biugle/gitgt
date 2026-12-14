@@ -638,7 +638,10 @@ fn ds_web_native_worktree_lifecycle_and_guards() {
         .unwrap();
     let main_head = head(&fixture.root);
     let default = git_repositories::create_worktree(&fixture.root, None, None, None, None).unwrap();
-    assert!(uuid::Uuid::parse_str(&default.name[default.name.len() - 36..]).is_ok());
+    let suffix = default.name.rsplit('_').next().unwrap_or_default();
+    assert_eq!(suffix.len(), 17);
+    assert!(suffix.bytes().all(|byte| byte.is_ascii_digit()));
+    assert!(default.branch.ends_with(&format!("_{suffix}")));
     assert_eq!(default.head, main_head);
     let destination = fixture.base.join("custom worktree");
     let custom = git_repositories::create_worktree(

@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GitFilesPage } from './GitFilesPage'
-import { api, type GitStatus } from '../lib/ipc'
+import { api, type GitBranches, type GitRepositoryRefs, type GitStatus } from '../lib/ipc'
 import { useGit } from '../store/git'
 import { useWorkspace } from '../store/workspace'
 import { useUi } from '../store/ui'
@@ -661,6 +661,88 @@ describe('Git file status workflow', () => {
     expect(pushMarker()).toBeNull()
     expect(submit.classList.contains('git-button-amend')).toBe(false)
     expect(submit.classList.contains('git-button-bypass')).toBe(false)
+  })
+  it('keeps an untracked branch mixed until push is chosen and marks a missing upstream as new', async () => {
+    status = { ...blank(), branch: 'feature', staged: [{ path: 'new.txt', status: 'A' }] }
+    const branches: GitBranches = {
+      current: 'feature',
+      detached: false,
+      branches: [
+        {
+          name: 'feature',
+          kind: 'local',
+          current: true,
+          upstream: '',
+          sha: 'b'.repeat(40),
+          time: 1,
+          subject: 'feature',
+        },
+      ],
+    }
+    const refs: GitRepositoryRefs = {
+      head: 'b'.repeat(40),
+      current: 'feature',
+      tagSnapshot: 'tags',
+      defaultPushRemote: 'origin',
+      remotes: [{ name: 'origin', url: '/origin.git' }],
+      refs: [{ name: 'feature', kind: 'local', sha: 'b'.repeat(40), upstream: '' }],
+    }
+    useGit.setState({ branches: { [repository]: branches } })
+    useSettings.setState({ gitRepositoryViews: {} })
+    vi.spyOn(useSettings.getState(), 'patch').mockResolvedValue(true)
+    gitFilesNavigation.set(repository, {
+      message: 'First feature commit',
+      amend: false,
+      skipHooks: false,
+      signOff: false,
+      push: false,
+      tree: false,
+      search: '',
+      width: 0.42,
+      upper: 0.48,
+    })
+    const repositoryRefs = vi.spyOn(api, 'gitRepositoryRefs').mockResolvedValue(refs)
+    const commit = vi.spyOn(api, 'gitCommit').mockResolvedValue({ output: '', historyError: null })
+    const pushSelection = vi
+      .spyOn(api, 'gitPushSelection')
+      .mockResolvedValue({ output: '', trackingError: null })
+    await render()
+
+    const push = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('git.repo.firstPushTrack', { branch: 'feature' })}"]`,
+    )!
+    expect(push.checked).toBe(false)
+    expect(push.indeterminate).toBe(true)
+    expect(repositoryRefs).not.toHaveBeenCalled()
+
+    await act(async () => push.click())
+    expect(push.checked).toBe(true)
+    await vi.waitFor(() => expect(repositoryRefs).toHaveBeenCalledOnce())
+    const label = push.closest('label')!
+    const newTarget = label.querySelector('.text-accent')!
+    const newTargetMarker = label.querySelector('.text-warning')!
+    expect(newTarget.textContent).toBe('origin/feature')
+    expect(newTargetMarker.textContent).toBe(
+      t('git.repo.newRemoteBranch', { branch: 'origin/feature' }).replace('origin/feature', ''),
+    )
+    expect(newTarget.classList).toContain('text-accent')
+    expect(newTargetMarker.classList).toContain('text-warning')
+    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false)
+
+    await act(async () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click())
+    await vi.waitFor(() => expect(pushSelection).toHaveBeenCalledOnce())
+    expect(commit).toHaveBeenCalledOnce()
+    expect(pushSelection.mock.calls[0]?.[1]).toMatchObject({
+      remote: 'origin',
+      branches: [
+        {
+          local: 'feature',
+          remote: 'feature',
+          remoteSha: null,
+          track: true,
+        },
+      ],
+    })
   })
   it('disables signing until a key is configured and keeps sign-off independent', async () => {
     status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }

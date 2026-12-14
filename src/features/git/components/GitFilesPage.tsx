@@ -14,6 +14,8 @@ import {
   errorText,
   type GitFile,
   type GitOperationKind,
+  type GitRemote,
+  type GitRepositoryRef,
   type GitSigningConfig,
 } from '../lib/ipc'
 import { useGit, branchMutation } from '../store/git'
@@ -51,15 +53,19 @@ export function GitFilesPage({ root }: { root: string }) {
     status = useGit((s) => s.statuses[root]),
     busy = useGit((s) => s.busy),
     epoch = useTabs((s) => s.diffEpoch[root] ?? 0)
+  const currentBranch = useGit((state) =>
+    state.branches[root]?.branches.find((branch) => branch.current && branch.kind === 'local'),
+  )
   const identities = useGit((s) => s.identities[root]),
     temporary = useGit((s) => s.temporaryIdentities[root]),
     identity = temporary ?? identities?.effective
-  const upstream = useGit(
-    (state) =>
-      state.branches[root]?.branches.find((branch) => branch.current && branch.kind === 'local')
-        ?.upstream,
-  )
+  const upstream = currentBranch?.upstream ?? ''
+  const currentBranchName = currentBranch?.name ?? ''
+  const untrackedBranch = Boolean(currentBranchName && !upstream)
   const pushTemplate = t('git.pushAfterCommitTo', { branch: '{branch}' }).split('{branch}')
+  const newRemoteBranchTemplate = t('git.repo.newRemoteBranch', { branch: '{branch}' }).split(
+    '{branch}',
+  )
   const pushLabel = upstream
     ? t('git.pushAfterCommitTo', { branch: upstream })
     : t('git.pushAfterCommit')
@@ -96,6 +102,39 @@ export function GitFilesPage({ root }: { root: string }) {
       remembered.pushAfterCommit ?? DEFAULT_REPOSITORY_VIEW.pushAfterCommit,
     ),
     [forcePush, setForcePush] = useState(false)
+  const [firstPushChoices, setFirstPushChoices] = useState<Record<string, boolean>>({})
+  const [firstPushPlan, setFirstPushPlan] = useState<{
+    branch: string
+    remotes: GitRemote[]
+    refs: GitRepositoryRef[]
+    remote: string
+    loading: boolean
+  } | null>(null)
+  const firstPushPlanRequest = useRef('')
+  const branchPushChoice = firstPushChoices[currentBranchName]
+  const pushChecked: boolean | 'mixed' = untrackedBranch ? (branchPushChoice ?? 'mixed') : push
+  const shouldPushAfterCommit = forcePush || (untrackedBranch ? branchPushChoice === true : push)
+  const activeFirstPushPlan = firstPushPlan?.branch === currentBranchName ? firstPushPlan : null
+  const firstPushTarget = activeFirstPushPlan?.remote
+    ? `${activeFirstPushPlan.remote}/${currentBranchName}`
+    : ''
+  const firstPushTargetExists = Boolean(
+    firstPushTarget &&
+    activeFirstPushPlan?.refs.some((ref) => ref.kind === 'remote' && ref.name === firstPushTarget),
+  )
+  const firstPushTargetText = firstPushTargetExists
+    ? firstPushTarget
+    : `${newRemoteBranchTemplate[0]}${firstPushTarget}${newRemoteBranchTemplate
+        .slice(1)
+        .join('{branch}')}`
+  const pushControlTitle =
+    firstPushTarget && shouldPushAfterCommit
+      ? `${pushTemplate[0]}${firstPushTargetText}${pushTemplate.slice(1).join('{branch}')}`
+      : pushLabel
+  const pushControlLabel =
+    untrackedBranch && currentBranchName
+      ? t('git.repo.firstPushTrack', { branch: currentBranchName })
+      : pushLabel
   const [signing, setSigning] = useState<GitSigningConfig | null>(null)
   const [signingError, setSigningError] = useState('')
   useEffect(() => {
@@ -162,6 +201,39 @@ export function GitFilesPage({ root }: { root: string }) {
       new TextEncoder().encode(message).length > 65536,
     [selection.paths, savedConflictPaths, message, lines.length, forcePush],
   )
+  const prepareFirstPushPlan = (branch: string) => {
+    if (firstPushPlan?.branch === branch && !firstPushPlan.loading) return
+    if (firstPushPlanRequest.current)
+      void api.gitCancelRead(firstPushPlanRequest.current).catch(() => {})
+    const request = `commit-push-plan:${crypto.randomUUID()}`
+    firstPushPlanRequest.current = request
+    setFirstPushPlan({ branch, remotes: [], refs: [], remote: '', loading: true })
+    void api
+      .gitRepositoryRefs(root, request)
+      .then((snapshot) => {
+        if (firstPushPlanRequest.current !== request) return
+        const remote =
+          snapshot.defaultPushRemote ||
+          snapshot.remotes.find((item) => item.name === 'origin')?.name ||
+          (snapshot.remotes.length === 1 ? snapshot.remotes[0].name : '')
+        setFirstPushPlan({
+          branch,
+          remotes: snapshot.remotes,
+          refs: snapshot.refs,
+          remote,
+          loading: false,
+        })
+      })
+      .catch((error) => {
+        if (firstPushPlanRequest.current === request && errorCode(error) !== 'git.readCancelled') {
+          setFirstPushPlan(null)
+          reportGitError(error, root)
+        }
+      })
+      .finally(() => {
+        if (firstPushPlanRequest.current === request) firstPushPlanRequest.current = ''
+      })
+  }
   const navigation = useRef({
     message,
     operationMessage: operationMessage.current || undefined,
@@ -244,6 +316,15 @@ export function GitFilesPage({ root }: { root: string }) {
   useEffect(() => {
     void useGit.getState().loadIdentity(root)
   }, [root])
+  useEffect(
+    () => () => {
+      if (firstPushPlanRequest.current) {
+        void api.gitCancelRead(firstPushPlanRequest.current).catch(() => {})
+        firstPushPlanRequest.current = ''
+      }
+    },
+    [root],
+  )
   useEffect(() => {
     if (!status) return
     const previous = operationMessage.current
@@ -607,9 +688,14 @@ export function GitFilesPage({ root }: { root: string }) {
     baseLabel = operation
       ? t(operationLabel[operation.kind])
       : t(amend ? 'git.amendCommit' : 'git.commit'),
-    submitLabel = forcePush && push && !operation ? t('git.forceCommit') : baseLabel,
-    showPushMarker = push && !operation,
+    submitLabel =
+      forcePush && shouldPushAfterCommit && !operation ? t('git.forceCommit') : baseLabel,
+    showPushMarker = shouldPushAfterCommit && !operation,
     emptyMessage = !message.trim()
+  const firstPushReady =
+    !shouldPushAfterCommit ||
+    !untrackedBranch ||
+    Boolean(activeFirstPushPlan && !activeFirstPushPlan.loading && activeFirstPushPlan.remote)
   const canCommit = Boolean(
     status &&
     !locked &&
@@ -617,8 +703,71 @@ export function GitFilesPage({ root }: { root: string }) {
     !status.conflicts.length &&
     (operation || !sign || signing?.ready) &&
     (operation ? !emptyMessage : true) &&
-    (operation || amend || status.staged.length),
+    (operation || amend || status.staged.length) &&
+    (operation || firstPushReady),
   )
+  const setPushChoice = (checked: boolean, remember: boolean) => {
+    setPush(checked)
+    if (remember) rememberView({ pushAfterCommit: checked })
+    if (untrackedBranch && currentBranchName) {
+      setFirstPushChoices((current) => ({ ...current, [currentBranchName]: checked }))
+      if (checked) prepareFirstPushPlan(currentBranchName)
+    }
+    if (!checked) setForcePush(false)
+  }
+  const pushNewBranch = async (branch: string, remoteName: string, force: boolean) => {
+    const request = `commit-first-push:${crypto.randomUUID()}`
+    firstPushPlanRequest.current = request
+    let snapshot
+    try {
+      snapshot = await api.gitRepositoryRefs(root, request)
+      if (firstPushPlanRequest.current !== request) return
+    } catch (error) {
+      reportGitError(error, root, t('git.push'))
+      return
+    } finally {
+      if (firstPushPlanRequest.current === request) firstPushPlanRequest.current = ''
+    }
+    if (snapshot.current !== branch) {
+      reportGitError({ code: 'git.graphChanged' }, root, t('git.push'))
+      return
+    }
+    const remote = snapshot.remotes.find((item) => item.name === remoteName)
+    const local = snapshot.refs.find((ref) => ref.kind === 'local' && ref.name === branch)
+    if (!remote || !local) {
+      reportGitError({ code: remote ? 'git.graphChanged' : 'git.noRemote' }, root, t('git.push'))
+      return
+    }
+    const pushResult: { value: Awaited<ReturnType<typeof api.gitPushSelection>> | null } = {
+      value: null,
+    }
+    const ok = await branchMutation(root, 'push', async () => {
+      pushResult.value = await api.gitPushSelection(root, {
+        remote: remote.name,
+        expectedUrl: remote.url,
+        branches: [
+          {
+            local: branch,
+            remote: branch,
+            sha: local.sha,
+            remoteSha:
+              snapshot.refs.find(
+                (ref) => ref.kind === 'remote' && ref.name === `${remote.name}/${branch}`,
+              )?.sha ?? null,
+            track: true,
+          },
+        ],
+        tags: false,
+        tagSnapshot: snapshot.tagSnapshot,
+        force,
+      })
+    })
+    const result = pushResult.value
+    if (!ok || !result) return
+    if (result.trackingError)
+      reportGitError(result.trackingError, root, t('git.repo.trackingFailed'))
+    else if (result.output.trim()) useUi.getState().toast(result.output, 'success')
+  }
   const submit = async () => {
     if (!canCommit) return
     if (
@@ -633,10 +782,11 @@ export function GitFilesPage({ root }: { root: string }) {
       return
     if (
       !operation &&
-      (amend || (forcePush && push)) &&
+      (amend || (forcePush && shouldPushAfterCommit)) &&
       !(await useUi.getState().confirm({
-        title: forcePush && push ? t('git.forceCommit') : t('git.amendOption'),
-        message: forcePush && push ? t('git.forceCommitConfirm') : t('git.amendConfirm'),
+        title: forcePush && shouldPushAfterCommit ? t('git.forceCommit') : t('git.amendOption'),
+        message:
+          forcePush && shouldPushAfterCommit ? t('git.forceCommitConfirm') : t('git.amendConfirm'),
         danger: true,
       }))
     )
@@ -665,8 +815,10 @@ export function GitFilesPage({ root }: { root: string }) {
       setSkipHooks(false)
       setSignOff(false)
       setSign(false)
-      if (push) {
-        if (forcePush) await git.forcePush(root)
+      if (shouldPushAfterCommit) {
+        if (untrackedBranch && currentBranchName)
+          await pushNewBranch(currentBranchName, activeFirstPushPlan?.remote ?? '', forcePush)
+        else if (forcePush) await git.forcePush(root)
         else await git.push(root)
       }
       setForcePush(false)
@@ -1063,34 +1215,80 @@ export function GitFilesPage({ root }: { root: string }) {
           disabled={locked}
         />
         <div className="mt-2 flex items-center gap-4">
-          <label
-            className={`flex h-8 min-w-0 max-w-[50%] cursor-pointer items-center gap-2 text-xs ${forcePush ? 'text-danger' : ''}`}
-          >
-            <Checkbox
-              checked={push}
-              label={pushLabel}
-              disabled={locked || Boolean(operation)}
-              onChange={(checked) => {
-                setPush(checked)
-                rememberView({ pushAfterCommit: checked })
-                if (!checked) setForcePush(false)
-              }}
-            />
-            <span className="min-w-0 truncate" title={pushLabel}>
-              {upstream ? (
-                <>
-                  {pushTemplate[0]}
-                  <strong className={`font-semibold ${forcePush ? 'text-danger' : 'text-accent'}`}>
-                    {upstream}
-                  </strong>
-                  {pushTemplate.slice(1).join('{branch}')}
-                </>
-              ) : (
-                pushLabel
-              )}
-            </span>
-            {forcePush ? `（${t('git.forceCommit')}）` : ''}
-          </label>
+          <div className="flex min-w-0 max-w-[58%] items-center gap-2">
+            <label
+              className={`flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 text-xs ${forcePush ? 'text-danger' : ''}`}
+            >
+              <Checkbox
+                checked={forcePush ? true : pushChecked}
+                label={pushControlLabel}
+                disabled={locked || Boolean(operation)}
+                onChange={(checked) => setPushChoice(checked, true)}
+              />
+              <span className="min-w-0 truncate" title={pushControlTitle}>
+                {firstPushTarget && shouldPushAfterCommit ? (
+                  <>
+                    {pushTemplate[0]}
+                    {firstPushTargetExists ? (
+                      <strong
+                        className={`font-semibold ${forcePush ? 'text-danger' : 'text-accent'}`}
+                      >
+                        {firstPushTarget}
+                      </strong>
+                    ) : (
+                      <>
+                        <span className="font-normal text-accent">
+                          {newRemoteBranchTemplate[0]}
+                          {firstPushTarget}
+                        </span>
+                        <span className="font-normal text-warning">
+                          {newRemoteBranchTemplate.slice(1).join('{branch}')}
+                        </span>
+                      </>
+                    )}
+                    {pushTemplate.slice(1).join('{branch}')}
+                  </>
+                ) : upstream ? (
+                  <>
+                    {pushTemplate[0]}
+                    <strong
+                      className={`font-semibold ${forcePush ? 'text-danger' : 'text-accent'}`}
+                    >
+                      {upstream}
+                    </strong>
+                    {pushTemplate.slice(1).join('{branch}')}
+                  </>
+                ) : (
+                  pushLabel
+                )}
+              </span>
+              {forcePush ? `（${t('git.forceCommit')}）` : ''}
+            </label>
+            {untrackedBranch && shouldPushAfterCommit && !firstPushTarget ? (
+              activeFirstPushPlan?.loading ? (
+                <span className="shrink-0 text-2xs text-muted">{t('diff.loading')}</span>
+              ) : activeFirstPushPlan && activeFirstPushPlan.remotes.length > 1 ? (
+                <Picker
+                  label={t('git.repo.firstPushRemote')}
+                  value={activeFirstPushPlan.remote}
+                  options={activeFirstPushPlan.remotes.map((item) => ({
+                    id: item.name,
+                    label: item.name,
+                  }))}
+                  onPick={(remote) =>
+                    setFirstPushPlan((current) =>
+                      current?.branch === currentBranchName ? { ...current, remote } : current,
+                    )
+                  }
+                  className="h-6 w-[132px] shrink-0"
+                />
+              ) : activeFirstPushPlan ? (
+                <span className="shrink-0 truncate text-2xs text-danger">
+                  {t('error.git.noRemote')}
+                </span>
+              ) : null
+            ) : null}
+          </div>
           <label className="flex h-8 min-w-0 cursor-pointer items-center gap-2 text-xs">
             <Checkbox
               checked={amend}
@@ -1197,7 +1395,7 @@ export function GitFilesPage({ root }: { root: string }) {
               disabled: locked || Boolean(operation),
               onClick: () => {
                 setForcePush((value) => !value)
-                setPush(true)
+                setPushChoice(true, false)
               },
             },
           ]}

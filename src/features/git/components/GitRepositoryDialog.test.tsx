@@ -115,6 +115,10 @@ it('closes the push dialog on its backdrop but not when pressing inside the pane
         <GitRepositoryDialog root="/close-test" mode="push" onClose={close} onChanged={() => {}} />,
       ),
     )
+    await act(async () => vi.waitFor(() => expect(api.gitRepositoryRefs).toHaveBeenCalledOnce()))
+    const currentPushBranch = host.querySelector('[title="main"] .text-fg')!
+    expect(currentPushBranch.classList).toContain('text-fg')
+    expect(currentPushBranch.classList).toContain('font-semibold')
     const backdrop = host.querySelector<HTMLElement>('[data-shortcut-dialog]')!
     const panel = host.querySelector<HTMLElement>('[role="dialog"]')!
     expect(
@@ -197,6 +201,7 @@ it('selects local branches by default and requires explicit remote and force del
     nextCursor: '',
   }
   vi.spyOn(api, 'gitBranchPage').mockResolvedValue(page)
+  vi.spyOn(api, 'gitWorktreeList').mockResolvedValue([])
   vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
   const host = document.createElement('div')
   document.body.append(host)
@@ -213,6 +218,7 @@ it('selects local branches by default and requires explicit remote and force del
       ),
     )
     await act(async () => vi.waitFor(() => expect(api.gitBranchPage).toHaveBeenCalledOnce()))
+    await act(async () => vi.waitFor(() => expect(api.gitWorktreeList).toHaveBeenCalledOnce()))
     await act(async () =>
       [...host.querySelectorAll<HTMLButtonElement>('[role="group"] button')]
         .find((button) => button.textContent === t('git.repo.deleteBranches'))!
@@ -221,6 +227,10 @@ it('selects local branches by default and requires explicit remote and force del
 
     const checkbox = (label: string) =>
       host.querySelector<HTMLInputElement>(`input[type="checkbox"][aria-label="${label}"]`)!
+    const currentBranchName = checkbox('main').closest('.grid')?.querySelector('.text-fg')!
+    expect(currentBranchName).not.toBeNull()
+    expect(currentBranchName?.classList).toContain('text-fg')
+    expect(currentBranchName?.classList).toContain('font-semibold')
     const localHeader = checkbox(t('git.repo.selectLocalRefs'))
     await act(async () => localHeader.click())
     expect(checkbox('feature').checked).toBe(true)
@@ -245,6 +255,113 @@ it('selects local branches by default and requires explicit remote and force del
     )
     expect(checkbox(t('git.repo.forceDelete')).closest('label')?.className).toContain('text-danger')
     expect([...host.querySelectorAll<HTMLButtonElement>('button')].at(-1)?.disabled).toBe(true)
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useGit.setState(initial, true)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('labels local-only and worktree branches and keeps occupied branches undeletable under force', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  applyLocale('en')
+  const initial = useGit.getState()
+  useGit.setState({ busy: null })
+  const page: GitBranchPage = {
+    current: 'main',
+    detached: false,
+    head: 'a'.repeat(40),
+    remotes: [{ name: 'origin', url: '/origin.git' }],
+    branches: [
+      {
+        name: 'main',
+        kind: 'local',
+        current: true,
+        upstream: 'origin/main',
+        sha: 'a'.repeat(40),
+        time: 3,
+        subject: 'main',
+      },
+      {
+        name: 'only-local',
+        kind: 'local',
+        current: false,
+        upstream: '',
+        sha: 'b'.repeat(40),
+        time: 2,
+        subject: 'only local',
+      },
+      {
+        name: 'busy',
+        kind: 'local',
+        current: false,
+        upstream: '',
+        sha: 'c'.repeat(40),
+        time: 1,
+        subject: 'busy',
+      },
+    ],
+    hasMore: false,
+    nextCursor: '',
+  }
+  vi.spyOn(api, 'gitBranchPage').mockResolvedValue(page)
+  vi.spyOn(api, 'gitWorktreeList').mockResolvedValue([{ branch: 'busy' }])
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitRepositoryDialog
+          root="/branch-worktree-label-test"
+          mode="branches"
+          onClose={() => {}}
+          onChanged={() => {}}
+        />,
+      ),
+    )
+    await act(async () => vi.waitFor(() => expect(api.gitBranchPage).toHaveBeenCalledOnce()))
+    await act(async () => vi.waitFor(() => expect(api.gitWorktreeList).toHaveBeenCalledOnce()))
+    await act(async () =>
+      [...host.querySelectorAll<HTMLButtonElement>('[role="group"] button')]
+        .find((button) => button.textContent === t('git.repo.deleteBranches'))!
+        .click(),
+    )
+    const checkbox = (label: string) =>
+      host.querySelector<HTMLInputElement>(`input[type="checkbox"][aria-label="${label}"]`)!
+    const localOnlyLabel = `only-local ${t('git.repo.onlyLocal')}`
+    const busyLabel = `busy ${t('git.repo.onlyLocal')} ${t('git.repo.usedByWorktree')}`
+    const checkboxLabels = () =>
+      [...host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].map((input) =>
+        input.getAttribute('aria-label'),
+      )
+    await act(async () => vi.waitFor(() => expect(checkboxLabels()).toContain(busyLabel)))
+    expect(
+      checkboxLabels().filter(
+        (label) =>
+          label?.startsWith('main') || label?.startsWith('busy') || label?.startsWith('only-local'),
+      ),
+    ).toEqual(['main', busyLabel, localOnlyLabel])
+    expect(checkbox(localOnlyLabel).closest('.grid')?.textContent).toContain(
+      t('git.repo.onlyLocal'),
+    )
+    expect(checkbox(busyLabel).closest('.grid')?.textContent).toContain(
+      t('git.repo.usedByWorktree'),
+    )
+    expect(checkbox(busyLabel).disabled).toBe(true)
+    await act(async () => checkbox(localOnlyLabel).click())
+    await act(async () => checkbox(t('git.repo.forceDelete')).click())
+    expect(checkbox(busyLabel).disabled).toBe(true)
   } finally {
     await act(async () => renderer.unmount())
     host.remove()
@@ -304,6 +421,7 @@ it('keeps branch deletion in its own context-menu section and protects the curre
     nextCursor: '',
   }
   vi.spyOn(api, 'gitBranchPage').mockResolvedValue(page)
+  vi.spyOn(api, 'gitWorktreeList').mockResolvedValue([])
   vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
   const host = document.createElement('div')
   document.body.append(host)
@@ -387,7 +505,7 @@ it('keeps branch deletion in its own context-menu section and protects the curre
     )
 
     await act(async () => {
-      const main = host.querySelector<HTMLElement>('[title="main"]')!.closest('.grid.h-7')!
+      const main = host.querySelector<HTMLElement>('[title^="main"]')!.closest('.grid.h-7')!
       main.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 30, clientY: 30 }))
     })
     const currentMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
@@ -497,15 +615,22 @@ it('chooses an existing push destination from a searchable remote branch menu', 
     ).toContain('release')
     const newBranchLabel = t('git.repo.destination', { branch: 'feature' })
     await act(async () =>
+      host.querySelector<HTMLInputElement>('input[aria-label="feature"]')!.click(),
+    )
+    await act(async () =>
       host.querySelector<HTMLButtonElement>(`button[aria-label="${newBranchLabel}"]`)!.click(),
     )
     const feature = [
       ...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
-    ].find((button) => button.textContent?.trim() === 'feature')!
+    ].find((button) => button.textContent?.includes('feature'))!
     await act(async () => feature.click())
-    expect(
-      host.querySelector<HTMLButtonElement>(`button[aria-label="${newBranchLabel}"]`)?.textContent,
-    ).toContain('feature')
+    const destination = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${newBranchLabel}"]`,
+    )
+    expect(destination?.textContent).toContain(t('git.repo.newRemoteBranch', { branch: 'feature' }))
+    expect(destination?.querySelector('.text-muted')?.textContent).toBe(
+      t('git.repo.newRemoteBranch', { branch: 'feature' }),
+    )
   } finally {
     await act(async () => renderer.unmount())
     host.remove()
@@ -515,7 +640,7 @@ it('chooses an existing push destination from a searchable remote branch menu', 
   }
 })
 
-it('tracks a new local branch by default and keeps the user choice when it is reselected', async () => {
+it('shows an untracked current branch as mixed and syncs its tracking choice with the destination', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
     'ResizeObserver',
@@ -537,7 +662,7 @@ it('tracks a new local branch by default and keeps the user choice when it is re
   vi.spyOn(useGit.getState(), 'refresh').mockResolvedValue(undefined)
   const refs: GitRepositoryRefs = {
     head: 'a'.repeat(40),
-    current: 'main',
+    current: 'feature',
     tagSnapshot: '',
     remotes: [
       { name: 'origin', url: '/remote.git' },
@@ -547,6 +672,8 @@ it('tracks a new local branch by default and keeps the user choice when it is re
       { name: 'main', kind: 'local', sha: 'a'.repeat(40), upstream: 'origin/main' },
       { name: 'feature', kind: 'local', sha: 'b'.repeat(40), upstream: '' },
       { name: 'foreign', kind: 'local', sha: 'c'.repeat(40), upstream: 'upstream/foreign' },
+      { name: 'origin/main', kind: 'remote', sha: 'a'.repeat(40), upstream: '' },
+      { name: 'origin/release', kind: 'remote', sha: 'd'.repeat(40), upstream: '' },
     ],
   }
   vi.spyOn(api, 'gitRepositoryRefs').mockResolvedValue(refs)
@@ -568,17 +695,38 @@ it('tracks a new local branch by default and keeps the user choice when it is re
     const branch = host.querySelector<HTMLInputElement>('input[aria-label="feature"]')!
     const trackLabel = t('git.repo.trackBranch', { branch: 'feature' })
     const track = host.querySelector<HTMLInputElement>(`input[aria-label="${trackLabel}"]`)!
-    expect(track.checked).toBe(true)
-    const foreignTrackLabel = t('git.repo.trackBranch', { branch: 'foreign' })
-    expect(
-      host.querySelector<HTMLInputElement>(`input[aria-label="${foreignTrackLabel}"]`)?.checked,
-    ).toBe(false)
+    const destinationLabel = t('git.repo.destination', { branch: 'feature' })
+    expect(branch.checked).toBe(false)
+    expect(branch.indeterminate).toBe(true)
+    expect(track.checked).toBe(false)
     await act(async () => branch.click())
+    expect(branch.checked).toBe(true)
+    expect(branch.indeterminate).toBe(false)
+    expect(track.checked).toBe(true)
+    const destination = () =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${destinationLabel}"]`)
+    expect(destination()?.querySelector('.text-muted')?.textContent).toBe(
+      t('git.repo.newRemoteBranch', { branch: 'feature' }),
+    )
     await act(async () => track.click())
     expect(track.checked).toBe(false)
+    expect(branch.indeterminate).toBe(true)
+    expect(destination()?.textContent).not.toContain('feature')
     await act(async () => branch.click())
+    expect(track.checked).toBe(true)
     await act(async () => branch.click())
+    expect(branch.checked).toBe(false)
     expect(track.checked).toBe(false)
+    expect(destination()?.textContent).not.toContain('feature')
+    await act(async () => branch.click())
+    expect(track.checked).toBe(true)
+    await act(async () => destination()?.click())
+    const release = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
+    ].find((button) => button.textContent?.trim() === 'release')!
+    await act(async () => release.click())
+    expect(destination()?.textContent).toContain('release')
+    expect(destination()?.querySelector('.text-muted')).toBeNull()
 
     const submit = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.textContent?.trim() === t('git.push'),
@@ -588,7 +736,7 @@ it('tracks a new local branch by default and keeps the user choice when it is re
     await act(async () => vi.waitFor(() => expect(pushSelection).toHaveBeenCalledOnce()))
     expect(pushSelection.mock.calls[0]?.[1].branches).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ local: 'feature', remote: 'feature', track: false }),
+        expect.objectContaining({ local: 'feature', remote: 'release', track: true }),
       ]),
     )
   } finally {

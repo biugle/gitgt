@@ -175,7 +175,9 @@ export const fr: Record<string, string> = {
   'error.git.branchDirty':
     'Enregistrez puis commitez ou remisez les modifications avant une fusion ou un rebase',
   'error.git.branchInUse':
-    'Cette branche est extraite dans un autre worktree et ne peut pas être mise à jour ici.',
+    'Cette branche est déjà extraite dans un worktree et ne peut pas être modifiée ni extraite ailleurs.',
+  'error.git.batchDeleteBranchInUse':
+    'Suppression groupée annulée : {branch} est extraite dans un autre worktree. Aucune branche n’a été supprimée.',
   'error.git.pullDirty':
     'Commitez ou mettez de côté les modifications avant de mettre à jour la branche extraite.',
   'error.git.pullNotFastForward':
@@ -539,11 +541,18 @@ export const fr: Record<string, string> = {
   'git.repo.localBranch': 'Branche locale',
   'git.repo.remoteBranch': 'Branche distante',
   'git.repo.typeLocal': 'Locale',
+  'git.repo.onlyLocal': '(local uniquement)',
+  'git.repo.usedByWorktree': '(utilisée par un worktree)',
   'git.repo.typeRemote': 'Distante',
   'git.repo.type': 'Type',
   'git.repo.track': 'Suivre',
   'git.repo.trackBranch': 'Configurer le suivi de {branch}',
   'git.repo.destination': 'Destination distante pour {branch}',
+  'git.repo.newRemoteBranch': '{branch} (créée lors du push)',
+  'git.repo.firstPushTrack': 'Pousser {branch} et définir son upstream',
+  'git.repo.firstPushRemote': 'Dépôt distant du premier push',
+  'git.repo.firstPushTarget': 'Cible du push : {target}',
+  'git.repo.firstPushWillCreate': '{target} sera créée lors du push',
   'git.repo.pushTags': 'Pousser tous les tags',
   'git.repo.forceDelete': 'Supprimer de force les branches locales non fusionnées',
   'git.repo.deleteConfirm': 'Supprimer {count} branche(s) sélectionnée(s) ?\n{names}',

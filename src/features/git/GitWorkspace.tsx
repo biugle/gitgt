@@ -6,6 +6,7 @@ import { useTabs } from './store/tabs'
 import { orderedGitActions, runGitAction } from './lib/gitActions'
 import { jumpToGitCommit, previewGitBranch } from './lib/gitGraphState'
 import { branchSidebarRows } from './lib/branchTree'
+import { orderBranchesForDisplay } from './lib/branchOrder'
 import { patchRepositoryView } from './lib/repositoryView'
 import { performStashAction, applyPreviousStash } from './lib/gitStashActions'
 import {
@@ -129,9 +130,35 @@ export function GitWorkspace({
   const [collapsedBranchGroups, setCollapsedBranchGroups] = useState(
     () => new Set(savedSidebar?.collapsedBranchGroups ?? []),
   )
+  const [worktreeBranches, setWorktreeBranches] = useState<Set<string> | null>(null)
+  const worktreeRead = useRef(0)
+  useEffect(() => {
+    const request = ++worktreeRead.current
+    setWorktreeBranches(null)
+    void api
+      .gitWorktreeList(root)
+      .then((worktrees) => {
+        if (worktreeRead.current === request)
+          setWorktreeBranches(new Set(worktrees.map(({ branch }) => branch).filter(Boolean)))
+      })
+      .catch((error) => {
+        if (worktreeRead.current === request) {
+          setWorktreeBranches(null)
+          reportGitError(error, root)
+        }
+      })
+    return () => {
+      worktreeRead.current += 1
+    }
+  }, [root, branches?.branches])
   const localBranches = useMemo(
-    () => (branches?.branches ?? []).filter((branch) => branch.kind === 'local'),
-    [branches],
+    () =>
+      orderBranchesForDisplay(
+        (branches?.branches ?? []).filter((branch) => branch.kind === 'local'),
+        branches?.current ?? status?.branch ?? '',
+        worktreeBranches,
+      ),
+    [branches, status?.branch, worktreeBranches],
   )
   const branchRows = useMemo(
     () => branchSidebarRows(localBranches, branchTreeView, collapsedBranchGroups),
@@ -1197,12 +1224,20 @@ export function GitWorkspace({
                     )
                   }
                   const branch = row.branch
+                  const usedByWorktree =
+                    branch.name !== (branches?.current ?? status?.branch) &&
+                    worktreeBranches?.has(branch.name) === true
                   return (
                     <button
                       key={`${branch.kind}:${branch.name}`}
+                      data-branch-ref={`${branch.kind}:${branch.name}`}
                       className={`flex h-7 w-full items-center gap-2 text-left text-xs ${branch.current ? 'font-semibold text-fg' : 'text-muted hover:bg-hover hover:text-fg'}`}
                       style={{ paddingLeft: `${20 + row.depth * 14}px`, paddingRight: 12 }}
-                      title={branch.name}
+                      title={
+                        usedByWorktree
+                          ? `${branch.name} · ${t('git.repo.usedByWorktree')}`
+                          : branch.name
+                      }
                       onClick={() => void focusBranch(branch)}
                       onDoubleClick={() => void checkout(branch, true)}
                       onContextMenu={(event) => {
@@ -1210,9 +1245,18 @@ export function GitWorkspace({
                         setBranchMenu({ branch, x: event.clientX, y: event.clientY })
                       }}
                     >
-                      <span
-                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${branch.current ? 'bg-accent' : 'bg-transparent'}`}
-                      />
+                      {usedByWorktree ? (
+                        <Icon
+                          name="git"
+                          size={12}
+                          className="shrink-0 text-warning"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <span
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${branch.current ? 'bg-accent' : 'bg-transparent'}`}
+                        />
+                      )}
                       <span className="min-w-0 flex-1 truncate">{row.label}</span>
                       {branch.ahead ? (
                         <span className="git-tracking-badge git-tracking-ahead inline-flex items-center gap-0.5 rounded border px-1 text-2xs tabular-nums">
@@ -1401,6 +1445,7 @@ export function GitWorkspace({
         <BranchMenu
           root={root}
           onClose={closeBranchPicker}
+          worktreeBranches={worktreeBranches}
           onPick={(branch) => void checkout(branch)}
           onLocate={(branch) => void focusBranch(branch)}
           actions={branchItems}

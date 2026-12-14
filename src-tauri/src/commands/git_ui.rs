@@ -22,8 +22,44 @@ pub struct RepositoryRefs {
     current: String,
     refs: Vec<RepositoryRef>,
     remotes: Vec<super::git_config::GitRemote>,
+    default_push_remote: String,
     tag_snapshot: String,
 }
+
+fn configured_remote(
+    root: &str,
+    key: &str,
+    remotes: &[super::git_config::GitRemote],
+) -> AppResult<Option<String>> {
+    let (ok, value) = run_text_with_timeout(root, &["config", "--get", key])?;
+    let name = value.trim();
+    Ok((ok && remotes.iter().any(|remote| remote.name == name)).then(|| name.to_owned()))
+}
+
+fn resolve_default_push_remote(
+    root: &str,
+    current: &str,
+    remotes: &[super::git_config::GitRemote],
+) -> AppResult<String> {
+    if !current.is_empty() {
+        if let Some(remote) =
+            configured_remote(root, &format!("branch.{current}.pushRemote"), remotes)?
+        {
+            return Ok(remote);
+        }
+    }
+    if let Some(remote) = configured_remote(root, "remote.pushDefault", remotes)? {
+        return Ok(remote);
+    }
+    if let Some(remote) = remotes.iter().find(|remote| remote.name == "origin") {
+        return Ok(remote.name.clone());
+    }
+    if remotes.len() == 1 {
+        return Ok(remotes[0].name.clone());
+    }
+    Ok(String::new())
+}
+
 fn repository_refs(
     root: &str,
     cancel: Option<&std::sync::atomic::AtomicBool>,
@@ -72,15 +108,19 @@ fn repository_refs(
         }
     }
     let (ok, head) = run_text_with_timeout(root, &["rev-parse", "--verify", "HEAD"])?;
+    let current = current(root).unwrap_or_default();
+    let remotes = super::git_config::remotes(root)?;
+    let default_push_remote = resolve_default_push_remote(root, &current, &remotes)?;
     Ok(RepositoryRefs {
         head: if ok {
             head.trim().into()
         } else {
             String::new()
         },
-        current: current(root).unwrap_or_default(),
+        current,
         refs,
-        remotes: super::git_config::remotes(root)?,
+        remotes,
+        default_push_remote,
         tag_snapshot: format!("{:x}", tags.finalize()),
     })
 }
@@ -468,6 +508,12 @@ fn delete_selection(
         }
         if run_text_with_timeout(root, &["symbolic-ref", "--quiet", &full])?.0 {
             return Err(AppError::c("git.invalidBranch"));
+        }
+        if target.kind == "local" && branch_is_checked_out_elsewhere(root, &target.name)? {
+            return Err(AppError::p(
+                "git.batchDeleteBranchInUse",
+                [("branch", target.name.clone())],
+            ));
         }
     }
     let mut result = DeleteSelectionResult {
@@ -886,13 +932,19 @@ fn current_branch_if_attached(root: &str) -> AppResult<Option<String>> {
         Err(error) => Err(error),
     }
 }
-fn branch_is_checked_out(root: &str, name: &str) -> AppResult<bool> {
+pub(super) fn branch_is_checked_out(root: &str, name: &str) -> AppResult<bool> {
     let (ok, worktrees) = run_text_with_timeout(root, &["worktree", "list", "--porcelain", "-z"])?;
     if !ok {
         return Err(AppError::new(worktrees.trim().to_owned()));
     }
     let target = format!("branch refs/heads/{name}");
     Ok(worktrees.split('\0').any(|field| field == target))
+}
+pub(super) fn branch_is_checked_out_elsewhere(root: &str, name: &str) -> AppResult<bool> {
+    if current_branch_if_attached(root)?.as_deref() == Some(name) {
+        return Ok(false);
+    }
+    branch_is_checked_out(root, name)
 }
 fn pull_selected_local_branch(root: &str, target: &BranchTarget) -> AppResult<String> {
     if target.kind != "local" {
@@ -1007,6 +1059,9 @@ pub(super) fn rename_branch(root: &str, target: &BranchTarget, name: &str) -> Ap
     let full = full_ref(root, target)?;
     validate_name(root, name)?;
     if target.kind == "local" {
+        if branch_is_checked_out_elsewhere(root, &target.name)? {
+            return Err(AppError::c("git.branchInUse"));
+        }
         return run(
             root,
             vec![
@@ -1097,6 +1152,9 @@ pub(super) fn delete_branch(
     let full = full_ref(root, target)?;
     if target.kind == "local" && current(root).ok().as_deref() == Some(target.name.as_str()) {
         return Err(AppError::c("git.currentBranchCannotDelete"));
+    }
+    if target.kind == "local" && branch_is_checked_out_elsewhere(root, &target.name)? {
+        return Err(AppError::c("git.branchInUse"));
     }
     let remote = if target.kind == "remote" {
         Some(remote_ref(root, &full)?)
@@ -1422,6 +1480,69 @@ mod selection_tests {
                 .completed,
             ["local:unmerged"]
         );
+    }
+    #[test]
+    fn worktree_branches_reject_rename_and_forced_single_or_batch_deletion() {
+        let repo = TestRepo::new();
+        repo.write("base", "base\n");
+        repo.commit("base");
+        repo.git(&["branch", "safe"]);
+        repo.git(&["branch", "occupied"]);
+        let linked = repo
+            .root
+            .parent()
+            .unwrap()
+            .join(format!("gitgt-occupied-{}", uuid::Uuid::new_v4()));
+        repo.git(&["worktree", "add", linked.to_str().unwrap(), "occupied"]);
+        let target = BranchTarget {
+            name: "occupied".into(),
+            kind: "local".into(),
+        };
+
+        assert_eq!(
+            rename_branch(repo.path(), &target, "renamed")
+                .unwrap_err()
+                .code,
+            "git.branchInUse"
+        );
+        assert_eq!(
+            delete_branch(repo.path(), &target, false, true)
+                .unwrap_err()
+                .code,
+            "git.branchInUse"
+        );
+        let safe_sha = repo.git(&["rev-parse", "refs/heads/safe"]);
+        let occupied_sha = repo.git(&["rev-parse", "refs/heads/occupied"]);
+        let error = delete_selection(
+            repo.path(),
+            &[
+                DeleteRef {
+                    name: "safe".into(),
+                    kind: "local".into(),
+                    sha: safe_sha.trim().into(),
+                },
+                DeleteRef {
+                    name: "occupied".into(),
+                    kind: "local".into(),
+                    sha: occupied_sha.trim().into(),
+                },
+            ],
+            false,
+            true,
+        )
+        .err()
+        .unwrap();
+        assert_eq!(error.code, "git.batchDeleteBranchInUse");
+        assert_eq!(
+            error.params.get("branch").map(String::as_str),
+            Some("occupied")
+        );
+        assert_eq!(repo.git(&["rev-parse", "refs/heads/safe"]), safe_sha);
+        assert_eq!(
+            repo.git(&["rev-parse", "refs/heads/occupied"]),
+            occupied_sha
+        );
+        repo.git(&["worktree", "remove", linked.to_str().unwrap()]);
     }
     #[test]
     fn batch_delete_does_not_delete_a_tracking_remote_twice() {

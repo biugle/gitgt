@@ -57,6 +57,7 @@ export type GitBranch = {
   /** Last commit subject */
   subject: string
 }
+export type GitWorktreeRef = { branch: string }
 
 export type GitBranches = {
   current: string
@@ -285,6 +286,7 @@ export type GitRepositoryRefs = {
   current: string
   refs: GitRepositoryRef[]
   remotes: GitRemote[]
+  defaultPushRemote?: string
   tagSnapshot: string
 }
 export type GitPushSelection = {
@@ -969,6 +971,7 @@ export const api = {
     invoke<CommitFileDiff | null>('git_working_tree_diff', { root, rel }),
   gitBranches: (root: string, requestId?: string) =>
     invoke<GitBranches>('git_branches', { root, requestId }),
+  gitWorktreeList: (root: string) => invoke<GitWorktreeRef[]>('git_worktree_list', { root }),
   gitCheckout: (root: string, branch: string, kind: string) =>
     invoke<string>('git_checkout', { root, branch, kind }),
   /** Create a branch from the current HEAD and switch to it */

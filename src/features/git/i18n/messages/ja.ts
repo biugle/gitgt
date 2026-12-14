@@ -167,7 +167,9 @@ export const ja: Record<string, string> = {
   'error.git.currentBranchCannotDelete': '現在のブランチは削除できません',
   'error.git.branchDirty': 'マージやリベース前に保存し、コミットまたは stash してください',
   'error.git.branchInUse':
-    'このブランチは別の worktree でチェックアウトされているため、ここでは更新できません。',
+    'このブランチはすでに worktree でチェックアウトされているため、変更したり別の worktree でチェックアウトしたりできません。',
+  'error.git.batchDeleteBranchInUse':
+    '一括削除を中止しました：{branch} は別の worktree でチェックアウト中です。ブランチは削除されていません。',
   'error.git.pullDirty':
     '現在のブランチを更新する前に、作業ツリーの変更をコミットするか stash してください。',
   'error.git.pullNotFastForward':
@@ -523,11 +525,18 @@ export const ja: Record<string, string> = {
   'git.repo.localBranch': 'ローカルブランチ',
   'git.repo.remoteBranch': 'リモートブランチ',
   'git.repo.typeLocal': 'ローカル',
+  'git.repo.onlyLocal': '(ローカルのみ)',
+  'git.repo.usedByWorktree': '(worktreeで使用中)',
   'git.repo.typeRemote': 'リモート',
   'git.repo.type': '種類',
   'git.repo.track': '追跡',
   'git.repo.trackBranch': '{branch} の追跡先を設定',
   'git.repo.destination': '{branch} のリモート宛先',
+  'git.repo.newRemoteBranch': '{branch}（プッシュ時に作成）',
+  'git.repo.firstPushTrack': '{branch} をプッシュして upstream を設定',
+  'git.repo.firstPushRemote': '初回プッシュ先のリモート',
+  'git.repo.firstPushTarget': 'プッシュ先：{target}',
+  'git.repo.firstPushWillCreate': 'プッシュ時に {target} を作成',
   'git.repo.pushTags': 'すべてのタグをプッシュ',
   'git.repo.forceDelete': '未マージのローカルブランチを強制削除',
   'git.repo.deleteConfirm': '選択した {count} 個のブランチを削除しますか？\n{names}',
