@@ -106,23 +106,28 @@ the website live endpoint also works independently of deployment timing.
 
 An initial repository push sends main before the release tag so GitHub can register its workflow.
 Text files check out with LF on every OS; icons, fonts and screenshots retain binary attributes.
-When preparation is rerun for an unpublished draft, it verifies the same draft through GraphQL by
-tag, reads its assets in pages of 100, removes them by GraphQL asset ID, and sets the target and
-notes from the current tag commit. Recovery stops before deletion if the draft is missing,
-published, mismatched or contains more than 1,000 assets. Publication still requires every current
-target and signature; published releases are never cleared or reused.
+When preparation is rerun for an unpublished draft, it reads the release and its assets from the
+tag-scoped REST endpoint `GET /repos/{owner}/{repo}/releases/tags/{tag}`. This avoids the
+Actions-token-denied `GET /repos/{owner}/{repo}/releases/{release_id}`. The tag response supplies the
+numeric release and asset IDs, so cleanup can verify the same unpublished draft and then directly
+`DELETE /repos/{owner}/{repo}/releases/assets/{asset_id}` without another release read. Recovery
+stops before deletion if the draft is missing, published, mismatched or contains more than 1,000
+assets. The complete asset list is bounded to a 2 MiB API response. GitHub's GraphQL schema exposes
+read-only release objects; it has no release creation, update or asset-deletion mutations.
+
 The workflow grants `contents: write` only to preparation and publication jobs; the rest of the
-workflow receives read access. Draft lookup, creation, edits, asset listing/deletion and publication
-use GraphQL with the tag as the release identity. This avoids the Actions-token-denied REST read by
-numeric release ID. For draft assets, the only REST operation is upload-only `POST`; its numeric
-release ID comes from the GraphQL-verified draft. Separate REST reads may list published history and
-stable tags, but never identify or mutate a draft.
+workflow receives read access. Draft creation uses `POST /repos/{owner}/{repo}/releases`; editing and
+publication use `PATCH /repos/{owner}/{repo}/releases/{release_id}`. The release-provided
+`upload_url` is used for asset uploads; stale assets are removed by their REST asset IDs. Each write
+uses the narrowly scoped job token and is issued directly, without a helper that first fetches a
+release by numeric ID. Recovery sets the target and notes from the current tag commit. Publication
+still requires every current target and signature; published releases are never cleared or reused.
 Platform builds have no release token and only stage their packages as Actions artifacts. The Tauri
 Action reports macOS `artifactPaths` before it drops the `.app` directory and finishes archive
 normalization, so staging skips that directory, requires its signed `.app.tar.gz` companions and
 preserves Tauri Action's `_universal` updater asset name. Publication downloads both target artifacts
 after every build passes, verifies updater signatures, uploads the combined files and only then
-publishes the draft through GraphQL. This keeps the release state transition out of platform builds
+publishes the draft through REST. This keeps the release state transition out of platform builds
 and prevents either target from clearing the other target's assets.
 The matrix invokes `scripts/native.mjs` through `pnpm exec`, matching local builds and preserving the
 pinned package-manager/runtime identity checked by the native preflight. Empty optional Apple secret

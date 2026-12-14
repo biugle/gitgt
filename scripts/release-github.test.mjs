@@ -7,8 +7,8 @@ import { test } from 'node:test'
 import {
   assertDraftRelease,
   clearDraftAssets,
+  githubApiBaseUrl,
   GitHubReleaseApi,
-  graphQLEndpoint,
   MAX_DRAFT_ASSETS,
   prepareDraftRelease,
   publishDraftRelease,
@@ -18,21 +18,46 @@ import {
 } from './release-github.mjs'
 
 const draft = {
-  id: 'R_kgDOExample',
+  id: 481061096,
   databaseId: 481061096,
   tagName: 'v0.1.10',
   isDraft: true,
   isPrerelease: false,
+  uploadUrl: 'https://uploads.github.com/repos/biugle/gitgt/releases/481061096/assets{?name,label}',
+  assets: [],
 }
 
-test('routes GraphQL and release uploads through the correct GitHub hosts', () => {
+function apiDraft(overrides = {}) {
+  return {
+    id: draft.databaseId,
+    tag_name: draft.tagName,
+    draft: true,
+    prerelease: false,
+    upload_url:
+      'https://uploads.github.com/repos/biugle/gitgt/releases/' +
+      draft.databaseId +
+      '/assets{?name,label}',
+    assets: [],
+    ...overrides,
+  }
+}
+
+function apiResponse(value, status = 200) {
+  return new Response(value === null ? null : JSON.stringify(value), { status })
+}
+
+test('routes REST reads and release uploads through the correct GitHub hosts', () => {
   assert.equal(
-    graphQLEndpoint({ GITHUB_API_URL: 'https://api.github.com' }).href,
-    'https://api.github.com/graphql',
+    githubApiBaseUrl({ GITHUB_API_URL: 'https://api.github.com' }).href,
+    'https://api.github.com/',
   )
   assert.equal(
-    graphQLEndpoint({ GITHUB_API_URL: 'https://ghe.example/api/v3' }).href,
-    'https://ghe.example/api/graphql',
+    githubApiBaseUrl({ GITHUB_API_URL: 'https://ghe.example/api/v3' }).href,
+    'https://ghe.example/api/v3/',
+  )
+  assert.throws(
+    () => githubApiBaseUrl({ GITHUB_API_URL: 'https://user:pass@api.github.com' }),
+    /without credentials/,
   )
 
   const publicUpload = releaseAssetUploadUrl({
@@ -41,6 +66,8 @@ test('routes GraphQL and release uploads through the correct GitHub hosts', () =
     repository: 'gitgt',
     databaseId: draft.databaseId,
     name: 'GitGT test.dmg',
+    uploadUrl:
+      'https://uploads.github.com/repos/biugle/gitgt/releases/481061096/assets{?name,label}',
   })
   assert.equal(publicUpload.hostname, 'uploads.github.com')
   assert.equal(publicUpload.pathname, '/repos/biugle/gitgt/releases/481061096/assets')
@@ -52,10 +79,24 @@ test('routes GraphQL and release uploads through the correct GitHub hosts', () =
     repository: 'gitgt',
     databaseId: draft.databaseId,
     name: 'GitGT.exe',
+    uploadUrl:
+      'https://ghe.example/api/uploads/repos/biugle/gitgt/releases/481061096/assets{?name,label}',
   })
   assert.equal(
     enterpriseUpload.href,
     'https://ghe.example/api/uploads/repos/biugle/gitgt/releases/481061096/assets?name=GitGT.exe',
+  )
+  assert.throws(
+    () =>
+      releaseAssetUploadUrl({
+        serverUrl: 'https://github.com',
+        owner: 'biugle',
+        repository: 'gitgt',
+        databaseId: draft.databaseId,
+        name: 'bad.zip',
+        uploadUrl: 'https://attacker.example/releases/assets{?name,label}',
+      }),
+    /unexpected release asset upload URL/,
   )
   assert.throws(
     () =>
@@ -70,8 +111,8 @@ test('routes GraphQL and release uploads through the correct GitHub hosts', () =
   )
 })
 
-test('uses tag-scoped GraphQL for draft lookup and does not request a REST release by ID', async () => {
-  let request
+test('reads the release by tag and never performs a REST release read by database ID', async () => {
+  const requests = []
   const api = new GitHubReleaseApi({
     environment: {
       GITHUB_REPOSITORY: 'biugle/gitgt',
@@ -79,70 +120,132 @@ test('uses tag-scoped GraphQL for draft lookup and does not request a REST relea
       GITHUB_API_URL: 'https://api.github.com',
     },
     fetchImpl: async (url, options) => {
-      request = { url, options }
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ data: { repository: { id: 'REPO_1', release: draft } } }),
-      }
+      requests.push({ url, options })
+      return apiResponse(apiDraft({ assets: [{ id: 801, name: 'old.zip', size: 2 }] }))
     },
   })
 
   const result = await api.getRelease('v0.1.10')
-  assert.equal(result.repositoryId, 'REPO_1')
+  assert.equal(result.release.id, draft.databaseId)
   assert.equal(result.release.databaseId, draft.databaseId)
-  assert.equal(request.url.href, 'https://api.github.com/graphql')
-  assert.equal(request.options.headers.Authorization, 'Bearer test-token')
-  const body = JSON.parse(request.options.body)
-  assert.match(body.query, /release\(tagName: \$tagName\)/)
-  assert.doesNotMatch(body.query, /releases\/\d+/)
-  assert.equal(body.variables.tagName, 'v0.1.10')
+  assert.deepEqual(result.release.assets, [{ id: 801, name: 'old.zip', size: 2 }])
+  assert.equal(
+    requests[0].url.href,
+    'https://api.github.com/repos/biugle/gitgt/releases/tags/v0.1.10',
+  )
+  assert.equal(requests[0].options.method, 'GET')
+  assert.equal(requests[0].options.headers.Authorization, 'Bearer test-token')
+  assert.equal(requests[0].options.headers['X-GitHub-Api-Version'], '2022-11-28')
+  assert.equal(requests[0].options.body, undefined)
+  assert.equal(requests.length, 1)
 })
 
-test('reports GraphQL permission failures without exposing the token', async () => {
+test('writes releases and deletes assets through direct REST mutations', async () => {
+  const requests = []
+  const api = new GitHubReleaseApi({
+    environment: {
+      GITHUB_REPOSITORY: 'biugle/gitgt',
+      GITHUB_TOKEN: 'test-token',
+    },
+    fetchImpl: async (url, options) => {
+      const body = options.body ? JSON.parse(options.body) : undefined
+      requests.push({ url, options, body })
+      if (options.method === 'DELETE') return apiResponse(null, 204)
+      return apiResponse(
+        apiDraft({
+          draft: body.draft,
+          prerelease: body.prerelease,
+        }),
+        options.method === 'POST' ? 201 : 200,
+      )
+    },
+  })
+
+  const created = await api.createRelease({
+    tagName: 'v0.1.10',
+    targetCommitish: 'a'.repeat(40),
+    name: 'v0.1.10',
+    description: 'Release notes',
+    draft: true,
+    prerelease: false,
+  })
+  assert.equal(created.databaseId, draft.databaseId)
+
+  const published = await api.updateRelease({
+    releaseId: draft.databaseId,
+    tagName: 'v0.1.10',
+    name: 'v0.1.10',
+    description: 'Release notes',
+    draft: false,
+    prerelease: false,
+    makeLatest: true,
+  })
+  assert.equal(published.isDraft, false)
+  await api.deleteReleaseAsset(801)
+
+  assert.deepEqual(
+    requests.map(({ options, url }) => [options.method, url.pathname]),
+    [
+      ['POST', '/repos/biugle/gitgt/releases'],
+      ['PATCH', '/repos/biugle/gitgt/releases/481061096'],
+      ['DELETE', '/repos/biugle/gitgt/releases/assets/801'],
+    ],
+  )
+  assert.equal(requests[0].body.tag_name, 'v0.1.10')
+  assert.equal(requests[0].body.target_commitish, 'a'.repeat(40))
+  assert.equal(requests[0].body.body, 'Release notes')
+  assert.equal(requests[1].body.make_latest, 'true')
+  assert.equal(
+    requests.every(({ options }) => options.headers.Authorization === 'Bearer test-token'),
+    true,
+  )
+  assert.equal(
+    requests.some(({ options }) => options.method === 'GET'),
+    false,
+  )
+})
+
+test('treats only a tag lookup 404 as a missing release', async () => {
+  const missing = new GitHubReleaseApi({
+    environment: { GITHUB_REPOSITORY: 'biugle/gitgt', GITHUB_TOKEN: 'test-token' },
+    fetchImpl: async () => apiResponse({ message: 'Not Found' }, 404),
+  })
+  assert.deepEqual(await missing.getRelease('v0.1.10'), { release: null })
+
   const api = new GitHubReleaseApi({
     environment: {
       GITHUB_REPOSITORY: 'biugle/gitgt',
       GITHUB_TOKEN: 'do-not-print-this-token',
     },
-    fetchImpl: async () => ({
-      ok: false,
-      status: 403,
-      json: async () => ({ message: 'Resource not accessible by integration' }),
-    }),
+    fetchImpl: async () => apiResponse({ message: 'Resource not accessible by integration' }, 403),
   })
 
   await assert.rejects(api.getRelease('v0.1.10'), (error) => {
     assert.match(error.message, /HTTP 403/)
     assert.match(error.message, /Resource not accessible by integration/)
     assert.doesNotMatch(error.message, /do-not-print-this-token/)
+    assert.equal(error.status, 403)
     return true
   })
 })
 
-test('clears a draft only after all GraphQL pages and the draft identity are verified', async () => {
+test('bounds release API responses before parsing them', async () => {
+  const api = new GitHubReleaseApi({
+    environment: { GITHUB_REPOSITORY: 'biugle/gitgt', GITHUB_TOKEN: 'test-token' },
+    fetchImpl: async () => new Response('x'.repeat(2 * 1024 * 1024 + 1)),
+  })
+  await assert.rejects(api.getRelease('v0.1.10'), /exceeded the response size limit/)
+})
+
+test('clears a draft only after its tag record and asset identities are verified', async () => {
   const deleted = []
-  const pages = [
-    {
-      release: draft,
-      nodes: [
-        { id: 'ASSET_1', name: 'old-one.zip' },
-        { id: 'ASSET_2', name: 'old-two.zip' },
-      ],
-      pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
-    },
-    {
-      release: draft,
-      nodes: [{ id: 'ASSET_3', name: 'old-three.zip' }],
-      pageInfo: { hasNextPage: false, endCursor: null },
-    },
+  const assets = [
+    { id: 801, name: 'old-one.zip', size: 10 },
+    { id: 802, name: 'old-two.zip', size: 20 },
+    { id: 803, name: 'old-three.zip', size: 30 },
   ]
-  const cursors = []
   const api = {
-    listReleaseAssets: async (_tag, after) => {
-      cursors.push(after)
-      return pages.shift()
-    },
+    listReleaseAssets: async () => ({ release: draft, nodes: assets }),
     getRelease: async () => ({ release: draft }),
     deleteReleaseAsset: async (id) => deleted.push(id),
   }
@@ -151,16 +254,15 @@ test('clears a draft only after all GraphQL pages and the draft identity are ver
     await clearDraftAssets(api, { tag: 'v0.1.10', expectedDatabaseId: draft.databaseId }),
     3,
   )
-  assert.deepEqual(cursors, [undefined, 'cursor-1'])
-  assert.deepEqual(deleted, ['ASSET_1', 'ASSET_2', 'ASSET_3'])
+  assert.deepEqual(deleted, [801, 802, 803])
   assert.equal(MAX_DRAFT_ASSETS, 1000)
 })
 
 test('refuses a published, changed, oversized, or malformed draft before deleting assets', async () => {
   const deleted = []
-  const asset = { id: 'ASSET_1', name: 'old.zip' }
-  const apiFor = (release, pageInfo = { hasNextPage: false, endCursor: null }) => ({
-    listReleaseAssets: async () => ({ release, nodes: [asset], pageInfo }),
+  const asset = { id: 801, name: 'old.zip', size: 1 }
+  const apiFor = (release, nodes = [asset]) => ({
+    listReleaseAssets: async () => ({ release, nodes }),
     getRelease: async () => ({ release }),
     deleteReleaseAsset: async (id) => deleted.push(id),
   })
@@ -182,27 +284,36 @@ test('refuses a published, changed, oversized, or malformed draft before deletin
   await assert.rejects(
     clearDraftAssets(
       {
-        listReleaseAssets: async (_tag, after) => ({
+        listReleaseAssets: async () => ({
           release: draft,
-          nodes: after ? [asset] : [asset, { id: 'ASSET_2', name: 'two.zip' }],
-          pageInfo: after
-            ? { hasNextPage: false, endCursor: null }
-            : { hasNextPage: true, endCursor: 'next' },
+          nodes: [asset, { id: 802, name: 'two.zip', size: 2 }],
         }),
         getRelease: async () => ({ release: draft }),
         deleteReleaseAsset: async (id) => deleted.push(id),
       },
-      { tag: 'v0.1.10', expectedDatabaseId: draft.databaseId, maximum: 2 },
+      { tag: 'v0.1.10', expectedDatabaseId: draft.databaseId, maximum: 1 },
     ),
-    /more than 2/,
+    /more than 1/,
+  )
+  await assert.rejects(
+    clearDraftAssets(
+      {
+        listReleaseAssets: async () => ({ release: draft, nodes: [asset] }),
+        getRelease: async () => ({
+          release: { ...draft, id: draft.id + 1, databaseId: draft.databaseId + 1 },
+        }),
+        deleteReleaseAsset: async (id) => deleted.push(id),
+      },
+      { tag: 'v0.1.10', expectedDatabaseId: draft.databaseId },
+    ),
+    /expected unpublished draft/,
   )
   await assert.rejects(
     clearDraftAssets(
       {
         listReleaseAssets: async () => ({
           release: draft,
-          nodes: [{ id: 'ASSET_1' }],
-          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [{ id: 801 }],
         }),
         getRelease: async () => ({ release: draft }),
         deleteReleaseAsset: async (id) => deleted.push(id),
@@ -219,10 +330,9 @@ test('manual recovery cannot create a missing draft while tag pushes can prepare
   let updateInput
   let currentRelease = null
   const api = {
-    getRelease: async () => ({ repositoryId: 'REPO_1', release: currentRelease }),
+    getRelease: async () => ({ release: currentRelease }),
     createRelease: async (input) => {
       created++
-      assert.equal(input.repositoryId, 'REPO_1')
       assert.equal(input.targetCommitish, 'a'.repeat(40))
       currentRelease = draft
       return draft
@@ -234,7 +344,6 @@ test('manual recovery cannot create a missing draft while tag pushes can prepare
     listReleaseAssets: async () => ({
       release: draft,
       nodes: [],
-      pageInfo: { hasNextPage: false, endCursor: null },
     }),
     deleteReleaseAsset: async () => assert.fail('No assets should be deleted'),
   }
@@ -264,7 +373,41 @@ test('manual recovery cannot create a missing draft while tag pushes can prepare
   assert.equal(updateInput.targetCommitish, 'a'.repeat(40))
 })
 
-test('publishes only a verified draft and selects latest through GraphQL', async () => {
+test('tag preparation recovers a concurrent release-create conflict only after rechecking the tag', async () => {
+  let currentRelease = null
+  let createAttempts = 0
+  let updateInput
+  const api = {
+    getRelease: async () => ({ release: currentRelease }),
+    createRelease: async () => {
+      createAttempts++
+      currentRelease = draft
+      const error = new Error('Release already exists')
+      error.status = 422
+      throw error
+    },
+    updateRelease: async (input) => {
+      updateInput = input
+      return draft
+    },
+    listReleaseAssets: async () => ({ release: draft, nodes: [] }),
+    deleteReleaseAsset: async () => assert.fail('No assets should be deleted'),
+  }
+
+  const result = await prepareDraftRelease(api, {
+    tag: 'v0.1.10',
+    version: '0.1.10',
+    sourceSha: 'a'.repeat(40),
+    notes: 'Release notes',
+    recovery: false,
+  })
+
+  assert.equal(createAttempts, 1)
+  assert.equal(updateInput.targetCommitish, 'a'.repeat(40))
+  assert.equal(result.release.databaseId, draft.databaseId)
+})
+
+test('publishes only a verified draft through REST and selects the latest stable version', async () => {
   let updateInput
   const api = {
     getRelease: async () => ({ release: draft }),
@@ -356,7 +499,7 @@ test('uploads a bounded file stream through the release asset POST endpoint', as
   assert.deepEqual(requestInfo.body, contents)
 })
 
-test('upload retries can safely start from a clean draft and reject duplicate asset names', async () => {
+test('upload retries clear REST-identified assets and reject duplicate asset names', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'gitgt-release-upload-'))
   try {
     const first = join(directory, 'one', 'package.zip')
@@ -370,11 +513,13 @@ test('upload retries can safely start from a clean draft and reject duplicate as
       getRelease: async () => ({ release }),
       listReleaseAssets: async () => ({
         release,
-        nodes: [{ id: 'STALE_1', name: 'stale.zip' }],
-        pageInfo: { hasNextPage: false, endCursor: null },
+        nodes: [{ id: 901, name: 'stale.zip', size: 3 }],
       }),
       deleteReleaseAsset: async (id) => deleted.push(id),
-      uploadAsset: async (_databaseId, path) => uploaded.push(basename(path)),
+      uploadAsset: async (_databaseId, path, uploadUrl) => {
+        assert.equal(uploadUrl, release.uploadUrl)
+        uploaded.push(basename(path))
+      },
     }
     mkdirSync(join(directory, 'one'), { recursive: true })
     mkdirSync(join(directory, 'two'), { recursive: true })
@@ -395,7 +540,7 @@ test('upload retries can safely start from a clean draft and reject duplicate as
       await uploadDraftAssets(api, { tag: 'v0.1.10', inputs: [draftDirectory, only] }),
       ['one.zip', 'only.zip'],
     )
-    assert.deepEqual(deleted, ['STALE_1'])
+    assert.deepEqual(deleted, [901])
     assert.deepEqual(uploaded, ['one.zip', 'only.zip'])
   } finally {
     rmSync(directory, { recursive: true, force: true })

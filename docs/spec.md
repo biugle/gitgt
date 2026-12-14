@@ -264,7 +264,7 @@ rtk proxy pnpm verify
 
 ### 9.2 自动发布
 
-main 推送只触发 Vercel 官网部署；推送经审阅的 `vX.Y.Z` 才启动普通 Release。显式手动恢复只接受已有的未发布草稿，通过 tag 名以 GraphQL 校验、清理和发布草稿；各平台无发布令牌地构建并暂存产物，汇总后仅用上传专用接口传送资产，待签名检查通过才发布。macOS 暂存器处理 Tauri Action 提前报告的 `.app` 目录，并保留 Universal updater 文件名。恢复和构建都指向原始不可变 tag commit；普通分支、PR 与 schedule 不生成桌面安装包。
+main 推送只触发 Vercel 官网部署；推送经审阅的 `vX.Y.Z` 才启动普通 Release。显式手动恢复只接受已有的未发布草稿：用 `GET /releases/tags/{tag}` 读取草稿和完整资产列表，避免 Actions 令牌拒绝的数字 ID GET；使用受 `contents: write` 作业权限保护的 REST `POST`/`PATCH`/`DELETE` 创建、更新、清理和发布，资产通过 Release 返回的专用 `upload_url` 上传。GraphQL 仅提供只读 Release 对象，没有这些写入 mutation。各平台无发布令牌地构建并暂存产物，待签名检查通过才发布。macOS 暂存器处理 Tauri Action 提前报告的 `.app` 目录，并保留 Universal updater 文件名。恢复和构建都指向原始不可变 tag commit；普通分支、PR 与 schedule 不生成桌面安装包。
 
 1. 维护独立中英文变更，运行 `pnpm release:prepare X.Y.Z` 同步产品、Cargo、lock 和 Tauri 版本。
 2. 顺序运行 `pnpm verify`，审阅后提交 main 与版本标签。

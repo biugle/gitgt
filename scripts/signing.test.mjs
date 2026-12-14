@@ -91,12 +91,22 @@ test('workflow policy keeps draft access tag-scoped and separates builds from re
   )
   reject(
     release,
+    releaseApi.replace("'/releases/tags/' + encodeURIComponent(tag)", "'/releases/' + databaseId"),
+  )
+  reject(
+    release,
     releaseApi.replace(
-      'deleteReleaseAsset(input: { releaseAssetId: $assetId })',
-      'deleteReleaseAssetByName',
+      "this.request('PATCH', this.repositoryPath + '/releases/' + releaseId",
+      "this.request('GET', this.repositoryPath + '/releases/' + releaseId",
     ),
   )
-  reject(release, releaseApi.replace('updateRelease(input: $input)', 'PATCH /repos/{release_id}'))
+  reject(
+    release,
+    releaseApi.replace(
+      "this.request('DELETE', this.repositoryPath + '/releases/assets/' + id",
+      "this.request('GET', this.repositoryPath + '/releases/assets/' + id",
+    ),
+  )
   reject(
     release,
     releaseApi.replace(
@@ -105,7 +115,13 @@ test('workflow policy keeps draft access tag-scoped and separates builds from re
     ),
   )
   reject(release, releaseApi.replace(/makeLatest/g, 'makeLegacy'))
-  reject(release, releaseApi.replace(/release\(tagName: \$tagName\)/g, 'releases/latest'))
+  reject(
+    release,
+    releaseApi.replace(
+      "this.request('POST', this.repositoryPath + '/releases'",
+      "this.request('GET', this.repositoryPath + '/releases'",
+    ),
+  )
 
   assert.throws(() =>
     checkWorkflowTriggers(release, {

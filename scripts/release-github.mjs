@@ -13,100 +13,200 @@ import { fileURLToPath } from 'node:url'
 import { validVersion } from './versions.mjs'
 
 export const MAX_DRAFT_ASSETS = 1000
-const PAGE_SIZE = 100
 const RESPONSE_LIMIT = 64 * 1024
+const API_RESPONSE_LIMIT = 2 * 1024 * 1024
 const UPLOAD_TIMEOUT_MS = 10 * 60 * 1000
 const API_VERSION = '2022-11-28'
 
-const RELEASE_QUERY = [
-  'query($owner: String!, $name: String!, $tagName: String!) {',
-  '  repository(owner: $owner, name: $name) {',
-  '    id',
-  '    release(tagName: $tagName) {',
-  '      id databaseId tagName isDraft isPrerelease',
-  '    }',
-  '  }',
-  '}',
-].join('\n')
-
-const RELEASE_ASSETS_QUERY = [
-  'query($owner: String!, $name: String!, $tagName: String!, $after: String) {',
-  '  repository(owner: $owner, name: $name) {',
-  '    release(tagName: $tagName) {',
-  '      id databaseId tagName isDraft',
-  '      releaseAssets(first: ' + PAGE_SIZE + ', after: $after) {',
-  '        nodes { id name }',
-  '        pageInfo { hasNextPage endCursor }',
-  '      }',
-  '    }',
-  '  }',
-  '}',
-].join('\n')
-
-const CREATE_RELEASE_MUTATION = [
-  'mutation($input: CreateReleaseInput!) {',
-  '  createRelease(input: $input) {',
-  '    release { id databaseId tagName isDraft isPrerelease }',
-  '  }',
-  '}',
-].join('\n')
-
-const UPDATE_RELEASE_MUTATION = [
-  'mutation($input: UpdateReleaseInput!) {',
-  '  updateRelease(input: $input) {',
-  '    release { id databaseId tagName isDraft isPrerelease }',
-  '  }',
-  '}',
-].join('\n')
-
-const DELETE_RELEASE_ASSET_MUTATION = [
-  'mutation($assetId: ID!) {',
-  '  deleteReleaseAsset(input: { releaseAssetId: $assetId }) {',
-  '    clientMutationId',
-  '  }',
-  '}',
-].join('\n')
-
-export function graphQLEndpoint(environment = process.env) {
+export function githubApiBaseUrl(environment = process.env) {
   const api = new URL(environment.GITHUB_API_URL || 'https://api.github.com')
-  const path = api.pathname.replace(/\/+$/, '')
-
-  if (api.hostname === 'api.github.com') {
-    api.pathname = '/graphql'
-  } else if (/\/api\/v3$/i.test(path)) {
-    api.pathname = path.replace(/\/api\/v3$/i, '/api/graphql')
-  } else {
-    api.pathname = (path + '/graphql').replace(/^\/\//, '/')
-  }
-
+  if (api.protocol !== 'https:' || api.username || api.password)
+    throw new Error('GITHUB_API_URL must be an HTTPS URL without credentials')
+  api.pathname = api.pathname.replace(/\/+$/, '') + '/'
   api.search = ''
   api.hash = ''
   return api
 }
 
-export function releaseAssetUploadUrl({ serverUrl, owner, repository, databaseId, name }) {
-  if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repository))
+function positiveInteger(value, name) {
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error('Invalid ' + name)
+  return value
+}
+
+function normalizeRelease(release) {
+  if (
+    !release ||
+    !Number.isSafeInteger(release.id) ||
+    release.id < 1 ||
+    typeof release.tag_name !== 'string' ||
+    typeof release.draft !== 'boolean' ||
+    typeof release.prerelease !== 'boolean' ||
+    typeof release.upload_url !== 'string' ||
+    !release.upload_url.trim() ||
+    !Array.isArray(release.assets)
+  )
+    throw new Error('GitHub returned an invalid release record')
+
+  const assets = release.assets.map((asset) => {
+    if (
+      !asset ||
+      !Number.isSafeInteger(asset.id) ||
+      asset.id < 1 ||
+      typeof asset.name !== 'string' ||
+      !Number.isSafeInteger(asset.size) ||
+      asset.size < 0
+    )
+      throw new Error('GitHub returned an invalid release asset record')
+    return { id: asset.id, name: asset.name, size: asset.size }
+  })
+
+  return {
+    id: release.id,
+    databaseId: release.id,
+    tagName: release.tag_name,
+    isDraft: release.draft,
+    isPrerelease: release.prerelease,
+    uploadUrl: release.upload_url,
+    assets,
+  }
+}
+
+function responseError(method, path, response, payload) {
+  const detail =
+    (payload && typeof payload.message === 'string' && payload.message) ||
+    response.statusText ||
+    'unknown error'
+  const error = new Error(
+    'GitHub API ' + method + ' ' + path + ' failed (HTTP ' + response.status + '): ' + detail,
+  )
+  error.status = response.status
+  return error
+}
+
+class ApiResponseLimitError extends Error {}
+
+async function readBoundedResponse(response, method, path) {
+  const reader = response.body?.getReader()
+  if (!reader) return ''
+
+  const chunks = []
+  let bytes = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.byteLength
+      if (bytes > API_RESPONSE_LIMIT) {
+        try {
+          await reader.cancel()
+        } catch {
+          // The size limit still provides the actionable failure.
+        }
+        throw new ApiResponseLimitError(
+          'GitHub API ' + method + ' ' + path + ' exceeded the response size limit',
+        )
+      }
+      chunks.push(Buffer.from(value))
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return Buffer.concat(chunks, bytes).toString('utf8')
+}
+
+async function parseApiResponse(
+  response,
+  method,
+  path,
+  { allowNotFound = false, allowEmpty = false } = {},
+) {
+  let text
+  try {
+    text = await readBoundedResponse(response, method, path)
+  } catch (error) {
+    if (error instanceof ApiResponseLimitError) throw error
+    throw new Error('GitHub API ' + method + ' ' + path + ' returned an unreadable response')
+  }
+
+  let payload = null
+  if (text) {
+    try {
+      payload = JSON.parse(text)
+    } catch {
+      if (response.ok)
+        throw new Error('GitHub API ' + method + ' ' + path + ' returned a non-JSON response')
+    }
+  }
+
+  if (allowNotFound && response.status === 404) return null
+  if (!response.ok) throw responseError(method, path, response, payload)
+  if (!text && allowEmpty) return null
+  if (!payload || typeof payload !== 'object')
+    throw new Error('GitHub API ' + method + ' ' + path + ' returned an empty response')
+  return payload
+}
+
+function repositoryIdentity({ owner, repository }) {
+  if (
+    typeof owner !== 'string' ||
+    !/^[A-Za-z0-9_.-]+$/.test(owner) ||
+    typeof repository !== 'string' ||
+    !/^[A-Za-z0-9_.-]+$/.test(repository)
+  )
     throw new Error('Invalid GitHub repository identity')
+}
+
+export function releaseAssetUploadUrl({
+  serverUrl,
+  owner,
+  repository,
+  databaseId,
+  name,
+  uploadUrl,
+}) {
+  repositoryIdentity({ owner, repository })
   if (!Number.isSafeInteger(databaseId) || databaseId < 1)
     throw new Error('Invalid draft release database ID')
-  if (!name || basename(name) !== name || name === '.' || name === '..')
+  if (typeof name !== 'string' || !name || basename(name) !== name || name === '.' || name === '..')
     throw new Error('Invalid release asset name')
 
   const server = new URL(serverUrl || 'https://github.com')
   const isPublicGitHub = server.hostname === 'github.com'
-  const url = isPublicGitHub ? new URL('https://uploads.github.com') : new URL(server.origin)
   const uploadPrefix = isPublicGitHub ? '' : '/api/uploads'
-  url.pathname =
+  const expectedPath =
     uploadPrefix + '/repos/' + owner + '/' + repository + '/releases/' + databaseId + '/assets'
+  let url
+
+  if (uploadUrl) {
+    if (typeof uploadUrl !== 'string')
+      throw new Error('Invalid GitHub release asset upload URL template')
+    const templateStart = uploadUrl.indexOf('{?')
+    if (templateStart !== -1 && !uploadUrl.endsWith('{?name,label}'))
+      throw new Error('Invalid GitHub release asset upload URL template')
+    const baseUrl = templateStart === -1 ? uploadUrl : uploadUrl.slice(0, templateStart)
+    if (baseUrl.includes('{') || baseUrl.includes('}'))
+      throw new Error('Invalid GitHub release asset upload URL template')
+    url = new URL(baseUrl)
+  } else {
+    url = isPublicGitHub ? new URL('https://uploads.github.com') : new URL(server.origin)
+    url.pathname = expectedPath
+  }
+
+  const expectedHost = isPublicGitHub ? 'uploads.github.com' : server.host
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.hash ||
+    url.host !== expectedHost ||
+    url.pathname !== expectedPath
+  )
+    throw new Error('GitHub returned an unexpected release asset upload URL')
+
+  url.search = ''
+  url.hash = ''
   url.searchParams.set('name', name)
   return url
-}
-
-function graphQLErrorMessage(payload) {
-  const messages = Array.isArray(payload && payload.errors)
-    ? payload.errors.map((error) => error && error.message).filter(Boolean)
-    : []
-  return messages.join('; ')
 }
 
 export class GitHubReleaseApi {
@@ -125,90 +225,83 @@ export class GitHubReleaseApi {
 
     this.owner = identity[0]
     this.repository = identity[1]
+    repositoryIdentity(this)
+    this.repositoryPath =
+      'repos/' + encodeURIComponent(this.owner) + '/' + encodeURIComponent(this.repository)
     this.token = token
     this.serverUrl = environment.GITHUB_SERVER_URL || 'https://github.com'
-    this.endpoint = graphQLEndpoint(environment)
+    this.apiBaseUrl = githubApiBaseUrl(environment)
     this.fetchImpl = fetchImpl
   }
 
-  async graphql(query, variables) {
-    const response = await this.fetchImpl(this.endpoint, {
-      method: 'POST',
+  async request(method, path, { body, allowNotFound = false, allowEmpty = false } = {}) {
+    const endpoint = new URL(path, this.apiBaseUrl)
+    const response = await this.fetchImpl(endpoint, {
+      method,
       headers: {
         Accept: 'application/vnd.github+json',
         Authorization: 'Bearer ' + this.token,
-        'Content-Type': 'application/json',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         'X-GitHub-Api-Version': API_VERSION,
       },
-      body: JSON.stringify({ query, variables }),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(30_000),
     })
-
-    let payload
-    try {
-      payload = await response.json()
-    } catch {
-      throw new Error('GitHub GraphQL returned a non-JSON response (HTTP ' + response.status + ')')
-    }
-
-    const detail = graphQLErrorMessage(payload) || (payload && payload.message) || ''
-    if (!response.ok || detail)
-      throw new Error(
-        'GitHub GraphQL request failed (HTTP ' +
-          response.status +
-          ')' +
-          (detail ? ': ' + detail : ''),
-      )
-    if (!payload || !payload.data) throw new Error('GitHub GraphQL response did not contain data')
-    return payload.data
+    return parseApiResponse(response, method, endpoint.pathname, { allowNotFound, allowEmpty })
   }
 
   async getRelease(tag) {
-    const data = await this.graphql(RELEASE_QUERY, {
-      owner: this.owner,
-      name: this.repository,
-      tagName: tag,
-    })
-    const repository = data.repository
-    if (!repository || !repository.id)
-      throw new Error('GitHub did not return the configured repository')
-    return { repositoryId: repository.id, release: repository.release || null }
+    if (typeof tag !== 'string' || !tag.trim()) throw new Error('A release tag is required')
+    const path = this.repositoryPath + '/releases/tags/' + encodeURIComponent(tag)
+    const release = await this.request('GET', path, { allowNotFound: true })
+    return { release: release ? normalizeRelease(release) : null }
   }
 
   async listReleaseAssets(tag, after) {
-    const data = await this.graphql(RELEASE_ASSETS_QUERY, {
-      owner: this.owner,
-      name: this.repository,
-      tagName: tag,
-      after: after || null,
-    })
-    const release = data.repository && data.repository.release
+    if (after) throw new Error('Release assets are returned with the tag-scoped release record')
+    const { release } = await this.getRelease(tag)
     if (!release) throw new Error('No GitHub release exists for ' + tag)
-    const connection = release.releaseAssets
-    if (!Array.isArray(connection && connection.nodes) || !connection.pageInfo)
-      throw new Error('GitHub returned an invalid release asset page')
-    return { release, nodes: connection.nodes, pageInfo: connection.pageInfo }
+    return { release, nodes: release.assets }
   }
 
   async createRelease(input) {
-    const data = await this.graphql(CREATE_RELEASE_MUTATION, { input })
-    const release = data.createRelease && data.createRelease.release
-    if (!release) throw new Error('GitHub did not create the release draft')
-    return release
+    const release = await this.request('POST', this.repositoryPath + '/releases', {
+      body: {
+        tag_name: input.tagName,
+        target_commitish: input.targetCommitish,
+        name: input.name,
+        body: input.description,
+        draft: input.draft,
+        prerelease: input.prerelease,
+      },
+    })
+    return normalizeRelease(release)
   }
 
   async updateRelease(input) {
-    const data = await this.graphql(UPDATE_RELEASE_MUTATION, { input })
-    const release = data.updateRelease && data.updateRelease.release
-    if (!release) throw new Error('GitHub did not update the release')
-    return release
+    const releaseId = positiveInteger(input.releaseId, 'release ID')
+    const body = {}
+    if (input.tagName !== undefined) body.tag_name = input.tagName
+    if (input.targetCommitish !== undefined) body.target_commitish = input.targetCommitish
+    if (input.name !== undefined) body.name = input.name
+    if (input.description !== undefined) body.body = input.description
+    if (input.draft !== undefined) body.draft = input.draft
+    if (input.prerelease !== undefined) body.prerelease = input.prerelease
+    if (input.makeLatest !== undefined) body.make_latest = input.makeLatest ? 'true' : 'false'
+    const release = await this.request('PATCH', this.repositoryPath + '/releases/' + releaseId, {
+      body,
+    })
+    return normalizeRelease(release)
   }
 
   async deleteReleaseAsset(assetId) {
-    const data = await this.graphql(DELETE_RELEASE_ASSET_MUTATION, { assetId })
-    if (!data.deleteReleaseAsset) throw new Error('GitHub did not delete the stale release asset')
+    const id = positiveInteger(assetId, 'release asset ID')
+    await this.request('DELETE', this.repositoryPath + '/releases/assets/' + id, {
+      allowEmpty: true,
+    })
   }
 
-  async uploadAsset(databaseId, filePath) {
+  async uploadAsset(databaseId, filePath, uploadUrl) {
     const details = statSync(filePath)
     const name = basename(filePath)
     const url = releaseAssetUploadUrl({
@@ -217,6 +310,7 @@ export class GitHubReleaseApi {
       repository: this.repository,
       databaseId,
       name,
+      uploadUrl,
     })
     return uploadReleaseAsset({
       url,
@@ -233,9 +327,11 @@ export function assertDraftRelease(release, tag, expectedDatabaseId) {
     !release ||
     release.tagName !== tag ||
     release.isDraft !== true ||
+    !Number.isSafeInteger(release.id) ||
+    release.id < 1 ||
     !Number.isSafeInteger(release.databaseId) ||
     release.databaseId < 1 ||
-    !release.id ||
+    release.databaseId !== release.id ||
     (expectedDatabaseId !== undefined && release.databaseId !== expectedDatabaseId)
   )
     throw new Error('The selected tag no longer points to the expected unpublished draft')
@@ -249,38 +345,33 @@ export async function clearDraftAssets(
   if (!Number.isSafeInteger(maximum) || maximum < 0)
     throw new Error('Invalid release asset processing bound')
 
-  const assets = []
-  let after
-  let expectedNodeId
-  while (true) {
-    const page = await api.listReleaseAssets(tag, after)
-    const release = assertDraftRelease(page.release, tag, expectedDatabaseId)
-    if (expectedNodeId && release.id !== expectedNodeId)
-      throw new Error('The selected draft changed while reading its assets')
-    expectedNodeId = release.id
-
-    for (const asset of page.nodes) {
-      if (!asset || !asset.id || typeof asset.name !== 'string')
-        throw new Error('GitHub returned a malformed release asset')
-      assets.push(asset)
-      if (assets.length > maximum)
-        throw new Error('Refusing to process more than ' + maximum + ' release assets')
-    }
-
-    if (page.pageInfo.hasNextPage !== true) break
-    const cursor = page.pageInfo.endCursor
-    if (!cursor || cursor === after)
-      throw new Error('GitHub returned a paginated release asset page without a new cursor')
-    after = cursor
+  const page = await api.listReleaseAssets(tag)
+  if (!page) throw new Error('GitHub returned an invalid release asset list')
+  const release = assertDraftRelease(page.release, tag, expectedDatabaseId)
+  if (!Array.isArray(page.nodes)) throw new Error('GitHub returned an invalid release asset list')
+  if (page.nodes.length > maximum)
+    throw new Error('Refusing to process more than ' + maximum + ' release assets')
+  const assetIds = new Set()
+  for (const asset of page.nodes) {
+    if (
+      !asset ||
+      !Number.isSafeInteger(asset.id) ||
+      asset.id < 1 ||
+      typeof asset.name !== 'string' ||
+      !asset.name.trim() ||
+      assetIds.has(asset.id)
+    )
+      throw new Error('GitHub returned a malformed release asset')
+    assetIds.add(asset.id)
   }
 
   const current = await api.getRelease(tag)
   assertDraftRelease(current.release, tag, expectedDatabaseId)
-  if (current.release.id !== expectedNodeId)
+  if (current.release.id !== release.id)
     throw new Error('The selected draft changed before asset cleanup')
 
-  for (const asset of assets) await api.deleteReleaseAsset(asset.id)
-  return assets.length
+  for (const asset of page.nodes) await api.deleteReleaseAsset(asset.id)
+  return page.nodes.length
 }
 
 export async function prepareDraftRelease(api, { tag, version, sourceSha, notes, recovery }) {
@@ -300,15 +391,20 @@ export async function prepareDraftRelease(api, { tag, version, sourceSha, notes,
     throw new Error('This version is already published; use a new tag')
 
   if (!release) {
-    release = await api.createRelease({
-      repositoryId: current.repositoryId,
-      tagName: tag,
-      targetCommitish: sourceSha,
-      name: tag,
-      description: notes,
-      draft: true,
-      prerelease: version.includes('-'),
-    })
+    try {
+      release = await api.createRelease({
+        tagName: tag,
+        targetCommitish: sourceSha,
+        name: tag,
+        description: notes,
+        draft: true,
+        prerelease: version.includes('-'),
+      })
+    } catch (error) {
+      if (!error || error.status !== 422) throw error
+      release = (await api.getRelease(tag)).release
+      if (!release) throw error
+    }
   }
   assertDraftRelease(release, tag)
   const databaseId = release.databaseId
@@ -376,7 +472,7 @@ export async function uploadDraftAssets(api, { tag, inputs }) {
   assertDraftRelease(release, tag)
 
   await clearDraftAssets(api, { tag, expectedDatabaseId: release.databaseId })
-  for (const file of files) await api.uploadAsset(release.databaseId, file.path)
+  for (const file of files) await api.uploadAsset(release.databaseId, file.path, release.uploadUrl)
   return files.map(({ name }) => name)
 }
 

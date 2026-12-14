@@ -10,6 +10,26 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-14 v0.1.10 release API recovery source gate
+
+`pnpm check:ai` passed: all six project skills matched their metadata, links and Codex copies, and
+Knip reported no unused JS/TS candidates. The complete sequential `pnpm verify` gate passed:
+formatting, i18n (five catalog groups, eight languages, 1,126 source entries), both TypeScript
+projects, 101 frontend suites / 421 tests, 43 script tests, runtime contracts, Rust formatting/check
+and 220 native tests; six existing opt-in native cases remained ignored. Desktop and website
+production builds and all configured budgets passed. Desktop startup JS/CSS gzip measured
+37,584 / 39,936 bytes and total runtime JS/CSS 436,898 / 524,288 bytes. Website JS/CSS gzip
+measured 44,495 / 49,152 bytes and screenshots 484,630 / 1,048,576 bytes. The builds reported only
+the existing non-blocking Vite large-lazy-chunk and native-config compatibility advisories.
+
+This change replaces the failed release API sequence: runs [#18](https://github.com/biugle/gitgt/actions/runs/49209335782)
+and [#19](https://github.com/biugle/gitgt/actions/runs/49211106596) could not read draft Releases
+through the token-denied numeric-ID endpoint, while [#20](https://github.com/biugle/gitgt/actions/runs/49218679853)
+attempted write mutations absent from GitHub's read-only GraphQL Release schema. The corrected
+workflow reads the full draft by tag, verifies its identity before cleanup, and issues narrowly
+scoped REST writes directly. These local source results do not establish that the GitHub recovery
+workflow or publication passed; that remains pending the run against the existing `v0.1.10` draft.
+
 ### 2026-12-13 v0.1.10 release-candidate source gate
 
 `pnpm check:ai` passed: all six project skills matched their metadata, links and Codex copies, and

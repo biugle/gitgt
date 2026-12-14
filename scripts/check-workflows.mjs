@@ -72,20 +72,23 @@ export function checkWorkflowTriggers(
     throw new Error('Recovery must use current workflow tools and build the immutable tag commit')
 
   if (
-    !releaseApi.includes('release(tagName: $tagName)') ||
-    !releaseApi.includes("releaseAssets(first: ' + PAGE_SIZE") ||
-    !releaseApi.includes('deleteReleaseAsset(input: { releaseAssetId: $assetId })') ||
-    !releaseApi.includes('updateRelease(input: $input)') ||
-    !releaseApi.includes('createRelease(input: $input)') ||
+    !releaseApi.includes("'/releases/tags/' + encodeURIComponent(tag)") ||
+    !releaseApi.includes("this.request('GET', path, { allowNotFound: true })") ||
+    !releaseApi.includes("this.request('POST', this.repositoryPath + '/releases'") ||
+    !/this\.request\(\s*'PATCH',\s*this\.repositoryPath \+ '\/releases\/' \+ releaseId/m.test(
+      releaseApi,
+    ) ||
+    !/this\.request\(\s*'DELETE',\s*this\.repositoryPath \+ '\/releases\/assets\/' \+ id/m.test(
+      releaseApi,
+    ) ||
     !releaseApi.includes('makeLatest') ||
     !/transport\(\s*endpoint,\s*\{\s*method: 'POST'/m.test(releaseApi) ||
     !releaseApi.includes('uploads.github.com') ||
-    releaseApi.includes('GET /repos/') ||
-    releaseApi.includes('PATCH /repos/') ||
-    releaseApi.includes('DELETE /repos/')
+    /graphql/i.test(releaseApi) ||
+    releaseApi.includes("this.request('GET', this.repositoryPath + '/releases/'")
   )
     throw new Error(
-      'Draft identity, edits, cleanup and publication must use GraphQL; release assets may use upload-only POST',
+      'Draft reads must use the tag endpoint; release mutations must use REST writes without numeric-ID reads',
     )
 
   const build = release.match(/^  build:\n([\s\S]*?)(?=^  publish:)/m)?.[1] ?? ''
