@@ -107,16 +107,18 @@ the website live endpoint also works independently of deployment timing.
 An initial repository push sends main before the release tag so GitHub can register its workflow.
 Text files check out with LF on every OS; icons, fonts and screenshots retain binary attributes.
 When preparation is rerun for an unpublished draft, it rechecks draft state by tag, removes only that
-draft's old assets by name through `gh release`, and sets its target/notes from the current tag commit
-before building. Publication still requires every current target and signature; published releases
-are never cleared or reused.
+draft's old assets by name through `gh release`, and builds from the unchanged tag commit. It preserves
+the existing release title, notes and tag binding instead of issuing a redundant `gh release edit`.
+Recovery run #22 reached the draft preparation step and failed at the numeric release endpoint even
+though the draft was correctly bound to `v0.1.10` and its original commit; preparation now leaves that
+release record untouched. Publication still requires every current target and signature; published
+releases are never cleared or reused.
+
 Draft database IDs are resolved through `gh release view` and validated before they enter job outputs.
-The REST release-by-tag endpoint returns published releases and must not be used to find an unpublished
-draft. Keep the recovery guard and stale-asset lookup/deletion on tag-based `gh release` commands; do
-not add a redundant `GET /repos/{owner}/{repo}/releases/{release_id}`, which the Actions integration
-token rejects. The validated database ID remains available to Tauri's uploader and the final REST
-`PATCH`; neither requires that denied read. A failed lookup stops preparation rather than passing its
-error JSON to the builder.
+Use tag-addressed `gh release` commands for the recovery guard and stale-asset lookup/deletion. Do not
+add a redundant numeric release-record request during preparation; it is unnecessary for the Tauri
+uploader, which still receives the validated ID, or the existing final publication step. A failed
+lookup stops preparation rather than passing error output to the builder.
 The matrix invokes `scripts/native.mjs` through `pnpm exec`, matching local builds and preserving the
 pinned package-manager/runtime identity checked by the native preflight. Empty optional Apple secret
 variables are removed before invoking the bundler; nonempty caller signing settings and an empty

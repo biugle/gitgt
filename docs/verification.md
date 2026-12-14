@@ -21,12 +21,16 @@ runtime JS/CSS 436,897 / 524,288 bytes. Website JS/CSS gzip measured 44,495 / 49
 screenshots 484,630 / 1,048,576 bytes. The builds reported the existing non-blocking Vite large
 lazy-chunk and native-config compatibility advisories.
 
-The release workflow uses the existing tag-addressed `gh release` guard and asset cleanup, with the
-previous Tauri Action uploads and publication steps. The failing redundant numeric-ID `GET` is blocked
-by the workflow contract and a regression assertion; the custom GraphQL/REST client and staging layer
-have been removed. This source gate does not establish a GitHub recovery run or publication. The
-graph-color regression keeps all twelve seed values and changes only the order: sky blue is lane 0,
-red is lane 1, and the other ten retain their relative order. Semantic action blue remains unchanged.
+Tag run #21 passed preparation, source checks and macOS packaging; Windows packaging stopped because
+the runner lacked its x64 MSVC/Windows SDK environment. That environment is now initialized before
+packaging. Recovery run #22 passed release preflight and found the existing draft, then returned HTTP
+403 at `/repos/biugle/gitgt/releases/481061096` while preparing the already correct `v0.1.10` draft
+(tag and commit `1a42b57`). The recovery path now preserves that release record and only validates it
+by tag, cleans draft assets and builds from the unchanged tag SHA. A source regression rejects release
+edits during preparation. This source gate does not establish that the resumed GitHub run or
+publication succeeded. The graph-color regression keeps all twelve seed values and changes only the
+order: sky blue is lane 0, red is lane 1, and the other ten retain their relative order. Semantic
+action blue remains unchanged.
 
 ### 2026-12-13 v0.1.10 release-candidate source gate
 

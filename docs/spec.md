@@ -264,7 +264,7 @@ rtk proxy pnpm verify
 
 ### 9.2 自动发布
 
-main 推送只触发 Vercel 官网部署；推送经审阅的 `vX.Y.Z` 才启动普通 Release。显式手动恢复只接受已有的未发布草稿，通过 `gh release` 的 tag 操作校验草稿并按名称清理旧资产，再从原始不可变 tag commit 构建；不得额外按数字 release ID GET 草稿。普通分支、PR 与 schedule 不生成桌面安装包。
+main 推送只触发 Vercel 官网部署；推送经审阅的 `vX.Y.Z` 才启动普通 Release。显式手动恢复只接受已有的未发布草稿，通过 `gh release` 的 tag 操作校验草稿并按名称清理旧资产，再从原始不可变 tag commit 构建；准备阶段保留正确绑定的 draft 元数据，不重复编辑 release 记录。普通分支、PR 与 schedule 不生成桌面安装包。
 
 1. 维护独立中英文变更，运行 `pnpm release:prepare X.Y.Z` 同步产品、Cargo、lock 和 Tauri 版本。
 2. 顺序运行 `pnpm verify`，审阅后提交 main 与版本标签。

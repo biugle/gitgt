@@ -104,6 +104,15 @@ test('workflow policy limits releases to version tags or explicit existing-draft
   assert.throws(() =>
     checkWorkflowTriggers(
       release.replace(
+        '[[ "${draft}" == true ]] || { echo "::error::Manual recovery requires an existing draft; it cannot create or republish a release"; exit 1; }',
+        '[[ "${draft}" == true ]] || { echo "::error::Manual recovery requires an existing draft; it cannot create or republish a release"; exit 1; }\n            gh release edit "${tag}" --draft --target "${source_sha}" --notes-file release-notes.md',
+      ),
+      website,
+    ),
+  )
+  assert.throws(() =>
+    checkWorkflowTriggers(
+      release.replace(
         'gh release view "${tag}" --json assets --jq \'.assets[].name\'',
         'gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${release_id}/assets"',
       ),

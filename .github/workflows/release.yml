@@ -68,12 +68,12 @@ jobs:
             fi
             gh release view "${tag}" >/dev/null 2>&1 || gh release create "${tag}" --draft --title "${tag}" --notes-file release-notes.md
           fi
+          # Existing drafts already point at this immutable tag; rebuild assets without editing the release record.
           release_id=$(gh release view "${tag}" --json databaseId --jq .databaseId)
           [[ "${release_id}" =~ ^[1-9][0-9]*$ ]]
           gh release view "${tag}" --json assets --jq '.assets[].name' | while IFS= read -r asset_name; do
             gh release delete-asset "${tag}" "${asset_name}" --yes
           done
-          gh release edit "${tag}" --draft --target "${source_sha}" --notes-file release-notes.md
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
           echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
           echo "source_sha=${source_sha}" >> "${GITHUB_OUTPUT}"

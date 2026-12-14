@@ -37,12 +37,14 @@ export function checkWorkflowTriggers(release, website) {
   const recovery = release.match(
     /^          if \[\[ "\$\{GITHUB_EVENT_NAME\}" == "workflow_dispatch" \]\]; then\n([\s\S]*?)\n          else\n([\s\S]*?)\n          fi/m,
   )
+  const prepare = release.match(/^  prepare:\n([\s\S]*?)(?=^  source:)/m)?.[1] ?? ''
   if (
     !release.includes('github.event.inputs.tag || github.ref') ||
     !recovery ||
     !recovery[1].includes('Manual recovery requires an existing draft') ||
     recovery[1].includes('gh release create') ||
     !recovery[2].includes('gh release create') ||
+    prepare.includes('gh release edit') ||
     !release.includes('GITHUB_REF_NAME="${tag}" node scripts/release-preflight.mjs') ||
     !release.includes('tagName: ${{ needs.prepare.outputs.tag }}') ||
     !release.includes('source_sha: ${{ steps.prepare.outputs.source_sha }}') ||
