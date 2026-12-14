@@ -65,8 +65,11 @@ bundle because its signed `.app.tar.gz` is required by the updater. Windows upda
 its EXE directly. The `.sig` files and JSON/history/checksum metadata support verification
 and updates; they are not additional installers. Historical published packages remain unchanged.
 
-The selected `.github/workflows/release.yml` runs **only on pushed `v*` tags**. Branch pushes,
-PRs, schedules and manual dispatch do not build releases. Optional Check/Dependabot examples stay inactive.
+The selected `.github/workflows/release.yml` starts normal releases **only on pushed `v*` tags**.
+An explicit manual dispatch can only resume an existing unpublished draft by its version tag; it checks
+out that tag's immutable commit, cannot create a draft or move a tag, and still runs every normal build,
+signature and publication gate. Branch pushes, PRs and schedules do not build releases. Optional
+Check/Dependabot examples stay inactive.
 
 Use `pnpm release:prepare <version>` in GitGT's own Git checkout first. It validates semantic version/tag
 reuse, prepares actual notes and synchronizes product/Cargo/lock/Tauri metadata. It does not commit, tag
@@ -84,7 +87,10 @@ or push. Review `changes/unreleased.md`, run `pnpm verify`, then commit/push mai
 4. Upload metadata, `releases.json`, `CHANGELOG.md` and `release-fragment.md`, then publish the draft.
    Stable releases use semantic latest selection. Prereleases remain outside the stable updater feed.
 
-A failed build leaves a draft; fix the cause and rerun. Published tags cannot be reused or moved.
+A failed build leaves a draft; fix the cause and rerun. When a workflow or source fix was pushed after
+the original tag, use the manual recovery input to resume that existing draft from the unchanged tag
+commit. This route refuses missing/published drafts and never moves a tag. Published tags cannot be
+reused or moved.
 After publication the same run checks public installer/update URLs, exact generated metadata,
 checksums, both note files and the stable feed when promoted. A post-publication verification failure
 reports failure without deleting or republishing the already public version.
@@ -106,10 +112,11 @@ requires every current target and signature; published releases are never cleare
 Draft database IDs are resolved through `gh release view` and validated before they enter job outputs.
 The REST release-by-tag endpoint returns published releases and must not be used to find an unpublished
 draft. A failed lookup stops preparation rather than passing its error JSON to the builder.
-The matrix invokes `scripts/native.mjs`, matching local builds. Empty optional Apple secret variables
-are removed before invoking the bundler; nonempty caller signing settings and an empty updater-key
-password remain unchanged. Without an OS identity macOS uses an ad-hoc signature, while updater
-signatures are still required. Developer ID/notarization remain separate optional credentials.
+The matrix invokes `scripts/native.mjs` through `pnpm exec`, matching local builds and preserving the
+pinned package-manager/runtime identity checked by the native preflight. Empty optional Apple secret
+variables are removed before invoking the bundler; nonempty caller signing settings and an empty
+updater-key password remain unchanged. Without an OS identity macOS uses an ad-hoc signature, while
+updater signatures are still required. Developer ID/notarization remain separate optional credentials.
 The macOS matrix explicitly selects `app,dmg`: a DMG-only Tauri build cleans the temporary app and
 does not emit its signed updater archive. The source gate protects this target selection; publication
 also requires exactly one actual macOS updater archive and its signature before it can proceed.

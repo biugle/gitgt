@@ -1,9 +1,16 @@
 import { readFileSync } from 'node:fs'
 
 export function checkWorkflowTriggers(release, website) {
-  const trigger = (source) => source.match(/^on:\n([\s\S]*?)(?=^\S)/m)?.[1] ?? ''
-  if (!/^  push:\n    tags: \[(['"]?)v\*\1\]\s*$/.test(trigger(release)))
-    throw new Error('Release must trigger only on pushed v* tags')
+  const trigger = release.match(/^on:\n([\s\S]*?)(?=^permissions:)/m)?.[1] ?? ''
+  const triggerNames = Array.from(trigger.matchAll(/^  ([\w-]+):/gm), (match) => match[1])
+  if (
+    triggerNames.join(',') !== 'push,workflow_dispatch' ||
+    !/^  push:\n    tags: \[(['"]?)v\*\1\]\s*$/m.test(trigger) ||
+    !/^  workflow_dispatch:\n    inputs:\n      tag:\n        description: .+\n        required: true\n        type: string\s*$/m.test(
+      trigger,
+    )
+  )
+    throw new Error('Release must use version-tag pushes and explicit existing-draft recovery only')
   if (
     website.git?.deploymentEnabled?.main !== true ||
     website.git?.deploymentEnabled?.['*'] !== false ||
@@ -25,6 +32,23 @@ export function checkWorkflowTriggers(release, website) {
     throw new Error(
       'Matrix uploads must preserve the draft and leave updater metadata to publication',
     )
+  if (!release.includes('tauriScript: pnpm exec node scripts/native.mjs'))
+    throw new Error('Release builds must run the native launcher through the pinned pnpm runtime')
+  const recovery = release.match(
+    /^          if \[\[ "\$\{GITHUB_EVENT_NAME\}" == "workflow_dispatch" \]\]; then\n([\s\S]*?)\n          else\n([\s\S]*?)\n          fi/m,
+  )
+  if (
+    !release.includes('github.event.inputs.tag || github.ref') ||
+    !recovery ||
+    !recovery[1].includes('Manual recovery requires an existing draft') ||
+    recovery[1].includes('gh release create') ||
+    !recovery[2].includes('gh release create') ||
+    !release.includes('GITHUB_REF_NAME="${tag}" node scripts/release-preflight.mjs') ||
+    !release.includes('tagName: ${{ needs.prepare.outputs.tag }}') ||
+    !release.includes('source_sha: ${{ steps.prepare.outputs.source_sha }}') ||
+    (release.match(/ref: \$\{\{ needs\.prepare\.outputs\.source_sha \}\}/g) ?? []).length !== 3
+  )
+    throw new Error('Manual recovery must reuse a draft and build its immutable tag commit')
   const mac = release.match(
     /- name: macOS Universal\n([\s\S]*?)(?=\n          - name:|\n    name:)/,
   )?.[1]

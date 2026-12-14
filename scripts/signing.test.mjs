@@ -54,8 +54,8 @@ test('signature verification deduplicates universal artifacts and stops publicat
   }
 })
 
-// Catch accidental broadening of the product's explicitly selected automation triggers.
-test('workflow policy rejects branch releases and non-main Vercel deployments', async () => {
+// Catch accidental broadening of regular release triggers and the draft-only recovery contract.
+test('workflow policy limits releases to version tags or explicit existing-draft recovery', async () => {
   const { checkWorkflowTriggers } = await import('./check-workflows.mjs')
   const { readFileSync } = await import('node:fs')
   const release = readFileSync('.github/workflows/release.yml', 'utf8')
@@ -78,6 +78,27 @@ test('workflow policy rejects branch releases and non-main Vercel deployments', 
   )
   assert.throws(() =>
     checkWorkflowTriggers(release.replace("tags: ['v*']", 'branches: [main]'), website),
+  )
+  assert.throws(() =>
+    checkWorkflowTriggers(
+      release.replace(/  workflow_dispatch:\n[\s\S]*?(?=^permissions:)/m, ''),
+      website,
+    ),
+  )
+  assert.throws(() =>
+    checkWorkflowTriggers(
+      release.replace('Manual recovery requires an existing draft', 'Recovery is enabled'),
+      website,
+    ),
+  )
+  assert.throws(() =>
+    checkWorkflowTriggers(
+      release.replace(
+        'tauriScript: pnpm exec node scripts/native.mjs',
+        'tauriScript: node scripts/native.mjs',
+      ),
+      website,
+    ),
   )
   assert.throws(() =>
     checkWorkflowTriggers(release, {
