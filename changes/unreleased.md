@@ -13,4 +13,5 @@
 - Default a repository with no saved history-order preference to oldest-first and open directly on current HEAD; preserve existing per-repository order choices.
 - Disable auto-capitalization and correction for project, group, worktree, branch, tag, remote and Git-flow names so edits preserve the user's exact casing.
 - Make branch-scope choices locate their explicit destination: All/Related/Current go to worktree HEAD, a selected local branch goes to its tip, and search recovery keeps that chosen scope.
+- Route SHA, reference, scope and post-operation history jumps through one cancellable locator and ordered filter-candidate planner; preserve explicit scope and unrelated filters, and apply a relaxation only after finding the exact target.
 - Add Open repository to the native File menu and project-title context menu, both using the searchable project switcher.

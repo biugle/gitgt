@@ -67,8 +67,8 @@ export type GitJumpFilters = Pick<GitGraphNavigation, 'scope' | 'branch' | 'sear
   remoteMode: import('../../../shared/repository-views').RefVisibility
   tagMode: import('../../../shared/repository-views').RefVisibility
 }
-/** Probe each smallest relaxation before committing it; branch jumps never enable tags. */
-export function gitJumpFallbacks(
+/** Return ordered, one-step filter relaxations shared by commit and reference jumps. */
+export function gitJumpFilterCandidates(
   current: GitJumpFilters,
   ref?: GitJumpRef,
   preserveScope = false,
@@ -85,50 +85,56 @@ export function gitJumpFallbacks(
   const clearSearch = { ...current, search: '' }
   add(clearSearch)
   if (preserveScope) return candidates
-  const all: GitJumpFilters = { ...clearSearch, scope: 'all', branch: '' }
-  add(all)
-  if (ref?.kind === 'local' || ref?.kind === 'tag') return candidates
-  if (ref?.kind === 'remote-tag') {
-    add({ ...all, remoteSource: '', tagMode: 'all' })
+
+  let next = clearSearch
+  const relax = (patch: Partial<GitJumpFilters>) => {
+    next = { ...next, ...patch }
+    add(next)
+  }
+  const sourceMatches = (name: string) =>
+    !next.remoteSource || name.startsWith(`${next.remoteSource}/`)
+
+  if (ref) {
+    if (ref.kind === 'tag' && next.tagMode === 'none') relax({ tagMode: 'local' })
+    if (ref.kind === 'remote-tag') {
+      if (next.tagMode !== 'all') relax({ tagMode: 'all' })
+      if (!sourceMatches(ref.name)) relax({ remoteSource: '' })
+    }
+    if (ref.kind === 'remote') {
+      if (next.remoteMode !== 'all') relax({ remoteMode: 'all' })
+      if (!sourceMatches(ref.name)) relax({ remoteSource: '' })
+    }
+    if (next.scope !== 'all') relax({ scope: 'all', branch: '' })
     return candidates
   }
-  const remotes: GitJumpFilters = { ...all, remoteSource: '', remoteMode: 'all' }
-  add(remotes)
-  if (!ref) add({ ...remotes, tagMode: 'all' })
+
+  if (next.scope !== 'all') relax({ scope: 'all', branch: '' })
+  if (next.remoteMode !== 'all') relax({ remoteMode: 'all' })
+  if (next.remoteSource) relax({ remoteSource: '' })
+  if (next.tagMode !== 'all') relax({ tagMode: 'all' })
   return candidates
 }
 export const gitGraphJumpRefs = new Map<string, GitJumpRef>()
 /** A visible commit does not prove that its requested reference is visible. */
-export function revealGitJumpRef(
-  view: Pick<GitGraphNavigation, 'scope' | 'branch' | 'remoteMode' | 'tagMode' | 'remoteSource'> & {
-    currentBranch: string
-  },
+export function gitJumpReferenceAllowed(
+  filters: GitJumpFilters & { currentBranch: string },
   ref: GitJumpRef,
-  visible: boolean,
 ) {
-  const patch: Partial<GitGraphNavigation> = {}
-  const localBranchIsFiltered =
-    ref.kind === 'local' &&
-    !visible &&
-    ((view.scope === 'branch' && view.branch !== ref.name) ||
-      (view.scope === 'current' && view.currentBranch !== ref.name))
-  if (localBranchIsFiltered) {
-    patch.scope = 'all'
-    patch.branch = ''
+  const sourceMatches = !filters.remoteSource || ref.name.startsWith(`${filters.remoteSource}/`)
+  switch (ref.kind) {
+    case 'local':
+      return (
+        filters.scope === 'all' ||
+        (filters.scope === 'current' && filters.currentBranch === ref.name) ||
+        (filters.scope === 'branch' && filters.branch === ref.name)
+      )
+    case 'tag':
+      return filters.tagMode !== 'none'
+    case 'remote':
+      return filters.remoteMode === 'all' && sourceMatches
+    case 'remote-tag':
+      return filters.tagMode === 'all' && sourceMatches
   }
-  if (ref.kind === 'tag' && view.tagMode === 'none') patch.tagMode = 'local'
-  if (ref.kind === 'remote-tag' && view.tagMode !== 'all') patch.tagMode = 'all'
-  // An unloaded page or hidden badge does not prove that the scope excludes its commit.
-  if (ref.kind === 'remote' && !visible) {
-    if (view.remoteMode !== 'all') patch.remoteMode = 'all'
-  }
-  if (
-    (ref.kind === 'remote' || ref.kind === 'remote-tag') &&
-    view.remoteSource &&
-    !ref.name.startsWith(`${view.remoteSource}/`)
-  )
-    patch.remoteSource = ''
-  return patch
 }
 /** Preview only an already rendered ref; authoritative resolution still runs independently. */
 export function previewGitBranch(root: string, name: string, kind: 'local' | 'remote') {

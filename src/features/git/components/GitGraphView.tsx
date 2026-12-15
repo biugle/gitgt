@@ -39,8 +39,8 @@ import {
   gitGraphJumpTargets,
   gitGraphFollowTargets,
   gitGraphJumpRefs,
-  revealGitJumpRef,
-  gitJumpFallbacks,
+  gitJumpReferenceAllowed,
+  gitJumpFilterCandidates,
   type GitJumpRef,
   jumpToGitCommit,
   trimGitGraphPages,
@@ -675,6 +675,7 @@ export function GitGraphView({
       try {
         const target = direction === 'replace' ? gitGraphJumpTargets.get(root) : undefined
         const followingHead = target != null && gitGraphFollowTargets.get(root) === target
+        const jumpRef = target && target !== '*' ? gitGraphJumpRefs.get(root) : undefined
         const query = {
           scope,
           branch: scope === 'branch' ? branch : null,
@@ -760,10 +761,28 @@ export function GitGraphView({
         const fallbackTarget = target && target !== '*' ? target : scopeTarget || initialHeadTarget
         if (fallbackTarget && page && !page.commits.some((commit) => commit.sha === fallbackTarget))
           page = null
+        if (
+          fallbackTarget &&
+          page &&
+          jumpRef &&
+          !gitJumpReferenceAllowed(
+            {
+              scope,
+              branch,
+              remoteSource,
+              remoteMode,
+              tagMode,
+              search: search.trim(),
+              currentBranch: metadata?.branch ?? page.branch,
+            },
+            jumpRef,
+          )
+        )
+          page = null
         if (!page && fallbackTarget) {
-          for (const candidate of gitJumpFallbacks(
+          for (const candidate of gitJumpFilterCandidates(
             { scope, branch, remoteSource, remoteMode, tagMode, search: search.trim() },
-            scopeLocation?.ref ?? gitGraphJumpRefs.get(root),
+            scopeLocation?.ref ?? jumpRef,
             Boolean(scopeLocation),
           )) {
             const expanded = await api.gitGraphLocate(
@@ -1306,39 +1325,20 @@ export function GitGraphView({
       if (!target.preview) pendingScopeLocation.current = null
       scrollToStartGeneration.current = null
       const ref = target.ref ?? (!target.preview ? gitGraphJumpRefs.get(root) : undefined)
-      if (ref) {
-        const visible = (refs.get(target.sha) ?? []).some(
-          (item) => item.name === ref.name && item.kind === ref.kind,
-        )
-        const patch = revealGitJumpRef(
+      const refAllowed =
+        !ref ||
+        gitJumpReferenceAllowed(
           {
             scope,
             branch,
-            currentBranch: metadata?.branch ?? '',
+            remoteSource: source,
             remoteMode,
             tagMode,
-            remoteSource: source,
+            search: search.trim(),
+            currentBranch: metadata?.branch ?? '',
           },
           ref,
-          visible,
         )
-        if (Object.keys(patch).length) {
-          generation.current++
-          if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
-          pageReadPending.current = false
-          if (patch.scope) setScope(patch.scope)
-          if (patch.branch !== undefined) setBranch(patch.branch)
-          if (patch.remoteMode) setRemoteMode(patch.remoteMode)
-          if (patch.tagMode) setTagMode(patch.tagMode)
-          if (patch.remoteSource !== undefined) setSource(patch.remoteSource)
-          rememberView({
-            ...patch,
-            ...(patch.remoteMode ? { remote: true } : {}),
-            ...(patch.tagMode ? { tags: true } : {}),
-          })
-          return
-        }
-      }
       if (target.fresh) {
         generation.current++
         if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
@@ -1351,7 +1351,8 @@ export function GitGraphView({
       const resident =
         !suspended &&
         presentedSignature.current === signature &&
-        pages.some((page) => page.commits.some((commit) => commit.sha === target.sha))
+        pages.some((page) => page.commits.some((commit) => commit.sha === target.sha)) &&
+        refAllowed
       if (target.preview && (!resident || loadedQuery.current !== querySignature)) return
       if (resident) {
         if (!target.preview && loadedQuery.current !== querySignature) {

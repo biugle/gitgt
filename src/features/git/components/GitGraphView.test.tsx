@@ -871,6 +871,17 @@ it('keeps history position after detached checkout and omits the return-branch b
         ),
       ),
     )
+    await vi.waitFor(() => expect(gitGraphJumpTargets.has(root)).toBe(false))
+    expect(
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${t('git.graph.graph')}"]`)
+        ?.textContent,
+    ).toContain(t('git.graph.current'))
+    expect(
+      host.querySelector(`[aria-label="${t('git.graph.remote')}"]`)?.getAttribute('aria-checked'),
+    ).toBe('false')
+    expect(
+      host.querySelector(`[aria-label="${t('git.graph.tags')}"]`)?.getAttribute('aria-checked'),
+    ).toBe('false')
     await act(async () => jumpToGitCommit(root, excluded))
     await act(async () =>
       vi.waitFor(() =>
@@ -896,6 +907,10 @@ it('keeps history position after detached checkout and omits the return-branch b
         ).toBe(1),
       ),
     )
+    expect(
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${t('git.graph.graph')}"]`)
+        ?.textContent,
+    ).toContain(t('git.graph.all'))
     expect(table.scrollTop).toBeGreaterThan(0)
     expect(host.textContent).not.toContain('Current filters exclude')
     expect(
@@ -1475,21 +1490,17 @@ it('keeps Worktree filters and branch location coherent after either date sort',
     const jumpToMainFromFilteredBranch = async () => {
       const previousReads = locate.mock.calls.length
       await act(async () => jumpToGitCommit(root, mainTip, false, { name: 'main', kind: 'local' }))
-      await act(async () =>
-        vi.waitFor(() =>
-          expect(
-            locate.mock.calls
-              .slice(previousReads)
-              .some(
-                ([, , query, sha]) =>
-                  query.scope === 'all' && query.ascending === ascending && sha === mainTip,
-              ),
-          ).toBe(true),
-        ),
+      await vi.waitFor(() =>
+        expect(
+          locate.mock.calls
+            .slice(previousReads)
+            .some(
+              ([, , query, sha]) =>
+                query.scope === 'all' && query.ascending === ascending && sha === mainTip,
+            ),
+        ).toBe(true),
       )
-      await act(async () =>
-        vi.waitFor(() => expect(selectedSubject()).toContain(mainTipCommit.subject)),
-      )
+      await vi.waitFor(() => expect(selectedSubject()).toContain(mainTipCommit.subject))
       expect(host.querySelector('[title="main"]')).not.toBeNull()
       expect(gitGraphJumpTargets.has(root)).toBe(false)
     }
@@ -1541,21 +1552,17 @@ it('keeps Worktree filters and branch location coherent after either date sort',
     const jumpToMainFromCurrentScope = async () => {
       const previousReads = locate.mock.calls.length
       await act(async () => jumpToGitCommit(root, mainTip, false, { name: 'main', kind: 'local' }))
-      await act(async () =>
-        vi.waitFor(() =>
-          expect(
-            locate.mock.calls
-              .slice(previousReads)
-              .some(
-                ([, , query, sha]) =>
-                  query.scope === 'all' && query.ascending === ascending && sha === mainTip,
-              ),
-          ).toBe(true),
-        ),
+      await vi.waitFor(() =>
+        expect(
+          locate.mock.calls
+            .slice(previousReads)
+            .some(
+              ([, , query, sha]) =>
+                query.scope === 'all' && query.ascending === ascending && sha === mainTip,
+            ),
+        ).toBe(true),
       )
-      await act(async () =>
-        vi.waitFor(() => expect(selectedSubject()).toContain(mainTipCommit.subject)),
-      )
+      await vi.waitFor(() => expect(selectedSubject()).toContain(mainTipCommit.subject))
       expect(gitGraphJumpTargets.has(root)).toBe(false)
     }
     const filterOutSelectedTip = async () => {
@@ -2318,9 +2325,7 @@ it('locates resident commits during a pending page read and restores a deep tab 
     await act(async () => {
       jumpToGitCommit(root, commits[30].sha, false, { name: 'v1', kind: 'tag' })
     })
-    await act(async () => {
-      await vi.waitFor(() => expect(tags.getAttribute('aria-checked')).toBe('mixed'))
-    })
+    await vi.waitFor(() => expect(tags.getAttribute('aria-checked')).toBe('mixed'))
     const remote = host.querySelector<HTMLElement>(`[aria-label="${t('git.graph.remote')}"]`)!
     await act(async () => {
       remote.click()
@@ -2329,9 +2334,7 @@ it('locates resident commits during a pending page read and restores a deep tab 
     await act(async () => {
       jumpToGitCommit(root, commits[30].sha, false, { name: 'origin/feature', kind: 'remote' })
     })
-    await act(async () => {
-      await vi.waitFor(() => expect(remote.getAttribute('aria-checked')).toBe('true'))
-    })
+    await vi.waitFor(() => expect(remote.getAttribute('aria-checked')).toBe('true'))
     expect(tags.getAttribute('aria-checked')).toBe('mixed')
     // A real browser clamps scrolling against the currently rendered content height.
     let clampedTop = restoredTable.scrollTop
@@ -2353,9 +2356,7 @@ it('locates resident commits during a pending page read and restores a deep tab 
     const selectedViewportOffset = clampedTop - 30 * 28
     const expectedSelectedScrollTop = (prefix.length + 30) * 28 + selectedViewportOffset
     await act(async () => tags.click())
-    await act(async () =>
-      vi.waitFor(() => expect(restoredTable.scrollTop).toBe(expectedSelectedScrollTop)),
-    )
+    await vi.waitFor(() => expect(restoredTable.scrollTop).toBe(expectedSelectedScrollTop))
     expect(host.querySelector('[role="row"][aria-selected="true"]')?.textContent).toContain(
       'resident-30',
     )

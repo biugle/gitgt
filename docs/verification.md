@@ -10,6 +10,24 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-15 shared history locator and filter recovery
+
+`rtk proxy pnpm verify` passed: formatting, i18n (1,144 source entries), both TypeScript projects,
+105 frontend suites / 485 tests, script tests and runtime contracts, Rust formatting/check and 228
+native tests (six existing real-history environment tests ignored), plus desktop and website builds
+and budgets. Desktop startup JS/CSS gzip measured 38,476 / 39,936 bytes and total runtime JS/CSS
+447,246 / 524,288 bytes. Website JS/CSS gzip measured 44,604 / 49,152 bytes and screenshots
+484,630 / 1,048,576 bytes. Existing Vite chunk-size and website native-config compatibility
+advisories remain under budget.
+
+The focused graph-state and `GitGraphView` suites passed 28/28. They cover commit and ref jumps
+through the same cancellable read path, ordered minimum filter relaxation, retaining explicit scope
+and unrelated visibility, leaving filters unchanged when no exact SHA is found, and rejecting stale
+reference badges when deciding whether a target is already visible. The macOS Dev app and DMG were
+built; ad-hoc app signature verification and DMG CRC verification passed. Notarization was skipped
+because Apple signing credentials are not configured. The app bundle was relaunched and its process
+confirmed running; manual interaction acceptance remains with the user.
+
 ### 2026-12-15 first-open location, HEAD follow and exact-name regression gate
 
 `rtk proxy corepack pnpm verify` passed the complete sequential source gate: Prettier, i18n (five

@@ -11,9 +11,9 @@ import {
   retainGitGraph,
   takeGitGraph,
   clearGitGraphHandoffs,
-  revealGitJumpRef,
+  gitJumpReferenceAllowed,
   gitGraphJumpRefs,
-  gitJumpFallbacks,
+  gitJumpFilterCandidates,
 } from './gitGraphState'
 import { budget } from './memoryBudget'
 import type { GitGraphPage } from './ipc'
@@ -41,13 +41,14 @@ it('keeps unrelated visibility unchanged while proving the smallest jump fallbac
     tagMode: 'none' as const,
     search: '',
   }
-  const local = gitJumpFallbacks(current, { name: 'feature', kind: 'local' })
+  const local = gitJumpFilterCandidates(current, { name: 'feature', kind: 'local' })
   expect(local).toEqual([{ ...current, scope: 'all' }])
-  const remote = gitJumpFallbacks(current, { name: 'upstream/feature', kind: 'remote' })
+  const remote = gitJumpFilterCandidates(current, { name: 'upstream/feature', kind: 'remote' })
   expect(remote.every((view) => view.tagMode === 'none')).toBe(true)
   expect(remote.at(-1)?.remoteMode).toBe('all')
-  const tag = gitJumpFallbacks(current, { name: 'upstream/v1', kind: 'remote-tag' })
+  const tag = gitJumpFilterCandidates(current, { name: 'upstream/v1', kind: 'remote-tag' })
   expect(tag.every((view) => view.remoteMode === 'none')).toBe(true)
+  expect(tag.some((view) => view.tagMode === 'all' && view.remoteSource === '')).toBe(true)
 })
 it('clears search without escaping an explicitly selected history scope', () => {
   const current = {
@@ -58,59 +59,88 @@ it('clears search without escaping an explicitly selected history scope', () => 
     tagMode: 'none' as const,
     search: 'needle',
   }
-  expect(gitJumpFallbacks(current, { name: 'feature', kind: 'local' }, true)).toEqual([
+  expect(gitJumpFilterCandidates(current, { name: 'feature', kind: 'local' }, true)).toEqual([
     { ...current, search: '' },
   ])
-  expect(gitJumpFallbacks({ ...current, search: '' }, undefined, true)).toEqual([])
+  expect(gitJumpFilterCandidates({ ...current, search: '' }, undefined, true)).toEqual([])
 })
-it('reveals the requested reference independently of commit residency and retains compatible filters', () => {
+it('checks whether a ref is excluded by the current history filters', () => {
   const view = {
     scope: 'current' as const,
     branch: '',
     currentBranch: 'main',
     remoteMode: 'none' as const,
     tagMode: 'none' as const,
+    remoteSource: 'origin',
+    search: '',
   }
-  expect(revealGitJumpRef(view, { name: 'v1', kind: 'tag' }, false)).toEqual({ tagMode: 'local' })
-  expect(revealGitJumpRef(view, { name: 'main', kind: 'local' }, false)).toEqual({})
+  expect(gitJumpReferenceAllowed(view, { name: 'v1', kind: 'tag' })).toBe(false)
+  expect(gitJumpReferenceAllowed({ ...view, tagMode: 'local' }, { name: 'v1', kind: 'tag' })).toBe(
+    true,
+  )
+  expect(gitJumpReferenceAllowed(view, { name: 'main', kind: 'local' })).toBe(true)
   expect(
-    revealGitJumpRef({ ...view, currentBranch: 'feature' }, { name: 'main', kind: 'local' }, false),
-  ).toEqual({ scope: 'all', branch: '' })
+    gitJumpReferenceAllowed({ ...view, currentBranch: 'feature' }, { name: 'main', kind: 'local' }),
+  ).toBe(false)
   expect(
-    revealGitJumpRef(
-      { ...view, scope: 'branch', branch: 'feature', currentBranch: 'feature' },
-      { name: 'main', kind: 'local' },
-      false,
-    ),
-  ).toEqual({ scope: 'all', branch: '' })
-  expect(
-    revealGitJumpRef(
+    gitJumpReferenceAllowed(
       { ...view, scope: 'branch', branch: 'main', currentBranch: 'feature' },
       { name: 'main', kind: 'local' },
-      false,
     ),
-  ).toEqual({})
+  ).toBe(true)
+  expect(gitJumpReferenceAllowed(view, { name: 'origin/topic', kind: 'remote' })).toBe(false)
   expect(
-    revealGitJumpRef(
-      { ...view, scope: 'branch', branch: 'feature', currentBranch: 'feature' },
-      { name: 'main', kind: 'local' },
-      true,
-    ),
-  ).toEqual({})
-  expect(revealGitJumpRef(view, { name: 'origin/topic', kind: 'remote' }, false)).toEqual({
-    remoteMode: 'all',
-  })
-  expect(
-    revealGitJumpRef(
-      { ...view, remoteMode: 'all', tagMode: 'all' },
+    gitJumpReferenceAllowed(
+      { ...view, remoteMode: 'all' },
       { name: 'origin/topic', kind: 'remote' },
-      true,
     ),
-  ).toEqual({})
+  ).toBe(true)
+  expect(
+    gitJumpReferenceAllowed(
+      { ...view, remoteMode: 'all' },
+      { name: 'upstream/topic', kind: 'remote' },
+    ),
+  ).toBe(false)
+  expect(
+    gitJumpReferenceAllowed(
+      { ...view, remoteMode: 'all', remoteSource: '' },
+      { name: 'upstream/topic', kind: 'remote' },
+    ),
+  ).toBe(true)
   jumpToGitCommit('/intent', 'a'.repeat(40), false, { name: 'v1', kind: 'tag' })
   expect(gitGraphJumpRefs.get('/intent')?.name).toBe('v1')
   forgetGitGraph('/intent')
   expect(gitGraphJumpRefs.has('/intent')).toBe(false)
+})
+
+it('keeps ref fallback candidates minimal and ordered before widening the graph scope', () => {
+  const current = {
+    scope: 'current' as const,
+    branch: '',
+    remoteSource: 'origin',
+    remoteMode: 'none' as const,
+    tagMode: 'none' as const,
+    search: 'release',
+  }
+  const tagCandidates = gitJumpFilterCandidates(current, { name: 'v1', kind: 'tag' })
+  expect(tagCandidates[0]).toEqual({ ...current, search: '' })
+  expect(tagCandidates[1]).toEqual({ ...current, search: '', tagMode: 'local' })
+  expect(tagCandidates[1]?.scope).toBe('current')
+  expect(tagCandidates.at(-1)).toMatchObject({ scope: 'all', tagMode: 'local' })
+
+  const remote = gitJumpFilterCandidates(current, { name: 'origin/topic', kind: 'remote' })
+  expect(remote[1]).toEqual({ ...current, search: '', remoteMode: 'all' })
+  expect(remote[1]?.tagMode).toBe('none')
+  expect(remote.at(-1)).toMatchObject({ scope: 'all', remoteMode: 'all' })
+
+  const otherRemote = gitJumpFilterCandidates(current, { name: 'upstream/topic', kind: 'remote' })
+  expect(otherRemote[2]).toMatchObject({
+    search: '',
+    remoteMode: 'all',
+    remoteSource: '',
+    scope: 'current',
+  })
+  expect(otherRemote.at(-1)).toMatchObject({ scope: 'all', remoteSource: '' })
 })
 
 it('bounds tab handoffs, consumes them once and never restores a different query or closed project', () => {

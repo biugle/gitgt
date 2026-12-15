@@ -144,6 +144,16 @@ continue to retain their existing anchor behavior. From a linked Worktree, a jum
 branch first reveals that shared repository ref in All branches; it does not check out the branch or
 mutate Git state. See the [graph filter and navigation contract](git-graph.md).
 
+All history jumps use the same cancellable locator: first open, explicit SHA/ref jumps, scope choices,
+branch and sidebar navigation, and post-operation HEAD following. Filter recovery is part of that
+locator and uses one ordered candidate planner for commit and reference jumps. It starts with the
+current query, then tests only the next needed search, reference-visibility/source or history-scope
+relaxation; it keeps unrelated choices and an explicitly selected scope intact. A candidate is applied
+only after its query returns the exact target SHA. If no candidate contains that SHA, the current
+filters remain unchanged. All/Related/Current and a chosen branch remain explicit destination requests;
+their target is HEAD or the selected branch tip, and recovery may clear a blocking search without
+silently replacing the selected range.
+
 ## Platform integrations
 
 Open remote, reveal in file manager and launch terminal use explicit platform adapters. Git paths are data, passed as argument values. Native APIs are available only in the desktop application; browser preview remains read-only UI.
@@ -367,7 +377,7 @@ ahead/behind counts change, regardless of which view or Git operation caused tha
 pull, push, commit, reset, cherry-pick, revert, checkout, merge/rebase and other ref-moving operations
 without a command-name allowlist. After a successful HEAD-changing mutation, the shared locator reads
 the refreshed HEAD after status and refs settle, then positions the graph on that SHA. If the current
-branch/search/filter hides it, the locator probes the smallest relaxation and changes the controls only
+branch/search/filter hides it, the shared candidate planner probes the smallest relaxation and changes the controls only
 after a complete lookup proves the target exists. It commits the new page before scrolling, for both
 date orders; it does not use smooth scrolling when following a moved HEAD. A repository opening without
 a saved graph anchor locates and selects its active tip in either date order, rather than defaulting to
