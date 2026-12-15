@@ -163,7 +163,9 @@ When a failed command leaves an active operation and status has no unresolved co
 
 ## Branch navigation and anchored menus
 
-The sidebar branch list contains only local branches. A single click locates the branch's latest
+The sidebar branch list contains only local branches and follows Git's returned order; it does not
+move the current branch or worktree-used branches ahead of other rows. Their existing emphasis and
+yellow worktree icon remain. A single click locates the branch's latest
 commit in history; a double click checks out directly. Its local-branch context-menu Checkout also
 executes directly, without a confirmation dialog. This exception applies only to the sidebar local
 list; native validation and safe-switch refusal remain. The sidebar has no search input. The status-bar
@@ -678,10 +680,10 @@ both conditions apply. Those branch rows cannot be selected for deletion, and fo
 override the restriction. Opening or refreshing the dialog reloads worktree occupancy. Checkout,
 rename, delete, creating a worktree from an existing branch and Git Flow finish recheck occupancy in
 the native command before changing refs or worktrees and report the localized branch-in-use reason.
-Branch lists keep the checked-out branch first, local branches used by another worktree next, then
-other local branches; remote refs follow local refs. This order applies to the Branch dialog's All
-and Local filters, the sidebar and the Branch search popup. The sidebar and search popup use a small
-yellow Git-branch icon for worktree occupancy; it is a visual cue and does not change branch actions.
+The Branch dialog's All and Local filters and the Branch search popup keep the checked-out branch
+first, local branches used by another worktree next, then other local branches; remote refs follow
+local refs. The sidebar preserves Git's returned order for local branches. Its current-branch emphasis
+and small yellow Git-branch icon for worktree occupancy remain visual cues and do not change actions.
 The current project branch name uses the primary foreground and semibold text in the All branches,
 Branch search and Push dialogs.
 Batch deletion preflights every selected local branch before removing any ref, so a worktree conflict

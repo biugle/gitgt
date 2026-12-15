@@ -6,7 +6,6 @@ import { useTabs } from './store/tabs'
 import { orderedGitActions, runGitAction } from './lib/gitActions'
 import { jumpToGitCommit, previewGitBranch } from './lib/gitGraphState'
 import { branchSidebarRows } from './lib/branchTree'
-import { orderBranchesForDisplay } from './lib/branchOrder'
 import { patchRepositoryView } from './lib/repositoryView'
 import { performStashAction, applyPreviousStash } from './lib/gitStashActions'
 import {
@@ -152,13 +151,8 @@ export function GitWorkspace({
     }
   }, [root, branches?.branches])
   const localBranches = useMemo(
-    () =>
-      orderBranchesForDisplay(
-        (branches?.branches ?? []).filter((branch) => branch.kind === 'local'),
-        branches?.current ?? status?.branch ?? '',
-        worktreeBranches,
-      ),
-    [branches, status?.branch, worktreeBranches],
+    () => (branches?.branches ?? []).filter((branch) => branch.kind === 'local'),
+    [branches],
   )
   const branchRows = useMemo(
     () => branchSidebarRows(localBranches, branchTreeView, collapsedBranchGroups),

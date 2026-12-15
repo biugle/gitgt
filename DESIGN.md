@@ -434,9 +434,10 @@ checkboxes align with the corresponding list edge. Reference filters use short A
 Remote Type cells add `source.Remote` only when multiple remotes are configured. Branch dialog rows append
 warning-colored parenthetical status tags after the name for local-only branches and branches used by
 another worktree. A branch used by another worktree cannot be selected for deletion, including force delete.
-Branch lists show the current branch first, then worktree-used local branches, remaining local branches,
-and finally remote branches. A small yellow Git-branch icon marks worktree-used branches in the sidebar
-and Branch search popup without changing their actions. The current project branch name uses the primary
+Branch dialog and Branch search rows show the current branch first, then worktree-used local branches,
+remaining local branches, and finally remote branches. The sidebar keeps Git's returned order for local
+branches. Its current-branch emphasis remains, and a small yellow Git-branch icon marks worktree-used
+branches in the sidebar and Branch search popup without changing their actions. The current project branch name uses the primary
 foreground and semibold text in the All branches dialog, Branch search popup and Push dialog.
 Destructive branch/tag actions and list-level choices use danger-colored text; cleanup uses red menu/control text and one explicit preview
 confirmation; unmerged branch inclusion is a separate choice.
