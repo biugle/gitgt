@@ -49,6 +49,20 @@ it('keeps unrelated visibility unchanged while proving the smallest jump fallbac
   const tag = gitJumpFallbacks(current, { name: 'upstream/v1', kind: 'remote-tag' })
   expect(tag.every((view) => view.remoteMode === 'none')).toBe(true)
 })
+it('clears search without escaping an explicitly selected history scope', () => {
+  const current = {
+    scope: 'branch' as const,
+    branch: 'feature',
+    remoteSource: 'origin',
+    remoteMode: 'none' as const,
+    tagMode: 'none' as const,
+    search: 'needle',
+  }
+  expect(gitJumpFallbacks(current, { name: 'feature', kind: 'local' }, true)).toEqual([
+    { ...current, search: '' },
+  ])
+  expect(gitJumpFallbacks({ ...current, search: '' }, undefined, true)).toEqual([])
+})
 it('reveals the requested reference independently of commit residency and retains compatible filters', () => {
   const view = {
     scope: 'current' as const,

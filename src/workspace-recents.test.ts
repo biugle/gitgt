@@ -40,6 +40,7 @@ describe('known repository picker', () => {
       'Open repository',
     )
     expect(form.querySelector('.all-repositories button')).not.toBeNull()
+    expect(form.querySelector('.repository-group-name')?.textContent).toBe('Default')
     closeButton.click()
     expect(close).toHaveBeenCalledOnce()
   })

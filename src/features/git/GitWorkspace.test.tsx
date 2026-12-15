@@ -20,8 +20,12 @@ vi.mock('./components/GitTagSyncDialog', () => ({
 vi.mock('./components/GitCleanupDialog', () => ({
   default: ({ kind }: { kind: string }) => <div data-cleanup-kind={kind} />,
 }))
-vi.mock('./components/GitGraphView', () => ({ GitGraphView: () => null }))
-vi.mock('./components/GitFilesPage', () => ({ GitFilesPage: () => null }))
+vi.mock('./components/GitGraphView', () => ({
+  GitGraphView: () => <div data-git-graph-view="true" />,
+}))
+vi.mock('./components/GitFilesPage', () => ({
+  GitFilesPage: () => <div data-git-files-view="true" />,
+}))
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 let host: HTMLDivElement, renderer: Root
 const root = '/test/interaction',
@@ -60,6 +64,24 @@ it('opens the shared project list from the footer path and keeps the full path a
   expect(path.dataset.tip).toBe(root)
   await act(async () => path.click())
   expect(openRepositories).toHaveBeenCalledOnce()
+})
+it('switches from files to history for a repository-scoped commit location request', async () => {
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Demo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  await act(async () =>
+    window.dispatchEvent(new CustomEvent('gitgt:git-action', { detail: 'files' })),
+  )
+  expect(host.querySelector('[data-git-files-view="true"]')).not.toBeNull()
+  await act(async () =>
+    window.dispatchEvent(
+      new CustomEvent('git:graph-jump', { detail: { root, sha: 'b'.repeat(40), fresh: true } }),
+    ),
+  )
+  expect(host.querySelector('[data-git-files-view="true"]')).toBeNull()
+  expect(host.querySelector('[data-git-graph-view="true"]')).not.toBeNull()
 })
 it('passes the selected historical/index file to the native application chooser without changing Git', async () => {
   const open = vi.spyOn(api, 'gitOpenWith').mockResolvedValue(undefined)

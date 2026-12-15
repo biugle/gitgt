@@ -10,6 +10,88 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-15 first-open location, HEAD follow and exact-name regression gate
+
+`rtk proxy corepack pnpm verify` passed the complete sequential source gate: Prettier, i18n (five
+catalog groups, eight languages, 1,144 entries), both TypeScript projects, 105 frontend suites / 484
+tests, 47 script tests and runtime contracts, Rust formatting/check and 228 native tests (six
+existing real-history environment tests ignored), plus desktop and website production builds and
+budgets. Desktop startup JS/CSS gzip measured 38,482 / 39,936 bytes and total runtime JS/CSS
+447,307 / 524,288 bytes. Website JS/CSS gzip measured 44,604 / 49,152 bytes and screenshots
+484,630 / 1,048,576 bytes. Existing Vite chunk-size and website native-config compatibility
+advisories remain under budget.
+
+The focused `GitGraphView.test.tsx` suite passed 15/15. Coverage verifies first-open HEAD selection
+and scrolling with both the no-preference oldest-first default and a saved newest-first preference;
+it also preserves a saved selected SHA when returning to a graph with no row anchor. The shared
+post-refresh locator is covered across Pull entry points, Reset, Cherry-pick, Revert and other HEAD
+changes, including stale in-flight reads, commits outside the viewport and targets hidden by active
+filters. Casing regressions verify exact mixed-case values for project rename, group creation and
+rename, clone, worktree name/branch and branch rename. Tag, Git-flow, remote, author and other
+reference-name entry fields disable automatic capitalization and correction.
+
+`rtk proxy corepack pnpm app:build:dev` built the macOS Dev app and DMG (8.94 MiB and 5.07 MiB).
+Ad-hoc app signature verification and DMG CRC verification passed. The local Dev build skipped
+notarization because Apple signing credentials are not configured. The rebuilt app was relaunched,
+and the user confirmed the File menu and project-title context menu both open the shared repository
+picker.
+
+### 2026-12-15 workspace entry and branch keyboard source gate
+
+`rtk proxy corepack pnpm verify` passed the complete sequential source gate: Prettier, i18n
+(five catalog groups, eight languages, 1,141 entries), both TypeScript projects, 103 frontend suites
+/ 443 tests, script tests and runtime contracts, Rust formatting/check and 228 native tests (six
+existing opt-in environment tests ignored), plus desktop and website production builds and budgets.
+Desktop startup JS/CSS gzip measured 38,211 / 39,936 bytes and total runtime JS/CSS
+444,585 / 524,288 bytes. Website JS/CSS gzip measured 44,495 / 49,152 bytes and screenshots
+484,630 / 1,048,576 bytes. Existing Vite large-chunk and native-config compatibility advisories
+remain under budget.
+
+Regression coverage includes the shared project chooser from the tab + menu, project title and status
+path; search, arrow navigation and Enter-to-open; group Open all ordering and individual project
+entries; context menus retaining their project chooser; and branch-list arrow navigation, Enter
+checkout and Right-arrow history location. The same gate covers Pull location after refreshed HEAD,
+startup restoration, directory scan/import, and prior worktree and branch protections. This source
+gate does not establish desktop GUI behavior; current-host Dev restart and interaction acceptance
+are recorded separately.
+
+### 2026-12-15 workspace interaction follow-up
+
+`rtk proxy pnpm check` passed formatting, i18n (five catalog groups, eight languages, 1,144 source
+entries), both TypeScript projects, 104 frontend suites / 453 tests, 47 script tests and runtime
+contracts. Rust checks were not rerun because this follow-up changed no Rust source. The optimized
+macOS Dev app built with pinned pnpm 10.20.0; frontend startup JS/CSS gzip measured 38,455 / 79,872
+bytes and total runtime JS/CSS 446,266 / 524,288 bytes. The existing Vite large-chunk advisory remains
+under budget.
+
+The rebuilt Dev app launched from its workspace bundle. Its startup first showed the welcome surface
+while repository initialization was pending, then restored the most recently used open
+`ds-web` worktree and loaded its history. The running window is ready for user acceptance; this smoke
+check does not claim manual acceptance of the new dialogs or updater behavior.
+
+### 2026-12-15 Pull location follow-up
+
+`rtk proxy corepack pnpm check` passed formatting, i18n (1,144 source entries), both TypeScript
+projects, 104 frontend suites / 457 tests, 47 script tests and runtime contracts. The focused Pull
+refresh and graph suites passed 27 tests. Regression coverage confirms that an in-flight older status
+read cannot supply Pull's destination and that following the refreshed HEAD lands immediately at the
+target row without smooth-scroll animation.
+
+`rtk proxy corepack pnpm app:build:dev` built the macOS Dev app and DMG. Initial JS/CSS gzip measured
+38,392 / 79,872 bytes and total runtime JS/CSS 446,288 / 524,288 bytes. The existing Vite large-chunk
+advisory remains under budget. The rebuilt app was restarted and restored the open `ds-web` project
+with its history visible. Pull was not executed against the user's working repository; its real remote
+interaction remains for user acceptance.
+
+### 2026-12-15 chooser and group move GUI acceptance
+
+The focused chooser/workspace suites passed 48 tests. `rtk corepack pnpm app:build:dev` rebuilt the
+macOS Dev app with the pinned pnpm 10.20.0; the running process was quit and the workspace bundle
+relaunched. The project chooser showed the compact rows and upper-right close control; the close
+control dismissed it. Dragging `gitgt` from group `1` to Default updated the visible group counts
+from 4/2 to 5/1 without a stale-group error. The project remained available and was returned to
+group `1` through its group menu; counts returned to 4/2, and `gitgt` remained selected there.
+
 ### 2026-12-14 v0.1.11 release source gate
 
 After preparing version 0.1.11, `pnpm verify` passed formatting, i18n (five catalogs, eight

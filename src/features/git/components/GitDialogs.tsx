@@ -399,6 +399,9 @@ function GitDialogForm({
                   onChange={(event) => setName(event.target.value)}
                   disabled={locked || mode === 'default'}
                   maxLength={200}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   className={`${field} mt-1`}
                 />
               </label>
@@ -458,6 +461,8 @@ function GitDialogForm({
                       value={name}
                       onChange={(event) => setName(event.target.value)}
                       disabled={locked}
+                      autoCapitalize="none"
+                      autoCorrect="off"
                       spellCheck={false}
                       className={`${field} mt-1 ${dialog.kind === 'rename' && branch?.kind === 'remote' ? 'border-danger/50 font-medium text-danger/90' : dialog.kind === 'rename' && branch?.kind === 'local' ? 'font-medium text-accent' : ''}`}
                     />

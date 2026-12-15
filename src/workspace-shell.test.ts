@@ -429,6 +429,62 @@ describe('repository shell interactions', () => {
     }
     expect(labels.at(-1)).toBe('Delete project')
   })
+  it('preserves exact user casing when renaming a project tab', async () => {
+    shell.initialize(state([repo('/a')]))
+    render()
+    element('[data-tab="/a"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+    ;[...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]')]
+      .find((button) => button.textContent?.trim() === 'Rename')!
+      .click()
+    await vi.waitFor(() => expect(document.querySelector('.repository-dialog form')).not.toBeNull())
+    const form = document.querySelector<HTMLFormElement>('.repository-dialog form')!
+    const input = form.querySelector<HTMLInputElement>('input[name="name"]')!
+    expect(input.getAttribute('autocapitalize')).toBe('none')
+    expect(input.getAttribute('autocorrect')).toBe('off')
+    input.value = 'mIXed Repo'
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(shell.state.tabs[0]?.name).toBe('mIXed Repo'))
+    expect(shell.state.recent[0]?.name).toBe('mIXed Repo')
+  })
+  it('preserves exact user casing when renaming a group', async () => {
+    shell.initialize(state([repo('/a', 'work')]))
+    render()
+    element('[data-group="work"]').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+    ;[...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]')]
+      .find((button) => button.textContent?.trim() === 'Rename')!
+      .click()
+    await vi.waitFor(() => expect(document.querySelector('.repository-dialog form')).not.toBeNull())
+    const form = document.querySelector<HTMLFormElement>('.repository-dialog form')!
+    const input = form.querySelector<HTMLInputElement>('input[name="name"]')!
+    expect(input.getAttribute('autocapitalize')).toBe('none')
+    expect(input.getAttribute('autocorrect')).toBe('off')
+    input.value = 'mIXed Group'
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() =>
+      expect(shell.state.groups.find((group) => group.id === 'work')?.name).toBe('mIXed Group'),
+    )
+  })
+  it('preserves exact user casing when creating a group', async () => {
+    shell.initialize(state([]))
+    render()
+    element('[data-new-group]').click()
+    await vi.waitFor(() => expect(document.querySelector('.repository-dialog form')).not.toBeNull())
+    const form = document.querySelector<HTMLFormElement>('.repository-dialog form')!
+    const input = form.querySelector<HTMLInputElement>('input[name="name"]')!
+    expect(input.getAttribute('autocapitalize')).toBe('none')
+    expect(input.getAttribute('autocorrect')).toBe('off')
+    expect(input.getAttribute('spellcheck')).toBe('false')
+    input.value = 'mIXed Group'
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() => {
+      const created = shell.state.groups.find((group) => group.id === shell.state.activeGroupId)
+      expect(created?.name).toBe('mIXed Group')
+    })
+  })
   it('moves project tabs left and right within their group without changing group membership', async () => {
     shell.initialize(state([repo('/a'), repo('/b'), repo('/c')]))
     render()
@@ -480,6 +536,19 @@ describe('repository shell interactions', () => {
         expect(document.querySelector('dialog input[name="name"]')).not.toBeNull(),
       )
       expect(document.querySelector('dialog')?.getAttribute('aria-label')).toBe('New group')
+      expect(element('.repository-group-name').textContent).toBe('Default')
+      const input = document.querySelector<HTMLInputElement>('dialog input[name="name"]')!
+      expect(input.getAttribute('autocapitalize')).toBe('none')
+      expect(input.getAttribute('autocorrect')).toBe('off')
+      input.value = 'MiXeD Team'
+      await act(async () =>
+        document
+          .querySelector<HTMLFormElement>('dialog form')!
+          .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+      )
+      await vi.waitFor(() =>
+        expect(shell.state.groups.some((group) => group.name === 'MiXeD Team')).toBe(true),
+      )
     },
   )
   it.each(['contextmenu', 'dblclick'])(
@@ -895,6 +964,44 @@ describe('repository shell interactions', () => {
     )
     expect(shell.state.tabs).toEqual([])
     expect(navigate).not.toHaveBeenCalled()
+  })
+  it('preserves exact casing in a clone name and selected branch', async () => {
+    const cloneRequests: Record<string, unknown>[] = []
+    boundary.call.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+      if (command === 'git_clone_branches') return ['main', 'Feature/APIv2']
+      if (command === 'git_clone_repository') {
+        cloneRequests.push(args ?? {})
+        return { root: '/mixed-clone', name: 'Native', isWorktree: false }
+      }
+      if (command === 'git_open_repository')
+        return { root: args?.path, name: 'Native', isWorktree: false }
+      if (command === 'git_close_repository' || command === 'git_cancel_clone') return
+      throw new Error(`Unexpected ${command}`)
+    })
+    shell.handleMenu('shell:clone')
+    await vi.waitFor(() => expect(document.querySelector('dialog form')).not.toBeNull())
+    const form = document.querySelector<HTMLFormElement>('dialog form')!
+    const url = form.elements.namedItem('url') as HTMLInputElement
+    const name = form.elements.namedItem('name') as HTMLInputElement
+    const branch = form.elements.namedItem('branch') as HTMLInputElement
+    expect(name.getAttribute('autocapitalize')).toBe('none')
+    expect(name.getAttribute('autocorrect')).toBe('off')
+    expect(branch.getAttribute('autocapitalize')).toBe('none')
+    expect(branch.getAttribute('autocorrect')).toBe('off')
+    url.value = 'https://example.test/MiXeDRepo.git'
+    url.dispatchEvent(new Event('input'))
+    await vi.waitFor(() => expect(name.disabled).toBe(false))
+    name.value = 'mIxEd Repo'
+    name.dispatchEvent(new Event('input'))
+    branch.value = 'Feature/APIv2'
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() =>
+      expect(shell.state.tabs.find((tab) => tab.root === '/mixed-clone')).toBeTruthy(),
+    )
+
+    expect(cloneRequests).toHaveLength(1)
+    expect(cloneRequests[0]).toMatchObject({ branch: 'Feature/APIv2' })
+    expect(shell.state.tabs.find((tab) => tab.root === '/mixed-clone')?.name).toBe('mIxEd Repo')
   })
   it('retains a custom worktree display name when its destination has a different basename', async () => {
     const parent = repo('/parent')

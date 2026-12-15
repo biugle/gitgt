@@ -81,6 +81,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .repository-group .repository-group-name {
+    color: var(--c-accent);
+    font-weight: var(--font-weight-medium);
+  }
   .repository-group:hover {
     color: var(--c-fg);
     background: var(--c-hover-soft);
@@ -366,8 +370,9 @@
   .recent-group {
     flex-shrink: 0;
     margin-left: auto;
-    color: var(--c-muted);
+    color: var(--c-accent);
     font-size: var(--text-2xs);
+    font-weight: var(--font-weight-medium);
   }
   .recent-repository > .icon-button {
     margin: 0 6px;

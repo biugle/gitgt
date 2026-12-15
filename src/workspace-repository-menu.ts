@@ -323,7 +323,7 @@ export function renderRepositoryMenu(repo: Repository, recent: boolean, host: Ho
       action: () =>
         host.show(
           host.t('重命名'),
-          `<label>${h(host.t('名称'))}<input name="name" required maxlength="100" class="text-input" value="${h(repo.name)}"></label>`,
+          `<label>${h(host.t('名称'))}<input name="name" required maxlength="100" class="text-input" value="${h(repo.name)}" autocapitalize="none" autocorrect="off" spellcheck="false"></label>`,
           async (form) => {
             const name = String(new FormData(form).get('name') || '').trim()
             await host.save({
@@ -389,7 +389,7 @@ export function renderGroupEditor(
   const current = host.state().groups.find((group) => group.id === id)
   host.show(
     host.t(id ? '重命名' : '新建分组'),
-    `<label>${h(host.t('分组名称'))}<input class="text-input" name="name" required maxlength="100" value="${h(current?.name || '')}" autofocus></label>`,
+    `<label>${h(host.t('分组名称'))}<input class="text-input" name="name" required maxlength="100" value="${h(current?.name || '')}" autofocus autocapitalize="none" autocorrect="off" spellcheck="false"></label>`,
     async (form) => {
       const name = String(new FormData(form).get('name') || '').trim()
       if (!name) return

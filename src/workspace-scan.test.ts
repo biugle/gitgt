@@ -72,6 +72,9 @@ it('lets each selected project choose a group and writes only after the second c
   expect(forms[0].querySelectorAll('table tbody tr')).toHaveLength(2)
   expect(forms[0].querySelector('one')).toBeNull()
   expect(forms[0].textContent).not.toContain('Known')
+  expect(forms[0].querySelector('[name="group-0"]')?.classList.contains('scan-group-select')).toBe(
+    true,
+  )
   const all = forms[0].querySelector<HTMLInputElement>('[name="select-all"]')!
   all.checked = false
   all.dispatchEvent(new Event('change', { bubbles: true }))
@@ -93,6 +96,7 @@ it('lets each selected project choose a group and writes only after the second c
   expect(save).not.toHaveBeenCalled()
   expect(forms[1].querySelectorAll('tbody tr')).toHaveLength(2)
   expect(forms[1].textContent).toContain('Team')
+  expect(forms[1].querySelector('.scan-group-name')?.textContent).toBe('Team')
   expect(secondary[1]?.label).toBe('Import')
   await submit[1](forms[1])
   expect(save).toHaveBeenCalledOnce()

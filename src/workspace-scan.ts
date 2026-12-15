@@ -59,7 +59,7 @@ export async function scanRepositories(host: Host) {
           repos
             .map((repo, index) => {
               const selectedGroup = host.state().activeGroupId
-              return `<tr><td>${checkbox('repository', String(index), true, repo.name)}</td><td><strong title="${h(repo.name)}">${h(repo.name)}</strong><small title="${h(repo.root)}">${h(repo.root)}</small></td><td><select class="text-input" name="group-${index}" aria-label="${h(copy.分组)} ${h(repo.name)}">${groups.map((group) => `<option value="${h(group.id)}" ${group.id === selectedGroup ? 'selected' : ''}>${h(groupName(group.id))}</option>`).join('')}</select></td></tr>`
+              return `<tr><td>${checkbox('repository', String(index), true, repo.name)}</td><td><strong title="${h(repo.name)}">${h(repo.name)}</strong><small title="${h(repo.root)}">${h(repo.root)}</small></td><td><select class="text-input scan-group-select" name="group-${index}" aria-label="${h(copy.分组)} ${h(repo.name)}">${groups.map((group) => `<option value="${h(group.id)}" ${group.id === selectedGroup ? 'selected' : ''}>${h(groupName(group.id))}</option>`).join('')}</select></td></tr>`
             })
             .join(''),
           true,
@@ -110,7 +110,7 @@ export async function scanRepositories(host: Host) {
           selected
             .map(
               (repo) =>
-                `<tr><td>✓</td><td><strong title="${h(repo.name)}">${h(repo.name)}</strong><small title="${h(repo.root)}">${h(repo.root)}</small></td><td><span title="${h(groupName(repo.groupId))}">${h(groupName(repo.groupId))}</span></td></tr>`,
+                `<tr><td>✓</td><td><strong title="${h(repo.name)}">${h(repo.name)}</strong><small title="${h(repo.root)}">${h(repo.root)}</small></td><td><span class="scan-group-name" title="${h(groupName(repo.groupId))}">${h(groupName(repo.groupId))}</span></td></tr>`,
             )
             .join(''),
         ),

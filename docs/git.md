@@ -133,13 +133,16 @@ with spaces; older Git versions that lack NUL batch mode retain the existing per
 History rows offer compact/default/comfortable presentation with identical commit data. Normal history pages contain up to 200 commits and retain three pages (600 rows); light mode uses 100 per page (300 retained). Graph references are capped at 5000 normally and 2000 in light mode. Tag/stash file views also retain at most three pages. Diff preview is capped at 200 KiB/2000 lines, halved in light mode. Graph references, search/filtering, changed files, metadata and diff load on request. Paged history and diff output use bounded limits. Changing view, tab or repository cancels obsolete requests and releases heavy state. Writes serialize per repository; shared-worktree Git operations must also respect shared repository locks.
 
 Changing history filters keeps the resident rows, graph and search styling together until the matching
-query resolves. A selected commit remains the navigation anchor across repeated filter changes; its
-screen position is preserved when visible and it is centered after loading when offscreen. With no
-selected commit, the top visible SHA and its row offset anchor the new page. If the selected commit is
-excluded, locate and select the current HEAD or selected branch tip inside the chosen scope, then scroll
-to that exact fallback SHA even when it is the last row on an oldest-first page. From a linked
-Worktree, a jump to another local branch first reveals that shared repository ref in All branches; it
-does not check out the branch or mutate Git state. See the [graph filter and navigation contract](git-graph.md).
+query resolves. Source, remote/tag visibility and search changes retain the selected commit anchor;
+its screen position stays fixed when visible and is centered when offscreen. With no selected commit,
+the top visible SHA and row offset anchor the new page. Choosing All branches, Related or Current is
+an explicit request to locate the current worktree HEAD; choosing a local branch locates that branch's
+tip even when the old selected commit also belongs to the new range. These scope choices use the shared
+cancellable locator, select the exact SHA and place it below the sticky header. If search hides the
+requested target, clear search while keeping the chosen scope. Date sorting and other non-scope filters
+continue to retain their existing anchor behavior. From a linked Worktree, a jump to another local
+branch first reveals that shared repository ref in All branches; it does not check out the branch or
+mutate Git state. See the [graph filter and navigation contract](git-graph.md).
 
 ## Platform integrations
 
@@ -173,7 +176,9 @@ branch name and “All branches” sidebar row open the same shared searchable l
 with the current branch pinned, ten recent entries per group and up to 200 search results. A row single click locates history and keeps the dialog open; double-click
 requests confirmed checkout; right-click exposes Jump to, checkout, checkout-as, copy, rename, merge,
 rebase, fetch and confirmed deletion. The sidebar, picker and management dialog share this single-branch
-menu; bulk Delete other branches remains at the branch-list level. Mutations keep native validation,
+menu; while branch search/list has focus, Up/Down moves the active row, Enter requests the existing
+confirmed checkout, and Right locates that row in history without closing the dialog. Bulk Delete other
+branches remains at the branch-list level. Mutations keep native validation,
 confirmation and actual-status refresh.
 
 Sidebar/parent/commit jump actions preserve branch, order, remote/tag choice and search. They widen
@@ -229,6 +234,8 @@ execution boundary; no second prompt follows OK. Ordinary history navigation kee
 Successful checkout follows actual HEAD and removes only filters blocking that target. Ref labels occupy their visible width after truncation, remote refs use brighter neutral
 borders/text, HEAD has a stronger badge and the effective identity's author email highlights names.
 SHA, commit subject/body and repository paths support double-click copying; paths remain selectable.
+Blame-row hover details start with the commit's local date/time in the accent color, followed by SHA,
+author and summary. Working-tree lines retain their working-tree label without a fabricated timestamp.
 
 Delete, discard, stage/unstage and ignore use the complete selected file set, preserving staged vs
 worktree selection. The unified Reset All action removes untracked new files with Git's `clean -fd`, aborts unfinished
@@ -283,8 +290,9 @@ the list scrolls within its dialog rather than stretching the parent.
 
 Local branches carry ahead/behind counts from actual upstream tracking. The active visible/focused
 project refreshes branch tracking at its configured interval, at least every three minutes when status
-refresh is disabled; switching projects or branches refreshes immediately. With background fetch enabled, foreground activity and the active schedule fetch no more often than every 15 minutes so tracking counts can reflect server changes. This optional fetch is quiet: it does not mark the whole workspace busy or disable controls while waiting on the remote. Explicit toolbar Fetch keeps progress active through the required ref refresh, but skips a working-tree status read because Fetch does not change files; its history refresh starts only after fresh refs are available. Pull refreshes status and refs in parallel, then requests one history refresh after those snapshots settle. History defaults to all refs,
-remotes and tags. Filter and independent staging/change list-tree choices persist as bounded per-repository
+refresh is disabled; switching projects or branches refreshes immediately. With background fetch enabled, foreground activity and the active schedule fetch no more often than every 15 minutes so tracking counts can reflect server changes. This optional fetch is quiet: it does not mark the whole workspace busy or disable controls while waiting on the remote. Explicit toolbar Fetch keeps progress active through the required ref refresh, but skips a working-tree status read because Fetch does not change files; its history refresh starts only after fresh refs are available. Pull refreshes status and refs in parallel; the toolbar Pull dialog, graph quick action and sidebar branch action share the same post-Pull path. After success it explicitly locates the refreshed HEAD once both snapshots settle, including when status already changed during the operation or an older read was in flight. Forced status/reference reads drain a late-arriving refresh request before returning. The followed HEAD lands immediately below the sticky graph header without a smooth-scroll transition. History defaults to all refs,
+remotes and tags. A repository without a saved date order opens oldest-first and locates the active tip (current HEAD
+in All/Current scope); an existing per-repository order is preserved. Filter and independent staging/change list-tree choices persist as bounded per-repository
 scalars; ordinary jumps widen scope only for an excluded reachable target, while checkout follows the actual new HEAD. Current local HEAD uses a solid accent badge without
 changing normal commit ordering. Badge order prioritizes current HEAD/branch, other local branches, remote HEAD, remote branches and then tags. Branch labels truncate in the middle beyond 25 characters;
 tags beyond 10. Short local branches stay whole. Commit subjects may shrink to 10% of the Description column, with a complete tooltip, so references can use the remaining width before tags enter +N.
@@ -356,10 +364,17 @@ action opens the current project's working directory, including a worktree's own
 History refreshes after checkout preserve the visible commit anchor and selected row when Git reports
 no position change. A fresh status follows actual current HEAD when the branch, HEAD SHA or upstream
 ahead/behind counts change, regardless of which view or Git operation caused that change; this includes
-pull, push, cherry-pick and other ref-moving operations without a command-name allowlist. A detached
-HEAD only updates its badge when its SHA is unchanged; the filter bar has no return-to-branch button and
-no automatic branch checkout. Global Git preferences use Switches; externally configured extended
-modes remain intact until explicitly edited. Conflict list rows and the resolution strip display an orange
+pull, push, commit, reset, cherry-pick, revert, checkout, merge/rebase and other ref-moving operations
+without a command-name allowlist. After a successful HEAD-changing mutation, the shared locator reads
+the refreshed HEAD after status and refs settle, then positions the graph on that SHA. If the current
+branch/search/filter hides it, the locator probes the smallest relaxation and changes the controls only
+after a complete lookup proves the target exists. It commits the new page before scrolling, for both
+date orders; it does not use smooth scrolling when following a moved HEAD. A repository opening without
+a saved graph anchor locates and selects its active tip in either date order, rather than defaulting to
+the oldest commit page in oldest-first mode. A detached HEAD only
+updates its badge when its SHA is unchanged; the filter bar has no return-to-branch button and no
+automatic branch checkout. Global Git preferences use Switches; externally configured extended modes
+remain intact until explicitly edited. Conflict list rows and the resolution strip display an orange
 warning glyph until actual Git status no longer reports a conflict.
 
 File rows use the compact bundled Material suffix atlas and generic folder glyphs across changes, staged files,
@@ -413,8 +428,8 @@ The visual hierarchy is current HEAD/branch, other local branches, remote HEAD, 
 local tags, then remote tags. Ahead and behind are both displayed with stronger current-branch contrast.
 History filters place the remote source before branch scope. One configured source is displayed as a
 noninteractive name; multiple sources default to All. The whole Date column header toggles the
-newest/oldest sort order; its right-click menu lists both choices and checks the active order. History
-defaults to newest first. Graph density follows Show tags and uses a distinct icon for each of its
+newest/oldest sort order; its right-click menu lists both choices and checks the active order. A repository without a saved date order defaults to oldest-first; an existing per-repository order is
+preserved. Graph density follows Show tags and uses a distinct icon for each of its
 three levels. When the filter bar narrows, the search field shrinks within its documented 120–280px
 range; controls retain readable minimum widths and the bar scrolls horizontally if they still do not
 fit. The primary toolbar reduces action widths and gaps between buttons to fit when possible while

@@ -46,4 +46,8 @@
     color: var(--c-muted);
     font-size: var(--text-xs);
   }
+  .all-repositories button > .repository-group-name {
+    color: var(--c-accent);
+    font-weight: var(--font-weight-medium);
+  }
 }

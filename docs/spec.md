@@ -36,9 +36,7 @@ Windows 原生 Dev/打包入口会先核对当前 Node、项目固定的 pnpm �
 
 ### 3.1 主页和仓库入口
 
-主页提供打开本地仓库、克隆、创建仓库和扫描目录。最近项目按一行两个展示，最多六个；更多入口打开可搜索的完整最近项目列表。
-
-File 菜单和项目标题右键菜单中的「打开仓库」复用左上角项目切换器的可搜索列表和打开行为。
+主页提供打开本地仓库、克隆、创建仓库和扫描目录。扫描期间，窗口标题栏显示「正在扫描目录 <路径>」；扫描结束后关闭该状态并展示导入列表。确认导入提供「导入」与「导入并打开」：前者按所选分组写入最近记录，后者再只打开导入列表最后一个项目，并聚焦该 tab。最近项目按一行两个展示，最多六个；更多入口打开可搜索的完整最近项目列表。项目 tab + 菜单的首项、仓库页标题栏当前项目名、项目标题右键菜单、应用 File 菜单的「打开仓库」和 Git 页底部 footer 中的项目路径都打开同一个可搜索的已知项目列表，按名称、路径和分组过滤；输入框支持上下键选择，回车打开。列表行保持紧凑，标题栏右上角提供关闭图标。项目名最多占 20vw/180px，footer 路径最多占窗口宽度的 41%；应用最底部状态栏不重复显示项目路径。顶部状态消息按可用宽度省略，所有省略文本均可悬停查看全文。
 
 克隆接受 HTTPS、SSH/scp 和 Git 协议地址。输入后执行可取消的远端校验，显示读取、有效或无效状态；当前地址通过校验后，才允许选择目标目录与执行克隆。默认目标由已配置文件夹与仓库名称组成；用户已经修改的名称和路径不会被新建议覆盖，过期校验结果不能授权另一个地址。
 
@@ -47,10 +45,14 @@ File 菜单和项目标题右键菜单中的「打开仓库」复用左上角项
 ### 3.2 分组和项目 tab
 
 - 分组占第一行，项目占第二行；两行均可横向滚动，右侧操作按钮固定可见。
-- 支持排序、固定左侧、分组移动，以及将项目直接拖入分组；项目放到同组项目 tab 上只调整顺序，跨组项目 tab 目标忽略，只有放到分组行才更改分组；变更同步至同一产品身份的其他窗口。
+- 支持排序、固定左侧、分组移动，以及将项目直接拖入分组；项目放到同组项目 tab 上只调整顺序，跨组项目 tab 目标忽略，只有放到分组行才更改分组；变更通过合并保存同步至同一产品身份的其他窗口，并基于最新工作区处理并发分组变化。
 - 分组右键菜单将 Pin to left 放在 Move left/Move right 前；项目 tab 右键菜单在 Pin to left 后提供 Move left/Move right，只在当前分组及相同固定状态的顺序中移动。
+- 分组右键菜单在打开项目文件夹前提供「打开仓库」子菜单，先列「打开全部」，再列出该组已知项目；打开全部按最近顺序逐个打开，达到 tab 上限时提示剩余项目未打开。
+- 项目 tab + 菜单不提供新建分组；新建分组仍可从分组行和主页原有入口使用。
+- 项目、分组、工作树、分支、标签、远端和 Git-flow 名称输入关闭自动首字母大写与自动更正，提交时保留用户输入的完整大小写。
 - 拖动元素保留实线边框，原占位显示虚线；双击或右键行内空白区域打开新增入口，项目 tab 空白区打开项目菜单，分组空白区打开分组编辑。
 - 项目和分组支持右键在新窗口打开。项目删除单独确认，默认只删除记录；删除本地目录必须额外勾选，并经过路径保护。
+- 删除非默认分组的确认框默认勾选「将项目移至默认分组」。取消后才显示默认未勾选的删除文件夹选项；未勾选时删除项目记录，勾选时通过项目删除保护逐项移除文件夹，失败时停止并展示失败项目、原因和已完成数量。该分组打开的 tab 会先关闭并释放 Git 视图。
 - 原生打开结果确认仓库规范路径后，合并别名对应的 tab 和最近记录，保留分组、固定状态及工作树关联。
 
 ### 3.3 生命周期与平台行为
@@ -59,7 +61,9 @@ File 菜单和项目标题右键菜单中的「打开仓库」复用左上角项
 
 macOS Dock 右键菜单使用平铺列表和「已打开」「最近打开」分区，不把项目藏在子菜单中。先列出已打开的项目，再列出最近打开且当前未打开的最多 10 个去重项目；更早项目随最近记录循环淘汰。长名称单行省略并可悬停查看全文；点击已打开项目会激活其所属窗口，点击最近项目会在优先窗口打开，若无可用窗口则创建项目窗口。分区后提供新建窗口。菜单同步已保存的工作区记录，不在后台轮询。Windows 保持系统任务栏行为。
 
-标题单击回到最近工作区，没有记录时显示短暂爱心反馈；双击回主页。版本号双击打开关于，没有更新时单击显示爱心，有更新时单击下载。启动检查发现更新后按「自动下载更新」偏好下载（默认开启）；关闭后保留手动下载，手动检查仍使用原有行为。下载进度在底部和关于页同步展示，切页仍保留；验签完成后，两处均显示相同主要样式的安装更新按钮，共享安装状态并等待配置保存及 Git 写操作，不自动安装。未处理的窗口错误、Promise 拒绝和提交图绘制异常通过居中错误弹窗呈现，显示本地化时间、来源类型和重复次数标识，以语义色区分状态；支持复制详情、顶部 X、底部关闭和重新加载，不因 Escape 或遮罩关闭。捕获信息写入应用日志目录下有界的 `error.log`，字段标题使用英文 `Reason` 和 `Details`，错误原文保持不变；关于页可打开日志位置。生产环境不发送遥测；开发环境仅在明确配置 `VITE_ERROR_BEACON` 时发送错误诊断。
+主窗口启动时恢复最近使用且仍保持打开的项目 tab，并聚焦该项目；首次使用或没有打开项目时显示主页。显式指定仓库或分组的新窗口仍打开指定内容。
+
+标题单击回到最近工作区，没有记录时显示短暂爱心反馈；双击回主页。版本号双击打开关于，没有更新时单击显示爱心，有更新时单击下载。启动检查和用户手动检查发现更新后都按「自动下载更新」偏好决定是否下载（默认开启）；关闭后保留更新说明与手动下载入口。下载进度在底部和关于页同步展示，切页仍保留；验签完成后，两处均显示相同主要样式的安装更新按钮，共享安装状态并等待配置保存及 Git 写操作，不自动安装。未处理的窗口错误、Promise 拒绝和提交图绘制异常通过居中错误弹窗呈现，显示本地化时间、来源类型和重复次数标识，以语义色区分状态；支持复制详情、顶部 X、底部关闭和重新加载，不因 Escape 或遮罩关闭。捕获信息写入应用日志目录下有界的 `error.log`，字段标题使用英文 `Reason` 和 `Details`，错误原文保持不变；关于页可打开日志位置。生产环境不发送遥测；开发环境仅在明确配置 `VITE_ERROR_BEACON` 时发送错误诊断。
 
 软件除 Windows F11 全屏控制外不注册应用快捷键，保留系统复制粘贴、文本编辑、控制键导航和选择修饰键。macOS 使用系统窗口控制，Windows 使用 WebView2。
 
@@ -88,7 +92,7 @@ macOS Dock 右键菜单使用平铺列表和「已打开」「最近打开」分
 
 普通非空提交不增加确认步骤。空提交信息或只包含空格时，Commit 按钮仍可用，但首次点击会确认；接受后仅该次原生提交显式使用 Git 的 `--allow-empty-message`。继续进行中的 Git 操作仍要求操作信息，Amend 与 Force push 原有确认保持不变。所有注册主题的正文前景色与次级文字色都须在内容、面板和交替面板背景上达到至少 4.5:1 对比度。
 
-分支和标签弹窗可筛选 All/Local/Remote，英文使用短标签；多远端来源时列表显示 `origin.Remote`，单来源不重复标识。分支弹窗中无 upstream 的本地分支名后追加黄色括号标注「仅本地 / only local」，被其他 worktree 检出的本地分支追加黄色括号标注「被 worktree 占用 / used by worktree」；被占用分支不可选中删除，Force 也不能绕过。其他入口的检出、改名、删除、基于已有分支创建 worktree 与 Git Flow 完成操作都会在原生端检查占用并提示；批量清理继续保护 worktree 分支。标签工具栏刷新位于筛选之前，远端删除选项与列表对齐；全选只作用于当前已加载行。远端删除默认关闭，分支强制删除需单独勾选，危险选项文字使用危险色，普通推送标签选项保持常规文字。Push 目的分支使用所选远端的可搜索分支列表，并保留同名新远端分支选项。历史图筛选复选框使用主题可读的强调色前景和加粗对勾。历史 Date 列标题整块都可切换最新/最早排序，右键菜单显示两种顺序并勾选当前项，默认最新在前；切换日期顺序时按完整当前查询定位已选中的 commit，行可见时保持屏幕位置和行内像素偏移，行不可见时在新页居中。没有选中真实 commit 时保留视口首个提交；没有选中真实 commit 且视口顶部为未提交工作树行时，才保留该行位置。已选中的 commit 优先于 `*` 行，待处理的显式跳转优先于排序锚点；筛选排除目标时沿用分支 tip/HEAD 回退。点击后 Date 表头立即显示加载状态，等待替换页时保留当前列表与图线的顺序，数据到达后同步切换并短暂整体淡入；OS 或应用减少动态效果设置会关闭旋转和淡入。
+分支和标签弹窗可筛选 All/Local/Remote，英文使用短标签；多远端来源时列表显示 `origin.Remote`，单来源不重复标识。分支弹窗中无 upstream 的本地分支名后追加黄色括号标注「仅本地 / only local」，被其他 worktree 检出的本地分支追加黄色括号标注「被 worktree 占用 / used by worktree」；被占用分支不可选中删除，Force 也不能绕过。其他入口的检出、改名、删除、基于已有分支创建 worktree 与 Git Flow 完成操作都会在原生端检查占用并提示；批量清理继续保护 worktree 分支。标签工具栏刷新位于筛选之前，远端删除选项与列表对齐；全选只作用于当前已加载行。远端删除默认关闭，分支强制删除需单独勾选，危险选项文字使用危险色，普通推送标签选项保持常规文字。Push 目的分支使用所选远端的可搜索分支列表，并保留同名新远端分支选项。历史图筛选复选框使用主题可读的强调色前景和加粗对勾。历史 Date 列标题整块都可切换最新/最早排序，右键菜单显示两种顺序并勾选当前项，无已保存排序偏好的仓库首次打开时默认最早在前，已有偏好保持不变；切换日期顺序时按完整当前查询定位已选中的 commit，行可见时保持屏幕位置和行内像素偏移，行不可见时在新页居中。没有选中真实 commit 时保留视口首个提交；没有选中真实 commit 且视口顶部为未提交工作树行时，才保留该行位置。已选中的 commit 优先于 `*` 行，待处理的显式跳转优先于排序锚点；筛选排除目标时沿用分支 tip/HEAD 回退。点击后 Date 表头立即显示加载状态，等待替换页时保留当前列表与图线的顺序，数据到达后同步切换并短暂整体淡入；OS 或应用减少动态效果设置会关闭旋转和淡入。
 
 Branch 搜索弹窗和 Branch 弹窗的 All/Local 列表把当前分支、被其他 worktree 使用的本地分支依次置前，远端分支仍排在本地分支之后。侧栏本地分支沿用 Git 返回顺序，不按当前分支或 worktree 占用状态重排；当前分支的强调样式和 worktree 分支的黄色图标保持不变。当前项目分支在全量分支弹窗、Branch 弹窗和 Push 弹窗中使用正文前景色并加粗；首次推送的括号状态说明使用警告黄色。
 
@@ -96,7 +100,7 @@ Branch 搜索弹窗和 Branch 弹窗的 All/Local 列表把当前分支、被其
 
 选择已加载的历史行后，先用行数据呈现提交摘要；提交详情与文件列表并行读取，选中文件到达后立即读取差异。读取结果按提交与父提交关联，快速切换时不显示上一个提交的文件或差异。
 
-Git 写操作串行执行，并在完成后读取真实状态。Fetch 只刷新远端 refs，不重复读取不受影响的工作区状态；Pull 并行刷新状态与 refs，并在两份新快照到齐后至多刷新历史一次。路径、引用、仓库身份与操作前置条件在原生端重新校验，界面中的快照不能替代实际 Git 状态。完整行为见 [Git 规则](git.md)。
+Git 写操作串行执行，并在完成后读取真实状态。Fetch 只刷新远端 refs，不重复读取不受影响的工作区状态；Pull 并行刷新状态与 refs，成功后以两份新快照中的 HEAD 显式定位，即使操作期间状态已先行更新或有旧读取正在结束也不会漏掉跳转。工具栏 Pull 弹窗、历史图快速 Pull 和侧栏分支 Pull 都走同一定位流程；跟随 Pull 后的 HEAD 时直接落位到表头下，不做平滑滚动。路径、引用、仓库身份与操作前置条件在原生端重新校验，界面中的快照不能替代实际 Git 状态。完整行为见 [Git 规则](git.md)。
 
 Git 命令使用参数数组和每次调用的临时配置，关闭影响界面解析的颜色输出、稳定 diff 路径前缀并保留 Unicode 路径显示；读取过程通过 `GIT_OPTIONAL_LOCKS=0` 避免可选索引锁。不得把 SourceTree 等特定客户端的 credential helper 写入 GitGT 命令，认证由系统 Git 和用户当前配置负责。Fetch 只更新所选来源的远端跟踪引用，Pull 才集成更改；推送目标、变基和清理仍由显式选择、快照校验及现有确认规则限定。子模块操作遵循用户设置或明确的子模块入口，不在分支切换后无条件触发额外网络请求。
 
@@ -116,14 +120,14 @@ OpenPGP 与 SSH 签名由全局或项目 Git 配置管理。签名设置支持�
 
 ### 4.2 分支与历史导航
 
-侧栏分支仅展示本地分支，默认展开并沿用 Git 返回的分支顺序；当前分支保持强调样式，被其他 worktree 使用的分支保留黄色图标。暂存记录、子模块和子树默认收起。「所有分支」与底部分支名称打开同一个可搜索的本地/远端分支窗口，标签入口位于所有分支下面。「所有分支」标题右键只提供「删除其他本地分支」，复用现有预览、保护分支和确认流程。
+侧栏分支仅展示本地分支，默认展开并沿用 Git 返回的分支顺序；当前分支保持强调样式，被其他 worktree 使用的分支保留黄色图标。暂存记录、子模块和子树默认收起。「所有分支」与底部分支名称打开同一个可搜索的本地/远端分支窗口，标签入口位于所有分支下面。分支搜索与管理列表支持上下键移动；回车切换高亮分支，右箭头定位到该分支的提交。「所有分支」标题右键只提供「删除其他本地分支」，复用现有预览、保护分支和确认流程。
 本地分支侧栏可按仓库切换平铺或按 `/` 分组；分组视图只在侧栏叶子显示末级名称，其他分支操作和界面始终使用完整 ref 名。分组可独立折叠，不改变分支集合及历史筛选。
 
 侧栏本地分支单击定位最新提交，双击或右键 Checkout 直接切换，不弹二次确认，失败时提示阻断原因；该例外仅限侧栏本地分支列表，其他入口保留现有确认。历史双击提交时查询实际分支 tip：有本地分支时选择本地分支，有远端分支时允许填写本地跟踪分支名称；多个候选允许选择，OK 是唯一确认。仅没有分支 tip 的提交提供游离 HEAD。游离状态不自动返回最新提交或新增返回分支按钮。
 
-历史默认显示所有分支、远端分支和标签，用户修改后保存。筛选栏依次是远端来源、分支范围、远端分支可见性、标签可见性和紧凑程度。单源只显示名称，多源来源筛选默认「全部」；本地分支不受来源筛选排除。Date 表头右侧图标切换时间顺序，默认最新提交在前。紧凑程度位于显示标签之后，以三种不同图标表示紧凑、默认和宽松。控件顺序、三态交互和默认值见 [提交图完整规范](git-graph.md)。
+历史默认显示所有分支、远端分支和标签，用户修改后保存。筛选栏依次是远端来源、分支范围、远端分支可见性、标签可见性和紧凑程度。单源只显示名称，多源来源筛选默认「全部」；本地分支不受来源筛选排除。Date 表头右侧图标切换时间顺序，无已保存排序偏好的仓库首次打开时默认最早提交在前，已有偏好保持不变。紧凑程度位于显示标签之后，以三种不同图标表示紧凑、默认和宽松。控件顺序、三态交互和默认值见 [提交图完整规范](git-graph.md)。
 
-改变历史查询条件时，筛选栏立即显示加载状态；当前提交行、图线路径和搜索样式保持成组不变，结果返回后原子替换并短暂淡入。过期查询不提交结果；减少动态效果设置同时关闭 spinner 与淡入。筛选切换继续以已选 SHA 为定位锚点：原本可见时保持它的屏幕位置，原本在视口外时等新页就绪后居中；没有已选提交时保留视口顶端 SHA 与行内偏移。新条件排除已选 SHA 时，在当前范围定位并选中 HEAD 或所选分支 tip，再滚动到这个确切 SHA；最早优先时 tip 即使位于定位页末行也必须成为目标。
+改变历史查询条件时，筛选栏立即显示加载状态；当前提交行、图线路径和搜索样式保持成组不变，结果返回后原子替换并短暂淡入。过期查询不提交结果；减少动态效果设置同时关闭 spinner 与淡入。来源、远端/tag 可见性、搜索和排序继续以已选 SHA 或视口顶端为锚点。分支范围选择是明确的定位请求：All/Related/Current 定位当前 worktree HEAD，具体本地分支定位其 tip，即使旧选中 SHA 仍在新结果中也不沿用旧位置；搜索排除目标时只清除搜索并保留所选范围。共享可取消定位读取并加载目标页，选中确切 SHA 并放到 sticky 表头下方。具体规则见 [提交图规范](git-graph.md)。
 
 点选已加载的提交会立即显示行内元数据，并并行读取提交详情与文件列表。Windows 差异预览将当前和父提交的 blob 大小合并为一次 Git 批量读取；随后再读取受大小与行数限制的补丁。
 
@@ -134,6 +138,8 @@ OpenPGP 与 SSH 签名由全局或项目 Git 配置管理。签名设置支持�
 lane 中心从 Graph 列左边 22 CSS px 开始，间距为 11 CSS px；节点、连接线和 Graph 列共用坐标。默认 Graph 列宽按已布局记录中最大的 lane 数计算：`max(76, laneCount × 11 + 31)` CSS px，不得以固定宽度上限裁掉仍活动的路径。活动 lane 在路径结束后回收，因此列宽随最大并行度变化，不随提交总深度累积增长；用户手动调整列宽后仍尊重其选择。路径颜色按 lane 顺序循环使用亮天蓝、亮红、亮翡翠绿、亮紫、明橙、青、芭比粉、亮靛蓝、亮草绿、亮银、紫罗兰和棕褐十二色；路径复用空位时颜色保持不变，超过十二条路径后从首色继续循环。当前主题背景可调整各色明度以保持线条清楚，色相顺序保持稳定。分支/HEAD 徽标使用对应 lane 色，当前分支文字按实际背景选择黑/白；tag 保持中性色，Ahead 和 Behind 继续分别使用主题 success/warning 语义色与各自数量。所有行段在一个 SVG 坐标系内用相同 lane 和边界坐标衔接；图层位于 sticky 列标题下方，横向溢出只在 Graph 列内裁切，不得覆盖 Description。Graph 列继续独立拖宽，不压缩描述列或改变 lane 分配；用户主动缩窄时裁切右侧 lane。未知历史沿用 continuation，不合成提交或固定到伪造基线。
 
 导航先在当前筛选中定位；若目标被筛选排除，只有完整的所有分支/所有来源查询确实找到目标后，才调整阻止定位的范围、远端、标签、来源或搜索条件。链接 Worktree 的 `Current` 指向其自身 HEAD；定位主仓库的其他本地分支时，若当前或单分支范围隐藏该引用，就切到 All branches 后按实际分支 tip 查询，不执行 Checkout。真正不存在的目标不改筛选。已加载目标先定位，最新分支位置与图数据异步校验；其他目标使用可取消的原生查找和分页。跨筛选定位意图持续到目标 SHA 已进入当前图布局并成为选中行后才清除；过期查询不能清除新定位，最终未找到目标时清理旧意图。
+
+每次会移动当前 HEAD 的 Git 操作都在实际状态和引用刷新后调用同一定位逻辑，不按操作入口维护特例；覆盖 Pull、提交、Reset、Cherry-pick、Revert、Checkout、Merge/Rebase 及 Git-flow。即使目标已离开原视口或被分支/搜索筛选排除，也等待完整目标页提交后定位；最早优先和最新优先共用此行为。首次打开且没有排序偏好时默认以最早优先显示，并选中、定位当前范围的活动 tip（All/Current 下即当前 HEAD）。已有排序偏好不变。
 
 `--date-order` 返回序列是提交行的唯一排序输入，不按时间戳再次排序；正序显示反转同一序列并沿用
 相同 SHA 的 lane。未搜索的完整历史会预留基线 lane，即使基线 SHA 暂不在当前页；搜索结果只在命中
@@ -160,6 +166,8 @@ lane 中心从 Graph 列左边 22 CSS px 开始，间距为 11 CSS px；节点�
 ### 4.4 差异与冲突
 
 文本差异支持合并与左右视图。左右区域各自横向滚动、同步纵向滚动，长行不溢出面板。选行只增加浅色覆盖，保留增删红绿；拖动选择文本不误触选行。复制优先使用选中文本，排除行号及 diff 的 `+`、`-` 标记。
+
+Blame 逐行归属的悬停内容首行显示本地提交时间并使用强调色，后续显示 SHA、作者和提交说明；未提交工作区行不显示伪造时间。
 
 文件标题和路径可选择复制，右键提供相对/绝对路径、文件夹打开等操作；SHA 和提交信息支持双击复制。紧凑文件类型图标按后缀映射，未知类型使用主题可见的中性兜底；变动标识独立区分新增、修改、删除、重命名和冲突，图标与文本居中对齐。
 
@@ -433,8 +441,8 @@ Project/tab/group folder and terminal tools work for inactive logical tabs under
 
 Title menus also include Stash, Refresh, Continue, Skip, Abort and conflict-resolution children under the existing state guards. Stash application retains the entry everywhere; Pop is removed as a duplicate user-facing action.
 
-Directory scan imports use a selected-project/group table followed by a complete confirmation summary; importing writes project records once and does not open or mutate every Git repository. Scan-specific styles and independent language files load only with scanning. The title menu includes Git configuration, Worktree, Check updates, New blank window and Scan directory.
+Directory scanning reports the selected path in the window status line until the bounded scan returns. Imports use a selected-project/group table followed by a complete confirmation summary. Import writes the records once without opening repositories; Import and open writes the same records and opens only the final selected project in its chosen group. The active repository title and Git footer path open the searchable all-project list; the application status bar does not duplicate the path. The shared chooser keeps result rows compact and places a close control in the title row's upper-right corner. Group moves save through the shared workspace merge boundary so stale group snapshots do not reject a valid drop. Scan-specific styles and independent language files load only with scanning. The title menu includes Git configuration, Worktree, Check updates, New blank window and Scan directory.
 
 Title Git actions use the native menu order contract and refresh their enabled states in place while open. State publications carry the owning root; stale roots cannot disable another project. Reference jumps reveal the requested badge and probe the smallest necessary scope relaxation before changing that range. A hidden remote badge does not itself prove scope exclusion. Branch navigation preserves tag visibility, tag navigation preserves unrelated remote-branch visibility.
 
-Title, project and group context menus close on pointer input outside the active menu, including clicks on the native dialog backdrop. Modal backdrops dismiss idle or read-only dialogs and cancel confirmation prompts; in-flight Git mutations and settings saves retain their modal protection. Title Git menu labels fall back to the selected Git locale instead of exposing translation keys while a repository view is mounting. The blank-window command appears first, followed by grouped workspace, Git and application actions.
+Title, project and group context menus close on pointer input outside the active menu, including clicks on the native dialog backdrop. A project context menu opened inside the project chooser nests above it and leaves the chooser searchable after dismissal. Modal backdrops dismiss idle or read-only dialogs and cancel confirmation prompts; in-flight Git mutations and settings saves retain their modal protection. Title Git menu labels fall back to the selected Git locale instead of exposing translation keys while a repository view is mounting. The blank-window command appears first, followed by grouped workspace, Git and application actions.

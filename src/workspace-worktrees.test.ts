@@ -118,6 +118,28 @@ it('creates a new branch from an explicit start point and keeps the proposed des
     }),
   )
 })
+it('keeps the exact typed casing in worktree and new-branch names', async () => {
+  const { form, submit, open } = await setup()
+  const name = form.elements.namedItem('name') as HTMLInputElement
+  const branch = form.elements.namedItem('branch') as HTMLInputElement
+  expect(name.getAttribute('autocapitalize')).toBe('none')
+  expect(name.getAttribute('autocorrect')).toBe('off')
+  expect(branch.getAttribute('autocapitalize')).toBe('none')
+  expect(branch.getAttribute('autocorrect')).toBe('off')
+
+  name.value = 'mIxEd Worktree'
+  name.dispatchEvent(new Event('input'))
+  branch.value = 'feature/ApiV2'
+  await submit(form)
+
+  expect(nativeCall).toHaveBeenCalledWith(
+    'git_worktree_create',
+    expect.objectContaining({ name: 'mIxEd Worktree', branch: 'feature/ApiV2' }),
+  )
+  expect(open).toHaveBeenCalledWith(
+    expect.objectContaining({ name: 'mIxEd Worktree', isWorktree: true }),
+  )
+})
 it('shows only local branches for existing mode and does not send a misleading start point', async () => {
   const { form, submit, open } = await setup()
   const mode = form.elements.namedItem('mode') as HTMLSelectElement

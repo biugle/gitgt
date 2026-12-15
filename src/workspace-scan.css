@@ -79,4 +79,14 @@
     color: var(--c-muted);
     font-size: var(--text-xs);
   }
+  .scan-group-select {
+    color: var(--c-accent);
+  }
+  .scan-group-select option {
+    color: var(--c-accent);
+  }
+  .scan-group-name {
+    color: var(--c-accent);
+    font-weight: var(--font-weight-medium);
+  }
 }

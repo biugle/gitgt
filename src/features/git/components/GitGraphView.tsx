@@ -105,6 +105,8 @@ type GitGraphLayoutPage = GitGraphPage & {
   layoutContinuation?: boolean
   layoutTruncated?: boolean
 }
+type GitGraphScopeLocation =
+  { kind: 'head'; ref: GitJumpRef } | { kind: 'branch'; branch: string; ref: GitJumpRef }
 
 const GraphCell = memo(function GraphCell() {
   return <div data-git-graph-cell aria-hidden="true" className="h-full min-w-0" />
@@ -279,7 +281,7 @@ export function GitGraphView({
   const header = useRef<HTMLDivElement>(null)
   const [branch, setBranch] = useState(saved?.branch ?? remembered.branch ?? ''),
     [suspended, setSuspended] = useState(false)
-  const [ascending, setAscending] = useState(saved?.ascending ?? remembered.ascending ?? false),
+  const [ascending, setAscending] = useState(saved?.ascending ?? remembered.ascending ?? true),
     [search, setSearch] = useState(saved?.search ?? '')
   const signature = JSON.stringify([
     root,
@@ -324,6 +326,8 @@ export function GitGraphView({
   } | null>(null)
   const [scrollTarget, setScrollTarget] = useState('')
   const restoredNavigation = useRef(saved)
+  const initialPositionPending = useRef(!saved?.anchor && !saved?.selected)
+  const pendingScopeLocation = useRef<GitGraphScopeLocation | null>(null)
   const scrollOffset = useRef<number | null>(null)
   const programmaticScroll = useRef(false)
   const pendingPrependRows = useRef<{ rows: number; generation: number } | null>(null)
@@ -401,7 +405,7 @@ export function GitGraphView({
         branch: '',
         returnBranch: '',
         remote: false,
-        ascending: false,
+        ascending: true,
         search: '',
         selected: '',
         offset: 0,
@@ -655,6 +659,7 @@ export function GitGraphView({
       attempt = 0,
       scrollToStart = false,
       filterTransition = false,
+      scopeLocation?: GitGraphScopeLocation,
     ): Promise<void> => {
       const extending = direction !== 'replace'
       if (suspended || (extending && pageReadPending.current)) return
@@ -669,6 +674,7 @@ export function GitGraphView({
       let pageResolved = false
       try {
         const target = direction === 'replace' ? gitGraphJumpTargets.get(root) : undefined
+        const followingHead = target != null && gitGraphFollowTargets.get(root) === target
         const query = {
           scope,
           branch: scope === 'branch' ? branch : null,
@@ -688,31 +694,77 @@ export function GitGraphView({
             (!ascending && direction === 'prepend') ||
             (ascending && direction === 'append'),
         }
-        const located = target && target !== '*' ? target : anchor?.sha
+        let located = target && target !== '*' ? target : anchor?.sha
+        let scopeTarget = ''
+        if (direction === 'replace' && !target && scopeLocation) {
+          scopeTarget =
+            scopeLocation.kind === 'branch'
+              ? await api.gitBranchTip(root, scopeLocation.branch, id, 'local')
+              : useGit.getState().statuses[root]?.head || info?.head || ''
+          if (version !== generation.current) return
+          located = scopeTarget || undefined
+        }
+        let initialHeadTarget = ''
         const restored =
-          direction === 'replace' && !target && !anchor ? restoredNavigation.current : undefined
+          direction === 'replace' && !target && !anchor && !scopeLocation
+            ? restoredNavigation.current
+            : undefined
         let page =
           prefetched ??
           (located
             ? await api.gitGraphLocate(root, id, query, located)
             : await api.gitGraphPage(root, id, query))
+        if (direction === 'replace' && scopeLocation?.kind === 'head' && !scopeTarget && page) {
+          scopeTarget = page.head || ''
+          located = scopeTarget || undefined
+          if (scopeTarget && !page.commits.some((commit) => commit.sha === scopeTarget)) {
+            const locatedHead = await api.gitGraphLocate(root, id, query, scopeTarget)
+            if (version !== generation.current) return
+            page = locatedHead?.commits.some((commit) => commit.sha === scopeTarget)
+              ? locatedHead
+              : null
+          }
+        }
+        // On a fresh view there is no saved anchor to restore. Resolve the
+        // active tip before publishing the first page in either date order.
+        if (
+          direction === 'replace' &&
+          !target &&
+          !anchor &&
+          !scopeLocation &&
+          initialPositionPending.current &&
+          offset === 0 &&
+          page
+        ) {
+          const initialTarget =
+            scope === 'branch' && branch
+              ? await api.gitBranchTip(root, branch, id, 'local')
+              : page.head
+          if (version !== generation.current) return
+          initialHeadTarget = initialTarget || ''
+          located = initialHeadTarget || located
+          if (initialTarget && !page.commits.some((commit) => commit.sha === initialTarget)) {
+            const locatedHead = await api.gitGraphLocate(root, id, query, initialTarget)
+            if (version !== generation.current) return
+            page = locatedHead?.commits.some((commit) => commit.sha === initialTarget)
+              ? locatedHead
+              : null
+          }
+        }
         if (
           restored?.anchor &&
           page &&
           !page.commits.some((commit) => commit.sha === restored.anchor)
         )
           page = (await api.gitGraphLocate(root, id, query, restored.anchor)) ?? page
-        if (
-          target &&
-          target !== '*' &&
-          page &&
-          !page.commits.some((commit) => commit.sha === target)
-        )
+        const fallbackTarget = target && target !== '*' ? target : scopeTarget || initialHeadTarget
+        if (fallbackTarget && page && !page.commits.some((commit) => commit.sha === fallbackTarget))
           page = null
-        if (!page && target && target !== '*') {
+        if (!page && fallbackTarget) {
           for (const candidate of gitJumpFallbacks(
             { scope, branch, remoteSource, remoteMode, tagMode, search: search.trim() },
-            gitGraphJumpRefs.get(root),
+            scopeLocation?.ref ?? gitGraphJumpRefs.get(root),
+            Boolean(scopeLocation),
           )) {
             const expanded = await api.gitGraphLocate(
               root,
@@ -727,10 +779,10 @@ export function GitGraphView({
                 remoteTags: candidate.tagMode === 'all',
                 search: candidate.search,
               },
-              target,
+              fallbackTarget,
             )
             if (version !== generation.current) return
-            if (!expanded?.commits.some((commit) => commit.sha === target)) continue
+            if (!expanded?.commits.some((commit) => commit.sha === fallbackTarget)) continue
             resolvedQuery.current = {
               signature: JSON.stringify([
                 root,
@@ -781,12 +833,15 @@ export function GitGraphView({
             gitGraphJumpRefs.delete(root)
             gitGraphFollowTargets.delete(root)
           }
+          if (scopeLocation && pendingScopeLocation.current === scopeLocation)
+            pendingScopeLocation.current = null
           return
         }
         const fallbackInPage =
           anchorFallback && page.commits.some((commit) => commit.sha === anchorFallback)
             ? anchorFallback
             : undefined
+        const destinationTarget = target ?? (scopeTarget || initialHeadTarget || undefined)
         pageResolved = true
         const { layoutSeed, ...pageWithoutSeed } = page
         let layoutPage: GitGraphLayoutPage = {
@@ -859,12 +914,28 @@ export function GitGraphView({
             layoutTruncated: false,
           }
         }
-        if (target) {
-          scrollOffset.current = null
-          setSelected(target)
-          setScrollTarget(target)
+        if (destinationTarget) {
+          // A requested destination is not a browse animation. Land it directly
+          // below the sticky header so it cannot stop between the old viewport
+          // and the selected HEAD or branch tip.
+          scrollOffset.current = followingHead || scopeLocation || initialHeadTarget ? 0 : null
+          setSelected(destinationTarget)
+          setScrollTarget(destinationTarget)
+        }
+        if (
+          scopeLocation &&
+          pendingScopeLocation.current === scopeLocation &&
+          scopeTarget &&
+          page.commits.some((commit) => commit.sha === scopeTarget)
+        ) {
+          gitGraphJumpTargets.set(root, scopeTarget)
+          gitGraphJumpRefs.set(root, scopeLocation.ref)
+          pendingScopeLocation.current = null
+        } else if (scopeLocation && pendingScopeLocation.current === scopeLocation) {
+          pendingScopeLocation.current = null
         }
         if (version !== generation.current) return
+        if (direction === 'replace') initialPositionPending.current = false
         if (restored) {
           restoredNavigation.current = undefined
           if (restored.anchor && page.commits.some((commit) => commit.sha === restored.anchor)) {
@@ -902,6 +973,7 @@ export function GitGraphView({
         )
         setSelected(
           (current) =>
+            destinationTarget ||
             (anchorExcluded && current === anchor?.sha ? '' : current) ||
             fallbackInPage ||
             page.commits.find((commit) => commit.sha === page.head)?.sha ||
@@ -913,7 +985,7 @@ export function GitGraphView({
             0,
             table.current.scrollTop - pages[0].commits.length * ROW_HEIGHT,
           )
-        else if (direction === 'replace' && !target && !restored) {
+        else if (direction === 'replace' && !destinationTarget && !restored) {
           if (anchor && !anchor.sha) {
             scrollOffset.current = null
             setScrollTarget('')
@@ -926,7 +998,11 @@ export function GitGraphView({
                   page.commits[0]?.sha
             if (destination) {
               scrollOffset.current =
-                anchor && !anchorExcluded && !anchor.center ? anchor.offset : null
+                initialHeadTarget && destination === initialHeadTarget
+                  ? 0
+                  : anchor && !anchorExcluded && !anchor.center
+                    ? anchor.offset
+                    : null
               setScrollTarget(destination)
             }
           }
@@ -942,7 +1018,7 @@ export function GitGraphView({
             await load(
               offset,
               'replace',
-              scrollToStart
+              scopeLocation || scrollToStart
                 ? undefined
                 : (anchor ??
                     (position.row
@@ -952,6 +1028,7 @@ export function GitGraphView({
               1,
               scrollToStart,
               filterTransition,
+              scopeLocation,
             )
             return
           }
@@ -961,6 +1038,8 @@ export function GitGraphView({
             return
           }
         }
+        if (scopeLocation && pendingScopeLocation.current === scopeLocation)
+          pendingScopeLocation.current = null
         setError(errorText(error))
       } finally {
         if (version === generation.current) {
@@ -1048,10 +1127,23 @@ export function GitGraphView({
     }
   }, [pages, scrollTarget, ROW_HEIGHT, leadingRows])
   const returnToHistoryStart = () => {
+    const cancelScopeLocation = Boolean(pendingScopeLocation.current)
+    pendingScopeLocation.current = null
     gitGraphJumpTargets.delete(root)
     gitGraphJumpRefs.delete(root)
     gitGraphFollowTargets.delete(root)
+    resolvedQuery.current = null
     scrollToStartGeneration.current = null
+    if (cancelScopeLocation) {
+      generation.current++
+      if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
+      pageReadPending.current = false
+      setLoading(false)
+      setFilterLoading(false)
+      setOrderLoading(false)
+      void load(0, 'replace', undefined, undefined, 0, true)
+      return
+    }
     if (pages[0]?.offset === 0) {
       moveViewport(0, true)
       return
@@ -1092,6 +1184,7 @@ export function GitGraphView({
       resolvedQuery.current?.signature === querySignature ? resolvedQuery.current.page : undefined
     resolvedQuery.current = null
     const prior = priorQuery.current
+    const scopeLocation = pendingScopeLocation.current
     const orderChanged = Boolean(prior && prior.ascending !== ascending)
     const sameRoot = prior?.root === root
     const filterChanged =
@@ -1101,7 +1194,7 @@ export function GitGraphView({
     const resumedFilterTransition = pendingFilterRecovery.current === root
     if (pendingFilterRecovery.current && !resumedFilterTransition)
       pendingFilterRecovery.current = null
-    const filterTransition = filterChanged || resumedFilterTransition
+    const filterTransition = filterChanged || resumedFilterTransition || Boolean(scopeLocation)
     const preserve = Boolean(sameRoot) && !orderChanged && !search.trim()
     priorQuery.current = { root, filterSignature, epoch, reload, ascending }
     if (filterTransition) setFilterLoading(true)
@@ -1124,27 +1217,32 @@ export function GitGraphView({
         : undefined
     const preserveLocation = filterTransition || orderChanged
     const workingAnchor = leadingRows && top < ROW_HEIGHT ? { offset: top } : undefined
-    const anchor = orderChanged
-      ? (selectedAnchor ??
-        workingAnchor ??
-        (row ? { sha: row.commit.sha, offset: position.offset } : undefined))
-      : preserveLocation && selectedAnchor
-        ? selectedAnchor
-        : (preserveLocation || preserve) && row
-          ? { sha: row.commit.sha, offset: position.offset }
-          : undefined
+    const anchor = scopeLocation
+      ? undefined
+      : orderChanged
+        ? (selectedAnchor ??
+          workingAnchor ??
+          (row ? { sha: row.commit.sha, offset: position.offset } : undefined))
+        : preserveLocation && selectedAnchor
+          ? selectedAnchor
+          : (preserveLocation || preserve) && row
+            ? { sha: row.commit.sha, offset: position.offset }
+            : undefined
     if (filterTransition) scrollOffset.current = null
     const timer = setTimeout(
       () => {
         if (resumedFilterTransition) pendingFilterRecovery.current = null
         void load(
-          orderChanged ? 0 : (prefetched?.offset ?? restoredNavigation.current?.offset ?? 0),
+          scopeLocation || orderChanged
+            ? 0
+            : (prefetched?.offset ?? restoredNavigation.current?.offset ?? 0),
           'replace',
           anchor,
           prefetched,
           0,
           false,
           filterTransition,
+          scopeLocation ?? undefined,
         )
       },
       search ? 250 : 0,
@@ -1196,9 +1294,16 @@ export function GitGraphView({
   useEffect(() => {
     const jump = (event: Event) => {
       const target = (
-        event as CustomEvent<{ root: string; sha: string; preview?: boolean; ref?: GitJumpRef }>
+        event as CustomEvent<{
+          root: string
+          sha: string
+          preview?: boolean
+          ref?: GitJumpRef
+          fresh?: boolean
+        }>
       ).detail
       if (target.root !== root) return
+      if (!target.preview) pendingScopeLocation.current = null
       scrollToStartGeneration.current = null
       const ref = target.ref ?? (!target.preview ? gitGraphJumpRefs.get(root) : undefined)
       if (ref) {
@@ -1234,30 +1339,45 @@ export function GitGraphView({
           return
         }
       }
+      if (target.fresh) {
+        generation.current++
+        if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
+        pageReadPending.current = false
+        setLoading(false)
+        scrollOffset.current = gitGraphFollowTargets.get(root) === target.sha ? 0 : null
+        setReload((value) => value + 1)
+        return
+      }
       const resident =
         !suspended &&
         presentedSignature.current === signature &&
         pages.some((page) => page.commits.some((commit) => commit.sha === target.sha))
       if (target.preview && (!resident || loadedQuery.current !== querySignature)) return
-      setSelected(target.sha)
-      stateRef.current.selected = target.sha
       if (resident) {
+        if (!target.preview && loadedQuery.current !== querySignature) {
+          generation.current++
+          if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
+          setLoading(false)
+          pageReadPending.current = false
+          scrollOffset.current = null
+          setReload((value) => value + 1)
+          return
+        }
+        setSelected(target.sha)
+        stateRef.current.selected = target.sha
         generation.current++
         if (queryId.current) void api.gitCancelRead(queryId.current).catch(() => {})
         setLoading(false)
         pageReadPending.current = false
-        if (!target.preview && loadedQuery.current !== querySignature) {
-          // Show the confirmed destination now, then revalidate the graph around it in background.
-          setReload((value) => value + 1)
-        } else {
-          gitGraphJumpTargets.delete(root)
-          gitGraphJumpRefs.delete(root)
-          gitGraphFollowTargets.delete(root)
-        }
+        gitGraphJumpTargets.delete(root)
+        gitGraphJumpRefs.delete(root)
+        gitGraphFollowTargets.delete(root)
         scrollOffset.current = null
         setScrollTarget(target.sha)
         return
       }
+      setSelected(target.sha)
+      stateRef.current.selected = target.sha
       setReload((value) => value + 1)
     }
     const preview = (event: Event) => {
@@ -1534,13 +1654,7 @@ export function GitGraphView({
   }
   const jumpGlobally = (sha: string) => {
     rememberSearch(search)
-    gitGraphJumpTargets.set(root, sha)
-    gitGraphFollowTargets.delete(root)
-    setSelected(sha)
-    setScope('all')
-    gitGraphJumpRefs.delete(root)
-    setSearch('')
-    setReload((value) => value + 1)
+    jumpToGitCommit(root, sha)
   }
   const copyMessage = async (commit: GitGraphCommit) => {
     if (copyId.current) void api.gitCancelRead(copyId.current).catch(() => {})
@@ -1953,29 +2067,44 @@ export function GitGraphView({
                   : scope
             }
             onPick={(value) => {
+              let nextScope = scope
+              let nextBranch = branch
+              let nextRemoteMode = remoteMode
               gitGraphJumpTargets.delete(root)
               gitGraphJumpRefs.delete(root)
               gitGraphFollowTargets.delete(root)
-              const head = value === 'current' && !metadata?.branch ? metadata?.head : ''
-              if (head) setSelected(head)
-              if (head) gitGraphJumpTargets.set(root, head)
+              resolvedQuery.current = null
               if (value.startsWith('branch:')) {
-                setBranch(value.slice(7))
-                setScope('branch')
-                rememberView({ scope: 'branch', branch: value.slice(7) })
+                nextBranch = value.slice(7)
+                nextScope = 'branch'
+                pendingScopeLocation.current = {
+                  kind: 'branch',
+                  branch: nextBranch,
+                  ref: { name: nextBranch, kind: 'local' },
+                }
+                rememberView({ scope: 'branch', branch: nextBranch })
               } else {
-                setBranch('')
-                const next = value === 'related' ? 'all' : (value as typeof scope)
-                setScope(next)
+                nextBranch = ''
+                nextScope = value === 'related' ? 'all' : (value as typeof scope)
                 if (value === 'related' || value === 'all')
-                  setRemoteMode(value === 'related' ? 'local' : 'all')
+                  nextRemoteMode = value === 'related' ? 'local' : 'all'
+                pendingScopeLocation.current = {
+                  kind: 'head',
+                  ref: { name: metadata?.branch || 'HEAD', kind: 'local' },
+                }
                 rememberView({
-                  scope: next,
+                  scope: nextScope,
                   ...(value === 'related' || value === 'all'
                     ? { remoteMode: value === 'related' ? 'local' : 'all', remote: true }
                     : {}),
                 })
               }
+              const sameScopeQuery =
+                scope === nextScope && branch === nextBranch && remoteMode === nextRemoteMode
+              setScope(nextScope)
+              setBranch(nextBranch)
+              if (remoteMode !== nextRemoteMode) setRemoteMode(nextRemoteMode)
+              if (sameScopeQuery) setReload((revision) => revision + 1)
             }}
             options={[
               { id: 'all', label: t('git.graph.all') },

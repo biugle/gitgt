@@ -79,7 +79,7 @@ export function showRepositories(host: Host) {
       ? matches
           .map(
             (r, i) =>
-              `<button type="button" role="option" id="repository-option-${i}" data-project="${i}" aria-selected="false" title="${h(r.root)}">${icon(r.isWorktree ? 'worktree' : 'folder', 18)}<span><strong title="${h(r.name)}">${h(r.name)}</strong><span title="${h(r.root)}">${h(r.root)}</span></span><small title="${h(groupName(r.groupId))}">${h(groupName(r.groupId))}</small></button>`,
+              `<button type="button" role="option" id="repository-option-${i}" data-project="${i}" aria-selected="false" title="${h(r.root)}">${icon(r.isWorktree ? 'worktree' : 'folder', 18)}<span><strong title="${h(r.name)}">${h(r.name)}</strong><span title="${h(r.root)}">${h(r.root)}</span></span><small class="repository-group-name" title="${h(groupName(r.groupId))}">${h(groupName(r.groupId))}</small></button>`,
           )
           .join('')
       : `<p role="status">${h(t('没有匹配仓库'))}</p>`

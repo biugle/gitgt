@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { api, type GitBranches, type GitStatus } from './ipc'
-import { useGit } from '../store/git'
+import { branchMutation, useGit } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useWorkspace } from '../store/workspace'
 import { gitGraphJumpTargets, gitGraphFollowTargets } from './gitGraphState'
@@ -19,6 +19,10 @@ function deferred<T>() {
 afterEach(() => {
   useGit.getState().forget(root)
   useGit.getState().forget(`${root}/other`)
+  const diffEpoch = { ...useTabs.getState().diffEpoch }
+  delete diffEpoch[root]
+  delete diffEpoch[`${root}/other`]
+  useTabs.setState({ diffEpoch })
   vi.restoreAllMocks()
   // Zustand replaces its state object on updates, so restored spies may still be
   // present on the current snapshot. Explicitly restore methods used by this file.
@@ -283,7 +287,7 @@ it('refreshes Fetch history once after updated remote refs are loaded', async ()
   expect(bump).toHaveBeenCalledWith(root)
 })
 
-it('refreshes Pull status and invalidates history once when branch refs change', async () => {
+it('locates the refreshed HEAD after Pull even when status already contains it', async () => {
   useWorkspace.setState({
     roots: [{ id: root, name: 'Refresh', isGitRepo: true }],
     activeRootId: root,
@@ -335,14 +339,326 @@ it('refreshes Pull status and invalidates history once when branch refs change',
   vi.spyOn(api, 'gitPull').mockResolvedValue('')
   const readStatus = vi.spyOn(api, 'gitStatus').mockResolvedValue(status)
   vi.spyOn(api, 'gitBranches').mockResolvedValue(after)
+  useTabs.setState({ diffEpoch: { [root]: 0 } })
   const bump = vi.spyOn(useTabs.getState(), 'bump')
+  const graphJump = vi.fn()
+  window.addEventListener('git:graph-jump', graphJump)
 
-  await useGit.getState().pull(root)
+  try {
+    await useGit.getState().pull(root)
+  } finally {
+    window.removeEventListener('git:graph-jump', graphJump)
+  }
 
   expect(readStatus).toHaveBeenCalledOnce()
   expect(api.gitBranches).toHaveBeenCalledOnce()
-  expect(bump).toHaveBeenCalledOnce()
-  expect(bump).toHaveBeenCalledWith(root)
+  expect(bump).not.toHaveBeenCalled()
+  expect(useTabs.getState().diffEpoch[root]).toBe(0)
+  expect(graphJump).toHaveBeenCalledOnce()
+  expect(graphJump.mock.calls[0][0]).toMatchObject({
+    detail: { root, sha: status.head, fresh: true },
+  })
+  expect(gitGraphJumpTargets.get(root)).toBe(status.head)
+  expect(gitGraphFollowTargets.get(root)).toBe(status.head)
+})
+it('uses the final status when Pull overlaps an older in-flight refresh', async () => {
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Refresh', isGitRepo: true }],
+    activeRootId: root,
+  })
+  const before: GitStatus = {
+    isRepo: true,
+    branch: 'main',
+    head: 'd'.repeat(40),
+    ahead: 0,
+    behind: 1,
+    staged: [],
+    changes: [],
+    untracked: [],
+    conflicts: [],
+    operation: null,
+    pendingMessage: '',
+    error: null,
+  }
+  const after = { ...before, head: 'e'.repeat(40), behind: 0 }
+  const branches: GitBranches = { current: 'main', detached: false, branches: [] }
+  const first = deferred<GitStatus>()
+  const readStatus = vi
+    .spyOn(api, 'gitStatus')
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValue(after)
+  useGit.setState({
+    busy: null,
+    indexPending: {},
+    branches: { [root]: branches },
+    branchesAt: {},
+    branchesLoading: {},
+    statuses: { [root]: before },
+    refresh: actualRefresh,
+  })
+  useTabs.setState({ diffEpoch: { [root]: 0 } })
+  const bump = vi.spyOn(useTabs.getState(), 'bump')
+  vi.spyOn(api, 'gitBranches').mockResolvedValue(branches)
+  vi.spyOn(api, 'gitPull').mockResolvedValue('')
+  const graphJump = vi.fn()
+  window.addEventListener('git:graph-jump', graphJump)
+
+  const olderRefresh = useGit.getState().refresh(root, true)
+  const pull = useGit.getState().pull(root)
+  await vi.waitFor(() => expect(api.gitBranches).toHaveBeenCalledOnce())
+  first.resolve(before)
+  try {
+    await Promise.all([olderRefresh, pull])
+  } finally {
+    window.removeEventListener('git:graph-jump', graphJump)
+  }
+
+  expect(readStatus).toHaveBeenCalledTimes(2)
+  expect(useGit.getState().statuses[root]).toEqual(after)
+  expect(gitGraphJumpTargets.get(root)).toBe(after.head)
+  expect(graphJump).toHaveBeenCalledOnce()
+  expect(graphJump.mock.calls[0][0]).toMatchObject({
+    detail: { root, sha: after.head, fresh: true },
+  })
+  expect(bump).not.toHaveBeenCalled()
+})
+it('uses the same post-Pull location for a selected branch pull', async () => {
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Refresh', isGitRepo: true }],
+    activeRootId: root,
+  })
+  const status: GitStatus = {
+    isRepo: true,
+    branch: 'main',
+    head: 'c'.repeat(40),
+    ahead: 0,
+    behind: 0,
+    staged: [],
+    changes: [],
+    untracked: [],
+    conflicts: [],
+    operation: null,
+    pendingMessage: '',
+    error: null,
+  }
+  const branches: GitBranches = { current: 'main', detached: false, branches: [] }
+  useGit.setState({
+    busy: null,
+    indexPending: {},
+    branches: { [root]: branches },
+    branchesAt: {},
+    branchesLoading: {},
+    statuses: { [root]: status },
+    refresh: actualRefresh,
+  })
+  vi.spyOn(api, 'gitPullBranch').mockResolvedValue('')
+  vi.spyOn(api, 'gitStatus').mockResolvedValue(status)
+  vi.spyOn(api, 'gitBranches').mockResolvedValue(branches)
+
+  await useGit.getState().pullBranch(root, { name: 'origin/main', kind: 'remote' })
+
+  expect(api.gitPullBranch).toHaveBeenCalledOnce()
+  expect(gitGraphJumpTargets.get(root)).toBe(status.head)
+  expect(gitGraphFollowTargets.get(root)).toBe(status.head)
+})
+it.each([
+  'commit',
+  'undo-commit',
+  'reset',
+  'reset-all',
+  'revert',
+  'cherry-pick',
+  'checkout',
+  'checkout-as',
+  'rebase',
+  'merge',
+  'continue',
+  'git-flow',
+])('routes %s through the same fresh locator when HEAD changes', async (action) => {
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Refresh', isGitRepo: true }],
+    activeRootId: root,
+  })
+  const before: GitStatus = {
+    isRepo: true,
+    branch: 'main',
+    head: 'a'.repeat(40),
+    ahead: 0,
+    behind: 0,
+    staged: [],
+    changes: [],
+    untracked: [],
+    conflicts: [],
+    operation: null,
+    pendingMessage: '',
+    error: null,
+  }
+  const after = { ...before, head: 'b'.repeat(40) }
+  const branches: GitBranches = { current: 'main', detached: false, branches: [] }
+  useGit.setState({
+    busy: null,
+    indexPending: {},
+    branches: { [root]: branches },
+    branchesAt: {},
+    branchesLoading: {},
+    statuses: { [root]: before },
+    refresh: actualRefresh,
+    loadBranches: actualLoadBranches,
+  })
+  useTabs.setState({ diffEpoch: { [root]: 0 } })
+  const readStatus = vi.spyOn(api, 'gitStatus').mockResolvedValue(after)
+  const readBranches = vi.spyOn(api, 'gitBranches').mockResolvedValue(branches)
+  const bump = vi.spyOn(useTabs.getState(), 'bump')
+  const graphJump = vi.fn()
+  window.addEventListener('git:graph-jump', graphJump)
+  let completed = false
+  try {
+    completed = await branchMutation(root, action, async () => {}, true)
+  } finally {
+    window.removeEventListener('git:graph-jump', graphJump)
+  }
+
+  expect(completed).toBe(true)
+  expect(readStatus).toHaveBeenCalledOnce()
+  expect(readBranches).toHaveBeenCalledOnce()
+  expect(graphJump).toHaveBeenCalledOnce()
+  expect(graphJump.mock.calls[0][0]).toMatchObject({
+    detail: { root, sha: after.head, fresh: true },
+  })
+  expect(gitGraphJumpTargets.get(root)).toBe(after.head)
+  expect(gitGraphFollowTargets.get(root)).toBe(after.head)
+  expect(bump).not.toHaveBeenCalled()
+})
+it('uses the same post-Pull location for the Pull dialog selection', async () => {
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Refresh', isGitRepo: true }],
+    activeRootId: root,
+  })
+  const status: GitStatus = {
+    isRepo: true,
+    branch: 'main',
+    head: 'f'.repeat(40),
+    ahead: 0,
+    behind: 0,
+    staged: [],
+    changes: [],
+    untracked: [],
+    conflicts: [],
+    operation: null,
+    pendingMessage: '',
+    error: null,
+  }
+  const branches: GitBranches = { current: 'main', detached: false, branches: [] }
+  useGit.setState({
+    busy: null,
+    indexPending: {},
+    branches: { [root]: branches },
+    branchesAt: {},
+    branchesLoading: {},
+    statuses: { [root]: status },
+    refresh: actualRefresh,
+  })
+  useTabs.setState({ diffEpoch: { [root]: 0 } })
+  const bump = vi.spyOn(useTabs.getState(), 'bump')
+  vi.spyOn(api, 'gitPullSelection').mockResolvedValue('')
+  vi.spyOn(api, 'gitStatus').mockResolvedValue(status)
+  vi.spyOn(api, 'gitBranches').mockResolvedValue(branches)
+  const graphJump = vi.fn()
+  window.addEventListener('git:graph-jump', graphJump)
+
+  let completed = false
+  try {
+    completed = await useGit.getState().pullSelection(root, {
+      remote: 'origin',
+      expectedUrl: '/remote.git',
+      remoteBranch: 'main',
+      localBranch: 'main',
+      expectedHead: 'a'.repeat(40),
+      expectedLocalHead: 'a'.repeat(40),
+      expectedCurrent: 'main',
+    })
+  } finally {
+    window.removeEventListener('git:graph-jump', graphJump)
+  }
+
+  expect(completed).toBe(true)
+  expect(api.gitPullSelection).toHaveBeenCalledWith(
+    root,
+    expect.objectContaining({ remoteBranch: 'main', identity: null }),
+  )
+  expect(gitGraphJumpTargets.get(root)).toBe(status.head)
+  expect(gitGraphFollowTargets.get(root)).toBe(status.head)
+  expect(graphJump).toHaveBeenCalledOnce()
+  expect(graphJump.mock.calls[0][0]).toMatchObject({
+    detail: { root, sha: status.head, fresh: true },
+  })
+  expect(bump).not.toHaveBeenCalled()
+})
+it('invalidates history when Pull moves HEAD to a commit already present in branch data', async () => {
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Refresh', isGitRepo: true }],
+    activeRootId: root,
+  })
+  const before: GitStatus = {
+    isRepo: true,
+    branch: 'main',
+    head: 'a'.repeat(40),
+    ahead: 0,
+    behind: 1,
+    staged: [],
+    changes: [],
+    untracked: [],
+    conflicts: [],
+    operation: null,
+    pendingMessage: '',
+    error: null,
+  }
+  const after = { ...before, head: 'b'.repeat(40), behind: 0 }
+  const branches: GitBranches = {
+    current: 'main',
+    detached: false,
+    branches: [
+      {
+        name: 'main',
+        kind: 'local',
+        sha: before.head,
+        current: true,
+        upstream: 'origin/main',
+        ahead: 0,
+        behind: 1,
+        time: 1,
+        subject: 'before pull',
+      },
+    ],
+  }
+  useGit.setState({
+    busy: null,
+    indexPending: {},
+    branches: { [root]: branches },
+    branchesAt: {},
+    branchesLoading: {},
+    statuses: { [root]: before },
+    refresh: actualRefresh,
+  })
+  vi.spyOn(api, 'gitPull').mockResolvedValue('')
+  vi.spyOn(api, 'gitStatus').mockResolvedValue(after)
+  vi.spyOn(api, 'gitBranches').mockResolvedValue(branches)
+  const bump = vi.spyOn(useTabs.getState(), 'bump')
+  const graphJump = vi.fn()
+  window.addEventListener('git:graph-jump', graphJump)
+
+  try {
+    await useGit.getState().pull(root)
+  } finally {
+    window.removeEventListener('git:graph-jump', graphJump)
+  }
+
+  expect(gitGraphJumpTargets.get(root)).toBe(after.head)
+  expect(graphJump).toHaveBeenCalledOnce()
+  expect(graphJump.mock.calls[0][0]).toMatchObject({
+    detail: { root, sha: after.head, fresh: true },
+  })
+  expect(bump).not.toHaveBeenCalled()
 })
 it('uses one confirmed reset-and-return flow for Reset All and includes untracked files', async () => {
   useWorkspace.setState({

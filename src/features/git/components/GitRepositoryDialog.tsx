@@ -553,6 +553,9 @@ export function GitRepositoryDialog({
               {t('git.graph.branchName')}
               <input
                 autoFocus
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={name}
                 disabled={locked}
                 onChange={(event) => setName(event.target.value)}

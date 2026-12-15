@@ -68,7 +68,11 @@ export type GitJumpFilters = Pick<GitGraphNavigation, 'scope' | 'branch' | 'sear
   tagMode: import('../../../shared/repository-views').RefVisibility
 }
 /** Probe each smallest relaxation before committing it; branch jumps never enable tags. */
-export function gitJumpFallbacks(current: GitJumpFilters, ref?: GitJumpRef): GitJumpFilters[] {
+export function gitJumpFallbacks(
+  current: GitJumpFilters,
+  ref?: GitJumpRef,
+  preserveScope = false,
+): GitJumpFilters[] {
   const candidates: GitJumpFilters[] = []
   const seen = new Set([JSON.stringify(current)])
   const add = (value: GitJumpFilters) => {
@@ -80,6 +84,7 @@ export function gitJumpFallbacks(current: GitJumpFilters, ref?: GitJumpRef): Git
   }
   const clearSearch = { ...current, search: '' }
   add(clearSearch)
+  if (preserveScope) return candidates
   const all: GitJumpFilters = { ...clearSearch, scope: 'all', branch: '' }
   add(all)
   if (ref?.kind === 'local' || ref?.kind === 'tag') return candidates
@@ -129,13 +134,24 @@ export function revealGitJumpRef(
 export function previewGitBranch(root: string, name: string, kind: 'local' | 'remote') {
   window.dispatchEvent(new CustomEvent('git:graph-preview', { detail: { root, name, kind } }))
 }
-export function jumpToGitCommit(root: string, sha: string, follow = false, ref?: GitJumpRef) {
+export function queueGitGraphJump(root: string, sha: string, follow = false, ref?: GitJumpRef) {
   if (ref) gitGraphJumpRefs.set(root, ref)
   else gitGraphJumpRefs.delete(root)
   if (follow) gitGraphFollowTargets.set(root, sha)
   else gitGraphFollowTargets.delete(root)
   gitGraphJumpTargets.set(root, sha)
-  window.dispatchEvent(new CustomEvent('git:graph-jump', { detail: { root, sha, ref } }))
+}
+export function jumpToGitCommit(
+  root: string,
+  sha: string,
+  follow = false,
+  ref?: GitJumpRef,
+  options: { fresh?: boolean } = {},
+) {
+  queueGitGraphJump(root, sha, follow, ref)
+  window.dispatchEvent(
+    new CustomEvent('git:graph-jump', { detail: { root, sha, ref, fresh: options.fresh } }),
+  )
 }
 
 /** Keep one reference budget across all resident pages, prioritizing branches, then recent pages. */

@@ -52,12 +52,19 @@ it('aligns tag controls, refreshes the list and distinguishes sources only for m
         />,
       ),
     )
+    const tagName = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('git.graph.tagName')}"]`,
+    )!
+    expect(tagName.getAttribute('autocapitalize')).toBe('none')
+    expect(tagName.getAttribute('autocorrect')).toBe('off')
+
     await act(async () =>
       [...host.querySelectorAll<HTMLButtonElement>('[role="group"] button')]
         .find((button) => button.textContent === t('git.tags.remove'))!
         .click(),
     )
     await act(async () => vi.waitFor(() => expect(page).toHaveBeenCalledOnce()))
+
     await act(async () =>
       vi.waitFor(() => expect(host.querySelectorAll('[role="button"]')).toHaveLength(3)),
     )

@@ -204,6 +204,9 @@ export default function GitFlowDialog({ root, onClose }: { root: string; onClose
               value={config.development}
               onChange={(event) => setConfig({ ...config, development: event.target.value })}
               disabled={locked}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
             />,
           )}
           {(['feature', 'release', 'hotfix'] as const).map((value) =>
@@ -216,6 +219,9 @@ export default function GitFlowDialog({ root, onClose }: { root: string; onClose
                 value={config[value]}
                 onChange={(event) => setConfig({ ...config, [value]: event.target.value })}
                 disabled={locked}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
               />,
             ),
           )}
@@ -265,6 +271,9 @@ export default function GitFlowDialog({ root, onClose }: { root: string; onClose
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   disabled={locked}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                 />,
               )
             : row(
@@ -308,6 +317,9 @@ export default function GitFlowDialog({ root, onClose }: { root: string; onClose
                           value={tag}
                           onChange={(event) => setTag(event.target.value)}
                           disabled={locked || Boolean(info.pending)}
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
                         />,
                       )
                     : null}

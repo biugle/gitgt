@@ -632,6 +632,9 @@ export function GitHistoryDialogs({
                 {t(dialog.action !== 'tag' ? 'git.graph.branchName' : 'git.graph.tagName')}
                 <input
                   autoFocus
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   className={`${settingsInput} mt-1`}

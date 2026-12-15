@@ -6,18 +6,21 @@ import defaults from '../lib/gitPreferenceDefaults.json'
 import { GitPullDialog } from './GitPullDialog'
 import GitFetchDialog from './GitFetchDialog'
 
+const storeMock = vi.hoisted(() => ({
+  pullSelection: vi.fn(async () => true),
+  loadProjectPreferences: vi.fn(async () => {}),
+}))
 vi.mock('../store/git', () => ({
   useGit: Object.assign(
     (selector: (state: { busy: null }) => unknown) => selector({ busy: null }),
     {
-      getState: () => ({ loadProjectPreferences: () => Promise.resolve() }),
+      getState: () => storeMock,
     },
   ),
   branchMutation: async (_root: string, _action: string, operation: () => Promise<unknown>) => {
     await operation()
     return true
   },
-  commitIdentity: () => null,
 }))
 const refs: GitRepositoryRefs = {
   head: 'a'.repeat(40),
@@ -42,7 +45,8 @@ beforeEach(() => {
   vi.spyOn(api, 'gitRepositoryRefs').mockResolvedValue(refs)
   vi.spyOn(api, 'gitProjectPreferences').mockResolvedValue(defaults)
   vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
-  vi.spyOn(api, 'gitPullSelection').mockResolvedValue('')
+  storeMock.pullSelection.mockResolvedValue(true)
+  storeMock.loadProjectPreferences.mockResolvedValue(undefined)
   vi.spyOn(api, 'gitFetch').mockResolvedValue('')
   host = document.createElement('div')
   document.body.append(host)
@@ -65,7 +69,7 @@ it('uses the reference Pull defaults and submits the selected flags after its so
   await click(checkboxes[3])
   await click(checkboxes[2])
   await click([...host.querySelectorAll<HTMLButtonElement>('button')].at(-1)!)
-  expect(api.gitPullSelection).toHaveBeenCalledWith(
+  expect(storeMock.pullSelection).toHaveBeenCalledWith(
     '/repo',
     expect.objectContaining({
       expectedHead: refs.head,

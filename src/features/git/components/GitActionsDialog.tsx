@@ -179,6 +179,9 @@ export function GitActionsDialog({
                     value={action.name}
                     disabled={locked}
                     maxLength={defaults.limits.nameBytes}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     onChange={(event) =>
                       setActions((current) =>
                         current.map((item) =>

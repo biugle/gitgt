@@ -173,6 +173,61 @@ it('shows the temporary identity scope note only while the temporary author mode
   }
 })
 
+it('preserves the exact user-entered casing when renaming a branch', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  applyLocale('en')
+  const initialGit = useGit.getState()
+  const initialWorkspace = useWorkspace.getState()
+  const root = '/rename-branch-case'
+  const renameBranch = vi.fn(async () => true)
+  vi.spyOn(api, 'gitWorktreeList').mockResolvedValue([])
+  useGit.setState({ busy: null, renameBranch })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Rename', isGitRepo: true }],
+    activeRootId: root,
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitDialogs dialog={{ kind: 'rename', root, current: 'main', branch }} onClose={vi.fn()} />,
+      ),
+    )
+    const input = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('git.renameNewName')}"]`,
+    )
+    await vi.waitFor(() => expect(api.gitWorktreeList).toHaveBeenCalledOnce())
+    expect(input?.getAttribute('autocapitalize')).toBe('none')
+    expect(input?.getAttribute('autocorrect')).toBe('off')
+    const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      valueSetter.call(input, 'feature/MiXeD-Case')
+      input!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () =>
+      host
+        .querySelector<HTMLFormElement>('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    )
+    await vi.waitFor(() =>
+      expect(renameBranch).toHaveBeenCalledWith(
+        root,
+        { name: branch.name, kind: branch.kind },
+        'feature/MiXeD-Case',
+      ),
+    )
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useGit.setState(initialGit, true)
+    useWorkspace.setState(initialWorkspace, true)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('defaults both merge options on and passes the current choices to Git', async () => {
   const integrate = vi.fn(
     async (

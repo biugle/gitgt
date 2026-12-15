@@ -23,6 +23,7 @@ import defaults from '../lib/gitPreferenceDefaults.json'
 import { forgetGitGraph, jumpToGitCommit } from '../lib/gitGraphState'
 import { reportGitError } from '../lib/gitErrors'
 import type { GitLineSelection } from '../lib/gitLineSelection'
+type GitPullSelection = Omit<Parameters<typeof api.gitPullSelection>[1], 'identity'>
 const readEpochs = new Map<string, object>()
 function readEpoch(root: string) {
   const epoch = readEpochs.get(root) ?? {}
@@ -50,7 +51,8 @@ const indexQueues = new Map<string, Promise<void>>(),
   refreshes = new Map<string, Promise<void>>(),
   branchReads = new Map<string, Promise<void>>()
 const refreshAgain = new Set<string>(),
-  branchesAgain = new Set<string>()
+  branchesAgain = new Set<string>(),
+  branchMutationsInProgress = new Set<string>()
 const open = (root: string) => useWorkspace.getState().roots.some((item) => item.id === root)
 export const commitIdentity = (root: string): GitIdentity | null =>
   useGit.getState().temporaryIdentities[root] ??
@@ -69,11 +71,17 @@ export async function branchMutation(
   const git = useGit.getState()
   if (git.busy) return false
   const graphEpoch = useTabs.getState().diffEpoch[root] ?? 0
+  const previousStatus = git.statuses[root]
+  const previousBranches = git.branches[root]
+  let completed = false
+  let headToLocate = ''
   git.setBusy(action)
+  branchMutationsInProgress.add(root)
   try {
     await waitForIndexQueue(root)
     if (!open(root)) return false
     await run()
+    completed = true
     return true
   } catch (error) {
     reportGitError(error, root, gitOperationLabel(action, t))
@@ -82,12 +90,29 @@ export async function branchMutation(
     if (open(root)) {
       git.invalidateBranches(root)
       const refreshes = [git.loadBranches(root, true)]
-      if (refreshStatus) refreshes.push(git.refresh(root, true))
+      if (refreshStatus) refreshes.push(git.refresh(root, true, false))
       await Promise.allSettled(refreshes)
-      if (bumpGraph && (useTabs.getState().diffEpoch[root] ?? 0) === graphEpoch)
+      const currentStatus = useGit.getState().statuses[root]
+      const currentBranches = useGit.getState().branches[root]
+      const headChanged = Boolean(
+        currentStatus?.isRepo &&
+        currentStatus.head &&
+        (!previousStatus?.isRepo ||
+          previousStatus.head !== currentStatus.head ||
+          previousStatus.branch !== currentStatus.branch),
+      )
+      const branchRefsChanged = !sameGitBranches(previousBranches, currentBranches)
+      if (headChanged || (completed && action === 'pull')) headToLocate = currentStatus?.head ?? ''
+      else if (
+        (bumpGraph || branchRefsChanged) &&
+        (useTabs.getState().diffEpoch[root] ?? 0) === graphEpoch
+      )
         useTabs.getState().bump(root)
     }
+    branchMutationsInProgress.delete(root)
     git.setBusy(null)
+    if (headToLocate && open(root))
+      jumpToGitCommit(root, headToLocate, true, undefined, { fresh: true })
   }
 }
 async function indexMutation(
@@ -149,7 +174,7 @@ type State = {
   identities: Record<string, GitIdentityInfo>
   preferences: GitPreferences
   projectPreferences: Record<string, GitPreferences>
-  refresh: (root?: string, force?: boolean) => Promise<void>
+  refresh: (root?: string, force?: boolean, followHead?: boolean) => Promise<void>
   loadBranches: (root: string, force?: boolean) => Promise<void>
   invalidateBranches: (root: string) => void
   setBusy: (busy: string | null) => void
@@ -189,6 +214,7 @@ type State = {
   skipOperation: (root: string) => Promise<boolean>
   resetConflict: (root: string, rel: string) => Promise<void>
   pull: (root: string) => Promise<void>
+  pullSelection: (root: string, request: GitPullSelection) => Promise<boolean>
   push: (root: string) => Promise<void>
   fetch: (root: string, quiet?: boolean) => Promise<void>
   forcePush: (root: string) => Promise<boolean>
@@ -231,7 +257,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       }),
     )
   },
-  refresh: async (root, force = false) => {
+  refresh: async (root, force = false, followHead = true) => {
     const roots = root ? [root] : useWorkspace.getState().roots.map((item) => item.id)
     await Promise.all(
       roots.map(async (target) => {
@@ -245,6 +271,11 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
         if (pending) {
           if (force) refreshAgain.add(target)
           await pending
+          // A forced request can arrive just after the active read checks its
+          // repeat flag but before its cleanup runs. Preserve that request and
+          // drain it here instead of returning a stale status snapshot.
+          if (force && refreshAgain.delete(target) && open(target))
+            await get().refresh(target, true, followHead)
           return
         }
         const read = (async () => {
@@ -270,7 +301,8 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
                     : { statuses: { ...state.statuses, [target]: status } }),
                   lastRefresh: Date.now(),
                 }))
-                if (positionChanged) jumpToGitCommit(target, status.head, true)
+                if (followHead && positionChanged && !branchMutationsInProgress.has(target))
+                  jumpToGitCommit(target, status.head, true, undefined, { fresh: true })
               }
             } catch (error) {
               if (
@@ -288,7 +320,6 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
         } finally {
           if (refreshes.get(target) === read) {
             refreshes.delete(target)
-            refreshAgain.delete(target)
           }
           if (epoch === readEpochs.get(target)) {
             set((state) => {
@@ -311,6 +342,9 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
     if (pending) {
       if (force) branchesAgain.add(root)
       await pending
+      // Keep a forced ref refresh that raced the active read's final loop
+      // check, so Pull cannot proceed with stale branch refs.
+      if (force && branchesAgain.delete(root) && open(root)) await get().loadBranches(root, true)
       return
     }
     if (!force && get().branches[root] && Date.now() - (get().branchesAt[root] ?? 0) < 30000) return
@@ -329,7 +363,8 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
               branchesAt: { ...state.branchesAt, [root]: Date.now() },
             }))
             // The first history read has its own fresh ref snapshot; do not cancel/restart it.
-            if (changed && previous) useTabs.getState().bump(root)
+            if (changed && previous && !branchMutationsInProgress.has(root))
+              useTabs.getState().bump(root)
           }
         } catch (error) {
           if (
@@ -347,7 +382,6 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
     } finally {
       if (branchReads.get(root) === read) {
         branchReads.delete(root)
-        branchesAgain.delete(root)
       }
       if (epoch !== readEpochs.get(root)) return
       set((state) => {
@@ -691,6 +725,13 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   pull: async (root) => {
     await branchMutation(root, 'pull', () => api.gitPull(root, commitIdentity(root)), true)
   },
+  pullSelection: (root, request) =>
+    branchMutation(
+      root,
+      'pull',
+      () => api.gitPullSelection(root, { ...request, identity: commitIdentity(root) }),
+      true,
+    ),
   push: async (root) => {
     await branchMutation(root, 'push', () => api.gitPush(root))
   },

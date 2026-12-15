@@ -523,6 +523,9 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       className={`${inputStyle} mt-1`}
                       value={name}
                       maxLength={200}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       disabled={
                         savingSection ||
                         running ||
@@ -614,6 +617,9 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       aria-label={t('git.settings.remoteName')}
                       className={`${inputStyle} mt-1`}
                       value={remoteName}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       disabled={savingSection || running || gitBusy || !loaded || !root}
                       onChange={(event) => {
                         remoteTouched.current = true
@@ -627,6 +633,9 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                       aria-label={t('git.settings.remoteUrl')}
                       className={`${inputStyle} mt-1`}
                       value={url}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       disabled={savingSection || running || gitBusy || !loaded || !root}
                       onChange={(event) => {
                         remoteTouched.current = true

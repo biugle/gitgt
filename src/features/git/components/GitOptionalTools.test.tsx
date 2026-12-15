@@ -112,6 +112,41 @@ it('keeps a pending Git-flow plan locked to its saved branch and configuration',
     await view.close()
   }
 })
+it('disables automatic capitalization for Git-flow branch names and prefixes', async () => {
+  const config = {
+    production: 'main',
+    development: 'develop',
+    feature: 'feature/',
+    release: 'release/',
+    hotfix: 'hotfix/',
+  }
+  vi.spyOn(api, 'gitFlowInfo').mockResolvedValue({
+    configured: false,
+    config,
+    branches: ['main', 'develop'],
+    current: 'main',
+    pending: null,
+  })
+  const view = await mount(<GitFlowDialog root="/fixture" onClose={() => {}} />)
+  try {
+    const fields = [
+      view.host.querySelector<HTMLInputElement>(`input[aria-label="${t('开发分支')}"]`),
+      ...(['feature', 'release', 'hotfix'] as const).map((name) =>
+        view.host.querySelector<HTMLInputElement>(
+          `input[aria-label="${t(`Git-flow ${name} 前缀`)}"]`,
+        ),
+      ),
+    ]
+    expect(fields).toHaveLength(4)
+    for (const field of fields) {
+      expect(field).not.toBeNull()
+      expect(field?.getAttribute('autocapitalize')).toBe('none')
+      expect(field?.getAttribute('autocorrect')).toBe('off')
+    }
+  } finally {
+    await view.close()
+  }
+})
 it('previews an old file revision at its historical name and cancels reads on close', async () => {
   vi.stubGlobal(
     'ResizeObserver',

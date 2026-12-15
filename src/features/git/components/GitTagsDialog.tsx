@@ -392,6 +392,9 @@ export function GitTagsDialog({
                 value={name}
                 disabled={locked}
                 onChange={(event) => setName(event.target.value)}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
               />
             </label>
             <div className="text-xs text-muted">
@@ -404,6 +407,9 @@ export function GitTagsDialog({
                   value={target}
                   disabled={locked}
                   maxLength={64}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   onChange={(event) => setTarget(event.target.value.trim())}
                 />
                 <button

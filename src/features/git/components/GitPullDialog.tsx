@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, errorCode, type GitRepositoryRefs, type GitPreferences } from '../lib/ipc'
 import { useT } from '../i18n'
-import { useGit, branchMutation, commitIdentity } from '../store/git'
+import { useGit, branchMutation } from '../store/git'
 import { useUi } from '../store/ui'
 import { reportGitError } from '../lib/gitErrors'
 import { sanitizeGitText } from '../../../lib/redact'
@@ -119,28 +119,21 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
     if (!data || !options || busy || loading || !selected) return
     const localHead = data.refs.find((r) => r.kind === 'local' && r.name === local)?.sha
     if (!localHead) return
-    const ok = await branchMutation(
-      root,
-      'pull',
-      () =>
-        api.gitPullSelection(root, {
-          remote,
-          expectedUrl: url,
-          remoteBranch: selected,
-          localBranch: local,
-          expectedHead: data.head,
-          expectedLocalHead: localHead,
-          expectedCurrent: data.current,
-          identity: commitIdentity(root),
-          options: {
-            mergeAutoCommit: options.mergeAutoCommit,
-            mergeLog: options.mergeLog,
-            mergeNoFf: options.mergeNoFf,
-            pullRebase: options.pullRebase,
-          },
-        }),
-      true,
-    )
+    const ok = await useGit.getState().pullSelection(root, {
+      remote,
+      expectedUrl: url,
+      remoteBranch: selected,
+      localBranch: local,
+      expectedHead: data.head,
+      expectedLocalHead: localHead,
+      expectedCurrent: data.current,
+      options: {
+        mergeAutoCommit: options.mergeAutoCommit,
+        mergeLog: options.mergeLog,
+        mergeNoFf: options.mergeNoFf,
+        pullRebase: options.pullRebase,
+      },
+    })
     void useGit.getState().loadProjectPreferences(root, true)
     if (ok && alive.current) onClose()
   }
