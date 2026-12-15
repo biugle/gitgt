@@ -9,19 +9,55 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
   let closeTimer: ReturnType<typeof setTimeout> | undefined
   let savedTitle: string | null = null
   let describedBy: string | null = null
+  let renderedContent: {
+    text: string
+    leading: string | undefined
+    projects: string | undefined
+  } | null = null
+  const titleChanged = (record: MutationRecord) => record.attributeName === 'title'
+  const observer = new MutationObserver((records) => {
+    if (!target) return
+    if (records.some(titleChanged)) watchTarget(target)
+    const parent = target.parentElement
+    if (!target.isConnected || records.some((r) => r.type === 'childList' && r.target !== parent))
+      return hide()
+    if (bubble && records.some((record) => record.type === 'attributes')) show()
+  })
+  const watchTarget = (element: HTMLElement) => {
+    observer.disconnect()
+    savedTitle = element.getAttribute('title')
+    // Suppress native hints, but keep title removal by the owner observable.
+    if (savedTitle !== null) element.title = ''
+    observer.observe(element, {
+      attributeFilter: [
+        'title',
+        'data-tip',
+        'data-tip-leading',
+        'data-tip-projects',
+        'data-tip-interactive',
+        'data-tip-omitted',
+        'aria-label',
+      ],
+    })
+  }
   const hide = () => {
+    if (!target) return
+    // Dismissal can precede delivery of a new title in the same event.
+    const pendingTitle = observer.takeRecords().some(titleChanged)
+    observer.disconnect()
     clearTimeout(timer)
     clearTimeout(closeTimer)
-    bubble?.remove()
-    bubble = null
-    if (target) {
-      if (savedTitle !== null) target.setAttribute('title', savedTitle)
+    if (savedTitle !== null && !pendingTitle) target.title = savedTitle
+    if (bubble) {
+      bubble.remove()
+      bubble = null
       if (describedBy !== null) target.setAttribute('aria-describedby', describedBy)
       else target.removeAttribute('aria-describedby')
     }
     target = null
     savedTitle = null
     describedBy = null
+    renderedContent = null
   }
   const insideBubble = (node: EventTarget | null) =>
     bubble?.dataset.interactive === 'true' && node instanceof Node && bubble.contains(node)
@@ -67,31 +103,40 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
     }
     return null
   }
-  const enter = (event: Event) => {
-    clearTimeout(closeTimer)
-    if (insideBubble(event.target) || selectedBubble()) return
-    const item = candidate(event.target)
-    if (item?.el === target) return
-    if (!item && bubble?.dataset.interactive === 'true') return leave()
-    hide()
-    if (!item) return
-    target = item.el
-    savedTitle = target.getAttribute('title')
-    if (savedTitle !== null) target.removeAttribute('title')
-    describedBy = target.getAttribute('aria-describedby')
-    timer = setTimeout(() => {
-      if (!target?.isConnected || signal.aborted) return hide()
+  const show = () => {
+    if (!target?.isConnected || signal.aborted) return hide()
+    const item = candidate(target)
+    if (item?.el !== target) return hide()
+    if (!bubble) {
       bubble = document.createElement('div')
       bubble.className = 'hover-tooltip'
       bubble.id = 'gitgt-hover-tooltip'
       bubble.setAttribute('role', 'tooltip')
-      if (target.dataset.tipInteractive === 'true') {
-        bubble.dataset.interactive = 'true'
-        bubble.tabIndex = 0
-      }
-      if (target.dataset.tipOmitted === 'true') bubble.dataset.omitted = 'true'
-      const projectPayload = target.dataset.tipProjects
-      let renderedProjects = false
+      describedBy = target.getAttribute('aria-describedby')
+      ;(target.closest('dialog[open]') ?? document.body).append(bubble)
+      target.setAttribute('aria-describedby', [describedBy, bubble.id].filter(Boolean).join(' '))
+    }
+    // A control can be replaced without pointerout. Never observe an entire subtree.
+    if (target.parentElement) observer.observe(target.parentElement, { childList: true })
+    if (target.dataset.tipInteractive === 'true') {
+      bubble.dataset.interactive = 'true'
+      bubble.tabIndex = 0
+    } else {
+      delete bubble.dataset.interactive
+      bubble.removeAttribute('tabindex')
+    }
+    if (target.dataset.tipOmitted === 'true') bubble.dataset.omitted = 'true'
+    else delete bubble.dataset.omitted
+
+    const leading = target.dataset.tipLeading
+    const projectPayload = target.dataset.tipProjects
+    if (
+      !renderedContent ||
+      renderedContent.text !== item.text ||
+      renderedContent.leading !== leading ||
+      renderedContent.projects !== projectPayload
+    ) {
+      let projectList: HTMLDivElement | null = null
       if (projectPayload) {
         try {
           const payload: unknown = JSON.parse(projectPayload)
@@ -103,7 +148,6 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
           ) {
             const list = document.createElement('div')
             list.className = 'hover-tooltip-project-list'
-            bubble.dataset.projectList = 'true'
             for (const value of payload.projects.slice(0, 100)) {
               if (!value || typeof value !== 'object') continue
               const project = value as { name?: unknown; path?: unknown }
@@ -123,26 +167,39 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
               omitted.textContent = `… ${more} more`
               list.append(omitted)
             }
-            bubble.append(list)
-            renderedProjects = true
+            projectList = list
           }
         } catch {
           // Malformed structured tooltip data falls back to its escaped text label.
         }
       }
-      if (!renderedProjects) {
-        const leading = target.dataset.tipLeading
+      if (projectList) {
+        bubble.dataset.projectList = 'true'
+        bubble.replaceChildren(projectList)
+      } else {
+        delete bubble.dataset.projectList
         if (leading && item.text.startsWith(leading)) {
           const emphasized = document.createElement('span')
           emphasized.className = 'hover-tooltip-leading'
           emphasized.textContent = leading
-          bubble.append(emphasized, document.createTextNode(item.text.slice(leading.length)))
+          bubble.replaceChildren(emphasized, document.createTextNode(item.text.slice(leading.length)))
         } else bubble.textContent = item.text
       }
-      ;(target.closest('dialog[open]') ?? document.body).append(bubble)
-      target.setAttribute('aria-describedby', [describedBy, bubble.id].filter(Boolean).join(' '))
+      renderedContent = { text: item.text, leading, projects: projectPayload }
       positionPopup(bubble, { x: 0, y: 0 }, target.getBoundingClientRect())
-    }, 400)
+    }
+  }
+  const enter = (event: Event) => {
+    clearTimeout(closeTimer)
+    if (insideBubble(event.target) || selectedBubble()) return
+    const item = candidate(event.target)
+    if (item?.el === target) return
+    if (!item && bubble?.dataset.interactive === 'true') return leave()
+    hide()
+    if (!item) return
+    target = item.el
+    watchTarget(target)
+    timer = setTimeout(show, 400)
   }
   document.addEventListener('pointerover', enter, { signal })
   document.addEventListener('focusin', enter, { signal })

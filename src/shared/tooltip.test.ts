@@ -94,6 +94,118 @@ it('provides the full ellipsized text on hover without scanning the page', () =>
   expect(document.querySelector('[role="tooltip"]')).toBeNull()
 })
 
+it.each(['focusin', 'pointerover'])(
+  'follows live sort hints during and after %s',
+  async (event) => {
+    document.body.innerHTML =
+      '<button title="Newest first" data-tip="Newest first" aria-describedby="help">Date</button>'
+    const button = document.querySelector('button')!
+    boot()
+    button.dispatchEvent(new Event(event, { bubbles: true }))
+    button.title = button.dataset.tip = 'Oldest first'
+    await vi.advanceTimersByTimeAsync(400)
+    const bubble = document.querySelector('[role="tooltip"]')!
+    expect(bubble.textContent).toBe('Oldest first')
+    expect(button.title).toBe('')
+    expect(button.getAttribute('aria-describedby')).toBe('help gitgt-hover-tooltip')
+    button.dataset.tip = 'Opening history'
+    await Promise.resolve()
+    expect(bubble.textContent).toBe('Opening history')
+    delete button.dataset.tip
+    await Promise.resolve()
+    expect(bubble.textContent).toBe('Oldest first')
+    button.dispatchEvent(
+      new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body }),
+    )
+    expect(button.title).toBe('Oldest first')
+    expect(button.getAttribute('aria-describedby')).toBe('help')
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+    button.title = 'Other'
+    await Promise.resolve()
+    expect(button.title).toBe('Other')
+    expect(vi.getTimerCount()).toBe(0)
+  },
+)
+
+it('tracks a title added or removed from the active target without reviving a cleared hint', async () => {
+  document.body.innerHTML = '<button data-tip="State">Date</button>'
+  const button = document.querySelector('button')!
+  boot()
+  button.focus()
+  vi.advanceTimersByTime(400)
+  button.title = 'Added'
+  delete button.dataset.tip
+  await Promise.resolve()
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Added')
+  expect(button.title).toBe('')
+  button.removeAttribute('title')
+  await Promise.resolve()
+  expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  expect(button.hasAttribute('aria-describedby')).toBe(false)
+  expect(button.hasAttribute('title')).toBe(false)
+})
+
+it('respects title updates even when dismissed in the same turn', () => {
+  document.body.innerHTML = '<button>Date</button>'
+  const button = document.querySelector('button')!
+  boot()
+  for (const title of ['Changed', '', null]) {
+    button.title = 'Initial'
+    button.dispatchEvent(new Event('pointerover', { bubbles: true }))
+    if (title === null) button.removeAttribute('title')
+    else button.title = title
+    document.dispatchEvent(new Event('scroll'))
+    expect(button.getAttribute('title')).toBe(title)
+    expect(vi.getTimerCount()).toBe(0)
+  }
+})
+
+it('keeps the next control independent of the previous hint and cleans up a removed target', async () => {
+  document.body.innerHTML =
+    '<div><button title="A">Date</button><button aria-label="B"><svg></svg></button></div>'
+  const [first, second] = document.querySelectorAll('button')
+  boot()
+  first.dispatchEvent(new Event('pointerover', { bubbles: true }))
+  vi.advanceTimersByTime(400)
+  first.title = 'A2'
+  second.dispatchEvent(new Event('pointerover', { bubbles: true }))
+  expect(first.title).toBe('A2')
+  first.title = 'A3'
+  await vi.advanceTimersByTimeAsync(400)
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('B')
+  second.setAttribute('aria-label', 'B2')
+  await Promise.resolve()
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('B2')
+  second.remove()
+  await Promise.resolve()
+  expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  expect(second.hasAttribute('title')).toBe(false)
+  expect(second.hasAttribute('aria-describedby')).toBe(false)
+  expect(first.title).toBe('A3')
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('leaves empty and absent titles distinct after Escape and blur', async () => {
+  document.body.innerHTML =
+    '<button title="" data-tip="A">Date</button><button aria-label="B"><svg></svg></button>'
+  const [first, second] = document.querySelectorAll('button')
+  boot()
+  first.focus()
+  vi.advanceTimersByTime(400)
+  first.setAttribute('aria-label', 'Changed')
+  await Promise.resolve()
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('A')
+  first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  expect(first.getAttribute('title')).toBe('')
+  second.focus()
+  vi.advanceTimersByTime(400)
+  second.blur()
+  expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  expect(second.hasAttribute('title')).toBe(false)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
 it('highlights the leading timestamp in a multiline shared tooltip', () => {
   document.body.innerHTML = '<button>Blame</button>'
   const button = document.querySelector<HTMLButtonElement>('button')!
