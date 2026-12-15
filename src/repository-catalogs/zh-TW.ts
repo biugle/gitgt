@@ -1,5 +1,10 @@
 import type { RepositoryCatalog } from '../repository-copy'
 export const catalog: RepositoryCatalog = {
+  请选择工作目录: '請選擇 Git 工作目錄，無法開啟一般資料夾或裸儲存庫。',
+  无法运行Git: '無法執行 Git。請確認本機已安裝 Git 且可正常執行。',
+  检查工作区超时: '檢查 Git 工作區逾時，請重試。',
+  请选择已有目录: '請選擇現有的資料夾後重試。',
+  无法验证工作区: '無法驗證 Git 工作區，請檢查目錄擁有者、存取權限和 Git 設定。',
   校验仓库地址: '正在驗證倉庫位址',
   仓库地址有效: '倉庫位址有效',
   强制删除: '強制刪除',

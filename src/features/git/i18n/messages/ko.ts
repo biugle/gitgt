@@ -260,7 +260,7 @@ export const ko: Record<string, string> = {
   'error.git.spawnFailed': 'git을 실행할 수 없습니다: {error} (Git 설치 여부를 확인하세요)',
   'error.git.timeout': 'Git 작업 시간이 초과되었습니다(180초). 네트워크나 인증 정보를 확인하세요.',
   'error.git.readTimeout':
-    'Git이 20초 안에 응답하지 않았습니다. 저장소 상태를 확인하고 다시 시도하세요.',
+    'Git 작업 시간이 초과되었습니다. 저장소 상태를 확인한 후 다시 시도하세요.',
   'error.git.emptyMessage': '커밋 메시지는 비울 수 없습니다',
   'error.git.messagePipe': 'git에 커밋 메시지를 전달할 수 없습니다',
   'error.git.messageWriteFailed': '커밋 메시지를 쓸 수 없습니다: {error}',
@@ -270,6 +270,10 @@ export const ko: Record<string, string> = {
   'error.git.operationInProgress': '{operation} 진행 중입니다. 먼저 완료하거나 중단하세요',
   'error.git.sequencerRunning':
     '체리픽 또는 리버트를 일괄 실행 중입니다. 먼저 완료하거나 중단하세요',
+  'error.git.unavailable':
+    'Git을 실행할 수 없습니다. Git이 설치되어 있고 정상적으로 실행되는지 확인하세요.',
+  'error.git.worktreeCheckFailed':
+    '작업 트리를 확인할 수 없습니다. 폴더 소유자, 접근 권한, Git 설정을 확인하세요.',
   'error.git.notRepo': '현재 폴더는 Git 저장소가 아닙니다',
   'error.git.actionTimedOut': 'Actions 스크립트가 {seconds}초 제한을 초과해 종료되었습니다.',
   'error.git.notTracked': '{path}을(를) 복원할 수 없습니다. 파일이 더 이상 인덱스에 없습니다.',
@@ -882,6 +886,13 @@ export const ko: Record<string, string> = {
   '获取 LFS 对象': 'LFS 객체 가져오기',
   '拉取 LFS 对象': 'LFS 객체 풀',
   '还原 LFS 文件': 'LFS 파일 복원',
+  'error.git.operationActive': '진행 중인 Git 작업을 먼저 완료하거나 중단하세요.',
+  'error.git.dirtyWorktree':
+    '작업 트리에 커밋되지 않은 변경 사항이 있습니다. 충돌이 있으면 해결한 후 변경 사항을 커밋하거나 스태시하세요.',
+  'error.git.tagExists':
+    '이미 존재하는 태그입니다. 계속하기 전에 태그와 Git-flow 계획을 확인하세요.',
+  'error.fs.symlinkUnsupported':
+    '이 작업은 심볼릭 링크를 지원하지 않습니다. 경로와 파일 형식을 확인하세요.',
   'error.git.flowInvalidConfig':
     '운영과 개발 브랜치는 달라야 하며 접두사는 /로 끝나고 서로 겹치지 않아야 합니다.',
   'error.git.flowInvalidState':

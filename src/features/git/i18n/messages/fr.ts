@@ -269,7 +269,8 @@ export const fr: Record<string, string> = {
     'Impossible de restaurer {path} : un dossier ou un fichier spécial occupe ce chemin.',
   'error.git.spawnFailed': 'Impossible de lancer Git : {error}. Vérifiez son installation.',
   'error.git.timeout': 'Délai Git dépassé (180 s). Vérifiez le réseau et vos identifiants.',
-  'error.git.readTimeout': 'Git n’a pas répondu en 20 secondes. Vérifiez le dépôt ou réessayez.',
+  'error.git.readTimeout':
+    'Le délai d’attente de Git a expiré. Vérifiez l’état du dépôt avant de réessayer.',
   'error.git.emptyMessage': 'Le message de commit ne peut pas être vide',
   'error.git.messagePipe': 'Impossible de transmettre le message de commit à Git',
   'error.git.messageWriteFailed': 'Impossible d’écrire le message de commit : {error}',
@@ -280,6 +281,10 @@ export const fr: Record<string, string> = {
     'Une opération {operation} est en cours ; terminez-la ou abandonnez-la d’abord',
   'error.git.sequencerRunning':
     'Un cherry-pick ou une inversion par lot est en cours ; terminez ou abandonnez l’opération',
+  'error.git.unavailable':
+    'Impossible de lancer Git. Vérifiez qu’il est installé et fonctionne sur cet ordinateur.',
+  'error.git.worktreeCheckFailed':
+    'Impossible de vérifier la copie de travail. Vérifiez le propriétaire et les droits du dossier, ainsi que la configuration Git.',
   'error.git.notRepo': 'Ce dossier n’est pas un dépôt Git',
   'error.git.actionTimedOut':
     'L’action a dépassé la limite de {seconds} secondes et a été arrêtée.',
@@ -915,6 +920,13 @@ export const fr: Record<string, string> = {
   '获取 LFS 对象': 'Récupérer les objets LFS',
   '拉取 LFS 对象': 'Tirer les objets LFS',
   '还原 LFS 文件': 'Restaurer les fichiers LFS',
+  'error.git.operationActive': 'Une opération Git est en cours. Terminez-la ou annulez-la d’abord.',
+  'error.git.dirtyWorktree':
+    'L’arbre de travail contient des modifications non validées. Résolvez les éventuels conflits, puis validez ou remisez vos modifications.',
+  'error.git.tagExists':
+    'Ce tag existe déjà. Vérifiez le tag et le plan Git-flow avant de continuer.',
+  'error.fs.symlinkUnsupported':
+    'Cette opération ne prend pas en charge les liens symboliques. Vérifiez le chemin et le type de fichier.',
   'error.git.flowInvalidConfig':
     'Utilisez des branches distinctes et des préfixes sans chevauchement terminés par /.',
   'error.git.flowInvalidState':

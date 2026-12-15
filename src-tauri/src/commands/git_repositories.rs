@@ -66,8 +66,8 @@ fn repository_info(path: &Path) -> AppResult<RepositoryInfo> {
     let root = canonical.to_string_lossy().into_owned();
     git::require_work_repo(&root)?;
     let (ok, toplevel) = git::run_text_with_timeout(&root, &["rev-parse", "--show-toplevel"])?;
-    if !ok {
-        return Err(AppError::new(toplevel));
+    if !ok || toplevel.trim().is_empty() {
+        return Err(AppError::c("git.worktreeCheckFailed"));
     }
     let canonical = paths::canon(Path::new(toplevel.trim()))?;
     let is_worktree = canonical.join(".git").is_file()
@@ -1136,6 +1136,19 @@ mod tests {
             default_worktree_branch(&root, "20261214123456789"),
             "worktree_20261214123456789"
         );
+    }
+    #[test]
+    fn working_repository_open_reports_broken_configuration_without_echoing_it() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        let nested = repo.root.join("subdirectory");
+        std::fs::create_dir(&nested).unwrap();
+        assert_eq!(repository_info(&nested).unwrap().root, repo.path());
+        repo.write(".git/config", "[incomplete\n");
+        let Err(error) = repository_info(&nested) else {
+            panic!("invalid Git configuration must not grant a repository");
+        };
+        assert_eq!(error.code, "git.worktreeCheckFailed");
+        assert!(error.params.is_empty());
     }
     #[test]
     fn explicit_worktree_modes_keep_branch_tips_and_refuse_implicit_reuse_or_force() {

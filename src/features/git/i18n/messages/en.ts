@@ -264,7 +264,7 @@ export const en: Record<string, string> = {
   'error.git.spawnFailed': 'Cannot run git: {error} (check that Git is installed)',
   'error.git.timeout': 'Git timed out (180s). Check the network or your credentials.',
   'error.git.readTimeout':
-    'Git did not respond within 20 seconds. Check the repository or try again.',
+    'The Git operation timed out. Check the repository state before retrying.',
   'error.git.emptyMessage': 'The commit message cannot be empty',
   'error.git.messagePipe': 'Cannot pass the commit message to git',
   'error.git.messageWriteFailed': 'Cannot write the commit message: {error}',
@@ -274,6 +274,10 @@ export const en: Record<string, string> = {
   'error.git.operationInProgress': 'A {operation} is in progress; finish or abort it first',
   'error.git.sequencerRunning':
     'A batch cherry-pick or revert is in progress; finish or abort it first',
+  'error.git.unavailable':
+    'Cannot run Git. Check that Git is installed and works on this computer.',
+  'error.git.worktreeCheckFailed':
+    'Cannot verify the working tree. Check folder ownership, permissions and Git configuration.',
   'error.git.notRepo': 'This folder is not a Git repository',
   'error.git.actionTimedOut': 'The Action exceeded the {seconds}-second limit and was stopped.',
   'error.git.notTracked': 'Cannot restore {path}: the file is no longer in the index.',
@@ -895,6 +899,13 @@ export const en: Record<string, string> = {
   '获取 LFS 对象': 'Fetch LFS objects',
   '拉取 LFS 对象': 'Pull LFS objects',
   '还原 LFS 文件': 'Checkout LFS files',
+  'error.git.operationActive': 'A Git operation is in progress. Finish or abort it first.',
+  'error.git.dirtyWorktree':
+    'The working tree has uncommitted changes. Resolve any conflicts, then commit or stash your changes.',
+  'error.git.tagExists':
+    'This tag already exists. Check the tag and the Git-flow plan before continuing.',
+  'error.fs.symlinkUnsupported':
+    'This operation does not support symbolic links. Check the path and file type.',
   'error.git.flowInvalidConfig':
     'Use distinct production/development branches and non-overlapping prefixes ending in /.',
   'error.git.flowInvalidState':

@@ -1099,11 +1099,64 @@ mod preview_memory_tests {
         assert!(require_work_repo(linked.to_str().unwrap()).is_ok());
         let bare = repo.root.join("bare");
         repo.git(&["init", "--bare", bare.to_str().unwrap()]);
-        assert!(require_work_repo(bare.to_str().unwrap()).is_err());
+        assert_eq!(
+            require_work_repo(bare.to_str().unwrap()).unwrap_err().code,
+            "git.notRepo"
+        );
         std::fs::remove_dir_all(repo.root.join(".git")).unwrap();
         std::fs::create_dir(repo.root.join(".git")).unwrap();
         assert!(!read_status(&repo.root).unwrap().is_repo);
-        assert!(require_work_repo(repo.path()).is_err());
+        assert_eq!(
+            require_work_repo(repo.path()).unwrap_err().code,
+            "git.notRepo"
+        );
+    }
+    #[test]
+    fn working_repository_probe_rejects_tool_and_access_errors_without_exposing_output() {
+        assert!(worktree_probe(true, b"true\r\n", "warning: advisory").is_ok());
+        for (ok, stdout, stderr, code) in [
+            (true, "false", "", "git.notRepo"),
+            (
+                false,
+                "",
+                "fatal: not a git repository (or any of the parent directories): .git",
+                "git.notRepo",
+            ),
+            (
+                false,
+                "",
+                "xcrun: error: unable to load libxcrun: PRIVATE",
+                "git.unavailable",
+            ),
+            (
+                false,
+                "true",
+                "fatal: detected dubious ownership in repository at 'PRIVATE'",
+                "git.worktreeCheckFailed",
+            ),
+            (
+                false,
+                "",
+                "fatal: cannot chdir to 'PRIVATE': Permission denied",
+                "git.worktreeCheckFailed",
+            ),
+            (
+                false,
+                "fatal: not a git repository",
+                "other failure: PRIVATE",
+                "git.worktreeCheckFailed",
+            ),
+            (false, "", "", "git.worktreeCheckFailed"),
+            (true, "true\nfalse", "", "git.worktreeCheckFailed"),
+        ] {
+            let err = worktree_probe(ok, stdout.as_bytes(), stderr).unwrap_err();
+            assert_eq!(err.code, code);
+            assert!(err.params.is_empty());
+        }
+        assert_eq!(
+            spawn_error(std::io::ErrorKind::NotFound.into()).code,
+            "git.spawnFailed"
+        );
     }
     #[test]
     fn stash_actions_find_the_selected_sha_after_list_changes() {
@@ -2341,12 +2394,30 @@ fn stash_selector(root: &str, sha: &str) -> AppResult<String> {
         })
         .ok_or_else(|| AppError::c("git.stashMissing"))
 }
-pub(crate) fn require_work_repo(root: &str) -> AppResult<()> {
-    let (ok, value) = run_text_with_timeout(root, &["rev-parse", "--is-inside-work-tree"])?;
-    if !ok || value.trim() != "true" {
-        return Err(AppError::c("git.notRepo"));
+/// Only a successful affirmative probe grants access. The Git process runs in the C
+/// locale; classify failures from stderr, never a path or diagnostics mixed into stdout.
+fn worktree_probe(ok: bool, stdout: &[u8], stderr: &str) -> AppResult<()> {
+    if ok {
+        return match stdout.trim_ascii() {
+            b"true" => Ok(()),
+            b"false" => Err(AppError::c("git.notRepo")),
+            _ => Err(AppError::c("git.worktreeCheckFailed")),
+        };
     }
-    Ok(())
+    let diagnostic = stderr.trim_start();
+    if diagnostic.starts_with("fatal: not a git repository") {
+        Err(AppError::c("git.notRepo"))
+    } else if diagnostic.starts_with("xcrun: error:") {
+        // The macOS launcher itself can start even when it cannot load the Git toolchain.
+        Err(AppError::c("git.unavailable"))
+    } else {
+        Err(AppError::c("git.worktreeCheckFailed"))
+    }
+}
+pub(crate) fn require_work_repo(root: &str) -> AppResult<()> {
+    let (ok, stdout, stderr) =
+        run_bytes_with_timeout(root, &["rev-parse", "--is-inside-work-tree"])?;
+    worktree_probe(ok, &stdout, &stderr)
 }
 #[tauri::command(async)]
 pub fn git_stash_action(

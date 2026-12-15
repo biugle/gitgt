@@ -1,5 +1,12 @@
 import type { RepositoryCatalog } from '../repository-copy'
 export const catalog: RepositoryCatalog = {
+  请选择工作目录: 'Choisissez une copie de travail Git, pas un dépôt nu ni un dossier ordinaire.',
+  无法运行Git:
+    'Impossible de lancer Git. Vérifiez qu’il est installé et fonctionne sur cet ordinateur.',
+  检查工作区超时: 'Le délai de vérification de Git a expiré. Réessayez.',
+  请选择已有目录: 'Choisissez un dossier existant et réessayez.',
+  无法验证工作区:
+    'Impossible de vérifier la copie de travail. Vérifiez le propriétaire et les droits du dossier, ainsi que la configuration Git.',
   校验仓库地址: 'Vérification de l’adresse du dépôt',
   仓库地址有效: 'Adresse du dépôt valide',
   强制删除: 'Supprimer de force',

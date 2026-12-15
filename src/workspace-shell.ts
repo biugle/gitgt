@@ -589,7 +589,27 @@ export class WorkspaceShell {
         this.activeRoot = null
         this.options.navigate('welcome')
       }
-      this.error(error)
+      if (this.disposed || epoch !== this.openEpoch) return
+      this.error(acquired ? error : this.repositoryOpenError(error))
+    }
+  }
+  // Opening a repository precedes the lazy Git view. Use the shell's loaded catalog;
+  // no native diagnostics, paths or arbitrary IPC payloads belong in a startup notice.
+  private repositoryOpenError(error: unknown) {
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+    switch (code) {
+      case 'git.notRepo':
+        return this.t('请选择工作目录')
+      case 'git.spawnFailed':
+      case 'git.unavailable':
+        return this.t('无法运行Git')
+      case 'git.readTimeout':
+        return this.t('检查工作区超时')
+      case 'io.notFound':
+      case 'fs.notAFolder':
+        return this.t('请选择已有目录')
+      default:
+        return this.t('无法验证工作区')
     }
   }
   async closeTab(id: string) {
@@ -1037,7 +1057,7 @@ export class WorkspaceShell {
             params.message + (typeof params.command === 'string' ? `\n${params.command}` : ''),
           )
       }
-      return sanitizeGitText(JSON.stringify(value))
+      return this.common('未知错误')
     }
     return sanitizeGitText(String(error))
   }

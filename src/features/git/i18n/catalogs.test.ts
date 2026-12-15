@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
+import { errorText } from '../lib/ipc'
 import { en } from './messages/en'
 import { zhCN } from './messages/zh-CN'
 import { zhTW } from './messages/zh-TW'
@@ -26,6 +27,34 @@ it('has one complete independent catalog per language with English key and place
     }
   }
   for (const text of Object.values(en)) expect(text).not.toMatch(/[\u3400-\u9fff]/)
+})
+it('reports Git timeouts without guessing a shared deadline in any language', async () => {
+  for (const locale of LOCALES) {
+    await awaitCatalog(locale)
+    applyLocale(locale)
+    const message = errorText({ code: 'git.readTimeout', params: {} })
+    expect(message, locale).toBe(catalogs[locale]['error.git.readTimeout'])
+    expect(message, locale).not.toMatch(/[\d{}]/)
+    expect(message, locale).not.toBe(errorText({ code: 'git.readCancelled', params: {} }))
+  }
+})
+it('explains Git-flow guard failures without requiring native error parameters', async () => {
+  const codes = [
+    'git.operationActive',
+    'git.dirtyWorktree',
+    'git.tagExists',
+    'fs.symlinkUnsupported',
+  ]
+  for (const locale of LOCALES) {
+    await awaitCatalog(locale)
+    applyLocale(locale)
+    for (const code of codes) {
+      const message = errorText({ code, params: {} })
+      expect(message, code).toBe(catalogs[locale][`error.${code}`])
+      expect(message, code).not.toBe(t('common.unknownError'))
+      expect(message, code).not.toMatch(/[{}]/)
+    }
+  }
 })
 it('uses the selected Git language consistently for dialogs, errors, dates and plural forms', async () => {
   await awaitCatalog('ru')

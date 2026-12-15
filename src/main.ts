@@ -204,8 +204,15 @@ function syncNativeMenu(force = false) {
   pendingMenu = pendingMenu.then(async () => {
     if (lifecycle.signal.aborted || locale !== menuLocale) return
     try {
+      // A settings change repaints before the new locale's lazy catalogs are ready.
+      const [labels] = await Promise.all([
+        import('./native-menu-labels'),
+        loadShellCatalog(locale),
+        loadRepositoryCatalog(locale),
+      ])
+      if (lifecycle.signal.aborted || locale !== menuLocale) return
       await api.syncNativeMenu(
-        { ...gitMenuLabels, ...(await import('./native-menu-labels')).nativeMenuLabels(locale) },
+        { ...gitMenuLabels, ...labels.nativeMenuLabels(locale) },
         page === 'repository' && Boolean(repositoryShell.activeRoot),
         gitMenuEnabled,
       )
@@ -242,6 +249,8 @@ function syncDockRecentMenu(force = false) {
     .then(async () => {
       if (lifecycle.signal.aborted || context !== dockRecentContext) return
       try {
+        await loadRepositoryCatalog(locale)
+        if (lifecycle.signal.aborted || context !== dockRecentContext) return
         await api.syncDockRecentProjects(
           activeProject ? { name: activeProject.name, root: activeProject.root } : null,
           repositoryText(locale, '已打开'),

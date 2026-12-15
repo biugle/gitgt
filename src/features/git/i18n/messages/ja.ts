@@ -263,7 +263,7 @@ export const ja: Record<string, string> = {
   'error.git.timeout':
     'Git の操作がタイムアウトしました（180 秒）。ネットワークまたは認証情報を確認してください。',
   'error.git.readTimeout':
-    'Git が 20 秒以内に応答しませんでした。リポジトリの状態を確認して再試行してください。',
+    'Git の操作がタイムアウトしました。リポジトリの状態を確認してから再試行してください。',
   'error.git.emptyMessage': 'コミットメッセージを空にできません',
   'error.git.messagePipe': 'git にコミットメッセージを渡せません',
   'error.git.messageWriteFailed': 'コミットメッセージの書き込みに失敗しました: {error}',
@@ -274,6 +274,10 @@ export const ja: Record<string, string> = {
   'error.git.operationInProgress': '{operation}の実行中です。先に完了または中止してください',
   'error.git.sequencerRunning':
     'チェリーピックまたはリバートを一括実行中です。先に完了または中止してください',
+  'error.git.unavailable':
+    'Git を実行できません。Git がインストールされ、正常に動作するか確認してください。',
+  'error.git.worktreeCheckFailed':
+    '作業ツリーを確認できません。フォルダーの所有者、アクセス権、Git の設定を確認してください。',
   'error.git.notRepo': 'このフォルダーは Git リポジトリではありません',
   'error.git.actionTimedOut': 'Actions スクリプトは {seconds} 秒の上限を超えたため終了しました。',
   'error.git.notTracked': '{path} を復元できません：ファイルがインデックスにありません。',
@@ -890,6 +894,13 @@ export const ja: Record<string, string> = {
   '获取 LFS 对象': 'LFS オブジェクトを取得',
   '拉取 LFS 对象': 'LFS オブジェクトをプル',
   '还原 LFS 文件': 'LFS ファイルを復元',
+  'error.git.operationActive': 'Git の操作が進行中です。先にその操作を完了または中止してください。',
+  'error.git.dirtyWorktree':
+    '作業ツリーに未コミットの変更があります。競合があれば解決し、変更をコミットまたは stash してください。',
+  'error.git.tagExists':
+    'このタグはすでに存在します。続行する前にタグと Git-flow の計画を確認してください。',
+  'error.fs.symlinkUnsupported':
+    'この操作ではシンボリックリンクを使用できません。パスとファイルの種類を確認してください。',
   'error.git.flowInvalidConfig':
     '本番と開発には異なるブランチを指定し、重ならない / 終端の接頭辞を使用してください。',
   'error.git.flowInvalidState':

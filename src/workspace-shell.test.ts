@@ -2,6 +2,9 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkspaceShell } from './workspace-shell'
 import * as errorLog from './lib/error-log-api'
+import { loadRepositoryCatalog } from './repository-copy'
+import { clearNotice, currentNotice } from './shared/notice'
+import type { Locale } from './shared/locale'
 import {
   moveRepository,
   emptyWorkspace,
@@ -41,7 +44,7 @@ function deferred<T>() {
   })
   return { promise, resolve, reject }
 }
-let host: HTMLDivElement, shell: WorkspaceShell
+let host: HTMLDivElement, shell: WorkspaceShell, locale: Locale
 let saves: Workspace[],
   navigate: ReturnType<typeof vi.fn<(page: 'welcome' | 'repository' | 'settings') => void>>
 const render = () => {
@@ -107,8 +110,9 @@ beforeEach(() => {
     if (command === 'project_open_directory' || command === 'git_open_terminal') return
     throw new Error(`Unexpected native call ${command}`)
   })
+  locale = 'en'
   shell = new WorkspaceShell({
-    locale: () => 'en',
+    locale: () => locale,
     info: () => ({
       name: 'GitGT',
       version: '0.1.0',
@@ -128,6 +132,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   shell.dispose()
+  const notice = currentNotice()
+  if (notice) clearNotice(notice.id)
   host.remove()
   vi.restoreAllMocks()
 })
@@ -243,6 +249,61 @@ describe('repository shell interactions', () => {
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('welcome'))
     expect(shell.activeRoot).toBeNull()
     expect(shell.state.tabs.map((tab) => tab.root)).toEqual(['/gone'])
+  })
+  it.each([
+    ['en', 'git.notRepo', 'Choose a Git working tree'],
+    ['en', 'git.spawnFailed', 'Cannot run Git'],
+    ['en', 'git.unavailable', 'Cannot run Git'],
+    ['en', 'git.worktreeCheckFailed', 'Check folder ownership'],
+    ['en', 'git.readTimeout', 'timed out'],
+    ['en', 'io.permissionDenied', 'Check folder ownership'],
+    ['en', 'io.notFound', 'Choose an existing folder'],
+    ['en', 'unknown.code', 'Check folder ownership'],
+    ['en', 'message', 'Check folder ownership'],
+    ['zh-CN', 'git.notRepo', '请选择 Git 工作目录'],
+    ['zh-CN', 'git.unavailable', '无法运行 Git'],
+    ['zh-CN', 'git.worktreeCheckFailed', '目录所有者'],
+  ] as const)(
+    'uses controlled %s copy for %s before mounting Git, without granting or persisting',
+    async (language, code, expected) => {
+      locale = language
+      await loadRepositoryCatalog(locale)
+      const raw = 'PRIVATE-ERROR'
+      boundary.call.mockRejectedValueOnce({
+        code,
+        message: raw,
+        params: { message: raw, error: raw, path: raw },
+      })
+      await shell.open(repo('/start'))
+      await vi.waitFor(() => expect(currentNotice()?.message).toContain(expected))
+      expect(currentNotice()?.message).not.toContain(raw)
+      expect(currentNotice()?.kind).toBe('error')
+      expect(shell.activeRoot).toBeNull()
+      expect(shell.state.tabs).toEqual([])
+      expect(navigate).not.toHaveBeenCalled()
+      expect(saves).toEqual([])
+      await shell.open(repo('/start'))
+      expect(boundary.call).toHaveBeenCalledTimes(2)
+      expect(shell.activeRoot).toBe('/start')
+    },
+  )
+
+  it('never serializes unknown IPC objects into shell notices', async () => {
+    const payload = { code: 'unknown', params: { path: '/private' } }
+    shell.error(payload)
+    await vi.waitFor(() => expect(currentNotice()?.message).toBe('Unknown error'))
+  })
+  it('does not let a delayed failure from a previous open override the current view', async () => {
+    const older = deferred<never>()
+    boundary.call.mockReturnValueOnce(older.promise)
+    const pending = shell.open(repo('/older'))
+    await shell.open(repo('/current'))
+    older.reject({ code: 'git.notRepo', params: {} })
+    await pending
+    await vi.dynamicImportSettled()
+    expect(currentNotice()).toBeNull()
+    expect(shell.activeRoot).toBe('/current')
+    expect(saves).toHaveLength(1)
   })
   it('closes tabs to the left in visual pinned order with one state save and retains other groups and recent paths', async () => {
     const tabs = [

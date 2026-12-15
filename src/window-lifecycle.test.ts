@@ -7,6 +7,8 @@ let requestClose: ((event: CloseEvent) => Promise<void>) | undefined
 let dispose: (() => void) | undefined
 const save = vi.fn()
 const destroy = vi.fn()
+const menu = vi.fn()
+const dock = vi.fn()
 
 beforeEach(() => {
   vi.resetModules()
@@ -44,7 +46,8 @@ beforeEach(() => {
       savePreferences: save,
       patchPreferences: save,
       flushPreferences: async () => {},
-      syncNativeMenu: vi.fn().mockResolvedValue(undefined),
+      syncNativeMenu: menu.mockReset().mockResolvedValue(undefined),
+      syncDockRecentProjects: dock.mockReset().mockResolvedValue(undefined),
     },
   }))
 })
@@ -52,6 +55,7 @@ afterEach(() => {
   dispose?.()
   dispose = undefined
   vi.doUnmock('./lib/api')
+  vi.doUnmock('./repository-copy')
   vi.doUnmock('@tauri-apps/api/window')
   vi.doUnmock('@tauri-apps/api/event')
   vi.unstubAllGlobals()
@@ -97,3 +101,51 @@ it('keeps the window after a failed save and closes after an explicit successful
   await requestClose!(event)
   expect(destroy).toHaveBeenCalledOnce()
 })
+
+function chooseLocale(locale: string) {
+  const select = document.querySelector<HTMLSelectElement>('[data-language]')!
+  select.value = locale
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+it.each([false, true])(
+  'waits for cold menu catalogs and ignores stale labels (switch again: %s)',
+  async (switchAgain) => {
+    let unlock!: () => void
+    const waiting = new Promise<void>((resolve) => (unlock = resolve))
+    vi.doMock('./repository-copy', async () => {
+      const real = await vi.importActual<typeof import('./repository-copy')>('./repository-copy')
+      return {
+        ...real,
+        loadRepositoryCatalog: async (locale: Parameters<typeof real.loadRepositoryCatalog>[0]) => {
+          if (locale === 'ja') await waiting
+          return real.loadRepositoryCatalog(locale)
+        },
+      }
+    })
+    await boot()
+    document.querySelector<HTMLButtonElement>('[data-section="general"]')!.click()
+    await vi.waitFor(() => expect(document.querySelector('[data-language]')).not.toBeNull())
+    await vi.dynamicImportSettled()
+    menu.mockClear()
+    dock.mockClear()
+    try {
+      chooseLocale('ja')
+      await vi.dynamicImportSettled()
+      expect(menu).not.toHaveBeenCalled()
+      expect(dock).not.toHaveBeenCalled()
+      if (switchAgain) chooseLocale('fr')
+    } finally {
+      unlock()
+    }
+    const file = switchAgain ? 'Fichier' : 'ファイル'
+    const input = switchAgain ? 'Saisie' : '入力'
+    const opened = switchAgain ? 'Ouverts' : '開いている項目'
+    await vi.waitFor(() => {
+      expect(menu.mock.calls.map(([labels]) => [labels.file, labels.input])).toEqual([
+        [file, input],
+      ])
+      expect(dock.mock.calls.map(([, label]) => label)).toEqual([opened])
+    })
+  },
+)

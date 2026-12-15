@@ -265,7 +265,7 @@ export const es: Record<string, string> = {
   'error.git.spawnFailed': 'No se puede ejecutar git: {error} (comprueba que Git esté instalado)',
   'error.git.timeout': 'Git agotó el tiempo de espera (180 s). Revisa la red o tus credenciales.',
   'error.git.readTimeout':
-    'Git no respondió en 20 segundos. Revisa el repositorio e inténtalo de nuevo.',
+    'Se agotó el tiempo de espera de Git. Revisa el estado del repositorio antes de volver a intentarlo.',
   'error.git.emptyMessage': 'El mensaje del commit no puede estar vacío',
   'error.git.messagePipe': 'No se puede pasar el mensaje del commit a git',
   'error.git.messageWriteFailed': 'No se puede escribir el mensaje del commit: {error}',
@@ -276,6 +276,10 @@ export const es: Record<string, string> = {
   'error.git.operationInProgress': 'Hay un {operation} en curso; termínalo o abortalo primero',
   'error.git.sequencerRunning':
     'Hay un cherry-pick o revert por lotes en curso; termínalo o abortalo primero',
+  'error.git.unavailable':
+    'No se puede ejecutar Git. Comprueba que esté instalado y funcione en este equipo.',
+  'error.git.worktreeCheckFailed':
+    'No se pudo verificar el árbol de trabajo. Revisa el propietario y los permisos de la carpeta y la configuración de Git.',
   'error.git.notRepo': 'Esta carpeta no es un repositorio Git',
   'error.git.actionTimedOut': 'La acción superó el límite de {seconds} segundos y se detuvo.',
   'error.git.notTracked': 'No se puede restaurar {path}: el archivo ya no está en el índice.',
@@ -901,6 +905,13 @@ export const es: Record<string, string> = {
   '获取 LFS 对象': 'Obtener objetos LFS',
   '拉取 LFS 对象': 'Descargar objetos LFS',
   '还原 LFS 文件': 'Restaurar archivos LFS',
+  'error.git.operationActive': 'Hay una operación de Git en curso. Primero, termínala o cancélala.',
+  'error.git.dirtyWorktree':
+    'El árbol de trabajo tiene cambios sin confirmar. Resuelve los conflictos que haya y luego confirma los cambios o guárdalos en un stash.',
+  'error.git.tagExists':
+    'Esta etiqueta ya existe. Revisa la etiqueta y el plan de Git-flow antes de continuar.',
+  'error.fs.symlinkUnsupported':
+    'Esta operación no admite enlaces simbólicos. Revisa la ruta y el tipo de archivo.',
   'error.git.flowInvalidConfig': 'Use ramas distintas y prefijos sin solapamiento terminados en /.',
   'error.git.flowInvalidState':
     'El plan Git-flow no es válido. Revise el repositorio antes de borrarlo.',

@@ -124,6 +124,12 @@ fn dock_display_name(name: &str) -> String {
     shown
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn dock_menu_title(name: &str) -> String {
+    // Muda treats '&' as a mnemonic. Escape after shortening so it counts as one visible column.
+    dock_display_name(name).replace('&', "&&")
+}
+
 #[cfg(target_os = "macos")]
 static DOCK_RECENT_ACTIONS: Mutex<VecDeque<(String, DockProjectAction)>> =
     Mutex::new(VecDeque::new());
@@ -801,7 +807,7 @@ pub fn sync_native_menu(
 #[cfg(target_os = "macos")]
 mod macos_dock {
     use super::{
-        dock_display_name, DockOpenedProject, DockProjectAction, DockRecentProject,
+        dock_menu_title, DockOpenedProject, DockProjectAction, DockRecentProject,
         DOCK_RECENT_ACTIONS, MAX_DOCK_ACTIONS,
     };
     use objc2::{
@@ -844,7 +850,7 @@ mod macos_dock {
                     },
                 ));
                 tooltips.push(entry.project.name.clone());
-                MenuItem::with_id(id, dock_display_name(&entry.project.name), true, None)
+                MenuItem::with_id(id, dock_menu_title(&entry.project.name), true, None)
             })
             .collect::<Vec<_>>();
         let recent_rows = recent
@@ -859,7 +865,7 @@ mod macos_dock {
                     },
                 ));
                 tooltips.push(project.name.clone());
-                MenuItem::with_id(id, dock_display_name(&project.name), true, None)
+                MenuItem::with_id(id, dock_menu_title(&project.name), true, None)
             })
             .collect::<Vec<_>>();
         rows.extend(opened_rows);
@@ -1206,8 +1212,8 @@ mod native_menu_label_tests {
 #[cfg(test)]
 mod dock_menu_tests {
     use super::{
-        dock_display_name, dock_projects_from_preferences, DockOpenedProject, DockRecentProject,
-        MAX_DOCK_OPEN, MAX_DOCK_RECENTS,
+        dock_display_name, dock_menu_title, dock_projects_from_preferences, DockOpenedProject,
+        DockRecentProject, MAX_DOCK_OPEN, MAX_DOCK_RECENTS,
     };
     use serde_json::json;
 
@@ -1305,6 +1311,31 @@ mod dock_menu_tests {
 
         assert_eq!(opened.len(), MAX_DOCK_OPEN);
         assert!(recent.is_empty());
+    }
+
+    #[test]
+    fn dock_titles_preserve_literal_ampersands_at_the_display_boundary() {
+        for (name, encoded) in [
+            ("GitGT", "GitGT"),
+            ("R&D", "R&&D"),
+            ("&A&&B&", "&&A&&&&B&&"),
+            ("中文&示例", "中文&&示例"),
+        ] {
+            assert_eq!(dock_menu_title(name), encoded);
+        }
+        let prefix = "a".repeat(34);
+        assert_eq!(
+            dock_menu_title(&format!("{prefix}&b")),
+            format!("{prefix}&&b")
+        );
+        assert_eq!(
+            dock_menu_title(&format!("{prefix}&bc")),
+            format!("{prefix}&&…")
+        );
+        assert_eq!(
+            dock_menu_title(&format!("{prefix}b&c")),
+            format!("{prefix}b…")
+        );
     }
 
     #[test]

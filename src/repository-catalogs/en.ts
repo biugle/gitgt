@@ -1,5 +1,11 @@
 import type { RepositoryCatalog } from '../repository-copy'
 export const catalog: RepositoryCatalog = {
+  请选择工作目录: 'Choose a Git working tree, not a bare repository or an ordinary folder.',
+  无法运行Git: 'Cannot run Git. Check that Git is installed and works on this computer.',
+  检查工作区超时: 'The Git check timed out. Try again.',
+  请选择已有目录: 'Choose an existing folder and try again.',
+  无法验证工作区:
+    'Cannot verify the working tree. Check folder ownership, permissions and Git configuration.',
   校验仓库地址: 'Checking repository address',
   仓库地址有效: 'Repository address is valid',
   强制删除: 'Force delete',
