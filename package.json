@@ -11,7 +11,8 @@
   "scripts": {
     "configure": "node scripts/configure.mjs",
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build && node scripts/budget.mjs",
+    "build": "tsc --noEmit && pnpm build:assets",
+    "build:assets": "vite build && node scripts/budget.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "app:dev": "node scripts/native.mjs dev",
     "app:build": "node scripts/native.mjs build",
@@ -21,7 +22,7 @@
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=4",
     "check:i18n": "node scripts/check-i18n.mjs",
     "check": "pnpm format:check && pnpm check:i18n && pnpm typecheck && pnpm test && node scripts/check.mjs",
-    "verify": "pnpm check && pnpm check:rust && pnpm test:rust && pnpm build && pnpm site:build",
+    "verify": "pnpm check && pnpm check:rust && pnpm test:rust && pnpm build:assets && pnpm site:build",
     "release:notes": "node scripts/release-notes.mjs",
     "site:dev": "node scripts/site-prepare.mjs && vite --config site/vite.config.ts",
     "site:acceptance": "node scripts/site-prepare.mjs --local && vite --config site/vite.config.ts",

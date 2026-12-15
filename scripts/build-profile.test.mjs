@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import pkg from '../package.json' with { type: 'json' }
 import { buildProfile } from './build-profile.mjs'
 const product = {
   name: 'GitGT',
@@ -38,4 +39,18 @@ test('production remains unchanged while an explicit development package uses th
   assert.equal(profile.args.includes('--development'), false)
   assert.equal(profile.args[0], 'build')
   assert.equal(JSON.parse(profile.args.at(-1)).identifier, product.development.identifier)
+})
+
+test('standalone build and full verification each typecheck the desktop once before bundling', () => {
+  const steps = (name) =>
+    pkg.scripts[name].split(' && ').flatMap((command) => {
+      const subcommand = /^pnpm ([\w:-]+)$/.exec(command)?.[1]
+      return subcommand && Object.hasOwn(pkg.scripts, subcommand) ? steps(subcommand) : command
+    })
+  const desktop = ['tsc --noEmit', 'vite build', 'node scripts/budget.mjs']
+  assert.deepEqual(steps('build'), desktop)
+  assert.deepEqual(
+    steps('verify').filter((step) => desktop.includes(step)),
+    desktop,
+  )
 })

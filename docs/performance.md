@@ -17,15 +17,16 @@ Git history is paged with a retained-page ceiling, and changed-file/diff/process
 
 ## History graph drawing
 
-History holds at most three graph pages at a time: 600 rows in normal mode or 300 in lightweight mode. Lane assignment and path generation process only those resident rows and their actual edges. Geometry is memoized for the resident row set and stored by source row; scroll updates flatten only the viewport range plus one boundary row at each edge, and render nodes only for virtual rows. The one working-tree-to-HEAD connector is checked separately when it crosses the viewport. After the initial O(rows + edges) geometry pass, path selection scales with visible paths rather than every path in the retained pages.
+History holds at most three graph pages at a time: 600 rows in normal mode or 300 in lightweight mode. Visible layout and path generation materialize only those resident rows and their actual edges. Geometry is memoized for the resident row set and stored by source row; scroll updates flatten only the viewport range plus one boundary row at each edge, and render nodes only for virtual rows. The one working-tree-to-HEAD connector is checked separately when it crosses the viewport. After the initial O(rows + edges) geometry pass, path selection scales with visible paths rather than every path in the retained pages.
 
 When a requested middle page needs its original lane positions, native Git reads only the preceding
 SHA/parent pairs from the same query, up to 10,000 commits and one quarter of that query's output
-budget. The frontend replays only lane/color state and releases the seed after laying out the target
-page. If either bound is exceeded, the page uses the existing continuation boundary instead of
+budget. The frontend replays seed and preceding-page prefixes with the same lane transitions, retaining
+only lane/color state and truncation without materializing drawable rows or through-edges. It releases
+the seed after laying out the target page. If either bound is exceeded, the page uses the existing continuation boundary instead of
 loading or retaining the full history.
 
-Dense fan-in reuses one cubic control-point profile across the incoming lanes instead of individually offsetting each curve. It does not add lanes, edges or columns; when the current row cannot separate the paths, slight overlap is allowed. A global Sugiyama reordering pass is not used because commit rows must keep the current date order; local lane reuse and row-bounded curves preserve that contract.
+When building row buckets, scan each bundle for its cubic profile and match adjacent left-moving tracks by lane and color. Temporary seam sets and denser join profiles cover only resident rows, with at most 64 lanes each. Compact rounded shoulders are quadratic sections of the same SVG path, not extra DOM elements. No lookup scans the full history on scroll. It does not add lanes, edges or columns; when the current row cannot separate the paths, slight overlap is allowed. A global Sugiyama reordering pass is not used because commit rows must keep the current date order; local lane reuse and row-bounded curves preserve that contract.
 
 The shared graph limits cap active lanes and parent edges per commit at 64. Native parsing retains at most
 64 KiB of the raw parent field and drains the rest; the frontend keeps only bounded resident pages and
