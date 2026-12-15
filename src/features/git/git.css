@@ -491,9 +491,14 @@ html[data-scheme='dark'] .git-workspace {
 }
 
 .git-branch-badge {
-  color: color-mix(in srgb, var(--git-ref-color) 70%, var(--c-fg));
+  /* Preserve lane identity without tinting small text into its own fill. */
+  --git-ref-ink: color-mix(in srgb, var(--git-ref-color) 65%, black);
+  color: var(--git-ref-ink);
   border-color: color-mix(in srgb, var(--git-ref-color) 85%, transparent);
   background: color-mix(in srgb, var(--git-ref-color) 16%, transparent);
+}
+:root[data-scheme='dark'] .git-branch-badge {
+  --git-ref-ink: color-mix(in srgb, var(--git-ref-color) 42%, white);
 }
 .git-branch-current {
   color: var(--git-ref-fg);
@@ -501,12 +506,12 @@ html[data-scheme='dark'] .git-workspace {
   background: var(--git-ref-color);
 }
 .git-branch-remote-head {
-  color: color-mix(in srgb, var(--git-ref-color) 65%, var(--c-fg));
+  color: color-mix(in srgb, var(--git-ref-ink) 90%, var(--c-fg));
   border-color: color-mix(in srgb, var(--git-ref-color) 75%, transparent);
   background: color-mix(in srgb, var(--git-ref-color) 12%, transparent);
 }
 .git-branch-remote {
-  color: color-mix(in srgb, var(--git-ref-color) 55%, var(--c-fg));
+  color: color-mix(in srgb, var(--git-ref-ink) 80%, var(--c-fg));
   border-color: color-mix(in srgb, var(--git-ref-color) 55%, transparent);
   background: color-mix(in srgb, var(--git-ref-color) 7%, transparent);
 }

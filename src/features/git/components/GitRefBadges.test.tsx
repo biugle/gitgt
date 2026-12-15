@@ -72,7 +72,7 @@ it('keeps the complete reference priority while using the commit lane hue for br
   }
 })
 
-it('keeps twelve lane colors separate from neutral tags and semantic ahead/behind badges', async () => {
+it('keeps twenty lane colors separate from neutral tags and semantic ahead/behind badges', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
     'ResizeObserver',

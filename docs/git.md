@@ -19,6 +19,8 @@ hotfix start from the configured development/production branches. Finish confirm
 merges, optional release tag creation and ordinary branch deletion. Dirty working trees and active
 Git operations block unsafe transitions. A bounded repository-local pending plan survives conflicts;
 resolve/continue the Git operation, then resume the wizard. Clearing the plan keeps commits/branches.
+The wizard explains active operations, uncommitted changes, tag conflicts and unsupported
+symbolic links in the selected language without requiring native error parameters.
 No Git-flow operation pushes to a remote or silently adds force flags.
 
 Git → Git LFS is optional and loads only when opened. Tool absence leaves a clear unavailable state;
@@ -35,6 +37,12 @@ The Git toolbar covers commit, pull, push, fetch, branch, merge, stash, reset, r
 ## Repository creation
 
 Welcome supports adding an existing repository, clone from URL, creating a local repository, scanning a selected directory and repository groups. Clone accepts destination/name, branch and recursive-submodule choice. Git credentials remain with the system Git/SSH environment; the app does not persist credential-bearing remote URLs in diagnostic logs.
+
+When opening a repository, require a successful worktree check that returns only `true`
+after trimming whitespace. A failed check never grants access. Before opening the Git view,
+the shell uses localized notices for a missing or invalid folder, a directory outside a Git
+worktree, Git startup failure, timeout or a failed verification. Keep raw diagnostics out of
+that notice.
 
 ## Staging and commits
 
@@ -174,6 +182,8 @@ Manual trigger prompts are nonmodal and do not install backdrop or outside-click
 ## Per-project command history
 
 The Git menu, project-title menu and workspace status bar open the same on-demand command-history dialog. It retains the current project's latest 99 user-initiated records, newest first. Each row summarizes the configured date/time, operation type, a concise command and one of five result states: success, failure, cancelled, aborted or other. Type and result filters stay in the title row; the unfiltered choice is labeled “All” or “全部”. Opening the dialog expands only the newest row. The default checked mode allows multiple expanded rows; a dropdown beside the title offers single-row and all-row expansion. Clicking the summary row toggles it, while the adjacent copy button copies the complete record including timestamp, command, output streams, result, duration and exit code. Expanded details use the global date format, full time on hover, and distinct command/stdout/stderr/result colors. Routine sync operations use an informational hue, ordinary local changes use the accent hue, and destructive/history-rewriting operations use danger red. Live updates follow the newest record only while the user is already reading at the top. UI refreshes and their silent status/diff/graph/reference reads are excluded, as is scheduled background fetch; explicit user operations such as Fetch remain visible. Running commands update in place; a persisted command left running by a previous application session is shown as interrupted. History changes from another project are ignored by the dialog. The shared record header and transcript renderer are also used by Git error details so time, operation, command summary, result and output keep the same hierarchy. Error details ignore backdrop and Escape dismissal and provide both a header X and footer Close button. Both the native Git menu and project-title Git submenu place command history directly above repository configuration and distinguish it with the blue accent.
+
+Deleting one or more selected local tags records the validated Git transaction once under Tag, including a failed attempt. Cancelling the dialog or rejecting a stale selection before launch creates no record. The transaction input is not logged. Background ref maintenance remains silent.
 
 The native recorder sits on the shared Git process runner, commit runner, project Git-configuration runner and saved Git Actions runner. Each repository uses a separate hashed path under the application config directory. Commands and each output stream are byte-capped, ANSI sequences are stripped, and common URL user info, sensitive command options and authorization headers are redacted before persistence. The JSON reader, in-memory project LRU and pending atomic-write queue are bounded by `gitUiLimits.json`; writes are coalesced off the Git operation path. The feature is local application data and is not synced or exported as project configuration. Commands typed into a separately launched system terminal are not captured; no shell hook or background terminal watcher is installed.
 
@@ -616,6 +626,8 @@ identical keys and compatible placeholders. Chinese common Git terminology is ch
 standard Git GUI terminology (staged/unstaged files, checkout, stash and cherry-pick), while GitGT-specific workspace,
 worktree and recovery names retain product behavior. Buttons/headings omit decorative trailing
 ellipses. Runtime progress, errors and external Git output keep necessary punctuation/content.
+Shared `git.readTimeout` notices ask users to check repository state before retrying. They omit
+the duration because different Git operations use different deadlines.
 Operation IDs map to localized labels instead of leaking raw protocol names. English uses standard
 Git terms such as Amend last commit, Check out, Staged files, Unstaged files and View Remote.
 
@@ -635,8 +647,7 @@ fingerprints, per-block writes and final authoritative index checks remain uncha
 Branch/HEAD badges use the same hue as their commit graph lane. Current/HEAD remains solid and bold;
 other local branches use stronger borders/tints than remote HEAD and remote branches. Tags retain their
 neutral lower-priority styling. Current badge text chooses black/white by contrast against the actual
-theme-derived lane color. The twelve lane hues follow the requested red, sky blue, jade, purple, orange,
-cyan, pink, indigo, grass, silver, violet and brown cycle. Ahead and behind retain their independent
+theme-derived lane color. The twenty-color lane cycle starts blue, purple, green, yellow and cyan; the single-lane graph uses blue. Ahead and behind retain their independent
 theme success/warning treatment and counts. Their exact theme adaptation is specified in
 [the standalone graph specification](git-graph.md).
 
@@ -883,25 +894,39 @@ connectors and graph-column geometry share this coordinate source. The default G
 widest laid-out row (`max(76, laneCount × 11 + 31)` CSS px) instead of clipping lanes at a fixed width.
 Released lanes are reused, so width follows maximum parallelism rather than total history depth. A manually
 resized column still follows the user's chosen width. Layout uses the selected row height.
+The automatic Date column uses 26ch in the header font. History rows reuse the measured header
+width so differences in font size and weight do not shift the commit ID, author or date.
+The four header dividers expose the current width and its available range, including measured
+automatic widths. Focus a divider and use Left/Right for a 10 px step or Shift+Left/Right for
+50 px, subject to column limits. Double-click a divider to restore automatic widths.
 A shared SVG draws every active lane with exact shared row-boundary coordinates. A same-lane parent edge
-continues vertically; a real lane change uses one row-bounded cubic transition with vertical endpoint tangents and
-no extra straight bend. Every parent edge retains its real target SHA. An additional parent edge reuses the
+continues vertically; a real lane change uses one row-bounded path.
+Tangents stay vertical at real nodes, straight runs and isolated turns. Every parent edge retains its real target SHA. An additional parent edge reuses the
 leftmost active lane for that exact SHA when one exists, while other duplicate parent lanes remain separate until
 the actual parent node; page continuation preserves their lane and color state. After paths reach a real node,
 remaining lanes compact left without changing their order or colors; a moved path
 uses one row-bounded curve, while unchanged lanes stay straight. Every incoming path ends at the center of its
-actual parent node. Dense fan-ins use the
-same 0.38/0.62 vertical control-point proportions for every source lane; per-edge offsets are not applied,
-keeping neighboring curves aligned while each lane and edge color stays distinct. When row space is tight,
-local overlap is allowed; the merge-node endpoint stays fixed and no lane or column width is added. Graph path geometry is grouped by source row so scrolling selects only
+actual parent node. If the lane cap omits HEAD, keep the working marker and warning without drawing
+a connector to the overflow sentinel. An isolated bend retains its 0.38/0.62 profile. Group incoming,
+outgoing and compacting bends separately by row interval; each bundle shares the
+[vertical profile](git-graph.md), without per-edge staggering.
+Where at least two tracks keep shifting left across adjacent resident rows, match their slope
+through the shared cut so the sweep continues. This includes a shift followed by an arrival,
+not an outgoing parent or working connector. A missing neighboring row contributes no slope.
+For a fully matched pair of dense joins, prefer a straight slant between compact quadratic fillets.
+The vertical-to-turn tangent for each aligned fan uses a common commit-grid level:
+the exact midpoint between neighboring commit rows in the paired case. Compact fillets
+share one radius; the fans still lead to their own true nodes in either date order.
+An unmatched neighborhood retains its existing routing. Real endpoints and lane ownership do not move.
+Graph path geometry is grouped by source row so scrolling selects only
 the viewport range plus its boundary rows rather than scanning all resident edges. The graph layer stays
 below the sticky column header and clips horizontal overflow to the Graph cell, so lines do not cover
 the header, Description or another column. The Graph column remains independently resizable; widening
 reveals more lanes without compressing Description or changing lane assignment. Unknown history remains
 a continuation, not a synthesized commit or a random baseline.
 
-The twelve-color lane cycle is derived from the active theme and preserves the requested
-red/sky-blue/jade/purple/orange/cyan/pink/indigo/grass/silver/violet/brown order. Theme adaptation
+The twenty-color lane cycle is derived from the active theme, preserving blue, purple, green, yellow
+and cyan as the first five colors. Theme adaptation
 adjusts luminance for line visibility while branch labels retain readable foregrounds; tags remain
 neutral and ahead/behind keep their semantic colors. The complete contract and preserved
 filter/reference behavior are in [the standalone graph specification](git-graph.md).

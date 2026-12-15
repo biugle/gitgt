@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import { installTooltips } from '../../../shared/tooltip'
 import { GitGraphView } from './GitGraphView'
 import { api, type GitGraphDetail, type GitGraphLabel, type GitGraphPage } from '../lib/ipc'
 import { copyText } from '../lib/clipboard'
@@ -161,6 +162,7 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
   const host = document.createElement('div')
   document.body.append(host)
   const renderer = createRoot(host)
+  const hints = new AbortController()
   try {
     await act(async () => renderer.render(<GitGraphView root={root} />))
     expect(host.querySelector(`button[aria-label="${t('git.actions.title')}"]`)).toBeNull()
@@ -178,6 +180,15 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     expect(firstGraphSvg.getAttribute('width')).toBe('306')
     expect(host.querySelectorAll('svg[data-git-graph]')).toHaveLength(1)
     expect(firstGraphSvg.querySelectorAll('[data-git-graph-row]')).toHaveLength(8)
+    // Count actual parallel tracks crossing a middle commit, not just the
+    // octopus parent's data or the column reserved for its outermost lane.
+    const tracks = firstGraphSvg.querySelectorAll(
+      `path[data-git-graph-path^="through:${commits[3].sha}:"]`,
+    )
+    expect(tracks).toHaveLength(sideParents.length)
+    expect([...tracks].map((path) => path.getAttribute('d'))).toEqual(
+      sideParents.map((_, i) => `M ${graphLaneX(i + 1)} 84 L ${graphLaneX(i + 1)} 112`),
+    )
     const graphTruncated = host.querySelector<HTMLElement>('[data-git-graph-truncated]')!
     expect(graphTruncated.getAttribute('role')).toBe('status')
     expect(graphTruncated.getAttribute('aria-label')).toBe(t('git.graph.pathsTruncated'))
@@ -268,6 +279,10 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     const originalGraphPaths = graphPaths()
     expect(sortLoading()).toBeNull()
     deferAscendingPage = true
+    installTooltips(hints.signal)
+    newest.dispatchEvent(new Event('pointerover', { bubbles: true }))
+    newest.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    newest.focus()
     await act(async () => newest.click())
     expect(sortLoading()).not.toBeNull()
     await act(async () =>
@@ -300,6 +315,12 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
       `button[aria-label="${t('git.graph.oldest')}"]`,
     )!
     expect(oldest.parentElement?.getAttribute('aria-sort')).toBe('ascending')
+    expect(oldest.dataset.tip).toBe(t('git.graph.oldest'))
+    oldest.dispatchEvent(
+      new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body }),
+    )
+    expect(oldest.title).toBe(t('git.graph.oldest'))
+    hints.abort()
     expect(oldest.querySelector('svg path')?.getAttribute('d')).toBe(
       'M12 5v14M5.5 12.5 12 19l6.5-6.5',
     )
@@ -349,6 +370,8 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     })
     await act(async () => vi.waitFor(() => expect(sortLoading()).toBeNull()))
     expect(historyRows()).toEqual(commits.map((commit) => commit.sha.slice(0, 8)))
+    const commitId = host.querySelector(`span.font-mono[title="${commits[0].sha}"]`)
+    expect(commitId?.textContent).toBe(commits[0].sha.slice(0, 8))
     const densityIcons: string[] = [densityPicker.querySelector('svg')!.innerHTML]
     for (const label of [t('git.graph.compact'), t('git.graph.comfortable')]) {
       const trigger = host.querySelector<HTMLButtonElement>(
@@ -632,6 +655,7 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     )
     expect(searchInput.value).toBe('')
   } finally {
+    hints.abort()
     await act(async () => renderer.unmount())
     host.remove()
     useSettings.getState().patch({ graphDensity: 'default' })
@@ -1296,9 +1320,8 @@ it('keeps the selected Worktree commit located across both date orders of a page
   const renderer = createRoot(host)
   try {
     await act(async () => renderer.render(<GitGraphView root={root} />))
-    await act(async () =>
-      vi.waitFor(() => expect(host.textContent).toContain(selectedCommit.subject)),
-    )
+    await act(async () => vi.waitFor(() => expect(read).toHaveResolved()))
+    expect(host.textContent).toContain(selectedCommit.subject)
     const sortLoading = () => host.querySelector('[data-git-graph-sort-loading]')
     const graphRows = () =>
       [...host.querySelectorAll<SVGElement>('[data-git-graph-row]')].map((row) =>
@@ -2240,7 +2263,9 @@ it('locates a nonresident detached HEAD when selecting Current branch without sw
   const renderer = createRoot(host)
   try {
     await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
-    await act(async () => vi.waitFor(() => expect(host.textContent).toContain('detached-0')))
+    // Let act flush the initial page before asserting the rendered row.
+    await act(async () => vi.waitFor(() => expect(api.gitGraphPage).toHaveResolvedWith(page)))
+    expect(host.textContent).toContain('detached-0')
     await act(async () =>
       host.querySelector<HTMLButtonElement>(`[aria-label="${t('git.graph.graph')}"]`)!.click(),
     )
@@ -3073,6 +3098,315 @@ it('locates a queued post-Pull HEAD from refreshed graph data before scrolling',
     if (priorEpoch === undefined) delete epochs[root]
     else epochs[root] = priorEpoch
     useTabs.setState({ diffEpoch: epochs })
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('refreshes selected commit references across checkout, fetch and manual reload without losing the diff', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+  const root = '/graph-reference-refresh'
+  const { diffEpoch } = useTabs.getState()
+  const commit = {
+    sha: 'a'.repeat(40),
+    parents: ['b'.repeat(40), 'c'.repeat(40)],
+    subject: 'selected merge',
+    author: 'Author',
+    email: 'author@example.invalid',
+    time: 1000,
+  }
+  const other = { ...commit, sha: commit.parents[0], parents: [], subject: 'other commit' }
+  let page: GitGraphPage = {
+    commits: [commit, other],
+    refs: [{ name: 'main', kind: 'local', sha: commit.sha }],
+    head: other.sha,
+    branch: 'topic',
+    snapshot: 'initial',
+    offset: 0,
+    hasMore: false,
+    branches: ['main', 'topic'],
+    total: 2,
+  }
+  const main: GitGraphLabel = { name: 'main', kind: 'local' }
+  const head: GitGraphLabel = { name: 'HEAD', kind: 'head' }
+  const remote: GitGraphLabel = { name: 'origin/main', kind: 'remote' }
+  const detail = (labels: GitGraphLabel[]) => ({
+    ...commit,
+    body: 'merge body',
+    authorTime: commit.time,
+    labels,
+    labelsTruncated: false,
+  })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Refresh labels', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, statuses: {}, identities: {} })
+  vi.spyOn(useGit.getState(), 'refresh').mockResolvedValue(undefined)
+  const readPage = vi.fn(async () => page)
+  vi.spyOn(api, 'gitGraphPage').mockImplementation(readPage)
+  vi.spyOn(api, 'gitGraphLocate').mockImplementation(readPage)
+  const reads = vi
+    .spyOn(api, 'gitGraphDetail')
+    .mockImplementation(async (_root, _id, sha) =>
+      sha === other.sha ? { ...detail([head]), ...other } : detail([main, remote]),
+    )
+  const files = vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({
+    files: [{ path: 'merge.txt', status: 'M' }],
+    hasMore: false,
+  })
+  vi.spyOn(api, 'gitGraphDiff').mockResolvedValue({
+    patch: 'merge diff',
+    binary: false,
+    truncated: false,
+  })
+  const cancel = vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  const button = (label: string) =>
+    host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!
+  const labels = () =>
+    [...host.querySelectorAll('[data-graph-label-kind]')].map((label) => label.textContent)
+  const refresh = async (update: () => void) => {
+    const count = readPage.mock.calls.length
+    await act(async () => update())
+    await act(async () =>
+      vi.waitFor(() => expect(readPage.mock.calls.length).toBeGreaterThan(count)),
+    )
+  }
+  try {
+    await act(async () => renderer.render(<GitGraphView root={root} />))
+    await act(async () => vi.waitFor(() => expect(readPage).toHaveBeenCalled()))
+    const row = [...host.querySelectorAll<HTMLElement>('[role="row"]')].find((item) =>
+      item.textContent?.includes(commit.subject),
+    )!
+    await act(async () => row.click())
+    expect(labels()).toEqual(['main', 'origin/main'])
+    await act(async () => button(t('git.graph.parent')).click())
+    await act(async () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')]
+        .find((item) => item.textContent?.includes('2: cccccccc'))!
+        .click(),
+    )
+    const fileReads = files.mock.calls.length
+    await act(async () => row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    page = { ...page, head: commit.sha, branch: 'main', snapshot: 'checkout' }
+    reads.mockResolvedValue(detail([head, main, remote]))
+    await refresh(() => host.querySelector<HTMLButtonElement>('[data-complete-checkout]')!.click())
+    expect(labels()).toEqual(['HEAD', 'main', 'origin/main'])
+
+    // Fetch updates a remote ref hidden in the row. The selected SHA does not change.
+    page = { ...page, snapshot: 'fetch' }
+    reads.mockResolvedValue(detail([head, main]))
+    await refresh(() => useTabs.getState().bump(root))
+    expect(labels()).toEqual(['HEAD', 'main'])
+    const count = reads.mock.calls.length
+    const table = host.querySelector('[role="row"]')!.closest<HTMLElement>('.overflow-auto')!
+    await act(async () => {
+      table.scrollTop = 28
+      table.dispatchEvent(new Event('scroll'))
+    })
+    await refresh(() => button(t('git.graph.refreshLabel')).click())
+    expect(reads).toHaveBeenCalledTimes(count)
+
+    let finish!: (value: GitGraphDetail) => void
+    reads.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    page = { ...page, snapshot: 'pending' }
+    await refresh(() => useTabs.getState().bump(root))
+    const pendingId = reads.mock.calls.at(-1)![1]
+    expect(host.querySelector('[data-copy-graph-labels]')).toBeNull()
+    expect(host.textContent).toContain('merge body')
+    expect(button(t('git.graph.parent')).textContent).toContain('2: cccccccc')
+
+    page = { ...page, head: other.sha, branch: 'topic', snapshot: 'manual' }
+    reads.mockResolvedValue(detail([main, { name: 'v2', kind: 'tag' }]))
+    await refresh(() => button(t('git.graph.refreshLabel')).click())
+    expect(cancel).toHaveBeenCalledWith(pendingId)
+    expect(reads).toHaveBeenLastCalledWith(root, expect.any(String), commit.sha, true)
+    await act(async () => finish(detail([head, main, remote])))
+    expect(labels()).toEqual(['main', 'v2'])
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[data-copy-graph-labels]')!.click(),
+    )
+    expect(copyText).toHaveBeenLastCalledWith('main v2', t('git.graph.copyReferences'))
+    expect(files).toHaveBeenCalledTimes(fileReads)
+    expect(api.gitGraphDiff).toHaveBeenLastCalledWith(
+      root,
+      expect.any(String),
+      commit.sha,
+      commit.parents[1],
+      'merge.txt',
+    )
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    gitGraphNavigation.delete(root)
+    useTabs.setState({ diffEpoch })
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('reports measured column widths and reachable keyboard bounds before and after auto reset', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const widths = [76, 666.125, 90, 180, 200]
+  const observed = new Map<Element, (width: number) => void>()
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      private cells = new Set<Element>()
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(cell: Element) {
+        this.cells.add(cell)
+        observed.set(cell, (width) => {
+          const sizes = [{ inlineSize: width, blockSize: 28 }]
+          this.callback(
+            [
+              {
+                target: cell,
+                borderBoxSize: sizes,
+                contentBoxSize: sizes,
+                devicePixelContentBoxSize: sizes,
+                contentRect: new DOMRect(0, 0, width, 28),
+              },
+            ],
+            this,
+          )
+        })
+      }
+      unobserve(cell: Element) {
+        observed.delete(cell)
+      }
+      disconnect() {
+        this.cells.forEach((cell) => this.unobserve(cell))
+        this.cells.clear()
+      }
+    },
+  )
+  const bounds = vi
+    .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: HTMLElement) {
+      const index =
+        this.getAttribute('role') === 'columnheader'
+          ? [...this.parentElement!.children].indexOf(this)
+          : -1
+      return new DOMRect(0, 0, widths[index] ?? 0, 28)
+    })
+  const root = '/graph-column-widths'
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Graph', isGitRepo: true }],
+    activeRootId: root,
+  })
+  const commits = ['a', 'b'].map((letter) => ({
+    sha: letter.repeat(40),
+    parents: letter === 'a' ? ['b'.repeat(40)] : [],
+    subject: letter,
+    author: 'Author',
+    email: '',
+    time: 1000,
+  }))
+  useGit.setState({ busy: null, statuses: {}, identities: {} })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(api, 'gitGraphDetail').mockResolvedValue({
+    ...commits[0],
+    body: '',
+    authorTime: 1000,
+    labels: [],
+    labelsTruncated: false,
+  })
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  vi.spyOn(api, 'gitGraphPage').mockResolvedValue({
+    commits,
+    refs: [],
+    head: commits[0].sha,
+    branch: 'main',
+    snapshot: 'columns',
+    offset: 0,
+    hasMore: false,
+    branches: [],
+    total: commits.length,
+  })
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
+    await act(async () => vi.waitFor(() => expect(api.gitGraphPage).toHaveResolved()))
+    const header = host.querySelector<HTMLElement>('[data-git-graph-header]')!
+    const handles = [...header.querySelectorAll('[role="separator"]')]
+    const values = (attribute: string) =>
+      handles.map((h) => Number(h.getAttribute('aria-value' + attribute)))
+    const rowTracks = () =>
+      [...host.querySelectorAll<HTMLElement>('[role="row"][aria-selected]')].map(
+        (row) => row.style.gridTemplateColumns,
+      )
+    const checkTracks = (date?: number) => {
+      const tracks = header.style.gridTemplateColumns
+      const expected = date === undefined ? tracks : tracks.replace('26ch', date + 'px')
+      expect(rowTracks()).toEqual([expected, expected])
+    }
+    expect(header.style.gridTemplateColumns).toContain('26ch')
+    checkTracks(widths[4])
+    expect(values('now')).toEqual(widths.slice(0, 4))
+    expect(values('min')).toEqual([48, 160, 64, 100])
+    expect(values('max')).toEqual([1600, 692.125, 170, 270])
+    // Only the flexible Description track grew. No layout reads on the observer path.
+    bounds.mockClear()
+    widths[1] = 720
+    await act(async () => observed.get(header.children[1])!(widths[1]))
+    expect(values('now')[1]).toBe(720)
+    expect(values('max')[1]).toBe(746)
+    // Font and scale changes can affect only Date, including fractional CSS pixels.
+    widths[4] = 207.875
+    await act(async () => observed.get(header.children[4])!(widths[4]))
+    expect(header.style.gridTemplateColumns).toContain('26ch')
+    checkTracks(widths[4])
+    expect(bounds).not.toHaveBeenCalled()
+    await act(async () => {
+      handles[1].dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true, bubbles: true }),
+      )
+    })
+    expect(observed.has(header.children[1])).toBe(false)
+    expect(values('now')).toEqual([76, 746, 64, 180])
+    expect(values('max')[1]).toBe(746)
+    expect(header.style.gridTemplateColumns).toContain('746px 64px')
+    checkTracks()
+    // No false default when the grid is still hidden on reset.
+    widths[1] = 0
+    await act(async () => {
+      handles[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    })
+    expect(header.style.gridTemplateColumns.replaceAll(' ', '')).toContain('minmax(260px,1fr)')
+    expect(handles[1].hasAttribute('aria-valuenow')).toBe(false)
+    checkTracks()
+    widths[1] = 530.5
+    await act(async () => observed.get(header.children[1])!(widths[1]))
+    expect(values('now')).toEqual(widths.slice(0, 4))
+    checkTracks(widths[4])
+    // Auto layout on an ultra-wide window can exceed the *manual* cap.
+    await act(async () => observed.get(header.children[1])!(1900))
+    expect(values('now')[1]).toBe(1900)
+    expect(values('max')[1]).toBe(1900)
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    gitGraphNavigation.delete(root)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   }

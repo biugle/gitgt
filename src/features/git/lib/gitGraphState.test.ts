@@ -7,6 +7,7 @@ import {
   forgetGitGraph,
   prioritizeGitRefs,
   resizeGitGraphColumn,
+  gitGraphColumnBounds,
   gitGraphPaneSize,
   retainGitGraph,
   takeGitGraph,
@@ -247,11 +248,30 @@ it('prioritizes local branches over remotes and all branches over tags', () => {
   const latest = page(200, budget.gitGraphRefs())
   expect(trimGitGraphPages([older, latest])[0].refs).toEqual(older.refs)
 })
-it('resizes neighboring columns without changing the table width and clamps minimums', () => {
+it('resizes Graph independently even when Description has no room to shrink', () => {
+  const { minWidths, maxWidth } = gitGraphColumnBounds
+  for (const description of [minWidths[1], 300, maxWidth]) {
+    const rest = [description, 90, 180, 170]
+    const initial = [120, ...rest]
+    for (const [delta, width] of [
+      [10, 130],
+      [50, 170],
+      [-14.5, 105.5],
+      [-maxWidth, minWidths[0]],
+      [maxWidth, maxWidth],
+    ]) {
+      expect(resizeGitGraphColumn(initial, 0, delta)).toEqual([width, ...rest])
+    }
+    expect(initial).toEqual([120, ...rest])
+  }
+})
+it('resizes neighboring metadata columns without changing the table width and clamps minimums', () => {
   const initial = [120, 300, 90, 180, 170]
   expect(resizeGitGraphColumn(initial, 1, 20)).toEqual([120, 320, 70, 180, 170])
   expect(resizeGitGraphColumn(initial, 1, 500)[2]).toBe(64)
   expect(resizeGitGraphColumn(initial, 1, -500)[1]).toBe(160)
+  expect(resizeGitGraphColumn(initial, 2, 20)).toEqual([120, 300, 110, 160, 170])
+  expect(resizeGitGraphColumn(initial, 3, 20)).toEqual([120, 300, 90, 200, 150])
   expect(resizeGitGraphColumn(initial, 4, 5000)).toBe(initial)
   expect(resizeGitGraphColumn(initial, 1, NaN)).toBe(initial)
 })

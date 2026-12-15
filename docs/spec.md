@@ -80,7 +80,7 @@ macOS Dock 右键菜单使用平铺列表和「已打开」「最近打开」分
 | 网络操作   | Pull、Fetch、Push 的远端、目标、选项、校验与操作后刷新                                      |
 | 历史       | 提交图、筛选、搜索、密度、时间排序、远端来源、父提交与文件预览                              |
 | 改写与恢复 | Cherry-pick、交互式变基、连续提交压缩、重置及当前操作的继续/跳过/终止                       |
-| 暂存记录   | 查看、应用、删除；应用时选择是否保留记录，分别对应 apply/pop                                |
+| 暂存记录   | 查看、应用（保留原记录）、删除（需确认）                                                    |
 | 工作树     | 创建、重新打开、分组、登记修复/清理、普通删除与显式强制删除                                 |
 | 嵌套仓库   | 子模块初始化/更新/同步/移除；子树配置、拉取、推送、拆分和移除                               |
 | Git-flow   | 仓库内配置与 feature/release/hotfix 向导，支持冲突后的恢复流程                              |
@@ -145,11 +145,13 @@ OpenPGP 与 SSH 签名由全局或项目 Git 配置管理。签名设置支持�
 
 点选已加载的提交会立即显示行内元数据，并并行读取提交详情与文件列表。Windows 差异预览将当前和父提交的 blob 大小合并为一次 Git 批量读取；随后再读取受大小与行数限制的补丁。
 
-提交图保持现有 `--date-order` 历史排序，并以 SourceTree 实机排布为主：首次 newest-first 页将当前 HEAD（All/Current）或所选分支 tip（单分支范围）作为基线放在 lane 0，独立旁支向右展开；基线只参与 lane 分配，不单独在首个提交节点上方绘制入线，工作树连接与 continuation 边界仍照常连接。最早优先只反转显示行，沿用相同的 SHA-to-lane 映射。没有基线时按真实提交顺序和父边分配；继续分页恢复上一页的 lane、SHA 和颜色；直接定位中间页时按布局遍历方向读取最多 10,000 条 SHA/parents（输出预算四分之一）并重放 lane/颜色状态，超限回退为 continuation。GitGT 工作树 `*` 行始终置于提交记录首行，显示在 lane 0；在最新优先、未搜索且首屏包含 HEAD 时，以 muted 中性短线起笔，沿承载 HEAD SHA 的基线路径穿过中间行直至 HEAD 节点，HEAD 发出的父路径恢复各自 lane 色。真实额外父边仅在精确命中已有活动 SHA/lane 时，才把被接入父路径原有的稳定 colorLane 叠加到目标 lane，不使用 merge 节点自身的颜色；目标路径底色不变，覆盖从共同的行边界起沿该 SHA 路径连续到真实父节点。连续汇入时按图遍历次序累加，后加入颜色只遮住其汇入点后的共享几何，因此非 HEAD 目标也保持分段正确；HEAD/工作树连接的底层仍为 muted 灰线。覆盖只改变 SVG 叠放，不改变真实拓扑、SHA、lane 分配或原路径颜色。工作树本身不参与提交 lane 分配，不挤动旁支，也不合成提交。第一父路径从节点 lane 延续；额外父路径若已有活动 lane 精确指向目标 SHA，就接入最左侧匹配 lane 并沿用其颜色，否则使用最靠左空 lane，空位不足才新增；不接入指向其他 SHA 的路径。真实节点处理完已汇合路径后，将仍活动的 lane 按原顺序压紧，移除内部空隙。活动路径只在该行内以一段贝塞尔曲线向左换道，已有 lane 被复用时沿用原路径颜色；下一行恢复等距直线。仅当额外父边目标 SHA 与活动 lane 完全相同时才复用该线，其他路径不提前合并。新路径复用最靠左空位，只裁掉尾部空列，因此图宽随并行历史而不是历史深度增长。分支和标签附着于 SHA，不产生额外 lane；已存在的重复 SHA lane 保留至真实父节点；merge 的额外父边可复用最左侧指向同 SHA 的活动 lane，避免重复开道。直线为主；真实换道只在当前行内用一段端点切线竖直的贝塞尔曲线，避免为了转弯添加多余拐点。同一处汇入的曲线统一使用 0.38/0.62 纵向控制点比例，不按来源 lane 单独错位；每条路径的 lane、颜色和真实节点目标保持独立，必要时允许局部重叠，不移动节点或扩宽图列。路径颜色沿各自父边稳定，分页保留压紧后的 lane 顺序和重复父路径。完整绘制、配色、筛选和引用优先级规则见[提交图规范](git-graph.md)。
+提交图保持现有 `--date-order` 历史排序，并以 SourceTree 实机排布为主：首次 newest-first 页将当前 HEAD（All/Current）或所选分支 tip（单分支范围）作为基线放在 lane 0，独立旁支向右展开；基线只参与 lane 分配，不单独在首个提交节点上方绘制入线，工作树连接与 continuation 边界仍照常连接。最早优先只反转显示行，沿用相同的 SHA-to-lane 映射。没有基线时按真实提交顺序和父边分配；继续分页恢复上一页的 lane、SHA 和颜色；直接定位中间页时按布局遍历方向读取最多 10,000 条 SHA/parents（输出预算四分之一）并重放 lane/颜色状态，超限回退为 continuation。GitGT 工作树 `*` 行始终置于提交记录首行，显示在 lane 0；在最新优先、未搜索且首屏包含 HEAD 时，以 muted 中性短线起笔，沿承载 HEAD SHA 的基线路径穿过中间行直至 HEAD 节点，HEAD 发出的父路径恢复各自 lane 色。真实额外父边仅在精确命中已有活动 SHA/lane 时，才把被接入父路径原有的稳定 colorLane 叠加到目标 lane，不使用 merge 节点自身的颜色；目标路径底色不变，覆盖从共同的行边界起沿该 SHA 路径连续到真实父节点。连续汇入时按图遍历次序累加，后加入颜色只遮住其汇入点后的共享几何，因此非 HEAD 目标也保持分段正确；HEAD/工作树连接的底层仍为 muted 灰线。覆盖只改变 SVG 叠放，不改变真实拓扑、SHA、lane 分配或原路径颜色。工作树本身不参与提交 lane 分配，不挤动旁支，也不合成提交。第一父路径从节点 lane 延续；额外父路径若已有活动 lane 精确指向目标 SHA，就接入最左侧匹配 lane 并沿用其颜色，否则使用最靠左空 lane，空位不足才新增；不接入指向其他 SHA 的路径。真实节点处理完已汇合路径后，将仍活动的 lane 按原顺序压紧，移除内部空隙。活动路径向左换道时保留原路径颜色；不移动的路径始终保持直线。仅当额外父边目标 SHA 与活动 lane 完全相同时才复用该线，其他路径不提前合并。新路径复用最靠左空位，只裁掉尾部空列，因此图宽随并行历史而不是历史深度增长。分支和标签附着于 SHA，不产生额外 lane；已存在的重复 SHA lane 保留至真实父节点；merge 的额外父边可复用最左侧指向同 SHA 的活动 lane，避免重复开道。直线为主；真实换道在每行内用一条路径，真实节点和直线接头保持竖直切线。至少两条路径连续向左压紧或接着向左汇入时，沿共同行边界顺势转弯，不在中间停顿。净空允许时缩短成组横移的转向范围，对齐提交行或半行，以短圆角连接斜直段；不满足时保留原曲线。单条转弯沿用 0.38/0.62 的纵向比例；同一处汇入、分出或压紧分别成组，成组转弯按该组的高度和最大横移量统一调整控制点，不按来源 lane 单独错位；每条路径的 lane、颜色和真实节点目标保持独立，必要时允许局部重叠，不移动节点或扩宽图列。路径颜色沿各自父边稳定，分页保留压紧后的 lane 顺序和重复父路径。完整绘制、配色、筛选和引用优先级规则见[提交图规范](git-graph.md)。
 
 若无搜索的首批结果暂未包含基线 SHA，lane 0 仍作为不可见占位保留排序；只有真实提交或父边接入该 SHA 后才绘制其路径。搜索结果只有命中精确基线 SHA 时才预留 lane 0。
 
-lane 中心从 Graph 列左边 22 CSS px 开始，间距为 11 CSS px；节点、连接线和 Graph 列共用坐标。默认 Graph 列宽按已布局记录中最大的 lane 数计算：`max(76, laneCount × 11 + 31)` CSS px，不得以固定宽度上限裁掉仍活动的路径。活动 lane 在路径结束后回收，因此列宽随最大并行度变化，不随提交总深度累积增长；用户手动调整列宽后仍尊重其选择。路径颜色按 lane 顺序循环使用亮天蓝、亮红、亮翡翠绿、亮紫、明橙、青、芭比粉、亮靛蓝、亮草绿、亮银、紫罗兰和棕褐十二色；路径复用空位时颜色保持不变，超过十二条路径后从首色继续循环。当前主题背景可调整各色明度以保持线条清楚，色相顺序保持稳定。分支/HEAD 徽标使用对应 lane 色，当前分支文字按实际背景选择黑/白；tag 保持中性色，Ahead 和 Behind 继续分别使用主题 success/warning 语义色与各自数量。所有行段在一个 SVG 坐标系内用相同 lane 和边界坐标衔接；图层位于 sticky 列标题下方，横向溢出只在 Graph 列内裁切，不得覆盖 Description。Graph 列继续独立拖宽，不压缩描述列或改变 lane 分配；用户主动缩窄时裁切右侧 lane。未知历史沿用 continuation，不合成提交或固定到伪造基线。
+沿同列第一父连续汇入又同时分出时，符合条件的线束在真实行边界与提交中心之间用短圆角接直线。保持贯穿线的连续方向，不为普通线线交叉增加绕行。详见[提交图规范](git-graph.md)。
+
+lane 中心从 Graph 列左边 22 CSS px 开始，间距为 11 CSS px；节点、连接线和 Graph 列共用坐标。默认 Graph 列宽按已布局记录中最大的 lane 数计算：`max(76, laneCount × 11 + 31)` CSS px，不得以固定宽度上限裁掉仍活动的路径。活动 lane 在路径结束后回收，因此列宽随最大并行度变化，不随提交总深度累积增长；用户手动调整列宽后仍尊重其选择。路径颜色使用二十色循环，前五色是蓝、紫、绿、黄、青；单线默认蓝色。路径复用空位时颜色保持不变，颜色序号超过二十色时从首色继续循环。当前主题背景可调整各色明度以保持线条清楚，色相顺序保持稳定。分支/HEAD 徽标使用对应 lane 色，当前分支文字按实际背景选择黑/白；tag 保持中性色，Ahead 和 Behind 继续分别使用主题 success/warning 语义色与各自数量。所有行段在一个 SVG 坐标系内用相同 lane 和边界坐标衔接；图层位于 sticky 列标题下方，横向溢出只在 Graph 列内裁切，不得覆盖 Description。Graph 列继续独立拖宽，不压缩描述列或改变 lane 分配；用户主动缩窄时裁切右侧 lane。未知历史沿用 continuation，不合成提交或固定到伪造基线。
 
 所有历史定位（首次打开、SHA/ref、分支与侧栏跳转、范围选择及 HEAD 变化）使用同一可取消定位器。先在当前筛选中查目标；若未命中，使用同一个有序筛选候选规划器逐项测试最小变化：清除阻断搜索、显示所需引用类型/来源，再按需放宽历史范围。只有候选查询返回精确目标 SHA 后才采用该筛选状态并定位；目标不存在时不改变筛选。Related 远端筛选按目标 SHA 上已渲染的同名、同类引用判断；已经显示的关联远端分支保持 Related，不因模式值误扩到全部远端。兼容的 local 范围仍包含全部本地分支引用。保留不相关的远端/tag 显示选项和用户明确选择的范围；All/Related/Current 定位当前 Worktree 的 HEAD，单分支范围定位所选分支 tip，搜索阻断时只清除搜索。定位意图持续到目标 SHA 进入图布局并成为选中行后才清除；过期查询不能清除新定位。
 
@@ -210,6 +212,8 @@ Actions 脚本列表、顺序、颜色和触发器保存在应用级单份配置
 每次 Actions 执行结束后，左上角消息区都显示简短结果：成功用绿色、失败用红色、手动停止用黄色。该消息不受「是否显示运行结果」开关影响；开关只控制独立日志弹窗。主功能区 Actions 下拉入口使用统一的确认和执行流程，确认后直接执行，不打开编辑弹窗。
 
 Actions 高级配置默认收起；启用触发器的 Action 默认展开。触发器名称旁的问号提示说明组合唯一规则、保存限制和触发范围。启用的触发器按项目、成功的 `PUSH`/`PULL`/`FETCH` 和本地分支匹配；事件与项目使用多选，分支手动输入并以 `;` 分隔，离开输入框时自动去除每个分支项首尾空格。每个 Action 最多 3 个事件、256 个项目、256 个分支及 8,192 个组合；超过分支或组合限制时显示具体错误并禁止保存/运行，项目选项达到上限后禁用未选项。Actions 配置最多 65,536 UTF-8 字节，超限会阻止保存/运行并拒绝导入。每个已启用的项目/事件/分支组合只能绑定一个 Action。主仓库和 worktree 使用相同项目标识。手动模式按顺序显示非模态提示，默认 10 秒，可配置 1–99 秒；计时从提示显示时开始。点击提示以外区域不会关闭提示，只有超时或显式点击 Run、Cancel 按钮才关闭。提示锚定 Actions 工具栏按钮并显示指向按钮的箭头，位置限制在窗口范围内。自动模式在 Git 空闲后串行执行。触发与结果弹窗队列各最多 16 条；结果队列满时提示用户，脚本仍继续运行。单个 Action 的运行结果开关覆盖全局设置，未单独设置时继承全局值；切换回与当前全局值一致即可恢复继承，不单独显示恢复按钮；触发器与逐脚本设置随 Actions 导入/导出。高级设置在右侧内容区独立滚动，字段、下拉框和开关保持固定尺寸，计数始终靠右显示。
+
+手动删除所选本地标签时，实际启动的原子事务按标签操作记一条历史，失败也保留；执行前取消或因选中项已变化而被拒绝不记。事务输入不写入历史。
 
 命令历史主要记录用户主动执行的 Git 操作与自定义任务；软件刷新界面时产生的静默状态、差异、历史和引用查询，以及后台定时 Fetch 均不计入，用户主动执行的 Fetch 仍会记录。它从 Git 菜单、项目标题菜单及底部入口打开，两个 Git 菜单都把它放在配置项上方并以强调色区分。记录按项目路径隔离，仅保留最近 99 条；命令、标准输出和错误输出有独立字节上限，ANSI 控制序列会移除，常见 URL 凭据和认证头会脱敏。时间遵循全局日期格式并显示日期，悬停显示完整时间；操作类别、命令简写和结果状态在每行摘要中显示，命令、输出及耗时在展开详情中呈现。标题右侧的类型与结果筛选不另占一行，未筛选项使用「全部 / All」。弹窗打开时仅展开最新一条；默认展开模式允许同时展开多条，也可切换到单条或全部展开；每条记录可复制完整时间、操作类别、命令、输出和结果。运行中记录即时更新，异常结束的运行记录显示为中断。执行记录和错误详情共用时间、类别、命令摘要、结果状态和终端输出渲染。另行打开的系统终端中输入的命令不采集，不安装 shell hook 或后台监控。详细存储和资源边界见 [Git 规则](git.md) 与 [性能](performance.md)。
 
@@ -460,6 +464,8 @@ developer's global Git defaults.
 ### Navigation and project-tool corrections
 
 Project/tab/group folder and terminal tools work for inactive logical tabs under their owning window. Title context menus include Hide, Fullscreen, Git-flow, LFS, diagnosis and original-tip recovery through the existing guarded action routes. Reference navigation reveals the requested tag/branch even when its commit is already resident. Filter changes locate the selected commit after rendering, including when it was offscreen; excluded selections fall back to the current or chosen branch tip within the selected range. Refresh/tab restoration preserves the viewport. Windows taskbar assets include exact high-DPI ICO frames without changing logo geometry.
+
+History search preserves the selected commit and keeps the working row aligned with its graph marker until results arrive. Uncommitted Blame jumps reveal the working row in either date order without changing the branch scope.
 
 Title menus also include Stash, Refresh, Continue, Skip, Abort and conflict-resolution children under the existing state guards. Stash application retains the entry everywhere; Pop is removed as a duplicate user-facing action.
 

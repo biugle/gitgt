@@ -246,17 +246,19 @@ export function resizeGitGraphColumn(widths: number[], index: number, delta: num
   const result = widths.map((width, item) =>
     Math.min(limits.maxWidth, Math.max(limits.minWidths[item], width)),
   )
+  // Graph changes the scrollable width; only metadata columns trade space with a neighbor.
+  const shareWidth = index > 0
   const minimum = Math.max(
     limits.minWidths[index] - result[index],
-    index + 1 < result.length ? result[index + 1] - limits.maxWidth : -Infinity,
+    shareWidth ? result[index + 1] - limits.maxWidth : -Infinity,
   )
   const maximum = Math.min(
     limits.maxWidth - result[index],
-    index + 1 < result.length ? result[index + 1] - limits.minWidths[index + 1] : Infinity,
+    shareWidth ? result[index + 1] - limits.minWidths[index + 1] : Infinity,
   )
   const change = Math.min(maximum, Math.max(minimum, delta))
   result[index] += change
-  if (index + 1 < result.length) result[index + 1] -= change
+  if (shareWidth) result[index + 1] -= change
   return result
 }
 export const gitGraphColumnBounds = gitLimits.graphColumns

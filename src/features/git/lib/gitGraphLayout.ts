@@ -41,6 +41,8 @@ const GRAPH_COLUMN_PADDING = 31
 const GRAPH_CURVE_CONTROL_RATIO = 0.38
 
 export function graphLaneX(lane: number) {
+  if (!Number.isInteger(lane) || lane < 0 || lane >= GRAPH_MAX_LANES)
+    throw new RangeError('Invalid graph lane')
   return GRAPH_LANE_CENTER + lane * GRAPH_LANE_WIDTH
 }
 
@@ -102,8 +104,6 @@ function activateGraphLane(path: GraphLaneState) {
   return active
 }
 
-const graphCoordinate = (value: number) => String(Number(value.toFixed(3)))
-
 function addGraphOverlayColor(colorLanes: number[], colorLane: number) {
   return colorLanes.includes(colorLane) ? colorLanes : [...colorLanes, colorLane]
 }
@@ -132,19 +132,261 @@ function nextGraphColorLane(lanes: (GraphLaneState | null)[]) {
   return colorLane
 }
 
-function graphTransitionPath(from: number, to: number, startY: number, endY: number) {
+// Each fan or compaction shares one vertical timebase. This preserves lane
+// order at every height, even when different tracks move different distances.
+function graphBendRatio(edges: GraphEdge[], height: number) {
+  let bends = 0
+  let span = 0
+  for (const edge of edges) {
+    if (edge.from === edge.to) continue
+    bends++
+    span = Math.max(span, Math.abs(edge.to - edge.from))
+  }
+  if (bends < 2) return GRAPH_CURVE_CONTROL_RATIO
+
+  // Keep a soft shoulder (endpoint speed >= 0.66) while opening the middle:
+  // at an eight-lane shift in compact rows this leaves a 2 px normal gap
+  // between centerlines, including the existing 1.5 px stroke.
+  const width = span * GRAPH_LANE_WIDTH
+  return GRAPH_CURVE_CONTROL_RATIO - (0.16 * width) / (height + width)
+}
+
+// Consecutive left shifts are one sweep, not a stop at every row boundary.
+// A lane at the cut identifies a unique continuing track; a parent edge or
+// a change of color is not a continuation, even at the same x coordinate.
+function graphSweep(row: GraphLayoutRow, next: GraphLayoutRow | undefined) {
+  if (!next || row.edges.length < 2) return
+  let moving: Map<number, GraphEdge> | undefined
+  for (const edge of row.edges) {
+    if (edge.fromNode || edge.from <= edge.to || edge.working) continue
+    moving ??= new Map()
+    moving.set(edge.to, edge)
+  }
+  if (!moving || moving.size < 2) return
+  const sweep = new Map<number, number>()
+  for (const edge of [...next.edges, ...next.incomingEdges]) {
+    if (edge.fromNode || edge.working || edge.from <= edge.to) continue
+    const previous = moving.get(edge.from)
+    if (!previous || previous.colorLane !== edge.colorLane) continue
+    // Common leftward speed, in pitches per row. An arrival spans half a row.
+    const pitches = (edge.from - edge.to) * (edge.toNode ? 2 : 1)
+    sweep.set(edge.from, Math.min(previous.from - previous.to, pitches))
+  }
+  return sweep.size >= 2 ? sweep : undefined
+}
+
+// A transfer uses only its own row and at most the next half-row.
+// Only the paint cut moves; lanes stay logical row
+// coordinates so paging, joins, overlays and hit testing use the same layout.
+type GraphTransfer = {
+  targets: Map<number, number>
+  origins?: Map<number, number>
+  align?: boolean
+  radius?: number
+}
+
+const graphFilletRadius = (height: number) => Math.min(2, height * 0.12)
+
+// A node that both receives and emits side edges needs its own half-row on
+// each side. Never borrow a cut from another node, a missing page or a branch.
+function graphMixedCut(row: GraphLayoutRow, next: GraphLayoutRow | undefined) {
+  if (
+    !next ||
+    row.commit.parents[0] !== next.commit.sha ||
+    row.lane !== next.lane ||
+    row.colorLane !== next.colorLane
+  )
+    return false
+  return [row, next].every(
+    (node) =>
+      node.incoming &&
+      !node.incomingWorking &&
+      node.incomingEdges.length >= 2 &&
+      node.edges.some((e) => e.fromNode && e.to !== node.lane) &&
+      // Only the actual dot can obstruct a row-local path. A through line
+      // whose endpoints flank the dot cannot use this direct profile.
+      node.edges.every((e) => e.fromNode || (e.from - node.lane) * (e.to - node.lane) > 0),
+  )
+}
+
+function graphBundleRadius(height: number, lanes: number) {
+  const reach = 1.5 // lane pitches
+  const fit = (height * reach) / (lanes + 2 * reach)
+  return Math.round(Math.min(graphFilletRadius(height), Math.max(0.75, fit)) * 1000) / 1000
+}
+
+function graphMixedRadius(row: GraphLayoutRow, rowHeight: number) {
+  let span = 0
+  for (const edge of row.incomingEdges) span = Math.max(span, edge.from - edge.to)
+  for (const edge of row.edges) span = Math.max(span, Math.abs(edge.to - edge.from))
+  return graphBundleRadius(rowHeight / 2, span)
+}
+
+// In a pair, each vertical segment ends on the same half-row boundary.
+// A single radius gives every ray the same two Y tangencies; limiting
+// r*D/(H-2r) to 1.5 pitches keeps a very wide fan from *looking* staggered.
+// Allow half a stroke of softness on extreme spans, subject to the usual
+// height cap. Use this same clock for matching through paths, so ordered
+// neighbors cannot overtake one another just before the cut.
+function graphJoinRadius(row: GraphLayoutRow, targets: Map<number, number>, rowHeight: number) {
+  let upper = 0
+  let lower = 0
+  for (const edge of row.incomingEdges) upper = Math.max(upper, edge.from - edge.to)
+  for (const [from, to] of targets) lower = Math.max(lower, from - to)
+  const height = rowHeight / 2
+  return Math.min(graphBundleRadius(height, upper), graphBundleRadius(3 * height, lower))
+}
+
+function graphTransfer(
+  row: GraphLayoutRow,
+  next: GraphLayoutRow | undefined,
+  sweeping: boolean,
+  rowHeight: number,
+): GraphTransfer | undefined {
+  if (row.incomingEdges.length < 2 || row.edges.length < 2) return
+  const targets = new Map<number, number>()
+  const moved = new Map<number, GraphEdge>()
+  let span = 0
+  for (const edge of row.edges) {
+    if (edge.from === edge.to) continue
+    if (edge.fromNode || edge.working || edge.to <= row.lane || edge.to > edge.from) return
+    targets.set(edge.from, edge.to)
+    moved.set(edge.to, edge)
+    span = Math.max(span, edge.from - edge.to)
+  }
+  if (targets.size < 2) return
+
+  // Without an empty corridor, finish by the midpoint. A wider transfer
+  // would squeeze the diagonals together; leave its existing path alone.
+  if (!next || next.lane !== row.lane || !next.incoming || next.incomingWorking) {
+    return !sweeping && span <= 3 ? { targets } : undefined
+  }
+
+  const origins = new Map<number, number>()
+  for (const edge of [...next.edges, ...next.incomingEdges]) {
+    if (edge.fromNode) {
+      if (edge.from !== edge.to) return
+      continue
+    }
+    const prior = moved.get(edge.from)
+    if (!prior) {
+      if (edge.from !== edge.to) return
+      continue
+    }
+    if (
+      edge.working ||
+      prior.colorLane !== edge.colorLane ||
+      edge.to > edge.from ||
+      (!edge.toNode && edge.to <= row.lane)
+    )
+      return
+    // A pair of successive compactions needs no intermediate elbow:
+    // continue directly to the survivor's new lane or the real join.
+    targets.set(prior.from, edge.to)
+    origins.set(edge.from, prior.from)
+  }
+  if (origins.size !== targets.size) return
+  // A narrow parallel packet beside a contiguous fan may finish at the
+  // midpoint. Its targets are already the survivor lanes at this cut.
+  if (
+    !next.incomingEdges.length &&
+    span <= 3 &&
+    row.incomingEdges.length === span &&
+    row.incomingEdges.every((edge, i) => edge.from === row.lane + i + 1) &&
+    row.edges.every((edge) => edge.from === edge.to || edge.from - edge.to === span)
+  )
+    return { targets, align: true }
+
+  // On consecutive joins, use the same start line as the first fan but
+  // keep the second join at its real node. Unpaired wide sweeps stay put.
+  const align = sweeping && next.incomingEdges.length >= 2
+  const radius = align ? graphJoinRadius(row, targets, rowHeight) : undefined
+  return { targets, origins, align, radius }
+}
+
+// Each family uses the same normalized progress: a short quadratic fillet,
+// a real straight span, then the reflected fillet. At any scanline the
+// gap is an interpolation of the endpoint gaps, so ordered tracks cannot
+// swap. A fan enters its node before the longer transfer: its remaining
+// x fraction falls faster, so it crosses only lanes that started to its left.
+function graphTransferPath(
+  from: number,
+  to: number,
+  startY: number,
+  endY: number,
+  part: 'start' | 'finish' | 'node' | 'short' | 'fan',
+  align = false,
+  sharedRadius?: number,
+) {
+  const x = graphLaneX(from)
+  const end = graphLaneX(to)
+  const sign = Math.sign(endY - startY)
+  const entering = part === 'finish' || part === 'node'
+  const center = (startY + endY) / 2
+  const begin = part === 'fan' || align ? startY : center
+  const stop = part === 'finish' ? center : endY
+  const rowHeight = Math.abs(endY - startY) * (part === 'node' ? 2 : 1)
+  const h = part === 'short' ? Math.abs(endY - begin) : rowHeight * (align ? 1.5 : 1)
+  const radius = sharedRadius ?? graphFilletRadius(h)
+  const r = sign * radius
+  // Round the shared displacement, not two absolute points on opposite
+  // sides of the cut: half-thousandth ties must not introduce a third bend.
+  const offset = Math.round(((end - x) * radius * 1000) / (h - 2 * radius)) / 1000
+  const point = (x: number, y: number) =>
+    `${Math.round(x * 1000) / 1000} ${Math.round(y * 1000) / 1000}`
+  // A raised pair crosses the bucket cut one row into its shared
+  // 1½-row span. Split the already-rounded straight segment there.
+  const cut = align
+    ? x + offset + ((end - x - 2 * offset) * (rowHeight - 2 * radius)) / (h - 4 * radius)
+    : (x + end) / 2
+  const stem = begin === startY ? '' : ` L ${point(x, begin)}`
+  const lead = entering
+    ? `M ${point(cut, startY)}`
+    : `M ${point(x, startY)}${stem} Q ${point(x, begin + r)} ${point(x + offset, begin + 2 * r)}`
+  if (part === 'start') return `${lead} L ${point(cut, endY)}`
+  const tail = stop === endY ? '' : ` L ${point(end, endY)}`
+  return `${lead} L ${point(end - offset, stop - 2 * r)} Q ${point(end, stop - r)} ${point(end, stop)}${tail}`
+}
+
+function graphTransitionPath(
+  from: number,
+  to: number,
+  startY: number,
+  endY: number,
+  ratio = GRAPH_CURVE_CONTROL_RATIO,
+  startSpeed = 0,
+  endSpeed = 0,
+  radius?: number,
+) {
   const startX = graphLaneX(from)
   const endX = graphLaneX(to)
-  const start = graphCoordinate(startY)
-  const end = graphCoordinate(endY)
-  if (from === to || startY === endY) return `M ${startX} ${start} L ${endX} ${end}`
+  const height = Math.abs(endY - startY)
+  if (
+    from === to ||
+    !height ||
+    (radius && startSpeed === endSpeed && Math.abs(startX - endX - startSpeed * height) < 1e-9)
+  )
+    return `M ${startX} ${startY} L ${endX} ${endY}`
 
-  // Keep the transition close to a straight chord, with vertical tangents where
-  // it leaves and rejoins a lane. Every path in a fan-in uses the same curve.
-  const deltaY = endY - startY
-  const firstControlY = graphCoordinate(startY + deltaY * GRAPH_CURVE_CONTROL_RATIO)
-  const secondControlY = graphCoordinate(startY + deltaY * (1 - GRAPH_CURVE_CONTROL_RATIO))
-  return `M ${startX} ${start} C ${startX} ${firstControlY} ${endX} ${secondControlY} ${endX} ${end}`
+  // Round a single magnitude at serialization. Rounding the two controls
+  // separately can break symmetry by 0.001 px at a half-thousandth tie.
+  const handle = Math.round((radius ?? height * ratio) * 1000)
+  const sign = startY < endY ? 1 : -1
+  const firstControlY = (startY * 1000 + sign * handle) / 1000
+  const secondControlY = (endY * 1000 - sign * handle) / 1000
+  const firstControlX = (startX * 1000 - Math.round(handle * startSpeed)) / 1000
+  const secondControlX = (endX * 1000 + Math.round(handle * endSpeed)) / 1000
+  if (radius) {
+    // The two fillet controls determine the straight line. Trim it by one
+    // handle at each end; the resulting Q-L-Q is tangent even at a moving cut.
+    const offset = Math.round(((secondControlX - firstControlX) * handle) / (height - 2 * radius))
+    const x1 = (Math.round(firstControlX * 1000) + offset) / 1000
+    const x2 = (Math.round(secondControlX * 1000) - offset) / 1000
+    const y1 = (startY * 1000 + sign * 2 * handle) / 1000
+    const y2 = (endY * 1000 - sign * 2 * handle) / 1000
+    return `M ${startX} ${startY} Q ${firstControlX} ${firstControlY} ${x1} ${y1} L ${x2} ${y2} Q ${secondControlX} ${secondControlY} ${endX} ${endY}`
+  }
+  return `M ${startX} ${startY} C ${firstControlX} ${firstControlY} ${secondControlX} ${secondControlY} ${endX} ${endY}`
 }
 
 /** Draws each row's active lanes and node connectors in one graph coordinate space. */
@@ -162,8 +404,45 @@ export function graphRowPathsByRow(
   ascending: boolean,
   rowHeight: number,
 ): GraphLinePath[][] {
+  // Row boundaries and half-row centers are already exact in CSS pixels.
+  if (
+    !Number.isSafeInteger(rowHeight) ||
+    rowHeight < 0 ||
+    !Number.isSafeInteger(rows.length * rowHeight * 1000)
+  )
+    throw new RangeError('Invalid graph height')
   const pathsByRow: GraphLinePath[][] = rows.map(() => [])
+  // An interior cut is not a node. Both sides get the same dx/d|y|, even
+  // when the second piece ends halfway down its row. Keep the middle of
+  // longer runs at one pitch per row rather than accelerating at every cut.
+  const step = ascending ? -1 : 1
+  const sweeps = rows.map((row, i) => graphSweep(row, rows[i + step]))
+  const mixed = rows.map((row, i) => rowHeight >= 2 && graphMixedCut(row, rows[i + step]))
+  // Pair isolated events in history order, never across a missing page or
+  // through another sweep. Longer runs retain their continuous slope.
+  const profiles: (GraphTransfer | undefined)[] = []
+  for (let i = ascending ? rows.length - 1 : 0; i >= 0 && i < rows.length; i += step) {
+    if (rowHeight >= 2 && !profiles[i - step]?.origins && !sweeps[i - 1] && !sweeps[i + 1])
+      profiles[i] = graphTransfer(rows[i], rows[i + step], !!sweeps[i], rowHeight)
+  }
+  const speed = (i: number, lane: number) => {
+    const common = sweeps[i]?.get(lane)
+    if (!rowHeight || !common) return 0
+    if (mixed[i]) {
+      // Both rows use short fillets. A control moves at most half a pitch;
+      // ordered neighboring tracks stay ordered, even at different speeds.
+      return GRAPH_LANE_WIDTH * Math.min(common / rowHeight, 0.5 / graphFilletRadius(rowHeight / 2))
+    }
+    // rho <= 0.38: even the faster handle fits in 0.95 lane. Adjacent
+    // control points cannot switch order; two interior handles fit in 0.76.
+    const pitches = sweeps[i - 1] || sweeps[i + 1] ? 1 : 2.5
+    return (pitches * GRAPH_LANE_WIDTH) / rowHeight
+  }
   for (const [rowIndex, row] of rows.entries()) {
+    const radius =
+      mixed[rowIndex] || mixed[rowIndex - step] ? graphMixedRadius(row, rowHeight) : undefined
+    const departure = profiles[rowIndex]
+    const entry = profiles[rowIndex - step]
     const paths = pathsByRow[rowIndex]
     const topY = rowIndex * rowHeight
     const centerY = topY + graphNodeCenterY(rowHeight)
@@ -207,12 +486,14 @@ export function graphRowPathsByRow(
       continue
     }
 
-    for (const [parentIndex, edge] of row.edges.filter((item) => item.fromNode).entries()) {
+    const parentEdges = row.edges.filter((item) => item.fromNode)
+    const departureRatio = graphBendRatio(parentEdges, rowHeight / 2)
+    for (const [parentIndex, edge] of parentEdges.entries()) {
       paths.push({
         id: `edge:${row.commit.sha}:${parentIndex}`,
         colorLane: edge.colorLane,
         dashed: edge.dashed,
-        d: graphTransitionPath(edge.from, edge.to, centerY, exitY),
+        d: graphTransitionPath(edge.from, edge.to, centerY, exitY, departureRatio, 0, 0, radius),
         minY: Math.min(centerY, exitY),
         maxY: Math.max(centerY, exitY),
         working,
@@ -225,7 +506,11 @@ export function graphRowPathsByRow(
       })
     }
 
-    for (const [edgeIndex, edge] of row.edges.filter((item) => !item.fromNode).entries()) {
+    const throughEdges = row.edges.filter((item) => !item.fromNode)
+    const compactionRatio = graphBendRatio(throughEdges, rowHeight)
+    for (const [edgeIndex, edge] of throughEdges.entries()) {
+      const target = departure?.targets.get(edge.from)
+      const origin = entry?.origins?.get(edge.from)
       const startY = ascending ? bottomY : topY
       const endY = ascending ? topY : bottomY
       pushGraphPathAndOverlays(
@@ -234,7 +519,37 @@ export function graphRowPathsByRow(
           id: `through:${row.commit.sha}:${edge.from}:${edgeIndex}`,
           colorLane: edge.colorLane,
           dashed: edge.dashed,
-          d: graphTransitionPath(edge.from, edge.to, startY, endY),
+          d:
+            target !== undefined
+              ? graphTransferPath(
+                  edge.from,
+                  target,
+                  startY,
+                  endY,
+                  departure?.origins ? 'start' : 'short',
+                  departure?.align,
+                  departure?.radius,
+                )
+              : origin !== undefined
+                ? graphTransferPath(
+                    origin,
+                    edge.to,
+                    startY,
+                    endY,
+                    'finish',
+                    entry?.align,
+                    entry?.radius,
+                  )
+                : graphTransitionPath(
+                    edge.from,
+                    edge.to,
+                    startY,
+                    endY,
+                    compactionRatio,
+                    speed(rowIndex - step, edge.from),
+                    speed(rowIndex, edge.to),
+                    radius,
+                  ),
           minY: Math.min(startY, endY),
           maxY: Math.max(startY, endY),
           working: edge.working ?? false,
@@ -268,14 +583,46 @@ export function graphRowPathsByRow(
       )
     }
 
+    const arrivalRatio = graphBendRatio(row.incomingEdges, rowHeight / 2)
     for (const edge of row.incomingEdges) {
+      const origin = entry?.origins?.get(edge.from)
       pushGraphPathAndOverlays(
         paths,
         {
           id: `incoming:${row.commit.sha}:${edge.from}`,
           colorLane: edge.colorLane,
           dashed: edge.dashed,
-          d: graphTransitionPath(edge.from, edge.to, entryY, centerY),
+          d:
+            origin !== undefined
+              ? graphTransferPath(
+                  origin,
+                  edge.to,
+                  entryY,
+                  centerY,
+                  'node',
+                  entry?.align,
+                  entry?.radius,
+                )
+              : departure
+                ? graphTransferPath(
+                    edge.from,
+                    edge.to,
+                    entryY,
+                    centerY,
+                    'fan',
+                    false,
+                    departure.radius,
+                  )
+                : graphTransitionPath(
+                    edge.from,
+                    edge.to,
+                    entryY,
+                    centerY,
+                    arrivalRatio,
+                    speed(rowIndex - step, edge.from),
+                    0,
+                    radius,
+                  ),
           minY: Math.min(entryY, centerY),
           maxY: Math.max(entryY, centerY),
           working: false,
@@ -337,6 +684,7 @@ export function layoutGitGraphWithState(
   initialLanes: GraphLaneSlots = [],
   baselineSha = '',
   initialTruncated = false,
+  projection: 'rows' | 'lanes' = 'rows',
 ): GraphLayoutState {
   const workingCommit = commits.find((commit) => commit.sha === '*')
   const history = commits.filter((commit) => commit.sha !== '*')
@@ -376,6 +724,7 @@ export function layoutGitGraphWithState(
       // Preserve existing paths through this row. Reusing an occupied lane for
       // an unrelated commit would invent ancestry, so omit its node and edges.
       truncated = true
+      if (projection === 'lanes') continue
       const edges: GraphEdge[] = before.flatMap((path, from) =>
         path && !path.reserved
           ? [
@@ -487,6 +836,10 @@ export function layoutGitGraphWithState(
     // remaining tracks in order. The lane map becomes a short row-local curve
     // for any surviving path that moves left into a released column.
     const { lanes: nextLanes, laneMap } = compactGraphLanes(next)
+    lanes = nextLanes.slice(0, GRAPH_MAX_LANES)
+    // Seeds and evicted page prefixes need the same lane transitions, not the
+    // drawable rows and pass-through edges for every commit in the prefix.
+    if (projection === 'lanes') continue
     const parentLanes = rawParentLanes.map((parentLane) =>
       parentLane < 0 ? -1 : (laneMap.get(parentLane) ?? parentLane),
     )
@@ -549,10 +902,9 @@ export function layoutGitGraphWithState(
         1,
       ),
     })
-    lanes = nextLanes.slice(0, GRAPH_MAX_LANES)
   }
   const rows = ascending ? output.reverse() : output
-  if (!workingCommit) return { rows, lanes, truncated }
+  if (!workingCommit || projection === 'lanes') return { rows, lanes, truncated }
 
   const headRow = rows.find((row) => row.commit.sha === workingCommit.parents[0])
   // SourceTree starts the working-tree marker at the leftmost graph lane; the
@@ -566,17 +918,20 @@ export function layoutGitGraphWithState(
         colorLane: headRow?.colorLane ?? 0,
         incoming: false,
         incomingEdges: [],
-        edges: workingCommit.parents[0]
-          ? [
-              {
-                from: lane,
-                to: headRow?.lane ?? lane,
-                colorLane: headRow?.colorLane ?? 0,
-                dashed: false,
-                fromNode: true,
-              },
-            ]
-          : [],
+        // An omitted HEAD uses the overflow sentinel, not a drawable lane.
+        // Keep the marker and the truncation warning, but no phantom route.
+        edges:
+          workingCommit.parents[0] && !headRow?.nodeOmitted
+            ? [
+                {
+                  from: lane,
+                  to: headRow?.lane ?? lane,
+                  colorLane: headRow?.colorLane ?? 0,
+                  dashed: false,
+                  fromNode: true,
+                },
+              ]
+            : [],
         width: headRow?.width ?? Math.max(1, ...rows.map((row) => row.width)),
       },
       ...rows,

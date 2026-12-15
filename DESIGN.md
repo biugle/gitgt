@@ -304,6 +304,8 @@ the shared shared branch dialog, opened from the status-bar branch name or all-b
 Every icon-only action has an accessible name and a hover/focus tooltip. Ellipsized text exposes its
 complete text. The delegated tooltip layer loads on first interaction and measures only its current
 target, including disabled controls and modal content; it does not scan, poll or observe the whole page.
+The active tooltip follows live label changes, including the selected History sort order.
+Dismissal preserves the owner's latest title or its removal.
 
 Text fields clear browser-native appearance, margins and shadows. Standard fields use 32px frames,
 compact fields 28px. A focused text field has one accent border; button/checkbox keyboard focus remains
@@ -476,19 +478,26 @@ continuously through intermediate rows to the HEAD node; parent paths leaving HE
 The marker never consumes a commit lane. Preserve the same SHA-to-lane mapping when display order
 reverses. A bounded page restores saved lanes and shows a continuation marker when earlier graph context
 is missing. Each real parent path stays on its lane through intermediate rows and meets the shared
-ancestor only at its actual commit node. Reuse an ended lane for the next path without shifting active
-neighbors; trim empty columns at the right edge so width follows parallel histories. Branch and tag badges
+ancestor only at its actual commit node. As lanes end, compact the surviving tracks left in their
+existing order and colors so width follows parallel histories. Branch and tag badges
 never create lanes. Use 22 CSS px lane origin, 11 CSS px spacing, 1.5 CSS px strokes, 3 CSS px ordinary-node
 radius, 4 CSS px HEAD/working-node radius and the selected row height. Keep straight vertical runs and use
-one short cubic transition with vertical endpoint tangents only for a real lane change. Fan-in curves share
-the same 0.38/0.62 vertical control-point proportions; do not offset curves individually or add lanes to
-improve separation. When space is tight, allow local overlap while keeping every real node endpoint and
-lane color. Draw the muted working route first as an underlay. When a real path joins the tracked HEAD lane,
+one row-bounded path per real lane change. Keep isolated bends and vertical tangents at real nodes.
+When two or more tracks keep moving left together across adjacent rows, continue their motion
+through the shared boundary instead of stopping there. Match the slope on both sides without
+moving the row boundary, adding lanes or staggering individual tracks. Use a single cubic Bézier
+for ordinary turns. For eligible transfers, use a straight diagonal between two short quadratic
+Bézier corners. At fully matched consecutive dense joins, align the turns from vertical at the
+midpoint between adjacent commit rows. Both fans share a radius and still end at their own nodes.
+Split a diagonal at the row boundary without adding a bend or changing the logical lanes. Each
+bundle shares one vertical profile. When space is tight, allow local overlap while keeping every
+real node endpoint and lane color. Draw the muted working route first as an underlay. When a real
+path joins the tracked HEAD lane,
 carry that route's existing color over the remaining muted segments to HEAD; subsequent joins add overlays in
 stable graph order, so each covers earlier colors only on shared geometry. This paint-only layer must not alter
-SHA, parent edges, lane allocation or route colors. The twelve lane colors follow the requested red, sky,
-jade, purple, orange, cyan, pink, indigo, grass, silver, violet and brown order, adapted to the active
-theme; tags stay neutral and ahead/behind retain semantic colors. The history graph's ahead/behind count
+SHA, parent edges, lane allocation or route colors. The twenty-color cycle starts with blue,
+purple, green, yellow and cyan. Adapt the colors to the active theme without changing their order.
+Tags stay neutral and ahead/behind retain semantic colors. The history graph's ahead/behind count
 badges keep their semantic fill without a visible border; other reference badges retain their current
 border treatment. Draw visible rows and boundary segments
 in one SVG, keep it below the sticky opaque header, and clip horizontal overflow to the Graph column.
@@ -500,7 +509,7 @@ Derive graph lanes from baseline and actual commit ancestry only. When several r
 they share its node; one parent can still have multiple independent incoming lanes. Do not join at an
 unrelated stroke or invent commits for history outside the bounded result.
 
-Branch row context menus share one set of single-branch actions, including Jump to; bulk deletion stays in the dedicated section/header action and never appears on an individual branch. A selected stash context menu contains only Apply and Delete for that entry; Apply previous and Clear all stay with list-level controls. Remote branch rename emphasizes the editable name with light danger-red text and a subtle red border, while local branch rename fields retain the standard input style. Command history keeps the newest 50 records first and expands only the newest row when opened. Each one-line row shows time, operation, shortened command and a distinct success/failure/cancel/abort/other badge; clicking the row toggles its detail, and the adjacent copy icon copies the full record. History, execution details and errors share the same record header and terminal-style output hierarchy.
+Branch row context menus share one set of single-branch actions, including Jump to; bulk deletion stays in the dedicated section/header action and never appears on an individual branch. A selected stash context menu contains only Apply and Delete for that entry; Apply previous and Clear all stay with list-level controls. Remote branch rename emphasizes the editable name with light danger-red text and a subtle red border, while local branch rename fields retain the standard input style. Command history keeps the newest 99 records first and expands only the newest row when opened. Each one-line row shows time, operation, shortened command and a distinct success/failure/cancel/abort/other badge; clicking the row toggles its detail, and the adjacent copy icon copies the full record. History, execution details and errors share the same record header and terminal-style output hierarchy.
 
 Tag sync opens the same bounded preview from either sidebar tag context menu, the project title menu or
 the application Git menu. Change rows distinguish added, updated and locally removed tags. When more

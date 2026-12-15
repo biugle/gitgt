@@ -1,34 +1,34 @@
-export const graphLaneKeys = [
-  'sky-blue',
-  'red',
-  'jade',
-  'purple',
-  'orange',
-  'cyan',
-  'pink',
-  'indigo',
-  'grass',
-  'silver',
-  'violet',
-  'brown',
+// Position in this table is the stable color identity, shared by paths,
+// nodes and branch badges. A gold ink on paper and a bright yellow on
+// charcoal, for example, keep the same hue without clipping the light side.
+const graphLaneTones = [
+  // Key, light surface, dark surface
+  ['blue', '#3583d0', '#5ca9ff'],
+  ['purple', '#8a4cc1', '#ba7fff'],
+  ['green', '#21754a', '#5bca86'],
+  ['yellow', '#b27a03', '#f3c647'],
+  ['cyan', '#21879c', '#52d1e9'],
+  ['pink', '#bf5186', '#eb86b4'],
+  ['olive', '#83862a', '#d1d75c'],
+  ['indigo', '#5360a8', '#8998ff'],
+  ['brown', '#865a2e', '#d29a60'],
+  ['berry', '#974580', '#e872c7'],
+  ['mint', '#539178', '#89e8c6'],
+  ['peach', '#a9432a', '#ffa28b'],
+  ['sky-blue', '#2a6897', '#91cff8'],
+  ['grass', '#4b7517', '#90cb5b'],
+  ['violet', '#8f60a5', '#b592c8'],
+  ['orange', '#cb6822', '#ff9d51'],
+  ['jade', '#13706d', '#33c0ae'],
+  ['magenta', '#ae50af', '#ed87ec'],
+  ['silver', '#67727f', '#c5cbd3'],
+  ['red', '#c64a58', '#ff707b'],
 ] as const
+export const graphLaneKeys = graphLaneTones.map(([key]) => key)
 
-export const graphLaneSeedColors = [
-  '#29b6f6',
-  '#ff5252',
-  '#26c6a6',
-  '#e040fb',
-  '#ffb300',
-  '#26c6da',
-  '#ff4f9e',
-  '#7986cb',
-  '#9ccc65',
-  '#eceff1',
-  '#9575cd',
-  '#795548',
-] as const
-
-const graphContrastTarget = 3
+// A small margin above 3:1 covers rounding when the browser blends a row.
+const graphContrastTarget = 3.1
+const actionBlue = '#29b6f6'
 
 type Rgb = [number, number, number]
 
@@ -101,9 +101,9 @@ function colorForLane(
   contrastTarget = graphContrastTarget,
 ): string {
   const seed = parseHex(seedColor) ?? [255, 255, 255]
-  const [hue, saturation, seedLightness] = rgbHsl(seed)
   if (contrastRatio(relativeLuminance(seed), backgroundLuminance) >= contrastTarget)
     return hex(seed)
+  const [hue, saturation, seedLightness] = rgbHsl(seed)
 
   let best:
     { color: string; distance: number; themeDistance: number; lightness: number } | undefined
@@ -127,23 +127,41 @@ function colorForLane(
   return best?.color ?? hex(hslRgb(hue, saturation, preferredLightness))
 }
 
-/** Preserves the requested lane palette while adapting colors to the active theme. */
-export function graphLanePaletteCssVars(background: string, dark: boolean): Record<string, string> {
+type GraphRowColors = { panel: string; fg: string; accent: string; defaultLight: boolean }
+
+// Match the sRGB hover and selected fills in styles.css. Fit the least
+// favorable real surface once when applying a theme, never per graph row.
+function graphSurfaceLuminance(background: Rgb, dark: boolean, row?: GraphRowColors) {
+  const plain = relativeLuminance(background)
+  if (!row) return plain
+  const mix = (base: Rgb, tint: string, weight: number) => {
+    const ink = parseHex(tint) ?? base
+    return relativeLuminance(base.map((c, i) => c + (ink[i] - c) * weight) as Rgb)
+  }
+  const hover = mix(background, row.fg, 0.06)
+  const selected = mix(
+    parseHex(row.panel) ?? background,
+    row.defaultLight ? row.fg : row.accent,
+    row.defaultLight ? 0.08 : 0.18,
+  )
+  return dark ? Math.max(plain, hover, selected) : Math.min(plain, hover, selected)
+}
+
+export function graphLanePaletteCssVars(
+  background: string,
+  dark: boolean,
+  row?: GraphRowColors,
+): Record<string, string> {
   const rgb = parseHex(background) ?? (dark ? [31, 31, 31] : [255, 255, 255])
-  const backgroundLuminance = relativeLuminance(rgb)
+  const surface = graphSurfaceLuminance(rgb, dark, row)
   const preferredLightness = dark ? 0.7 : 0.38
   return {
     ...Object.fromEntries(
-      graphLaneKeys.map((key, index) => [
+      graphLaneTones.map(([key, light, night]) => [
         '--c-graph-' + key,
-        colorForLane(graphLaneSeedColors[index], backgroundLuminance, preferredLightness),
+        colorForLane(dark ? night : light, surface, preferredLightness),
       ]),
     ),
-    '--c-action-blue': colorForLane(
-      graphLaneSeedColors[0],
-      backgroundLuminance,
-      preferredLightness,
-      4.5,
-    ),
+    '--c-action-blue': colorForLane(actionBlue, relativeLuminance(rgb), preferredLightness, 4.5),
   }
 }

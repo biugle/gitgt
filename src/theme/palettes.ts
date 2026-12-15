@@ -89,6 +89,11 @@ export function cssVars(p: Palette): Record<string, string> {
     ...Object.fromEntries(
       Object.entries(keys).map(([key, css]) => [`--c-${css}`, p.ui[key as keyof UiColors]]),
     ),
-    ...graphLanePaletteCssVars(p.ui.bg, p.dark),
+    ...graphLanePaletteCssVars(p.ui.bg, p.dark, {
+      panel: p.ui.panel,
+      fg: p.ui.fg,
+      accent: p.ui.accent,
+      defaultLight: p.id === DEFAULT_THEME,
+    }),
   }
 }
