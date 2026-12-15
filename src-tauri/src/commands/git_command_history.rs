@@ -177,6 +177,35 @@ pub struct CommandRecorder {
     completed: bool,
 }
 
+/// Only the validated caller knows the purpose of a ref transaction. Never
+/// inspect, store, or infer it from stdin (also used by maintenance commands).
+pub(super) enum StreamCommand<'a> {
+    Automatic(&'a mut Command),
+    LocalTagDelete(&'a mut Command),
+}
+
+impl<'a> From<&'a mut Command> for StreamCommand<'a> {
+    fn from(command: &'a mut Command) -> Self {
+        Self::Automatic(command)
+    }
+}
+
+impl<'a> StreamCommand<'a> {
+    fn operation(&self) -> Option<&'static str> {
+        match self {
+            Self::Automatic(command) => command_history_operation(command),
+            Self::LocalTagDelete(_) => (!is_suppressed()).then_some("tag"),
+        }
+    }
+
+    pub(super) fn start(self, root: &str) -> (&'a mut Command, Option<CommandRecorder>) {
+        let operation = self.operation();
+        let (Self::Automatic(command) | Self::LocalTagDelete(command)) = self;
+        let log = operation.and_then(|kind| start_record(root, command_display(command), kind));
+        (command, log)
+    }
+}
+
 pub fn start_command(root: &str, command: &Command) -> Option<CommandRecorder> {
     let operation_type = command_history_operation(command)?;
     start_record(root, command_display(command), operation_type)
@@ -1130,6 +1159,31 @@ mod tests {
             command.args(args.iter().copied());
             assert_eq!(operation_type(&command), expected, "git {:?}", args);
         }
+    }
+
+    #[test]
+    fn only_explicit_local_tag_transactions_count_as_tag_operations() {
+        let mut transaction = Command::new("git");
+        transaction.args(["update-ref", "--stdin"]);
+        assert_eq!(StreamCommand::from(&mut transaction).operation(), None);
+        {
+            let _quiet = suppress();
+            assert_eq!(
+                StreamCommand::LocalTagDelete(&mut transaction).operation(),
+                None
+            );
+        }
+        assert_eq!(
+            StreamCommand::LocalTagDelete(&mut transaction).operation(),
+            Some("tag")
+        );
+        assert_eq!(StreamCommand::from(&mut transaction).operation(), None);
+        let mut cache = Command::new("git");
+        cache.args(["update-ref", "-d", "refs/gitgt/remote-tags/origin/v1"]);
+        assert_eq!(StreamCommand::from(&mut cache).operation(), None);
+        let mut create = Command::new("git");
+        create.args(["tag", "--", "v1", "HEAD"]);
+        assert_eq!(StreamCommand::from(&mut create).operation(), Some("tag"));
     }
 
     #[test]

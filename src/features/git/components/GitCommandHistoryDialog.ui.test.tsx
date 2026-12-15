@@ -133,6 +133,43 @@ it('opens the newest command, allows multiple rows, selects a single-row mode, a
   }
 })
 
+it('marks only explicit local tag transactions dangerous and preserves the real command', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const command = "git -C '/repo with spaces' -c color.ui=false update-ref --stdin"
+  vi.spyOn(api, 'gitCommandHistory').mockResolvedValue([
+    record('delete', 5, command, 'tag'),
+    record('action', 4, command, 'action'),
+    record('plain', 3, 'git update-ref refs/tags/v1 HEAD', 'tag'),
+    record('create', 2, 'git tag v1', 'tag'),
+    record('internal', 1, command, ''),
+  ])
+
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () =>
+      renderer.render(<GitCommandHistoryDialog root="/history-tags" onClose={() => {}} />),
+    )
+    const header = (id: string) =>
+      host.querySelector(`[data-command-record-id="${id}"] [data-command-record-header]`)
+    expect(header('delete')?.textContent).toContain('git update-ref --stdin')
+    expect(
+      header('delete')?.querySelector('[title="tag"]')?.classList.contains('text-danger'),
+    ).toBe(true)
+    for (const id of ['action', 'plain', 'create']) {
+      expect(header(id)).not.toBeNull()
+      expect(header(id)?.querySelector('.text-danger')).toBeNull()
+    }
+    expect(header('internal')).toBeNull()
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('ignores a manual history refresh that finishes after the dialog switches projects', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   applyLocale('en')

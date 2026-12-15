@@ -889,7 +889,7 @@ pub(super) fn delete_tags(root: &str, tags: &[GitTag], delete_remote: bool) -> A
     let mut command = git::git_cmd(root);
     command.args(&args);
     run_command_timeout(
-        &mut command,
+        super::git_command_history::StreamCommand::LocalTagDelete(&mut command),
         root,
         &args,
         64 * 1024,

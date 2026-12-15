@@ -1,6 +1,7 @@
 //! Bounded, cancellable Git history reads. No repository index or background history cache.
 use super::git;
 use super::git::git_cmd;
+use super::git_command_history::StreamCommand;
 use crate::{
     error::{AppError, AppResult},
     state::AppState,
@@ -224,8 +225,8 @@ fn kill_group(child: &mut std::process::Child) {
     let _ = child.kill();
 }
 /// Reader closures retain only their page; cancellation always kills and joins every pipe reader.
-pub(super) fn stream<T: Send + 'static>(
-    command: &mut Command,
+pub(super) fn stream<'a, T: Send + 'static>(
+    command: impl Into<StreamCommand<'a>>,
     root: &str,
     args: &[String],
     cancel: Option<&AtomicBool>,
@@ -234,7 +235,7 @@ pub(super) fn stream<T: Send + 'static>(
     enough: Arc<AtomicBool>,
     reader: impl FnOnce(CaptureReader) -> std::io::Result<T> + Send + 'static,
 ) -> AppResult<T> {
-    let mut command_log = super::git_command_history::start_command(root, command);
+    let (command, mut command_log) = command.into().start(root);
     if let Err(error) = super::git_transport::prepare(command, root, args, cancel) {
         if let Some(log) = command_log.take() {
             log.fail(error.to_string());
@@ -411,8 +412,8 @@ pub(super) fn hash_output(root: &str, args: &[String]) -> AppResult<[u8; 32]> {
         },
     )
 }
-pub(super) fn run_command_timeout(
-    command: &mut Command,
+pub(super) fn run_command_timeout<'a>(
+    command: impl Into<StreamCommand<'a>>,
     root: &str,
     args: &[String],
     cap: usize,

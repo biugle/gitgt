@@ -246,6 +246,7 @@ export function operationTone(
     ['reset', 'clean', 'restore', 'rebase'].includes(subcommand) ||
     (subcommand === 'branch' && hasAny('-d', '-D', '--delete', '-f', '--force')) ||
     (subcommand === 'tag' && hasAny('-d', '--delete', '-f', '--force')) ||
+    (record.operationType === 'tag' && subcommand === 'update-ref' && hasAny('--stdin')) ||
     (subcommand === 'push' && hasAny('-f', '--force', '--force-with-lease', '--delete')) ||
     (subcommand === 'stash' && ['drop', 'clear', 'pop'].includes(action ?? '')) ||
     (subcommand === 'worktree' && ['remove', 'prune'].includes(action ?? '')) ||
