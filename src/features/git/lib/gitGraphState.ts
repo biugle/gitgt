@@ -1,6 +1,6 @@
 import gitLimits from './gitUiLimits.json'
 import { budget } from './memoryBudget'
-import type { GitGraphPage, GitGraphQuery } from './ipc'
+import type { GitGraphPage, GitGraphQuery, GitGraphRef } from './ipc'
 export type GitGraphNavigation = {
   scope: GitGraphQuery['scope']
   branch: string
@@ -115,23 +115,35 @@ export function gitJumpFilterCandidates(
   return candidates
 }
 export const gitGraphJumpRefs = new Map<string, GitJumpRef>()
-/** A visible commit does not prove that its requested reference is visible. */
+type GitJumpRenderedRef = Pick<GitGraphRef, 'name' | 'kind' | 'sha'>
+/** A visible commit does not prove that its requested reference badge is rendered. */
 export function gitJumpReferenceAllowed(
   filters: GitJumpFilters & { currentBranch: string },
   ref: GitJumpRef,
+  targetSha: string,
+  renderedRefs: readonly GitJumpRenderedRef[] = [],
 ) {
   const sourceMatches = !filters.remoteSource || ref.name.startsWith(`${filters.remoteSource}/`)
+  const referenceIsRenderedAtTarget = renderedRefs.some(
+    (rendered) =>
+      rendered.name === ref.name && rendered.kind === ref.kind && rendered.sha === targetSha,
+  )
   switch (ref.kind) {
     case 'local':
       return (
         filters.scope === 'all' ||
+        filters.scope === 'local' ||
         (filters.scope === 'current' && filters.currentBranch === ref.name) ||
         (filters.scope === 'branch' && filters.branch === ref.name)
       )
     case 'tag':
       return filters.tagMode !== 'none'
     case 'remote':
-      return filters.remoteMode === 'all' && sourceMatches
+      return (
+        sourceMatches &&
+        (filters.remoteMode === 'all' ||
+          (filters.remoteMode === 'local' && referenceIsRenderedAtTarget))
+      )
     case 'remote-tag':
       return filters.tagMode === 'all' && sourceMatches
   }

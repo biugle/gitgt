@@ -571,6 +571,34 @@ mod tests {
         assert!(load(&path).is_err());
         fs::remove_dir_all(dir).unwrap();
     }
+
+    #[test]
+    fn bounded_preferences_reject_adversarial_raw_value_nesting() {
+        let mut nested = "1".to_owned();
+        let mut payload = String::new();
+        for _ in 0..256 {
+            let text = format!("{}{}{}", "[".repeat(120), nested, "]".repeat(120))
+                .replace('\\', "\\u005c")
+                .replace('"', "\\u0022");
+            let candidate = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+            if candidate.len() as u64 > max_bytes() {
+                break;
+            }
+            payload = candidate.clone();
+            nested = candidate;
+        }
+        assert!(!payload.is_empty());
+        assert!(payload.len() as u64 <= max_bytes());
+
+        let dir = std::env::temp_dir().join(format!("gitgt-json-depth-{}", std::process::id()));
+        let path = dir.join("preferences.json");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&path, payload).unwrap();
+        let result = load(&path);
+        fs::remove_dir_all(dir).unwrap();
+        assert!(result.is_err());
+    }
 }
 
 #[tauri::command(async)]

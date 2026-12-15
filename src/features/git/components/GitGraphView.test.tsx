@@ -1293,6 +1293,7 @@ it('keeps Worktree filters and branch location coherent after either date sort',
   ]
   const [featureBTip, featureATip, mainTipCommit, sharedBase] = commits
   const mainTip = mainTipCommit.sha
+  const relatedRemote = { name: 'origin/feature-a', kind: 'remote' as const, sha: featureATip.sha }
   const page = (
     name: string,
     pageCommits: GitGraphPage['commits'],
@@ -1306,12 +1307,13 @@ it('keeps Worktree filters and branch location coherent after either date sort',
     offset: 0,
     hasMore: false,
     branches: ['feature-a', 'feature-b', 'main'],
+    sources: ['origin'],
     total: pageCommits.length,
   })
   const featureA = page(
     'feature-a',
     [commits[1], commits[3], commits[4]],
-    [{ name: 'feature-a', kind: 'local', sha: featureATip.sha }],
+    [{ name: 'feature-a', kind: 'local', sha: featureATip.sha }, relatedRemote],
   )
   const featureB = page(
     'feature-b',
@@ -1322,6 +1324,7 @@ it('keeps Worktree filters and branch location coherent after either date sort',
     { name: 'feature-a', kind: 'local', sha: featureATip.sha },
     { name: 'feature-b', kind: 'local', sha: featureBTip.sha },
     { name: 'main', kind: 'local', sha: mainTip },
+    relatedRemote,
   ])
   gitGraphNavigation.delete(root)
   gitGraphNavigation.set(root, {
@@ -1539,6 +1542,18 @@ it('keeps Worktree filters and branch location coherent after either date sort',
         ),
       )
     }
+    const jumpToRenderedRelatedRemote = async () => {
+      const previousReads = locate.mock.calls.length
+      await act(async () =>
+        jumpToGitCommit(root, featureATip.sha, false, { name: relatedRemote.name, kind: 'remote' }),
+      )
+      await act(async () =>
+        vi.waitFor(() => expect(selectedSubject()).toContain(featureATip.subject)),
+      )
+      expect(locate.mock.calls.slice(previousReads)).toHaveLength(0)
+      expect(host.textContent).toContain(relatedRemote.name)
+      expect(useSettings.getState().gitRepositoryViews[root]?.remoteMode).toBe('local')
+    }
     const locateCurrentScopeHead = async () => {
       const button = host.querySelector<HTMLButtonElement>(
         `button[aria-label="${t('git.graph.locateCurrent')}"]`,
@@ -1630,6 +1645,7 @@ it('keeps Worktree filters and branch location coherent after either date sort',
     await chooseBranch('feature-a')
     await chooseHeadScope('all')
     await chooseHeadScope('related')
+    await jumpToRenderedRelatedRemote()
     await chooseBranch('feature-a')
     await jumpToMainFromFilteredBranch()
     await filterOutSelectedTip()
@@ -1642,6 +1658,7 @@ it('keeps Worktree filters and branch location coherent after either date sort',
     await chooseBranch('feature-a')
     await chooseHeadScope('all')
     await chooseHeadScope('related')
+    await jumpToRenderedRelatedRemote()
     await chooseBranch('feature-a')
     await jumpToMainFromFilteredBranch()
     await filterOutSelectedTip()

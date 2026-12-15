@@ -776,6 +776,8 @@ export function GitGraphView({
               currentBranch: metadata?.branch ?? page.branch,
             },
             jumpRef,
+            fallbackTarget,
+            page.refs,
           )
         )
           page = null
@@ -1338,6 +1340,8 @@ export function GitGraphView({
             currentBranch: metadata?.branch ?? '',
           },
           ref,
+          target.sha,
+          pages.flatMap((page) => page.refs),
         )
       if (target.fresh) {
         generation.current++

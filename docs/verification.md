@@ -10,6 +10,34 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-15 related remote reference visibility and dependency audit
+
+`rtk proxy pnpm check:ai` passed: all six project skills passed metadata/link/Codex-copy checks, and
+Knip reported no unused candidates. The focused graph-state and `GitGraphView` suites passed 29/29;
+coverage includes exact remote badge name/kind/SHA matching, the legacy local scope, and Related-mode
+jumps in both date orders. The bounded preference parser regression constructs adversarial RawValue
+nesting within the 128-KiB cap and verifies it fails safely.
+
+`rtk proxy pnpm verify` passed: formatting, i18n (1,144 source entries), both TypeScript projects,
+105 frontend suites / 486 tests, 47 script tests and runtime contracts, Rust formatting/check and 229
+native tests passed (six existing real-history/GnuPG environment tests ignored), plus desktop and
+website builds and budgets. Desktop startup JS/CSS gzip measured 38,480 / 39,936 bytes and total
+runtime JS/CSS 447,234 / 524,288 bytes. Website JS/CSS gzip measured 44,604 / 49,152 bytes and
+screenshots 484,630 / 1,048,576 bytes. Existing large-chunk and website native-config compatibility
+warnings remain under budget.
+
+`rtk proxy pnpm audit --audit-level=moderate` reported no known JavaScript dependency vulnerabilities.
+OSV querybatch scanned 523 Cargo.lock registry crates and found three `serde_json` advisories on
+1.0.154; the lock is now on fixed version 1.0.157, and the post-update scan cleared those findings.
+Seven remaining OSV records are unmaintained notices or the duplicate glib unsoundness advisory; the
+affected glib/GTK and zbus crates are absent from the macOS/Windows release target graphs. The
+`cargo audit` subcommand is not installed in this environment; OSV was used for the Rust lockfile.
+
+`rtk proxy corepack pnpm app:build:dev -- --bundles app` built the current source as GitGT Dev.app
+(8.94 MiB, ad-hoc signed; notarization skipped because Apple signing credentials are unavailable).
+The bundle signature verified and the app was reopened with the `gitgt` repository history visible;
+manual interaction acceptance remains with the user.
+
 ### 2026-12-15 shared history locator and filter recovery
 
 `rtk proxy pnpm verify` passed: formatting, i18n (1,144 source entries), both TypeScript projects,

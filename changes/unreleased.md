@@ -1,17 +1,10 @@
 # Unreleased
 
-- Restore the most recently used open repository tab on startup and explicitly locate the refreshed HEAD after successful Pull.
-- Show directory scan progress, offer import-only or import-and-open, and add project-list shortcuts to the active project title and path.
-- Share a searchable, keyboard-operable project chooser from the tab + menu, project title and Git footer path; add group project submenus with Open all.
-- Add keyboard branch selection, checkout and history location, and keep project choosers open beneath project context menus.
-- Preserve Git's branch order in the sidebar while keeping current-branch and worktree indicators.
-- Route every Pull entry point, including the Pull dialog, through the refreshed-HEAD locator; drain overlapping status/ref reads and land directly on the new row. Also target HEAD on first open in oldest-first mode and honor automatic update downloads after startup and manual checks.
-- Keep project context menus inside the searchable project dialog, remove New group from the project + menu, and add safe group-deletion choices.
-- Compact the searchable project picker, add a top-right close control, and merge group moves against the latest shared workspace to avoid stale-group errors.
-- Add the Blame hover timestamp, compact the project title, keep one clickable project path in the Git footer (41vw maximum) and truncate long top status messages with full hover text.
-- Route every current-HEAD change through the shared post-refresh locator, including Pull, commit, Reset, Cherry-pick, Revert, Checkout, merge/rebase and Git-flow; recover targets excluded by the active search/scope and open oldest-first history at HEAD.
-- Default a repository with no saved history-order preference to oldest-first and open directly on current HEAD; preserve existing per-repository order choices.
-- Disable auto-capitalization and correction for project, group, worktree, branch, tag, remote and Git-flow names so edits preserve the user's exact casing.
-- Make branch-scope choices locate their explicit destination: All/Related/Current go to worktree HEAD, a selected local branch goes to its tip, and search recovery keeps that chosen scope.
-- Route SHA, reference, scope and post-operation history jumps through one cancellable locator and ordered filter-candidate planner; preserve explicit scope and unrelated filters, and apply a relaxation only after finding the exact target.
-- Add Open repository to the native File menu and project-title context menu, both using the searchable project switcher.
+- Restore the most recently used open repository at startup. After Pull and other branch-changing operations, locate the refreshed HEAD; repositories without a saved order open history oldest-first at the current HEAD.
+- Search for repositories from the tab menu, project title, Git footer and File menu. Use keyboard navigation, group submenus, directory scanning, and import-only or import-and-open flows.
+- Improve project groups with safe deletion choices, a compact closeable picker and moves merged against the latest workspace state.
+- Improve branch and history navigation with stable Git branch order, keyboard controls and precise commit/reference jumps across filters and date orders; keep Related filters when the target remote branch is already visible.
+- Preserve typed capitalization for repository, group, worktree, branch, tag, remote and Git-flow names.
+- Add timestamps to Blame hover details, compact the project title, keep one clickable Git footer path, and expose complete long status text on hover.
+- Respect automatic update download preferences at startup and after manual update checks.
+- Update the native JSON parser to a patched release so crafted input cannot trigger known deserialization failures.

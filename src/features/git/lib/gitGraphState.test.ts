@@ -65,6 +65,7 @@ it('clears search without escaping an explicitly selected history scope', () => 
   expect(gitJumpFilterCandidates({ ...current, search: '' }, undefined, true)).toEqual([])
 })
 it('checks whether a ref is excluded by the current history filters', () => {
+  const targetSha = 'd'.repeat(40)
   const view = {
     scope: 'current' as const,
     branch: '',
@@ -74,43 +75,93 @@ it('checks whether a ref is excluded by the current history filters', () => {
     remoteSource: 'origin',
     search: '',
   }
-  expect(gitJumpReferenceAllowed(view, { name: 'v1', kind: 'tag' })).toBe(false)
-  expect(gitJumpReferenceAllowed({ ...view, tagMode: 'local' }, { name: 'v1', kind: 'tag' })).toBe(
-    true,
-  )
-  expect(gitJumpReferenceAllowed(view, { name: 'main', kind: 'local' })).toBe(true)
+  expect(gitJumpReferenceAllowed(view, { name: 'v1', kind: 'tag' }, targetSha)).toBe(false)
   expect(
-    gitJumpReferenceAllowed({ ...view, currentBranch: 'feature' }, { name: 'main', kind: 'local' }),
+    gitJumpReferenceAllowed({ ...view, tagMode: 'local' }, { name: 'v1', kind: 'tag' }, targetSha),
+  ).toBe(true)
+  expect(gitJumpReferenceAllowed(view, { name: 'main', kind: 'local' }, targetSha)).toBe(true)
+  expect(
+    gitJumpReferenceAllowed(
+      { ...view, currentBranch: 'feature' },
+      { name: 'main', kind: 'local' },
+      targetSha,
+    ),
   ).toBe(false)
   expect(
     gitJumpReferenceAllowed(
       { ...view, scope: 'branch', branch: 'main', currentBranch: 'feature' },
       { name: 'main', kind: 'local' },
+      targetSha,
     ),
   ).toBe(true)
-  expect(gitJumpReferenceAllowed(view, { name: 'origin/topic', kind: 'remote' })).toBe(false)
+  expect(gitJumpReferenceAllowed(view, { name: 'origin/topic', kind: 'remote' }, targetSha)).toBe(
+    false,
+  )
   expect(
     gitJumpReferenceAllowed(
       { ...view, remoteMode: 'all' },
       { name: 'origin/topic', kind: 'remote' },
+      targetSha,
     ),
   ).toBe(true)
   expect(
     gitJumpReferenceAllowed(
       { ...view, remoteMode: 'all' },
       { name: 'upstream/topic', kind: 'remote' },
+      targetSha,
     ),
   ).toBe(false)
   expect(
     gitJumpReferenceAllowed(
       { ...view, remoteMode: 'all', remoteSource: '' },
       { name: 'upstream/topic', kind: 'remote' },
+      targetSha,
+    ),
+  ).toBe(true)
+  expect(
+    gitJumpReferenceAllowed(
+      { ...view, scope: 'local' },
+      { name: 'other-local-branch', kind: 'local' },
+      targetSha,
     ),
   ).toBe(true)
   jumpToGitCommit('/intent', 'a'.repeat(40), false, { name: 'v1', kind: 'tag' })
   expect(gitGraphJumpRefs.get('/intent')?.name).toBe('v1')
   forgetGitGraph('/intent')
   expect(gitGraphJumpRefs.has('/intent')).toBe(false)
+})
+
+it('keeps only the exact related remote reference rendered at the target SHA', () => {
+  const targetSha = 'a'.repeat(40)
+  const ref = { name: 'origin/topic', kind: 'remote' as const }
+  const rendered = { ...ref, sha: targetSha }
+  const filters = {
+    scope: 'all' as const,
+    branch: '',
+    currentBranch: 'main',
+    remoteMode: 'local' as const,
+    tagMode: 'none' as const,
+    remoteSource: 'origin',
+    search: '',
+  }
+
+  expect(gitJumpReferenceAllowed(filters, ref, targetSha, [rendered])).toBe(true)
+  expect(
+    gitJumpReferenceAllowed(filters, ref, targetSha, [{ ...rendered, sha: 'b'.repeat(40) }]),
+  ).toBe(false)
+  expect(
+    gitJumpReferenceAllowed(filters, ref, targetSha, [{ ...rendered, name: 'origin/other' }]),
+  ).toBe(false)
+  expect(
+    gitJumpReferenceAllowed(filters, ref, targetSha, [{ ...rendered, kind: 'remote-tag' }]),
+  ).toBe(false)
+  expect(
+    gitJumpReferenceAllowed(filters, ref, targetSha, [{ ...rendered, name: 'upstream/topic' }]),
+  ).toBe(false)
+  expect(
+    gitJumpReferenceAllowed({ ...filters, remoteSource: 'upstream' }, ref, targetSha, [rendered]),
+  ).toBe(false)
+  expect(gitJumpReferenceAllowed({ ...filters, remoteMode: 'all' }, ref, targetSha)).toBe(true)
 })
 
 it('keeps ref fallback candidates minimal and ordered before widening the graph scope', () => {
