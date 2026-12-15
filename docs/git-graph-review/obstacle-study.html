@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none';style-src 'unsafe-inline'"
+  /><title>GitGT · 局部绕行研究</title
+  ><style>
+    body {
+      background: #15191f;
+      color: #f2f5fa;
+      font:
+        16px/1.6 system-ui,
+        sans-serif;
+      margin: 0 auto;
+      max-width: 1000px;
+      padding: 20px;
+    }
+    h1 {
+      font-size: 26px;
+    }
+    h2 {
+      font-size: 19px;
+    }
+    article {
+      margin: 30px 0;
+    }
+    article div {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    section {
+      background: #282c34;
+      border-radius: 16px;
+      padding: 14px;
+    }
+    svg {
+      display: block;
+      width: 100%;
+    }
+    section + section b {
+      color: #9dcbff;
+    }
+    p {
+      color: #bdcbe0;
+      font-size: 15px;
+    }
+    b {
+      display: block;
+      margin-bottom: 12px;
+    }
+    summary {
+      color: #b5d9ff;
+      cursor: pointer;
+    }
+    @media (max-width: 650px) {
+      article div {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+  <body>
+    <h1>GitGT　/　只绕开无关节点</h1>
+    <p>
+      独立几何示意，非当前产品截图。绿线两端是相连的提交，中间的蓝点属于另一条分支。虚圈含节点半径、描边、线宽及
+      2px 可见间距。
+    </p>
+    <article>
+      <h2>穿过圆心</h2>
+      <div>
+        <section>
+          <b>原始</b
+          ><svg viewBox="0 0 242 140" role="img" aria-label="原始 穿过圆心">
+            <path
+              d="M 44.0000 0.0000 L 44.0000 140.0000"
+              fill="none"
+              stroke="#f3c647"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 88.0000 0.0000 L 88.0000 140.0000"
+              fill="none"
+              stroke="#52d1e9"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 176.0000 0.0000 L 176.0000 140.0000"
+              fill="none"
+              stroke="#eb86b4"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 209.0000 0.0000 L 209.0000 140.0000"
+              fill="none"
+              stroke="#91cff8"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 121.0000 0.0000 L 121.0000 140.0000"
+              fill="none"
+              stroke="#5ca9ff"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 220.0000 0.0000 L 220.0000 14.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 22.0000 126.0000 L 22.0000 140.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 220.0000 14.0000 L 22.0000 126.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle cx="220" cy="14" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <circle cx="22" cy="126" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <g stroke-dasharray="1.3 1.4" opacity=".82">
+              <circle cx="121" cy="70" r="7.75" fill="none" stroke="#d7e9fc" stroke-width="0.5" />
+            </g>
+            <circle cx="121" cy="70" r="4" fill="#282c34" stroke="#5ca9ff" stroke-width="2" />
+          </svg>
+        </section>
+        <section>
+          <b>绕行</b
+          ><svg viewBox="0 0 242 140" role="img" aria-label="绕行 穿过圆心">
+            <path
+              d="M 44.0000 0.0000 L 44.0000 140.0000"
+              fill="none"
+              stroke="#f3c647"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 88.0000 0.0000 L 88.0000 140.0000"
+              fill="none"
+              stroke="#52d1e9"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 176.0000 0.0000 L 176.0000 140.0000"
+              fill="none"
+              stroke="#eb86b4"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 209.0000 0.0000 L 209.0000 140.0000"
+              fill="none"
+              stroke="#91cff8"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 121.0000 0.0000 L 121.0000 140.0000"
+              fill="none"
+              stroke="#5ca9ff"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 220.0000 0.0000 L 220.0000 14.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 22.0000 126.0000 L 22.0000 140.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 220.0000 14.0000 L 141.2629 58.5382 C 134.5086 62.3588 131.5749 72.9337 124.8206 76.7543 C 118.0663 80.5749 107.4914 77.6412 100.7371 81.4618 L 22.0000 126.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle cx="220" cy="14" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <circle cx="22" cy="126" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <g stroke-dasharray="1.3 1.4" opacity=".82">
+              <circle cx="121" cy="70" r="7.75" fill="none" stroke="#d7e9fc" stroke-width="0.5" />
+            </g>
+            <circle cx="121" cy="70" r="4" fill="#282c34" stroke="#5ca9ff" stroke-width="2" />
+          </svg>
+        </section>
+      </div>
+    </article>
+    <article>
+      <h2>擦过边缘</h2>
+      <div>
+        <section>
+          <b>原始</b
+          ><svg viewBox="0 0 242 140" role="img" aria-label="原始 擦过边缘">
+            <path
+              d="M 44.0000 0.0000 L 44.0000 140.0000"
+              fill="none"
+              stroke="#f3c647"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 88.0000 0.0000 L 88.0000 140.0000"
+              fill="none"
+              stroke="#52d1e9"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 176.0000 0.0000 L 176.0000 140.0000"
+              fill="none"
+              stroke="#eb86b4"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 209.0000 0.0000 L 209.0000 140.0000"
+              fill="none"
+              stroke="#91cff8"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 110.0000 0.0000 L 110.0000 140.0000"
+              fill="none"
+              stroke="#5ca9ff"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 220.0000 0.0000 L 220.0000 14.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 22.0000 126.0000 L 22.0000 140.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 220.0000 14.0000 L 22.0000 126.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle cx="220" cy="14" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <circle cx="22" cy="126" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <g stroke-dasharray="1.3 1.4" opacity=".82">
+              <circle cx="110" cy="70" r="6.75" fill="none" stroke="#d7e9fc" stroke-width="0.5" />
+            </g>
+            <circle cx="110" cy="70" r="3" fill="#5ca9ff" stroke="#5ca9ff" stroke-width="2" />
+          </svg>
+        </section>
+        <section>
+          <b>绕行</b
+          ><svg viewBox="0 0 242 140" role="img" aria-label="绕行 擦过边缘">
+            <path
+              d="M 44.0000 0.0000 L 44.0000 140.0000"
+              fill="none"
+              stroke="#f3c647"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 88.0000 0.0000 L 88.0000 140.0000"
+              fill="none"
+              stroke="#52d1e9"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 176.0000 0.0000 L 176.0000 140.0000"
+              fill="none"
+              stroke="#eb86b4"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 209.0000 0.0000 L 209.0000 140.0000"
+              fill="none"
+              stroke="#91cff8"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 110.0000 0.0000 L 110.0000 140.0000"
+              fill="none"
+              stroke="#5ca9ff"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 220.0000 0.0000 L 220.0000 14.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 22.0000 126.0000 L 22.0000 140.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 220.0000 14.0000 L 130.3182 64.7291 C 124.4343 68.0574 119.2122 72.5556 113.3283 75.8839 C 107.4444 79.2122 100.8987 81.3705 95.0148 84.6987 L 22.0000 126.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle cx="220" cy="14" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <circle cx="22" cy="126" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <g stroke-dasharray="1.3 1.4" opacity=".82">
+              <circle cx="110" cy="70" r="6.75" fill="none" stroke="#d7e9fc" stroke-width="0.5" />
+            </g>
+            <circle cx="110" cy="70" r="3" fill="#5ca9ff" stroke="#5ca9ff" stroke-width="2" />
+          </svg>
+        </section>
+      </div>
+    </article>
+    <article>
+      <h2>两个独立障碍</h2>
+      <div>
+        <section>
+          <b>原始</b
+          ><svg viewBox="0 0 242 140" role="img" aria-label="原始 两个独立障碍">
+            <path
+              d="M 44.0000 0.0000 L 44.0000 140.0000"
+              fill="none"
+              stroke="#f3c647"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 88.0000 0.0000 L 88.0000 140.0000"
+              fill="none"
+              stroke="#52d1e9"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 176.0000 0.0000 L 176.0000 140.0000"
+              fill="none"
+              stroke="#eb86b4"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 209.0000 0.0000 L 209.0000 140.0000"
+              fill="none"
+              stroke="#91cff8"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 154.0000 0.0000 L 154.0000 140.0000"
+              fill="none"
+              stroke="#5ca9ff"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 66.0000 0.0000 L 66.0000 140.0000"
+              fill="none"
+              stroke="#5ca9ff"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 198.0000 0.0000 L 198.0000 14.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 22.0000 126.0000 L 22.0000 140.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 198.0000 14.0000 L 22.0000 126.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle cx="198" cy="14" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <circle cx="22" cy="126" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <g stroke-dasharray="1.3 1.4" opacity=".82">
+              <circle cx="154" cy="42" r="6.75" fill="none" stroke="#d7e9fc" stroke-width="0.5" />
+            </g>
+            <circle cx="154" cy="42" r="3" fill="#5ca9ff" stroke="#5ca9ff" stroke-width="2" />
+            <g stroke-dasharray="1.3 1.4" opacity=".82">
+              <circle cx="66" cy="98" r="7.75" fill="none" stroke="#d7e9fc" stroke-width="0.5" />
+            </g>
+            <circle cx="66" cy="98" r="4" fill="#282c34" stroke="#5ca9ff" stroke-width="2" />
+          </svg>
+        </section>
+        <section>
+          <b>绕行</b
+          ><svg viewBox="0 0 242 140" role="img" aria-label="绕行 两个独立障碍">
+            <path
+              d="M 44.0000 0.0000 L 44.0000 140.0000"
+              fill="none"
+              stroke="#f3c647"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 88.0000 0.0000 L 88.0000 140.0000"
+              fill="none"
+              stroke="#52d1e9"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 176.0000 0.0000 L 176.0000 140.0000"
+              fill="none"
+              stroke="#eb86b4"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 209.0000 0.0000 L 209.0000 140.0000"
+              fill="none"
+              stroke="#91cff8"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 154.0000 0.0000 L 154.0000 140.0000"
+              fill="none"
+              stroke="#5ca9ff"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 66.0000 0.0000 L 66.0000 140.0000"
+              fill="none"
+              stroke="#5ca9ff"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 198.0000 0.0000 L 198.0000 14.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 22.0000 126.0000 L 22.0000 140.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 198.0000 14.0000 L 171.1095 31.1122 C 165.4063 34.7414 163.3324 44.0739 157.6293 47.7032 C 151.9261 51.3324 142.5937 49.2586 136.8905 52.8878 L 85.6404 85.5015 C 79.0936 89.6677 76.7130 100.3807 70.1662 104.5468 C 63.6193 108.7130 52.9064 106.3323 46.3596 110.4985 L 22.0000 126.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle cx="198" cy="14" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <circle cx="22" cy="126" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <g stroke-dasharray="1.3 1.4" opacity=".82">
+              <circle cx="154" cy="42" r="6.75" fill="none" stroke="#d7e9fc" stroke-width="0.5" />
+            </g>
+            <circle cx="154" cy="42" r="3" fill="#5ca9ff" stroke="#5ca9ff" stroke-width="2" />
+            <g stroke-dasharray="1.3 1.4" opacity=".82">
+              <circle cx="66" cy="98" r="7.75" fill="none" stroke="#d7e9fc" stroke-width="0.5" />
+            </g>
+            <circle cx="66" cy="98" r="4" fill="#282c34" stroke="#5ca9ff" stroke-width="2" />
+          </svg>
+        </section>
+      </div>
+    </article>
+    <article>
+      <h2>原有净空足够</h2>
+      <div>
+        <section>
+          <b>原始</b
+          ><svg viewBox="0 0 242 140" role="img" aria-label="原始 原有净空足够">
+            <path
+              d="M 44.0000 0.0000 L 44.0000 140.0000"
+              fill="none"
+              stroke="#f3c647"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 88.0000 0.0000 L 88.0000 140.0000"
+              fill="none"
+              stroke="#52d1e9"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 176.0000 0.0000 L 176.0000 140.0000"
+              fill="none"
+              stroke="#eb86b4"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 209.0000 0.0000 L 209.0000 140.0000"
+              fill="none"
+              stroke="#91cff8"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 143.0000 0.0000 L 143.0000 140.0000"
+              fill="none"
+              stroke="#5ca9ff"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 220.0000 0.0000 L 220.0000 14.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 22.0000 126.0000 L 22.0000 140.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 220.0000 14.0000 L 22.0000 126.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle cx="220" cy="14" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <circle cx="22" cy="126" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <g stroke-dasharray="1.3 1.4" opacity=".82">
+              <circle cx="143" cy="70" r="7.75" fill="none" stroke="#d7e9fc" stroke-width="0.5" />
+            </g>
+            <circle cx="143" cy="70" r="4" fill="#282c34" stroke="#5ca9ff" stroke-width="2" />
+          </svg>
+        </section>
+        <section>
+          <b>保持原路</b
+          ><svg viewBox="0 0 242 140" role="img" aria-label="保持原路 原有净空足够">
+            <path
+              d="M 44.0000 0.0000 L 44.0000 140.0000"
+              fill="none"
+              stroke="#f3c647"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 88.0000 0.0000 L 88.0000 140.0000"
+              fill="none"
+              stroke="#52d1e9"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 176.0000 0.0000 L 176.0000 140.0000"
+              fill="none"
+              stroke="#eb86b4"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 209.0000 0.0000 L 209.0000 140.0000"
+              fill="none"
+              stroke="#91cff8"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 143.0000 0.0000 L 143.0000 140.0000"
+              fill="none"
+              stroke="#5ca9ff"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 220.0000 0.0000 L 220.0000 14.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 22.0000 126.0000 L 22.0000 140.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M 220.0000 14.0000 L 22.0000 126.0000"
+              fill="none"
+              stroke="#5bca86"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle cx="220" cy="14" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <circle cx="22" cy="126" r="3" fill="#5bca86" stroke="#5bca86" stroke-width="2" />
+            <g stroke-dasharray="1.3 1.4" opacity=".82">
+              <circle cx="143" cy="70" r="7.75" fill="none" stroke="#d7e9fc" stroke-width="0.5" />
+            </g>
+            <circle cx="143" cy="70" r="4" fill="#282c34" stroke="#5ca9ff" stroke-width="2" />
+          </svg>
+        </section>
+      </div>
+    </article>
+    <details>
+      <summary>哪些情况不自动改线？</summary>
+      <p>
+        净空足够就保持原斜线。圆和直线相碰时，在两侧各接一小段三次贝塞尔曲线，入口、出口及中间接头均沿原直线方向。两端不够长、不同障碍的绕行段重叠，或存在相邻车道与裁切冲突时，不能保证局部绕行安全，须重新评估。这份示意只验证孤立障碍，不代表产品中已经发生碰撞，也不尝试替代全局布线。
+      </p>
+    </details>
+  </body>
+</html>

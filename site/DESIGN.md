@@ -161,7 +161,7 @@ interface captures carry the visual character. The desktop system remains in [DE
 Do not introduce a new
 palette, downloaded font, illustration, framework or decorative animation.
 
-The page has one offer, one screenshot section, six compact capability descriptions, downloads,
+The page has one offer, one screenshot section, ten compact capability descriptions, downloads,
 release notes and FAQ. Development and deployment instructions live in README/source documentation.
 
 ## Tokens and ownership
@@ -182,8 +182,9 @@ Website assets and presentation code never enter the native application bundle.
 The sticky header aligns the wordmark, home/download/changelog/FAQ links, GitHub icon/name/Star count before the theme button
 and shared language selector. At 900px and below, navigation occupies a second row and may wrap without hiding
 controls. The GitHub link contains authored SVG geometry, its name and a compact Star count;
-its full count is in the tooltip. Unconfigured repositories omit that link; failed requests show 0
-without disabling navigation. The public repository and requests come from product configuration.
+its full count is in the tooltip. Unconfigured repositories omit that link. An unavailable count
+shows a dash without disabling navigation; only a verified zero displays 0. The public repository
+and requests come from product configuration.
 
 Main content retains the centered 1296px outer measure and 1232px inner alignment. The offer pairs text
 with the platform/download action, then stacks on phones. One screenshot heading and a small pause
