@@ -345,8 +345,23 @@
     font-weight: var(--font-weight-medium);
   }
   .titlebar-page {
+    min-width: 0;
     color: var(--c-muted);
     font-size: var(--text-xs);
+  }
+  .titlebar-page.project-switch {
+    flex: 0 1 auto;
+    max-width: min(20vw, 180px);
+    padding: 3px 6px;
+    overflow: hidden;
+    border-radius: var(--r-control);
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .titlebar-page.project-switch:hover {
+    color: var(--c-fg);
+    background: var(--c-hover-soft);
   }
   .titlebar-actions {
     display: flex;
@@ -598,6 +613,7 @@
     animation: title-heart 0.7s ease-out both;
   }
   .operation-title {
+    flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -665,6 +681,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
   }
   .version-entry[data-heart='true']::after {
     content: '♥';

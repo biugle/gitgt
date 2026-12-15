@@ -90,11 +90,34 @@ updates separate so ordinary tab sorting never calls the move-to-group action. G
 left before Move left/Move right. Project tab menus place Move left/Move right directly below Pin to
 left; those actions stay within the current group and pinned/unpinned strip.
 
+The project-tab + menu starts with Open repository and omits New group; group creation stays on the
+group row and existing welcome entry. The project action, active project title and Git footer path open one
+searchable known-project chooser. Keep Up/Down selection and Enter-to-open available while search
+retains focus. Keep chooser rows compact and provide a close icon in the title row's upper-right corner.
+Context menus opened from a project row stay inside the chooser's modal surface so the chooser remains
+visible. A group context menu places an Open repository submenu above Open project
+folder, with Open all first and that group's known projects below it. Open all proceeds in recent order
+and reports when the workspace tab limit prevents opening the remainder.
+
 Welcome places repository creation/opening, recent repositories and project groups in the workspace.
 Settings use a compact left navigation and a scrolling content column. Appearance presents mode pills,
 day/night palette slots, grouped swatch choices and distinct code/UI typography previews. Controls
 retain their focused target when settings redraw after a change. The workspace menu is anchored to its
 trigger as a nonmodal popover and closes on dismissal without blocking unrelated controls.
+
+On a repository page, the title bar shows the active project tab name as a compact project-list
+trigger capped at 20vw/180px. The Git workspace footer exposes its path as a second trigger to the same searchable
+list and caps its width at 41vw; the application status bar does not repeat the path. Both truncate long values and expose their full text through the shared
+tooltip layer while leaving the operation status line room. Long top status messages truncate inside
+their flex slot and retain the complete text in the hover tooltip. Directory scanning places its
+selected path in that status line only while the scan is running. The
+confirmation offers Import and Import and open; the latter imports every selected record with its
+chosen group and opens only the last selected project.
+
+Deleting a non-default group defaults to moving its projects to Default. Turning that option off
+reveals an unchecked red folder-deletion option; leaving it unchecked removes project records only.
+Folder deletion closes and releases open tabs first, applies the same path and worktree protections as
+single-project deletion, stops on the first failure and reports the completed count and failing path.
 
 On macOS, the Dock context menu is a flat list with Opened and Recently opened section headers. Show
 open project tabs first, then up to ten newest recent projects that are not already open. Keep each
@@ -137,6 +160,10 @@ exposes its current page; switches expose their name and checked state. The shar
 preserves native values, keyboard choice/cancel, disabled state and focus restoration. Destructive
 worktree operations describe their consequences and require a separate confirmation. Still-open,
 locked and stale worktrees refuse deletion with recovery information.
+
+Blame-row hover details put the commit's local date/time on the first line in the accent color, followed
+by SHA, author and summary. Shared hover tooltips preserve this emphasized leading line without rendering
+repository-provided text as markup.
 
 Control feedback remains brief. Both OS and application reduced-motion settings remove unnecessary
 transitions without changing state. Date-order replacements show a loading status immediately, then
@@ -409,7 +436,7 @@ Tag +N uses a faint dashed neutral border in normal and hover states; branch +N 
 Footer adds Tags and Stashes icon shortcuts after branch sync, opening the same sidebar browsers. A Copy project path icon follows the displayed root. Project tab menus include Copy project path, Open project folder and Open terminal, using explicit OS tools for the authorized project.
 
 The footer path and Copy button form a right-aligned group with a 4px gap and a 4px trailing inset.
-Long paths truncate with complete tooltips and remain selectable. About and the footer display
+The path opens the shared project list; long paths truncate at 41vw with complete tooltips and remain selectable. About and the footer display
 synchronized download progress; after verification both expose the same primary Install update
 button. Progress is noninteractive and remains visible through page changes.
 
@@ -439,5 +466,8 @@ remaining local branches, and finally remote branches. The sidebar keeps Git's r
 branches. Its current-branch emphasis remains, and a small yellow Git-branch icon marks worktree-used
 branches in the sidebar and Branch search popup without changing their actions. The current project branch name uses the primary
 foreground and semibold text in the All branches dialog, Branch search popup and Push dialog.
+Branch search and management results support Up/Down movement, Enter checkout and Right-arrow history
+location. A context menu opened inside a modal stays nested above its parent; dismissing that menu
+returns to the still-open modal.
 Destructive branch/tag actions and list-level choices use danger-colored text; cleanup uses red menu/control text and one explicit preview
 confirmation; unmerged branch inclusion is a separate choice.

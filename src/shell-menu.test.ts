@@ -8,6 +8,7 @@ it('closes a native menu when a click lands on its backdrop element', () => {
   renderMenu(
     {
       current: () => dialog,
+      mount: () => undefined,
       parent: () => false,
       register: (node, cleanup) => {
         dialog = node
@@ -37,6 +38,7 @@ it('updates an open action in place when its owner becomes ready and disposes th
   renderMenu(
     {
       current: () => dialog,
+      mount: () => undefined,
       parent: () => false,
       register: (node, cleanup) => {
         dialog = node

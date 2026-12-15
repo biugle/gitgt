@@ -5,16 +5,28 @@
     max-height: 50vh;
     overflow: auto;
   }
+  .all-repositories-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .all-repositories-heading h2 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
   .all-repositories button {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
-    padding: 8px;
+    padding: 6px 8px;
     border-radius: var(--r-row);
     text-align: left;
   }
-  .all-repositories button:hover {
+  .all-repositories button:hover,
+  .all-repositories button[data-active='true'] {
     background: var(--c-hover);
   }
   .all-repositories button > span {

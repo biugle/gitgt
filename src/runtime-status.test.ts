@@ -162,3 +162,19 @@ it('renders escaped notices only in the title and expires all kinds except expli
   controller.abort()
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it('keeps long top-bar status messages truncated while exposing their full text on hover', () => {
+  vi.useFakeTimers()
+  const root = document.createElement('div'),
+    controller = new AbortController()
+  root.innerHTML = '<span class="operation-title"></span>'
+  document.body.append(root)
+  installRuntimeStatus(controller.signal, root)
+  const message = '正在扫描目录 ' + '/projects/'.repeat(80)
+  notify(message, 'loading')
+  const title = root.querySelector<HTMLElement>('.operation-title')!
+  expect(title.textContent).toBe(message)
+  expect(title.title).toBe(message)
+  controller.abort()
+  expect(vi.getTimerCount()).toBe(0)
+})

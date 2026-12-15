@@ -57,6 +57,7 @@ export type GitWorkspaceOptions = {
   locale?: string
   onWorktree: (anchor?: HTMLElement) => void
   onSettings: () => void
+  onOpenRepositoryList?: () => void
   onError?: (error: unknown) => void
 }
 const GitCleanupDialog = lazy(() => import('./components/GitCleanupDialog'))
@@ -105,6 +106,7 @@ export function GitWorkspace({
   isWorktree = false,
   onWorktree,
   onSettings,
+  onOpenRepositoryList,
 }: GitWorkspaceOptions) {
   const savedSidebar = sidebarNavigation.get(root)
   const sidebarScroll = useRef<HTMLDivElement>(null)
@@ -1416,15 +1418,17 @@ export function GitWorkspace({
           <Icon name="git-stash" size={12} />
         </button>
         <div className="ml-auto flex min-w-0 items-center gap-1">
-          <span
-            className="min-w-0 cursor-text select-text truncate text-right"
+          <button
+            type="button"
+            data-project-path
+            aria-label={root}
+            data-tip={root}
+            className="min-w-0 max-w-[41vw] shrink cursor-pointer select-text truncate text-right text-xs text-muted hover:text-fg"
             title={root}
-            onDoubleClick={() =>
-              void api.projectOpenDirectory(root).catch((error) => reportGitError(error, root))
-            }
+            onClick={onOpenRepositoryList}
           >
             {root}
-          </span>
+          </button>
           <button
             aria-label={t('git.copyProjectPath')}
             data-tip={t('git.copyProjectPath')}

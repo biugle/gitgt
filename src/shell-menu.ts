@@ -15,6 +15,7 @@ export type ShellMenuItem = {
 }
 type Host = {
   current: () => HTMLDialogElement | undefined
+  mount: () => HTMLElement | undefined
   parent: (node: Node) => boolean
   register: (dialog: HTMLDialogElement, dismiss: () => void) => void
   close: () => void
@@ -37,7 +38,7 @@ export function renderMenu(
   const disabled = (item: ShellMenuItem) =>
     item.isEnabled ? !item.isEnabled() : Boolean(item.disabled)
   dialog.innerHTML = `<h2>${h(title)}</h2><div class="repository-menu-items">${items.map((item, i) => (item.separator ? '<hr role="separator">' : `<button type="button" role="menuitem" class="${item.danger ? 'danger' : ''} ${item.emphasis ? `emphasis-${item.emphasis}` : ''}" data-menu="${i}" ${item.children ? 'aria-haspopup="menu"' : ''} ${disabled(item) ? 'disabled' : ''} title="${h(item.hint ?? item.label)}"><span class="repository-menu-label" title="${h(item.label)}">${h(item.label)}</span>${item.hint ? `<small>${h(item.hint)}</small>` : ''}</button>`)).join('')}</div>`
-  document.body.append(dialog)
+  ;(host.mount() ?? document.body).append(dialog)
   dialog.setAttribute('open', '')
   positionPopup(dialog, point, anchor ?? point.anchor)
   const controls = () =>

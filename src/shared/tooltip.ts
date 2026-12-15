@@ -90,7 +90,13 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
         bubble.tabIndex = 0
       }
       if (target.dataset.tipOmitted === 'true') bubble.dataset.omitted = 'true'
-      bubble.textContent = item.text
+      const leading = target.dataset.tipLeading
+      if (leading && item.text.startsWith(leading)) {
+        const emphasized = document.createElement('span')
+        emphasized.className = 'hover-tooltip-leading'
+        emphasized.textContent = leading
+        bubble.append(emphasized, document.createTextNode(item.text.slice(leading.length)))
+      } else bubble.textContent = item.text
       ;(target.closest('dialog[open]') ?? document.body).append(bubble)
       target.setAttribute('aria-describedby', [describedBy, bubble.id].filter(Boolean).join(' '))
       positionPopup(bubble, { x: 0, y: 0 }, target.getBoundingClientRect())

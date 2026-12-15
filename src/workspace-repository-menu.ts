@@ -1,12 +1,13 @@
 import { api as shellApi, native } from './lib/api'
 import { escapeHtml as h } from './lib/settings'
 import type { Repository, Workspace } from './lib/workspace'
-import { removeGroup, WORKSPACE_LIMITS } from './lib/workspace'
+import { knownRepositories, removeGroup, WORKSPACE_LIMITS } from './lib/workspace'
 import type { RepositoryKey } from './repository-copy'
 import type { Key } from './i18n'
 import type { ShellMenuItem } from './shell-menu'
 import { writeClipboard } from './lib/clipboard'
 import { openRepositoryDirectory, openRepositoryTerminal } from './lib/repository-tools'
+import { checkbox } from './views/controls'
 type Host = {
   state: () => Workspace
   t: (key: RepositoryKey) => string
@@ -16,10 +17,12 @@ type Host = {
   reorderTab: (id: string, before?: string) => Promise<void>
   save: (state: Workspace) => Promise<void>
   open: (repo: Repository) => Promise<void>
+  removeRepository: (root: string, deleteFiles: boolean) => Promise<Workspace>
+  receiveWorkspace: (state: Workspace) => void
+  closeGroupTabs: (id: string) => Promise<void>
   closeTab: (id: string) => Promise<void>
   closeTabs: (id: string, side: 'other' | 'left' | 'right') => Promise<void>
   error: (error: unknown) => void
-  receiveWorkspace: (state: Workspace) => void
   render: () => void
   show: (
     title: string,
@@ -32,7 +35,20 @@ type Host = {
 }
 export function renderGroupMenu(
   id: string,
-  host: Pick<Host, 'state' | 't' | 'groupName' | 'save' | 'show' | 'menu' | 'error'> & {
+  host: Pick<
+    Host,
+    | 'state'
+    | 't'
+    | 'groupName'
+    | 'save'
+    | 'show'
+    | 'menu'
+    | 'error'
+    | 'open'
+    | 'removeRepository'
+    | 'receiveWorkspace'
+    | 'closeGroupTabs'
+  > & {
     editGroup: (id: string) => void
   },
 ) {
@@ -56,6 +72,20 @@ export function renderGroupMenu(
     .groups.filter((item) => Boolean(item.pinned) === Boolean(group?.pinned))
   const groupPosition = groupSiblings.findIndex((item) => item.id === id)
   const projects = host.state().tabs.filter((repo) => repo.groupId === id)
+  const knownProjects = knownRepositories(host.state()).filter((repo) => repo.groupId === id)
+  const openAllProjects = async () => {
+    let slots = WORKSPACE_LIMITS.tabs - host.state().tabs.length
+    for (const repo of knownProjects) {
+      if (!host.state().tabs.some((tab) => tab.root === repo.root)) {
+        if (slots <= 0) {
+          host.error(new Error(host.t('打开仓库数量已达上限')))
+          return
+        }
+        slots--
+      }
+      await host.open(repo)
+    }
+  }
   const tools = (label: RepositoryKey, open: (root: string) => Promise<void>): ShellMenuItem => ({
     label: host.t(label),
     disabled: !native || !projects.length,
@@ -99,6 +129,28 @@ export function renderGroupMenu(
       action: () => reorder(1),
     },
     { label: host.t('重命名'), action: () => host.editGroup(id) },
+    {
+      label: host.t('打开仓库'),
+      disabled: !native || !knownProjects.length,
+      action: () => {},
+      children: [
+        {
+          label: host.t('打开全部'),
+          emphasis: 'accent',
+          action: () => void openAllProjects(),
+        },
+        ...(knownProjects.length
+          ? [
+              { label: '', separator: true, action: () => {} } satisfies ShellMenuItem,
+              ...knownProjects.map((repo) => ({
+                label: repo.name,
+                hint: repo.root,
+                action: () => void host.open(repo),
+              })),
+            ]
+          : []),
+      ],
+    },
     tools('打开项目文件夹', openRepositoryDirectory),
     tools('打开终端', openRepositoryTerminal),
     ...(id === 'default'
@@ -106,14 +158,47 @@ export function renderGroupMenu(
       : [
           {
             label: host.t('删除分组'),
-            action: () =>
-              host.show(
+            action: () => {
+              const form = host.show(
                 host.t('删除分组'),
-                `<p>${h(host.t('删除分组说明'))}</p>`,
-                () => host.save(removeGroup(host.state(), id)),
+                `<p>${h(host.t('删除分组说明'))}</p><label class="checkbox-label">${checkbox('moveToDefault', 'on', true, host.t('分组项目移至默认分组'))}<span>${h(host.t('分组项目移至默认分组'))}</span></label><label class="checkbox-label danger" data-group-delete-files hidden>${checkbox('deleteFiles', 'on', false, host.t('分组同时删除项目文件夹'))}<span>${h(host.t('分组同时删除项目文件夹'))}</span></label>`,
+                async (form) => {
+                  if (new FormData(form).has('moveToDefault')) {
+                    await host.save(removeGroup(host.state(), id))
+                    return
+                  }
+                  const deleteFiles = new FormData(form).has('deleteFiles')
+                  const projects = knownRepositories(host.state()).filter(
+                    (repo) => repo.groupId === id,
+                  )
+                  await host.closeGroupTabs(id)
+                  let next = host.state()
+                  let removed = 0
+                  for (const repo of projects) {
+                    try {
+                      next = await host.removeRepository(repo.root, deleteFiles)
+                      host.receiveWorkspace(next)
+                      removed++
+                    } catch (error) {
+                      const reason = error instanceof Error ? error.message : String(error)
+                      throw new Error(
+                        `${host.t('分组删除部分失败')} (${removed}/${projects.length})\n${repo.root}\n${reason}`,
+                      )
+                    }
+                  }
+                  await host.save(removeGroup(next, id))
+                },
                 host.t('删除'),
                 true,
-              ),
+              )
+              const move = form.querySelector<HTMLInputElement>('[name="moveToDefault"]')
+              const deleteFiles = form.querySelector<HTMLElement>('[data-group-delete-files]')
+              const updateDeleteOption = () => {
+                if (deleteFiles) deleteFiles.hidden = Boolean(move?.checked)
+              }
+              move?.addEventListener('change', updateDeleteOption)
+              updateDeleteOption()
+            },
             danger: true,
           },
         ]),

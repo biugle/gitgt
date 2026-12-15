@@ -3,6 +3,7 @@ import { escapeHtml, type Locale } from './lib/settings'
 import { icon } from './lib/icons'
 import {
   emptyWorkspace,
+  knownRepositories,
   moveRepository,
   normalizeWorkspace,
   reorderRepository,
@@ -123,24 +124,15 @@ export class WorkspaceShell {
   private async moveTab(id: string, groupId: string, beforeId?: string) {
     const repo =
       this.state.tabs.find((tab) => tab.id === id) ?? this.state.recent.find((tab) => tab.id === id)
-    if (!repo) return
-    if (native) {
-      try {
-        const shared = await shellApi.moveRepository(
-          repo.root,
-          groupId,
-          this.state.tabs.find((tab) => tab.id === beforeId)?.root,
-        )
-        this.receiveWorkspace(shared)
-        this.options.render()
-      } catch (error) {
-        this.error(error)
-      }
-    } else {
-      const moved = moveRepository(this.state, id, groupId, beforeId)
-      if (repo.root === this.activeRoot) moved.activeGroupId = groupId
-      await this.save(moved)
-    }
+    if (!repo || !this.state.groups.some((group) => group.id === groupId)) return
+    const moved = this.state.tabs.some((tab) => tab.id === id)
+      ? moveRepository(this.state, id, groupId, beforeId)
+      : {
+          ...this.state,
+          recent: this.state.recent.map((item) => (item.id === id ? { ...item, groupId } : item)),
+        }
+    if (repo.root === this.activeRoot) moved.activeGroupId = groupId
+    await this.save(moved)
   }
   private async reorderTab(id: string, beforeId?: string) {
     const next = reorderRepository(this.state, id, beforeId)
@@ -181,18 +173,16 @@ export class WorkspaceShell {
     const { showRepositories } = await import('./workspace-recents')
     if (this.disposed) return
     showRepositories({
-      list: [
-        ...this.state.recent,
-        ...this.state.tabs.filter((tab) => !this.state.recent.some((r) => r.root === tab.root)),
-      ],
+      list: [...knownRepositories(this.state)],
       t: this.t,
       groupName: (id) => this.groupName(id),
       show: (...args) => this.show(...args),
       close: () => this.closeDialog(),
+      closeLabel: this.common('关闭'),
       open: (repo) => this.open(repo),
       context: (repo, x, y) => {
         this.menuPoint = { x, y }
-        this.repositoryMenu(repo, true)
+        void this.repositoryMenu(repo, true, true)
       },
     })
   }
@@ -422,6 +412,7 @@ export class WorkspaceShell {
         locale: this.options.locale(),
         onWorktree: (anchor) => void this.worktrees(repo, anchor?.getBoundingClientRect()),
         onSettings: () => this.options.navigate('settings'),
+        onOpenRepositoryList: () => void this.allRepositories().catch((error) => this.error(error)),
       })
     } catch (error) {
       if (generation === this.currentMount && host.isConnected) {
@@ -504,6 +495,37 @@ export class WorkspaceShell {
     }
     await this.save(this.state)
   }
+  async closeGroupTabs(id: string) {
+    await this.waitForIdle()
+    if (this.disposed) return
+    const closed = this.state.tabs.filter((tab) => tab.groupId === id)
+    if (!closed.length) return
+    const activeClosed = closed.some((tab) => tab.root === this.activeRoot)
+    if (activeClosed) this.unmountGit()
+    const epoch = ++this.openEpoch
+    this.state = {
+      ...this.state,
+      tabs: this.state.tabs.filter((tab) => tab.groupId !== id),
+      activeGroupId: this.state.activeGroupId === id ? 'default' : this.state.activeGroupId,
+    }
+    for (const tab of closed) {
+      await this.releaseRoot(tab.root)
+      this.gitModule?.forgetGitRepository(tab.root)
+    }
+    if (this.disposed) return
+    if (activeClosed && epoch === this.openEpoch) {
+      this.activeRoot = null
+      const next =
+        this.state.tabs.find((tab) => tab.groupId === this.state.activeGroupId) ??
+        this.state.tabs[0]
+      if (next) {
+        await this.open(next)
+        return
+      }
+      this.options.navigate('welcome')
+    }
+    await this.save(this.state)
+  }
   private releaseRoot(root: string): Promise<void> {
     const pending = this.closingRoots.get(root)
     if (pending) return pending
@@ -542,7 +564,9 @@ export class WorkspaceShell {
         t: this.t,
         state: () => this.state,
         save: (value) => this.save(value),
-        show: (...args) => this.show(...args),
+        show: (title, body, submit, button, secondaryAction) =>
+          this.show(title, body, submit, button, undefined, false, secondaryAction),
+        open: (repo) => this.open(repo),
         alive: () => !this.disposed,
       })
     } catch (error) {
@@ -551,6 +575,10 @@ export class WorkspaceShell {
   }
   private addMenu() {
     this.menu(this.t('新增仓库'), [
+      {
+        label: this.t('打开仓库'),
+        action: () => void this.allRepositories().catch((error) => this.error(error)),
+      },
       { label: this.t('打开本地仓库'), action: () => void this.chooseLocal(), disabled: !native },
       { label: this.t('克隆仓库'), action: () => this.cloneDialog(), disabled: !native },
       {
@@ -559,7 +587,6 @@ export class WorkspaceShell {
         disabled: !native,
       },
       { label: this.t('扫描目录'), action: () => void this.scan(), disabled: !native },
-      { label: this.t('新建分组'), action: () => this.editGroup() },
     ])
   }
   private editGroup(id?: string) {
@@ -589,6 +616,10 @@ export class WorkspaceShell {
         state: () => this.state,
         t: this.t,
         groupName: (group) => this.groupName(group),
+        open: (repo) => this.open(repo),
+        removeRepository: (root, deleteFiles) => shellApi.removeRepository(root, deleteFiles),
+        receiveWorkspace: (state) => this.receiveWorkspace(state),
+        closeGroupTabs: (group) => this.closeGroupTabs(group),
         save: (state) => this.save(state),
         show: (title, body, submit, button, danger) =>
           this.show(title, body, submit, button, undefined, danger),
@@ -600,28 +631,37 @@ export class WorkspaceShell {
       this.error(error)
     }
   }
-  private async repositoryMenu(repo: Repository, recent: boolean) {
+  private async repositoryMenu(repo: Repository, recent: boolean, nested = false) {
     const epoch = this.menuEpoch
-    const { renderRepositoryMenu } = await import('./workspace-repository-menu')
-    if (this.disposed || epoch !== this.menuEpoch) return
-    renderRepositoryMenu(repo, recent, {
-      state: () => this.state,
-      t: this.t,
-      common: this.common,
-      groupName: (id) => this.groupName(id),
-      moveTab: (id, group, before) => this.moveTab(id, group, before),
-      reorderTab: (id, before) => this.reorderTab(id, before),
-      save: (state) => this.save(state),
-      open: (repo) => this.open(repo),
-      closeTab: (id) => this.closeTab(id),
-      closeTabs: (id, side) => this.closeTabs(id, side),
-      error: (error) => this.error(error),
-      receiveWorkspace: (state) => this.receiveWorkspace(state),
-      render: () => this.options.render(),
-      show: (title, body, submit, button, danger) =>
-        this.show(title, body, submit, button, undefined, danger),
-      menu: (...args) => this.menu(...args),
-    })
+    try {
+      const { renderRepositoryMenu } = await import('./workspace-repository-menu')
+      if (this.disposed || epoch !== this.menuEpoch) return
+      renderRepositoryMenu(repo, recent, {
+        state: () => this.state,
+        t: this.t,
+        common: this.common,
+        groupName: (id) => this.groupName(id),
+        moveTab: (id, group, before) => this.moveTab(id, group, before),
+        reorderTab: (id, before) => this.reorderTab(id, before),
+        save: (state) => this.save(state),
+        open: (repo) => this.open(repo),
+        closeTab: (id) => this.closeTab(id),
+        closeTabs: (id, side) => this.closeTabs(id, side),
+        error: (error) => this.error(error),
+        receiveWorkspace: (state) => this.receiveWorkspace(state),
+        removeRepository: (root, deleteFiles) => shellApi.removeRepository(root, deleteFiles),
+        closeGroupTabs: (group) => this.closeGroupTabs(group),
+        render: () => this.options.render(),
+        show: (title, body, submit, button, danger) =>
+          this.show(title, body, submit, button, undefined, danger),
+        menu: (...args) => {
+          if (nested) this.nestedMenu = true
+          this.menu(...args)
+        },
+      })
+    } catch (error) {
+      this.error(error)
+    }
   }
   private async closeTabs(id: string, side: 'other' | 'left' | 'right') {
     await this.waitForIdle()
@@ -706,6 +746,7 @@ export class WorkspaceShell {
     const request = ++this.menuRequest
     const render = () => {
       if (this.disposed || request !== this.menuRequest) return
+      const nestedParent = this.nestedMenu ? this.dialog : undefined
       if (this.nestedMenu && this.dialog) {
         this.parentMenus.push({ dialog: this.dialog, dismiss: this.dismiss })
         this.nestedMenu = false
@@ -713,6 +754,7 @@ export class WorkspaceShell {
       this.menuRenderer!(
         {
           current: () => this.dialog,
+          mount: () => nestedParent,
           parent: (node) => this.parentMenus.some((parent) => parent.dialog.contains(node)),
           register: (dialog, dismiss) => {
             this.dialog = dialog
@@ -761,12 +803,16 @@ export class WorkspaceShell {
     button: string,
     cancelRequest?: () => void,
     danger = false,
+    secondaryAction?: {
+      label: string
+      submit: (form: HTMLFormElement) => Promise<unknown>
+    },
   ) {
     this.closeDialog()
     const dialog = document.createElement('dialog')
     dialog.className = 'repository-dialog'
     dialog.setAttribute('aria-label', title)
-    dialog.innerHTML = `<form><h2>${h(title)}</h2><div class="repository-dialog-body">${body}</div><p class="danger form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-cancel>${h(this.common('取消'))}</button><button type="submit" class="button ${danger || title === this.t('强制删除') ? 'danger' : 'primary'}">${h(button)}</button></div></form>`
+    dialog.innerHTML = `<form><h2>${h(title)}</h2><div class="repository-dialog-body">${body}</div><p class="danger form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-cancel>${h(this.common('取消'))}</button>${secondaryAction ? `<button type="button" class="button secondary" data-secondary-action>${h(secondaryAction.label)}</button>` : ''}<button type="submit" class="button ${danger || title === this.t('强制删除') ? 'danger' : 'primary'}">${h(button)}</button></div></form>`
     document.body.append(dialog)
     this.dialog = dialog
     this.disposeDialogSelects = enhanceSelects(dialog)
@@ -780,26 +826,30 @@ export class WorkspaceShell {
       if (!busy || cancelRequest) this.closeDialog()
     })
     const form = dialog.querySelector('form')!
-    form.addEventListener('submit', (e) => {
-      e.preventDefault()
+    const perform = async (action: (form: HTMLFormElement) => Promise<unknown>) => {
       if (busy) return
       busy = true
       form
         .querySelectorAll<HTMLButtonElement>('button')
         .forEach((b) => (b.disabled = !(cancelRequest && b.hasAttribute('data-cancel'))))
-      void submit(form)
-        .then(() => {
-          if (this.dialog === dialog) this.closeDialog()
-        })
-        .catch((error) => {
-          form.querySelector('.form-error')!.textContent = this.message(error)
-        })
-        .finally(() => {
-          busy = false
-          form.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = false))
-          form.dispatchEvent(new Event('gitgt:dialog-idle'))
-        })
+      try {
+        await action(form)
+        if (this.dialog === dialog) this.closeDialog()
+      } catch (error) {
+        form.querySelector('.form-error')!.textContent = this.message(error)
+      } finally {
+        busy = false
+        form.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.disabled = false))
+        form.dispatchEvent(new Event('gitgt:dialog-idle'))
+      }
+    }
+    form.addEventListener('submit', (e) => {
+      e.preventDefault()
+      void perform(submit)
     })
+    dialog
+      .querySelector('[data-secondary-action]')
+      ?.addEventListener('click', () => void perform(secondaryAction!.submit))
     return form
   }
   private message(error: unknown) {

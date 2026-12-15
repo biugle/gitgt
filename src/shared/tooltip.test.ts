@@ -93,3 +93,17 @@ it('provides the full ellipsized text on hover without scanning the page', () =>
   controller.abort()
   expect(document.querySelector('[role="tooltip"]')).toBeNull()
 })
+
+it('highlights the leading timestamp in a multiline shared tooltip', () => {
+  document.body.innerHTML = '<button>Blame</button>'
+  const button = document.querySelector<HTMLButtonElement>('button')!
+  button.dataset.tipLeading = 'Dec 15, 2026 09:30'
+  button.dataset.tip = ['Dec 15, 2026 09:30', 'abc123', 'Author', 'Subject'].join('\n')
+  boot()
+  button.dispatchEvent(new Event('pointerover', { bubbles: true }))
+  vi.advanceTimersByTime(400)
+  const tooltip = document.querySelector<HTMLElement>('[role="tooltip"]')!
+  expect(tooltip.querySelector('.hover-tooltip-leading')?.textContent).toBe('Dec 15, 2026 09:30')
+  expect(tooltip.textContent).toBe('Dec 15, 2026 09:30\nabc123\nAuthor\nSubject')
+  controller.abort()
+})

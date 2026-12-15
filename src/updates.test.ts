@@ -8,6 +8,9 @@ let dispose: (() => void) | undefined
 const check = vi.fn()
 const save = vi.fn()
 const restart = vi.fn()
+let automaticDownload = false
+let checkOnLaunch = false
+let lastUpdateCheckAt = Date.now()
 type Progress =
   | { event: 'Started'; data: { contentLength: number } }
   | { event: 'Progress'; data: { chunkLength: number } }
@@ -18,6 +21,9 @@ beforeEach(async () => {
   check.mockReset()
   save.mockReset().mockResolvedValue(undefined)
   restart.mockReset().mockResolvedValue(undefined)
+  automaticDownload = false
+  checkOnLaunch = false
+  lastUpdateCheckAt = Date.now()
   localStorage.clear()
   location.hash = ''
   document.body.innerHTML = '<div id="app"></div>'
@@ -39,7 +45,9 @@ beforeEach(async () => {
       loadPreferences: async () => ({
         ...DEFAULT_PREFERENCES,
         locale: 'zh-CN',
-        checkUpdatesOnLaunch: false,
+        checkUpdatesOnLaunch: checkOnLaunch,
+        downloadUpdatesAutomatically: automaticDownload,
+        lastUpdateCheckAt,
       }),
       savePreferences: save,
       patchPreferences: save,
@@ -91,6 +99,7 @@ function nextUpdate(body = 'Latest release notes') {
 }
 
 it('switches available update notes by interface language without checking or downloading again', async () => {
+  automaticDownload = false
   const update = {
     ...nextUpdate('English update notes'),
     rawJson: {
@@ -118,6 +127,34 @@ it('switches available update notes by interface language without checking or do
   }
   expect(check).toHaveBeenCalledOnce()
   expect(update.download).not.toHaveBeenCalled()
+})
+
+it('downloads a found update after a manual check when automatic download is enabled', async () => {
+  const update = nextUpdate()
+  check.mockResolvedValue(update)
+  automaticDownload = true
+  await boot()
+  about()
+  clickUpdate()
+  await vi.waitFor(() => expect(update.download).toHaveBeenCalledOnce())
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector('.about-update-controls [data-install-update]')?.textContent,
+    ).toBe('安装更新'),
+  )
+  expect(update.install).not.toHaveBeenCalled()
+})
+
+it('checks on launch and downloads automatically while leaving installation manual', async () => {
+  const update = nextUpdate()
+  check.mockResolvedValue(update)
+  checkOnLaunch = true
+  lastUpdateCheckAt = 0
+  automaticDownload = true
+  await boot()
+  await vi.waitFor(() => expect(check).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(update.download).toHaveBeenCalledOnce())
+  expect(update.install).not.toHaveBeenCalled()
 })
 
 it('only checks on request and shows the available release notes as text without installing', async () => {

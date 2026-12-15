@@ -41,6 +41,26 @@ it('hides worktree creation on linked projects while keeping normal repository t
   expect(host.querySelector('[data-git-action="worktree"]')).toBeNull()
   expect(host.querySelector('[data-git-action="branch"]')).not.toBeNull()
 })
+it('opens the shared project list from the footer path and keeps the full path available', async () => {
+  const openRepositories = vi.fn()
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace
+        root={root}
+        name="Demo"
+        onWorktree={() => {}}
+        onSettings={() => {}}
+        onOpenRepositoryList={openRepositories}
+      />,
+    ),
+  )
+  const path = host.querySelector<HTMLButtonElement>('[data-project-path]')!
+  expect(path.textContent).toBe(root)
+  expect(path.title).toBe(root)
+  expect(path.dataset.tip).toBe(root)
+  await act(async () => path.click())
+  expect(openRepositories).toHaveBeenCalledOnce()
+})
 it('passes the selected historical/index file to the native application chooser without changing Git', async () => {
   const open = vi.spyOn(api, 'gitOpenWith').mockResolvedValue(undefined)
   await act(async () =>

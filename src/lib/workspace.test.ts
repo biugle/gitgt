@@ -1,13 +1,37 @@
 import { describe, expect, it } from 'vitest'
 import {
   emptyWorkspace,
+  knownRepositories,
   moveRepository,
   normalizeWorkspace,
   reorderRepository,
   rememberRepository,
   removeGroup,
+  lastUsedOpenRepository,
 } from './workspace'
 describe('repository workspace persistence', () => {
+  it('lists every known project once, keeping recent order and adding open tabs missing from recents', () => {
+    const recent = {
+      id: '/recent',
+      root: '/recent',
+      name: 'Recent',
+      groupId: 'default',
+      isWorktree: false,
+      openedAt: 2,
+    }
+    const state = {
+      ...emptyWorkspace(),
+      recent: [recent],
+      tabs: [
+        { id: '/tab', root: '/tab', name: 'Tab', groupId: 'work', isWorktree: false },
+        { ...recent, name: 'Updated tab name' },
+      ],
+    }
+    expect(knownRepositories(state).map(({ root, name }) => [root, name])).toEqual([
+      ['/recent', 'Recent'],
+      ['/tab', 'Tab'],
+    ])
+  })
   it('repairs duplicate imported IDs and unifies the recent entry with its open tab', () => {
     const s = normalizeWorkspace({
       tabs: [
@@ -86,5 +110,19 @@ describe('repository workspace persistence', () => {
     expect(s.tabs).toHaveLength(1)
     expect(s.recent).toHaveLength(1)
     expect(s.recent[0].openedAt).toBe(2)
+  })
+  it('restores the newest still-open repository and ignores newer closed recents', () => {
+    let s = emptyWorkspace()
+    const first = { id: 'a', root: '/a', name: 'A', groupId: 'default', isWorktree: false }
+    const second = { id: 'b', root: '/b', name: 'B', groupId: 'default', isWorktree: false }
+    s = rememberRepository(s, first, 1)
+    s = rememberRepository(s, second, 2)
+    s = { ...s, tabs: [first, second] }
+    s = rememberRepository(s, { ...second, id: 'closed', root: '/closed', name: 'Closed' }, 3)
+    s = { ...s, tabs: [first, second] }
+
+    expect(lastUsedOpenRepository(s)?.root).toBe('/b')
+    expect(lastUsedOpenRepository({ ...s, recent: [] })?.root).toBe('/b')
+    expect(lastUsedOpenRepository({ ...s, tabs: [] })).toBeNull()
   })
 })

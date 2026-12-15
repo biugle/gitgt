@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import { api, errorCode, type GitRepositoryRef, type GitRepositoryRefs } from '../lib/ipc'
 import { useT } from '../i18n'
@@ -66,6 +67,7 @@ export function GitRepositoryDialog({
   const [search, setSearch] = useState(''),
     [refFilter, setRefFilter] = useState<'all' | 'local' | 'remote'>('all'),
     [viewport, setViewport] = useState({ top: 0, height: 240 })
+  const [activeBranch, setActiveBranch] = useState('')
   const [menu, setMenu] = useState<{ x: number; y: number; branch: GitRepositoryRef } | null>(null)
   const branchPages = useBranchPages(
     root,
@@ -294,6 +296,44 @@ export function GitRepositoryDialog({
       mode === 'branches' ? worktreeBranches : null,
     )
   }, [snapshot, mode, search, refFilter, worktreeBranches])
+  useEffect(() => {
+    setActiveBranch((current) =>
+      refs.some((ref) => id(ref) === current) ? current : refs[0] ? id(refs[0]) : '',
+    )
+  }, [refs])
+  const highlightBranch = (index: number) => {
+    const ref = refs[index]
+    if (!ref || mode !== 'branches') return
+    setActiveBranch(id(ref))
+    const node = list.current
+    if (!node) return
+    const top = index * 28
+    if (top < node.scrollTop) node.scrollTop = top
+    else if (top + 28 > node.scrollTop + node.clientHeight)
+      node.scrollTop = Math.max(0, top + 28 - node.clientHeight)
+    setViewport((current) => ({ ...current, top: node.scrollTop }))
+  }
+  const onSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (mode !== 'branches' || tab !== 'delete' || !refs.length) return
+    const current = refs.findIndex((ref) => id(ref) === activeBranch)
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      highlightBranch(
+        Math.max(0, Math.min(refs.length - 1, current + (event.key === 'ArrowDown' ? 1 : -1))),
+      )
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      highlightBranch(event.key === 'Home' ? 0 : refs.length - 1)
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      const ref = refs[current]
+      if (ref) void switchBranch(ref)
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      const ref = refs[current]
+      if (ref) void locate(ref)
+    }
+  }
   const eligible = (ref: GitRepositoryRef) =>
     !(
       ref.kind === 'local' &&
@@ -588,6 +628,7 @@ export function GitRepositoryDialog({
                 placeholder={t('branch.searchPlaceholder')}
                 disabled={locked}
                 onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={onSearchKeyDown}
               />
               {mode === 'branches' && tab === 'delete' ? (
                 <button
@@ -718,25 +759,31 @@ export function GitRepositoryDialog({
                       return (
                         <div
                           key={id(ref)}
+                          data-branch-ref={id(ref)}
+                          data-active={mode === 'branches' && id(ref) === activeBranch}
                           onClick={(event) => {
                             if (
                               mode === 'branches' &&
                               !(event.target as Element).closest('button,input')
-                            )
+                            ) {
+                              setActiveBranch(id(ref))
                               void locate(ref)
+                            }
                           }}
                           onDoubleClick={(event) => {
                             if (
                               mode === 'branches' &&
                               !(event.target as Element).closest('button,input')
-                            )
+                            ) {
+                              setActiveBranch(id(ref))
                               void switchBranch(ref)
+                            }
                           }}
                           onContextMenu={(event) => {
                             event.preventDefault()
                             setMenu({ x: event.clientX, y: event.clientY, branch: ref })
                           }}
-                          className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'cursor-pointer grid-cols-[22px_minmax(0,1fr)_minmax(80px,20%)]'}`}
+                          className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover data-[active=true]:bg-active ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'cursor-pointer grid-cols-[22px_minmax(0,1fr)_minmax(80px,20%)]'}`}
                         >
                           <Checkbox
                             label={branchLabel}

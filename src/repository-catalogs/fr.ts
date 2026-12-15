@@ -50,6 +50,10 @@ export const catalog: RepositoryCatalog = {
   重命名: 'Renommer',
   删除分组: 'Supprimer le groupe',
   新增仓库: 'Ajouter un dépôt',
+  打开仓库: 'Ouvrir un dépôt',
+  打开全部: 'Tout ouvrir',
+  打开仓库数量已达上限:
+    'Limite de projets ouverts atteinte ; les autres projets n’ont pas été ouverts.',
   打开本地仓库: 'Ouvrir un dépôt local',
   克隆仓库: 'Cloner un dépôt',
   创建本地仓库: 'Créer un dépôt local',
@@ -92,7 +96,11 @@ export const catalog: RepositoryCatalog = {
   新分支: 'Nom de la nouvelle branche',
   自动名称: 'Le nom par défaut utilise un horodatage à la milliseconde',
   删除工作树确认: 'Supprimer ce worktree ? Le dossier sera supprimé, la branche conservée.',
-  删除分组说明: 'Les dépôts passent au groupe par défaut.',
+  删除分组说明: 'Choisissez quoi faire des projets de ce groupe.',
+  分组项目移至默认分组: 'Déplacer les projets de ce groupe vers le groupe par défaut',
+  分组同时删除项目文件夹: 'Supprimer aussi tous les dossiers des projets',
+  分组删除部分失败:
+    'La suppression du groupe s’est arrêtée après la suppression de certains projets. Le projet en échec et les suivants n’ont pas été traités. Vérifiez la raison et réessayez.',
   浏览器预览: 'Aperçu : opérations Git dans l’application',
   工作树打开说明: 'Fermez cet onglet de worktree dans toutes les fenêtres avant de le supprimer.',
   工作树锁定说明: 'Ce worktree est verrouillé. Déverrouillez-le d’abord.',

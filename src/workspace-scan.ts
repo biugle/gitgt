@@ -1,11 +1,12 @@
 import './workspace-scan.css'
 import { nativeCall } from './lib/api'
 import { escapeHtml as h } from './lib/settings'
-import { WORKSPACE_LIMITS, type Workspace } from './lib/workspace'
+import { WORKSPACE_LIMITS, type Repository, type Workspace } from './lib/workspace'
 import { checkbox } from './views/controls'
 import type { RepositoryKey } from './repository-copy'
 import type { Locale } from './lib/settings'
 import { scanCatalog } from './workspace-scan-copy'
+import { notify } from './shared/notice'
 type Info = { root: string; name: string; isWorktree: boolean; parentRoot?: string }
 type Host = {
   locale: Locale
@@ -17,13 +18,27 @@ type Host = {
     body: string,
     submit: (form: HTMLFormElement) => Promise<unknown>,
     button: string,
+    secondaryAction?: {
+      label: string
+      submit: (form: HTMLFormElement) => Promise<unknown>
+    },
   ) => HTMLFormElement
+  open: (repo: Repository) => Promise<void>
   alive: () => boolean
 }
 export async function scanRepositories(host: Host) {
   const path = await nativeCall<string | null>('git_choose_directory')
   if (!path || !host.alive()) return
-  const scanned = await nativeCall<Info[]>('git_scan_repositories', { path })
+  const copy = await scanCatalog(host.locale)
+  if (!host.alive()) return
+  const clearScanNotice = notify(`${copy.正在扫描目录} ${path}`, 'loading')
+  let scanned: Info[]
+  try {
+    scanned = await nativeCall<Info[]>('git_scan_repositories', { path })
+  } finally {
+    clearScanNotice()
+  }
+  if (!host.alive()) return
   const knownRoots = new Set(
     [...host.state().tabs, ...host.state().recent].map((repo) => repo.root),
   )
@@ -32,8 +47,6 @@ export async function scanRepositories(host: Host) {
     knownRoots.add(repo.root)
     return true
   })
-  const copy = await scanCatalog(host.locale)
-  if (!host.alive()) return
   const groups = host.state().groups
   const groupName = (id: string) =>
     host.state().groups.find((group) => group.id === id)?.name || host.t('默认分组')
@@ -64,6 +77,33 @@ export async function scanRepositories(host: Host) {
         throw new Error(copy.导入数量上限.replace('{count}', String(WORKSPACE_LIMITS.recent)))
       if (!selected.every((item) => host.state().groups.some((group) => group.id === item.groupId)))
         throw new Error(copy.分组已删除)
+      const importProjects = async (openLast: boolean) => {
+        if (!host.alive()) return
+        let state = host.state()
+        if (
+          selected.some((item) =>
+            [...state.tabs, ...state.recent].some((repo) => repo.root === item.root),
+          )
+        )
+          throw new Error(copy.项目已存在)
+        if (!selected.every((item) => state.groups.some((group) => group.id === item.groupId)))
+          throw new Error(copy.分组已删除)
+        const imported = selected.map((info) => ({
+          ...info,
+          id: crypto.randomUUID(),
+          openedAt: Date.now(),
+        }))
+        const roots = new Set(imported.map((repo) => repo.root))
+        state = {
+          ...state,
+          recent: [...imported, ...state.recent.filter((repo) => !roots.has(repo.root))].slice(
+            0,
+            WORKSPACE_LIMITS.recent,
+          ),
+        }
+        await host.save(state)
+        if (openLast && imported.length) await host.open(imported[imported.length - 1])
+      }
       host.show(
         copy.确认导入,
         table(
@@ -74,33 +114,9 @@ export async function scanRepositories(host: Host) {
             )
             .join(''),
         ),
-        async () => {
-          if (!host.alive()) return
-          let state = host.state()
-          if (
-            selected.some((item) =>
-              [...state.tabs, ...state.recent].some((repo) => repo.root === item.root),
-            )
-          )
-            throw new Error(copy.项目已存在)
-          if (!selected.every((item) => state.groups.some((group) => group.id === item.groupId)))
-            throw new Error(copy.分组已删除)
-          const imported = selected.map((info) => ({
-            ...info,
-            id: crypto.randomUUID(),
-            openedAt: Date.now(),
-          }))
-          const roots = new Set(imported.map((repo) => repo.root))
-          state = {
-            ...state,
-            recent: [...imported, ...state.recent.filter((repo) => !roots.has(repo.root))].slice(
-              0,
-              WORKSPACE_LIMITS.recent,
-            ),
-          }
-          await host.save(state)
-        },
-        copy.确认导入,
+        async () => importProjects(true),
+        copy.导入并打开,
+        { label: copy.导入, submit: async () => importProjects(false) },
       )
     },
     copy.确认导入,

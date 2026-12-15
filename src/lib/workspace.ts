@@ -19,6 +19,12 @@ export const WORKSPACE_LIMITS = { groups: 32, tabs: 64, recent: 100, pathLength:
 export function emptyWorkspace(): Workspace {
   return { groups: [{ id: 'default', name: '' }], tabs: [], recent: [], activeGroupId: 'default' }
 }
+/** All known projects in recent-first order, with open tabs filling any missing records. */
+export function knownRepositories(state: Workspace): Repository[] {
+  const byRoot = new Map<string, Repository>(state.recent.map((repo) => [repo.root, repo]))
+  for (const repo of state.tabs) if (!byRoot.has(repo.root)) byRoot.set(repo.root, repo)
+  return [...byRoot.values()]
+}
 function text(value: unknown, max = 100): value is string {
   return typeof value === 'string' && value.length <= max && !/[\x00-\x1f]/.test(value)
 }
@@ -99,6 +105,16 @@ export function normalizeWorkspace(value: unknown): Workspace {
     activeGroupId:
       text(raw.activeGroupId) && ids.has(raw.activeGroupId) ? raw.activeGroupId : 'default',
   }
+}
+/** Select the most recently opened repository that is still an open tab. */
+export function lastUsedOpenRepository(state: Workspace): Repository | null {
+  const openRoots = new Set(state.tabs.map((tab) => tab.root))
+  const mostRecent = state.recent.find((repository) => openRoots.has(repository.root))
+  return (
+    (mostRecent && state.tabs.find((repository) => repository.root === mostRecent.root)) ??
+    state.tabs.at(-1) ??
+    null
+  )
 }
 export function rememberRepository(
   state: Workspace,

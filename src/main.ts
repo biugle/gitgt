@@ -14,6 +14,7 @@ import { translate, loadShellCatalog, type Key } from './i18n'
 import { routeFromHash, type Page } from './lib/navigation'
 import { applyTypography, applyPalette, loadAppearance } from './lib/appearance'
 import { WorkspaceShell } from './workspace-shell'
+import { lastUsedOpenRepository } from './lib/workspace'
 import { repositoryText, loadRepositoryCatalog } from './repository-copy'
 import { presentDialog } from './shared/dialog'
 import { enhanceSelects } from './shared/lazy-select'
@@ -400,6 +401,14 @@ function render() {
   const focusValue = focusAttribute ? active?.getAttribute(focusAttribute) : null
   const focusDelta = focusAttribute === 'data-stepper' ? active?.getAttribute('data-delta') : null
   const name = h(info.name)
+  const activeRepository = repositoryShell.state.tabs.find(
+    (tab) => tab.root === repositoryShell.activeRoot,
+  )
+  const repositoryListLabel = repositoryText(preferences.locale, '所有本地项目')
+  const pageTitle =
+    page === 'repository' && activeRepository
+      ? `<button class="titlebar-page project-switch" data-all-repositories aria-label="${h(repositoryListLabel)}" title="${h(activeRepository.name)}">${h(activeRepository.name)}</button>`
+      : `<span class="titlebar-page" data-tauri-drag-region>${h(t(PAGE_LABELS[page]))}</span>`
   if (page === 'settings' && !settingsRenderer && !settingsLoading) {
     settingsLoading = import('./views/settings')
       .then((module) => {
@@ -415,7 +424,7 @@ function render() {
   const restartLabel = repositoryText(preferences.locale, '重启应用')
   const restartTitle = native ? restartLabel : t('仅桌面可用')
   root.innerHTML = `<a class="skip-link" href="#main-content">${h(t('跳到内容'))}</a>
-    <header class="titlebar ${info.platform === 'macos' ? 'mac' : ''}" data-tauri-drag-region><button class="window-title" data-title title="${h(repositoryText(preferences.locale, '标题操作'))}">${name}</button><span class="titlebar-page" data-tauri-drag-region>${h(t(PAGE_LABELS[page]))}</span><span class="operation-title" role="status" aria-live="polite"></span><div class="titlebar-actions"><button class="icon-button" data-home aria-label="${h(t('欢迎'))}" title="${h(t('欢迎'))}">${icon('home', 15)}</button><button class="icon-button" data-restart aria-label="${h(restartLabel)}" title="${h(restartTitle)}" ${native ? '' : 'disabled'}>${icon('restart', 15)}</button><button class="icon-button" data-shell-settings aria-label="${h(t('设置'))}" title="${h(t('设置'))}">${icon('settings', 15)}</button></div>${info.platform !== 'macos' ? `<div class="window-controls">${windowButtons()}</div>` : ''}</header>
+    <header class="titlebar ${info.platform === 'macos' ? 'mac' : ''}" data-tauri-drag-region><button class="window-title" data-title title="${h(repositoryText(preferences.locale, '标题操作'))}">${name}</button>${pageTitle}<span class="operation-title" role="status" aria-live="polite"></span><div class="titlebar-actions"><button class="icon-button" data-home aria-label="${h(t('欢迎'))}" title="${h(t('欢迎'))}">${icon('home', 15)}</button><button class="icon-button" data-restart aria-label="${h(restartLabel)}" title="${h(restartTitle)}" ${native ? '' : 'disabled'}>${icon('restart', 15)}</button><button class="icon-button" data-shell-settings aria-label="${h(t('设置'))}" title="${h(t('设置'))}">${icon('settings', 15)}</button></div>${info.platform !== 'macos' ? `<div class="window-controls">${windowButtons()}</div>` : ''}</header>
     ${repositoryShell.chrome(page)}
     <div class="workspace"><main id="main-content" tabindex="-1" class="${page === 'repository' ? 'repository-main' : ''}">${page === 'welcome' ? repositoryShell.welcome() : page === 'repository' ? '<div id="git-host"></div>' : settingsRenderer ? settingsRenderer({ preferences, info, section: settingsPage, loadFailed, updateState, updateVersion, updateDate: updater?.date() ?? '', updateNotes: updater?.notes(preferences.locale) ?? '', updateProgress, transferBusy, configurationUrl }) : `<div class="git-loading" role="status">${h(repositoryText(preferences.locale, '加载中'))}</div>`}</main></div>
     <footer class="statusbar"><div class="statusbar-left"><div id="save-status" role="status" aria-live="polite"></div><button class="button primary" data-install-update ${updateState === 'downloaded' ? '' : 'hidden'}>${h(repositoryText(preferences.locale, '安装更新'))}</button></div><div class="statusbar-right"><span>${info.platform === 'macos' ? 'macOS' : info.platform === 'windows' ? 'Windows' : 'Web'}</span><span data-memory></span></div></footer>${configurationDialog()}`
@@ -576,7 +585,7 @@ function render() {
     )
   })
   root.querySelector('[data-update]')?.addEventListener('click', () => {
-    void (updateState === 'available' ? downloadUpdate() : checkUpdate())
+    void (updateState === 'available' ? downloadUpdate() : checkAndMaybeDownloadUpdate())
   })
   root
     .querySelectorAll('[data-install-update]')
@@ -745,8 +754,8 @@ function updates() {
 async function checkUpdate() {
   await (await updates()).check()
 }
-/** The launch check may fetch the package; installing always stays a user action. */
-async function checkUpdateOnLaunch() {
+/** An update check may fetch the package; installing always stays a user action. */
+async function checkAndMaybeDownloadUpdate() {
   await checkUpdate()
   if (updateState === 'available' && preferences.downloadUpdatesAutomatically)
     await downloadUpdate()
@@ -770,7 +779,7 @@ function handleMenuAction(action: string) {
   if (action === 'shell:about' || action === 'shell:update') {
     settingsPage = 'about'
     navigate('settings')
-    if (action === 'shell:update') void checkUpdate()
+    if (action === 'shell:update') void checkAndMaybeDownloadUpdate()
   } else if (action === 'shell:new-window')
     void api.newBlankWindow().catch((error) => repositoryShell.error(error))
   else if (action === 'shell:hide')
@@ -847,17 +856,22 @@ async function start() {
     void import('./configuration-runtime').then(({ installConfigurationRuntime }) => {
       if (!lifecycle.signal.aborted) installConfigurationRuntime(lifecycle.signal, root, patch)
     })
-  if (groupTabs[0]) await repositoryShell.open(groupTabs[0])
   const initialRepository = windowQuery.get('repository')
-  if (initialRepository && native)
+  if (groupTabs[0]) {
+    await repositoryShell.open(groupTabs[0])
+  } else if (initialRepository && native) {
     await repositoryShell.open({ root: initialRepository, groupId: 'default' })
+  } else if (native && !secondaryWindow) {
+    const lastUsed = lastUsedOpenRepository(repositoryShell.state)
+    if (lastUsed) await repositoryShell.open(lastUsed)
+  }
   if (
     info.updatesReady &&
     preferences.checkUpdatesOnLaunch &&
     Date.now() - preferences.lastUpdateCheckAt > 24 * 60 * 60 * 1000
   ) {
     await patch({ lastUpdateCheckAt: Date.now() })
-    void checkUpdateOnLaunch()
+    void checkAndMaybeDownloadUpdate()
   }
   applicationReady = true
   syncDockRecentMenu(true)

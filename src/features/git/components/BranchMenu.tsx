@@ -182,6 +182,9 @@ export function BranchMenu({
                 event.preventDefault()
                 if (index === shown.length) runCreate()
                 else if (shown[index]) pick(shown[index])
+              } else if (event.key === 'ArrowRight' && onLocate && shown[index]) {
+                event.preventDefault()
+                onLocate(shown[index])
               }
             }}
           />

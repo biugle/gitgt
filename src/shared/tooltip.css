@@ -18,6 +18,11 @@
   max-height: calc(100vh - 16px);
   overflow: hidden;
 }
+.hover-tooltip-leading {
+  display: block;
+  color: var(--c-accent);
+  font-weight: var(--font-weight-semibold);
+}
 .hover-tooltip[data-interactive='true'] {
   pointer-events: auto;
   user-select: text;

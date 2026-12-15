@@ -10,6 +10,8 @@ vi.mock('./lib/api', () => ({
     syncTabs: async () => {},
     loadPreferences: async () => ({ defaultCloneDirectory: '' }),
     defaultCloneDirectory: async () => '/home/test',
+    removeRepository: (root: string, deleteFiles: boolean) =>
+      boundary.call('shell_remove_repository', { root, deleteFiles }),
     moveRepository: (root: string, groupId: string, beforeRoot?: string) =>
       boundary.call('shell_move_repository', { root, groupId, beforeRoot }),
     newRepositoryWindow: (root: string) => boundary.call('shell_new_window', { root }),
@@ -86,6 +88,14 @@ beforeEach(() => {
     }
     if (command === 'git_open_repository')
       return { root: args?.path, name: 'Native name', isWorktree: false }
+    if (command === 'shell_remove_repository') {
+      const root = String(args?.root)
+      return {
+        ...shell.state,
+        tabs: shell.state.tabs.filter((tab) => tab.root !== root),
+        recent: shell.state.recent.filter((item) => item.root !== root),
+      }
+    }
     if (command === 'git_close_repository' || command === 'git_cancel_clone') return
     if (command === 'project_open_directory' || command === 'git_open_terminal') return
     throw new Error(`Unexpected native call ${command}`)
@@ -211,6 +221,129 @@ describe('repository shell interactions', () => {
       .find((el) => el.textContent === 'Open in new window')!
       .click()
     expect(boundary.call).toHaveBeenCalledWith('shell_new_window', { groupId: 'work' })
+  })
+  it('defaults group deletion to moving projects and reveals folder deletion only when unchecked', async () => {
+    shell.initialize(state([repo('/one', 'work'), repo('/two', 'work')]))
+    render()
+    element('[data-group="work"]').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+    ;[...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]')]
+      .find((button) => button.textContent === 'Remove group')!
+      .click()
+    const form = document.querySelector<HTMLFormElement>('.repository-dialog form')!
+    const move = form.querySelector<HTMLInputElement>('[name="moveToDefault"]')!
+    const deleteFiles = form.querySelector<HTMLElement>('[data-group-delete-files]')!
+    expect(move.checked).toBe(true)
+    expect(deleteFiles.hidden).toBe(true)
+    move.checked = false
+    move.dispatchEvent(new Event('change', { bubbles: true }))
+    const deleteToggle = deleteFiles.querySelector<HTMLInputElement>('[name="deleteFiles"]')!
+    expect(deleteFiles.hidden).toBe(false)
+    expect(deleteToggle.checked).toBe(false)
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() =>
+      expect(shell.state.groups.some((group) => group.id === 'work')).toBe(false),
+    )
+    expect(shell.state.tabs).toEqual([])
+    expect(shell.state.recent).toEqual([])
+    expect(boundary.call).toHaveBeenCalledWith('shell_remove_repository', {
+      root: '/one',
+      deleteFiles: false,
+    })
+    expect(boundary.call).toHaveBeenCalledWith('shell_remove_repository', {
+      root: '/two',
+      deleteFiles: false,
+    })
+  })
+  it('moves projects from a deleted group by default without removing their records', async () => {
+    shell.initialize(state([repo('/move-me', 'work')]))
+    render()
+    element('[data-group="work"]').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+    ;[...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]')]
+      .find((button) => button.textContent === 'Remove group')!
+      .click()
+    const form = document.querySelector<HTMLFormElement>('.repository-dialog form')!
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() =>
+      expect(shell.state.groups.some((group) => group.id === 'work')).toBe(false),
+    )
+    expect(shell.state.tabs.find((tab) => tab.root === '/move-me')?.groupId).toBe('default')
+    expect(shell.state.recent.find((item) => item.root === '/move-me')?.groupId).toBe('default')
+    expect(
+      boundary.call.mock.calls.some(([command]) => command === 'shell_remove_repository'),
+    ).toBe(false)
+  })
+  it('passes the optional group folder deletion choice to the guarded repository removal', async () => {
+    shell.initialize(state([repo('/delete-me', 'work')]))
+    render()
+    element('[data-group="work"]').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+    ;[...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]')]
+      .find((button) => button.textContent === 'Remove group')!
+      .click()
+    const form = document.querySelector<HTMLFormElement>('.repository-dialog form')!
+    const move = form.querySelector<HTMLInputElement>('[name="moveToDefault"]')!
+    move.checked = false
+    move.dispatchEvent(new Event('change', { bubbles: true }))
+    form.querySelector<HTMLInputElement>('[name="deleteFiles"]')!.checked = true
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() =>
+      expect(shell.state.groups.some((group) => group.id === 'work')).toBe(false),
+    )
+    expect(boundary.call).toHaveBeenCalledWith('shell_remove_repository', {
+      root: '/delete-me',
+      deleteFiles: true,
+    })
+  })
+  it('stops group removal at the first failed project and reports progress and cause', async () => {
+    const projects = [repo('/first', 'work'), repo('/blocked', 'work'), repo('/untouched', 'work')]
+    shell.initialize(state(projects))
+    render()
+    boundary.call.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+      if (command === 'git_close_repository') return
+      if (command !== 'shell_remove_repository')
+        throw new Error(`Unexpected native call ${command}`)
+      if (args?.root === '/blocked') throw new Error('Worktree is still in use')
+      return {
+        ...shell.state,
+        tabs: shell.state.tabs.filter((tab) => tab.root !== args?.root),
+        recent: shell.state.recent.filter((item) => item.root !== args?.root),
+      }
+    })
+    element('[data-group="work"]').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+    ;[...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]')]
+      .find((button) => button.textContent === 'Remove group')!
+      .click()
+    const form = document.querySelector<HTMLFormElement>('.repository-dialog form')!
+    const move = form.querySelector<HTMLInputElement>('[name="moveToDefault"]')!
+    move.checked = false
+    move.dispatchEvent(new Event('change', { bubbles: true }))
+    form.querySelector<HTMLInputElement>('[name="deleteFiles"]')!.checked = true
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() =>
+      expect(form.querySelector<HTMLElement>('.form-error')?.textContent).toContain('/blocked'),
+    )
+    expect(form.querySelector('.form-error')?.textContent).toContain('1/3')
+    expect(form.querySelector('.form-error')?.textContent).toContain('Worktree is still in use')
+    expect(
+      boundary.call.mock.calls
+        .filter(([command]) => command === 'shell_remove_repository')
+        .map(([, args]) => args?.root),
+    ).toEqual(['/untouched', '/blocked'])
+    expect(shell.state.groups.some((group) => group.id === 'work')).toBe(true)
+    expect(shell.state.recent.some((project) => project.root === '/untouched')).toBe(false)
+    expect(shell.state.recent.some((project) => project.root === '/first')).toBe(true)
+    expect(shell.state.recent.some((project) => project.root === '/blocked')).toBe(true)
   })
   it('copies and opens the context tab project path without switching or reopening repositories', async () => {
     shell.initialize(state([repo('/a spaces'), repo('/b')]))
@@ -392,6 +525,9 @@ describe('repository shell interactions', () => {
     expect(shell.state.activeGroupId).toBe('work')
     expect(shell.state.recent.find((item) => item.root === '/a')?.groupId).toBe('work')
     expect(host.querySelector('[data-open-tab="/a"]')).not.toBeNull()
+    expect(boundary.call.mock.calls.some(([command]) => command === 'shell_move_repository')).toBe(
+      false,
+    )
   })
   it('ignores a group drop target removed after the tab strip was rendered', () => {
     shell.initialize(state([repo('/a')]))
@@ -923,4 +1059,86 @@ it('shows six recent projects and searches the complete local list on demand', a
   input.dispatchEvent(new Event('input', { bubbles: true }))
   expect(document.querySelectorAll('[data-project]')).toHaveLength(1)
   expect(document.querySelector('.all-repositories')?.textContent).toContain('/project-8')
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await vi.waitFor(() => expect(shell.activeRoot).toBe('/project-8'))
+
+  shell.closeDialog()
+  host.innerHTML = `${shell.chrome('repository')}<button data-all-repositories class="titlebar-page"></button>`
+  shell.attach(host, 'repository')
+  for (const selector of ['.titlebar-page']) {
+    element(selector).click()
+    await vi.waitFor(() => expect(document.querySelector('[data-project-search]')).not.toBeNull())
+    expect(document.querySelectorAll('[data-project]')).toHaveLength(9)
+    shell.closeDialog()
+  }
+})
+
+it('opens the shared project picker from the plus menu and preserves it under a project context menu', async () => {
+  shell.initialize(state([repo('/alpha'), repo('/beta')]))
+  render()
+  element('[data-add-repository]').click()
+  await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+  const first = [
+    ...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]'),
+  ][0]!
+  expect(first.textContent).toBe('Open repository')
+  first.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-project-search]')).not.toBeNull())
+  expect(document.querySelectorAll('[data-project]')).toHaveLength(2)
+
+  const project = document.querySelector<HTMLElement>('[data-project="0"]')!
+  project.dispatchEvent(
+    new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }),
+  )
+  await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+  expect(document.querySelector('[data-project-search]')).not.toBeNull()
+  const picker = document.querySelector('.repository-dialog')!
+  const contextMenu = document.querySelector('.repository-menu')!
+  expect(picker.contains(contextMenu)).toBe(true)
+  expect(picker.hasAttribute('open')).toBe(true)
+  expect(
+    [...contextMenu.querySelectorAll('[data-menu]')].some((button) =>
+      button.textContent?.includes('New group'),
+    ),
+  ).toBe(false)
+  shell.closeDialog()
+})
+
+it('offers all and individual group projects above folder actions and opens all in order', async () => {
+  shell.initialize(state([repo('/one', 'work'), repo('/two', 'work'), repo('/other')]))
+  render()
+  element('[data-group="work"]').dispatchEvent(
+    new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }),
+  )
+  await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+  const openRepositories = [
+    ...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]'),
+  ].find((button) => button.textContent === 'Open repository')!
+  expect(openRepositories).toBeTruthy()
+  const folder = [
+    ...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]'),
+  ].find((button) => button.textContent === 'Open project folder')!
+  expect(
+    openRepositories.compareDocumentPosition(folder) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  openRepositories.click()
+  await vi.waitFor(() =>
+    expect(document.querySelectorAll('.repository-menu').length).toBeGreaterThan(1),
+  )
+  const activeMenu = [...document.querySelectorAll<HTMLElement>('.repository-menu')].at(-1)!
+  expect(activeMenu.querySelector('h2')?.textContent).toBe('Open repository')
+  expect(activeMenu.textContent).toContain('Open all')
+  expect(activeMenu.textContent).toContain('one')
+  expect(activeMenu.textContent).toContain('two')
+  ;[...activeMenu.querySelectorAll<HTMLButtonElement>('[data-menu]')]
+    .find((button) => button.textContent === 'Open all')!
+    .click()
+  await vi.waitFor(() => expect(saves).toHaveLength(2))
+  expect(shell.activeRoot).toBe('/one')
+  expect(
+    boundary.call.mock.calls
+      .filter(([command]) => command === 'git_open_repository')
+      .map(([, args]) => args?.path),
+  ).toEqual(['/two', '/one'])
 })

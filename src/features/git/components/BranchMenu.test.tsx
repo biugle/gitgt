@@ -111,6 +111,42 @@ it('opens remote-only search, does not offer local creation and preserves click/
   expect(close).toHaveBeenCalledOnce()
 })
 
+it('moves through branch search results with arrows and locates the active result with ArrowRight', async () => {
+  const close = vi.fn(),
+    locate = vi.fn()
+  await act(async () =>
+    renderer.render(
+      <BranchMenu
+        root={root}
+        onClose={close}
+        onPick={() => {}}
+        onLocate={locate}
+        actions={() => []}
+      />,
+    ),
+  )
+  await act(async () =>
+    vi.waitFor(() =>
+      expect(host.querySelector('[data-branch-ref="local:feature/local"]')).not.toBeNull(),
+    ),
+  )
+  const input = host.querySelector<HTMLInputElement>('input')!
+  await act(async () =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+  )
+  await act(async () =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+  )
+  expect(
+    host.querySelector('[data-branch-ref="local:feature/local"]')?.getAttribute('data-active'),
+  ).toBe('true')
+  await act(async () =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })),
+  )
+  expect(locate).toHaveBeenCalledWith(expect.objectContaining({ name: 'feature/local' }))
+  expect(close).not.toHaveBeenCalled()
+})
+
 it('orders the current branch first, worktree branches next, and marks occupied rows with the shared yellow icon', async () => {
   const refs = [
     branch('normal-a'),

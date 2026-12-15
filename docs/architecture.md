@@ -51,7 +51,20 @@ the same boundary and resolve the same semantic palette properties. Two local de
 other palette data loads on selection. The appearance bootstrap is a disposable first-paint cache,
 not a second settings store. Fonts resolve to local packaged or installed faces without a font scan.
 
+Workspace group and tab moves use the same merge-save boundary as other shell changes, so a move made
+while another window or a pending group save changes preferences is reconciled against the latest
+workspace instead of failing on an outdated group snapshot.
+
 The shell owns official Tauri window/updater integrations. Business pages use typed IPC. Native actions unavailable in browser preview display their disabled reason; previews do not pretend to change repositories or install updates. Configuration import accepts selected local files or bounded, timed credential-free HTTPS JSON.
+
+On primary-window startup, the shell restores the most recently used repository that is still an
+open tab, using the persisted recent order. A first-use workspace or one with no open tabs stays on
+Welcome. Explicit repository/group window requests keep their own target and do not restore another
+tab. The active repository name, Git footer path and project-tab + menu share one searchable known-project
+list; Up/Down selects a result and Enter opens it. A group context submenu lists known projects in that
+group and can open all of them in recent order, subject to the open-tab limit. Project context menus
+opened from the chooser remain nested over it. Scanning reports its selected directory in the window
+status line and can import selected records without opening them, or open only the last imported project.
 
 ## Platforms
 

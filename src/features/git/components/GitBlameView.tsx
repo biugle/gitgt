@@ -5,6 +5,7 @@ import { useT } from '../i18n'
 import { useTabs } from '../store/tabs'
 import { useSettings } from '../store/settings'
 import { jumpToGitCommit } from '../lib/gitGraphState'
+import { absoluteTime } from '../lib/format'
 
 export function GitBlameView({
   root,
@@ -77,6 +78,19 @@ export function GitBlameView({
                   (range) =>
                     index + 1 >= range.startLine && index + 1 < range.startLine + range.lineCount,
                 )
+              const time = range && !range.uncommitted ? absoluteTime(range.authorTime) : ''
+              const tooltip = range
+                ? range.uncommitted
+                  ? t('git.graph.working')
+                  : [
+                      time,
+                      range.sha,
+                      `${range.author}${range.authorEmail ? ` <${range.authorEmail}>` : ''}`,
+                      range.summary,
+                    ]
+                      .filter(Boolean)
+                      .join('\n')
+                : undefined
               return (
                 <div
                   key={index}
@@ -86,19 +100,9 @@ export function GitBlameView({
                   <button
                     className="flex min-w-0 shrink-0 items-center gap-2 border-r border-line px-2 text-left text-muted hover:text-accent"
                     style={{ width: budget.gitBlameMetaWidth() }}
-                    title={
-                      range
-                        ? range.uncommitted
-                          ? t('git.graph.working')
-                          : [
-                              range.sha,
-                              `${range.author}${range.authorEmail ? ` <${range.authorEmail}>` : ''}`,
-                              range.summary,
-                            ]
-                              .filter(Boolean)
-                              .join('\n')
-                        : undefined
-                    }
+                    data-tip={tooltip}
+                    data-tip-leading={time || undefined}
+                    title={tooltip}
                     onClick={() => {
                       if (range) jumpToGitCommit(root, range.uncommitted ? '*' : range.sha)
                       useTabs.getState().openGitGraph(root)

@@ -5,6 +5,7 @@ import { GitRepositoryDialog } from './GitRepositoryDialog'
 import { api, type GitBranchPage, type GitRepositoryRefs } from '../lib/ipc'
 import { useGit } from '../store/git'
 import { useWorkspace } from '../store/workspace'
+import { useUi } from '../store/ui'
 import { applyLocale, t } from '../i18n'
 it('keeps the same focused search input and caret through debounced branch reads', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -80,6 +81,108 @@ it('keeps the same focused search input and caret through debounced branch reads
     await act(async () => renderer.unmount())
     host.remove()
     useGit.setState(initial, true)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('uses branch-list arrows to select, locate with ArrowRight and switch with Enter', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  applyLocale('en')
+  const initial = useGit.getState()
+  const initialWorkspace = useWorkspace.getState()
+  const root = '/branch-keyboard-test'
+  const close = vi.fn()
+  useGit.setState({ busy: null })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Keyboard branches', isGitRepo: true }],
+    activeRootId: root,
+  })
+  vi.spyOn(useGit.getState(), 'loadBranches').mockResolvedValue(undefined)
+  vi.spyOn(useGit.getState(), 'refresh').mockResolvedValue(undefined)
+  const page: GitBranchPage = {
+    current: 'main',
+    detached: false,
+    head: 'a'.repeat(40),
+    branches: [
+      {
+        name: 'main',
+        kind: 'local',
+        current: true,
+        upstream: '',
+        sha: 'a'.repeat(40),
+        time: 2,
+        subject: 'main',
+      },
+      {
+        name: 'feature',
+        kind: 'local',
+        current: false,
+        upstream: '',
+        sha: 'b'.repeat(40),
+        time: 1,
+        subject: 'feature',
+      },
+    ],
+    remotes: [],
+    hasMore: false,
+    nextCursor: '',
+  }
+  const branchTip = vi.spyOn(api, 'gitBranchTip').mockResolvedValue('b'.repeat(40))
+  const checkout = vi.spyOn(api, 'gitCheckout').mockResolvedValue('')
+  vi.spyOn(api, 'gitBranchPage').mockResolvedValue(page)
+  vi.spyOn(api, 'gitWorktreeList').mockResolvedValue([])
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitRepositoryDialog root={root} mode="branches" onClose={close} onChanged={() => {}} />,
+      ),
+    )
+    await act(async () =>
+      [...host.querySelectorAll<HTMLButtonElement>('[role="group"] button')]
+        .find((button) => button.textContent === t('git.repo.deleteBranches'))!
+        .click(),
+    )
+    await act(async () =>
+      vi.waitFor(() => expect(host.querySelector('[data-branch-ref="local:main"]')).not.toBeNull()),
+    )
+    const search = host.querySelector<HTMLInputElement>(
+      'input[placeholder="' + t('branch.searchPlaceholder') + '"]',
+    )!
+    await act(async () =>
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+    )
+    expect(
+      host.querySelector('[data-branch-ref="local:feature"]')?.getAttribute('data-active'),
+    ).toBe('true')
+    await act(async () =>
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })),
+    )
+    expect(branchTip).toHaveBeenCalledWith(root, 'feature', expect.any(String), 'local')
+    await act(async () =>
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+    )
+    await act(async () =>
+      vi.waitFor(() => expect(checkout).toHaveBeenCalledWith(root, 'feature', 'local')),
+    )
+    expect(close).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useGit.setState(initial, true)
+    useWorkspace.setState(initialWorkspace, true)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   }
