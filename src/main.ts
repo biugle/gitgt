@@ -565,11 +565,16 @@ function render() {
     dialog.addEventListener('cancel', closeConfigurationDialog)
     dismissDialog = presentDialog(dialog)
   }
-  root.querySelector('[data-title]')?.addEventListener('contextmenu', (event) => {
+  const openTitleMenu = (event: Event) => {
     event.preventDefault()
+    const trigger = event.currentTarget
+    const title =
+      trigger instanceof HTMLElement && trigger.matches('.project-switch')
+        ? (activeRepository?.name ?? info.name)
+        : info.name
     void import('./title-menu').then(({ titleMenu }) =>
       titleMenu({
-        name: info.name,
+        name: title,
         locale: preferences.locale,
         native,
         git: page === 'repository',
@@ -583,7 +588,9 @@ function render() {
           }),
       }),
     )
-  })
+  }
+  root.querySelector('[data-title]')?.addEventListener('contextmenu', openTitleMenu)
+  root.querySelector('.project-switch')?.addEventListener('contextmenu', openTitleMenu)
   root.querySelector('[data-update]')?.addEventListener('click', () => {
     void (updateState === 'available' ? downloadUpdate() : checkAndMaybeDownloadUpdate())
   })

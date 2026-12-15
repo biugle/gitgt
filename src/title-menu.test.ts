@@ -28,6 +28,12 @@ it('routes title tools through existing actions and places the new-window action
   expect(items[0].separator).toBeUndefined()
   items.find((item: { label: string }) => item.label === translate('en', '全屏')).action()
   expect(action).toHaveBeenLastCalledWith('shell:fullscreen')
+  const openRepositories = items.find(
+    (item: { label: string }) => item.label === 'Open repository',
+  )!
+  expect(openRepositories.label).toBe('Open repository')
+  openRepositories.action()
+  expect(action).toHaveBeenLastCalledWith('shell:repositories')
   items.find((item: { label: string }) => item.label === 'Hide application').action()
   expect(action).toHaveBeenLastCalledWith('shell:hide')
   const quit = items.at(-1)
@@ -117,6 +123,8 @@ it('matches the native Git menu order, including conflict children and separator
       item.separator ? ['separator'] : [item.id, ...flatten(item.children ?? [])].filter(Boolean),
     )
   const source = readFileSync('src-tauri/src/native_menu.rs', 'utf8')
+  const file = source.slice(source.indexOf('    let file ='), source.indexOf('    let input ='))
+  expect(file).toContain('"shell:repositories"')
   const git = source.slice(source.indexOf('    let git ='), source.indexOf('    let window ='))
   const nativeItems = [
     ...git.matchAll(/&PredefinedMenuItem::separator\(app\)\?|"(git:[a-z-]+|shell:worktree)"/g),

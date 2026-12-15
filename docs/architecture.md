@@ -60,9 +60,10 @@ The shell owns official Tauri window/updater integrations. Business pages use ty
 On primary-window startup, the shell restores the most recently used repository that is still an
 open tab, using the persisted recent order. A first-use workspace or one with no open tabs stays on
 Welcome. Explicit repository/group window requests keep their own target and do not restore another
-tab. The active repository name, Git footer path and project-tab + menu share one searchable known-project
-list; Up/Down selects a result and Enter opens it. A group context submenu lists known projects in that
-group and can open all of them in recent order, subject to the open-tab limit. Project context menus
+tab. The active repository name, its right-click menu, the File menu's Open repository action, Git footer
+path and project-tab + menu share one searchable known-project list; Up/Down selects a result and Enter
+opens it. A group context submenu lists known projects in that group and can open all of them in recent
+order, subject to the open-tab limit. Project context menus
 opened from the chooser remain nested over it. Scanning reports its selected directory in the window
 status line and can import selected records without opening them, or open only the last imported project.
 

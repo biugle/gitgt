@@ -1105,6 +1105,18 @@ it('opens the shared project picker from the plus menu and preserves it under a 
   shell.closeDialog()
 })
 
+it('opens the searchable known-project picker from the File menu action', async () => {
+  shell.initialize(state([repo('/alpha'), repo('/beta')]))
+  render()
+  shell.handleMenu('shell:repositories')
+  await vi.waitFor(() => expect(document.querySelector('[data-project-search]')).not.toBeNull())
+  expect(document.querySelectorAll('[data-project]')).toHaveLength(2)
+  ;[...document.querySelectorAll<HTMLButtonElement>('[data-project]')]
+    .find((button) => button.title === '/beta')!
+    .click()
+  await vi.waitFor(() => expect(shell.activeRoot).toBe('/beta'))
+})
+
 it('offers all and individual group projects above folder actions and opens all in order', async () => {
   shell.initialize(state([repo('/one', 'work'), repo('/two', 'work'), repo('/other')]))
   render()

@@ -909,6 +909,8 @@ export class WorkspaceShell {
       return
     }
     if (action === 'shell:welcome') this.options.navigate('welcome')
+    if (action === 'shell:repositories')
+      void this.allRepositories().catch((error) => this.error(error))
     if (action === 'shell:settings') this.options.navigate('settings')
     if (action === 'shell:open') void this.chooseLocal()
     if (action === 'shell:clone') this.cloneDialog()

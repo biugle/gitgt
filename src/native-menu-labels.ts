@@ -6,6 +6,7 @@ export function nativeMenuLabels(locale: Locale) {
   return {
     file: repositoryText(locale, '文件'),
     repositories: t('主页'),
+    open_repositories: repositoryText(locale, '打开仓库'),
     open_local: repositoryText(locale, '打开本地仓库'),
     clone: repositoryText(locale, '克隆仓库'),
     init: repositoryText(locale, '创建本地仓库'),

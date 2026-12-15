@@ -226,6 +226,15 @@ pub fn build(
             &action(
                 app,
                 labels,
+                "shell:repositories",
+                "open_repositories",
+                "Open repository",
+                true,
+                None,
+            )?,
+            &action(
+                app,
+                labels,
                 "shell:open",
                 "open_local",
                 "Open local repository",
