@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { GitHistoryDialogs } from './GitHistoryDialogs'
-import { api, type GitGraphCommit } from '../lib/ipc'
+import { api, type GitGraphCommit, type GitRebasePlan } from '../lib/ipc'
 import { useUi } from '../store/ui'
 vi.mock('../store/git', () => ({
   commitIdentity: () => null,
@@ -56,6 +56,13 @@ async function render(targets: { name: string; kind: 'local' | 'remote' }[]) {
 }
 async function submit() {
   const button = [...host.querySelectorAll('button')].at(-1)!
+  await act(async () => button.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+}
+async function clickButton(matcher: RegExp) {
+  const button = [...host.querySelectorAll('button')].find((item) =>
+    matcher.test(item.textContent ?? ''),
+  )
+  if (!button) throw new Error(`Missing button: ${matcher}`)
   await act(async () => button.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 }
 it('offers a remote tip with an editable local name and executes after one confirmation dialog', async () => {
@@ -159,4 +166,81 @@ it('closes cherry-pick immediately while its mutation continues without a second
   await act(async () => finish(''))
   expect(changed).toHaveBeenCalledOnce()
   expect(close).toHaveBeenCalledOnce()
+})
+
+it('lists commits newest-first without a Select column and edits commit or squash messages by double-click', async () => {
+  const ids = ['a', 'b', 'c'].map((char) => char.repeat(40))
+  const plan: GitRebasePlan = {
+    root: '/repo',
+    gitdir: '/repo/.git',
+    head: ids[2],
+    branch: 'main',
+    base: '0'.repeat(40),
+    order: ids,
+    entries: ids.map((sha, index) => ({
+      sha,
+      subject: ['oldest', 'middle', 'newest'][index],
+      parents: [index === 0 ? '0'.repeat(40) : ids[index - 1]],
+      time: index + 1,
+      action: 'pick' as const,
+      message: null,
+      segment: 0,
+    })),
+  }
+  vi.spyOn(api, 'gitRebasePlan').mockResolvedValue(plan)
+  vi.spyOn(api, 'gitRebaseMessage').mockResolvedValue('Middle full message')
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  vi.spyOn(api, 'gitGraphDiff').mockResolvedValue({ patch: '', binary: false, truncated: false })
+  await act(async () =>
+    renderer.render(
+      <GitHistoryDialogs
+        dialog={{ root: '/repo', commit, head: ids[2], branch: 'main', action: 'interactive' }}
+        onClose={() => {}}
+        onChanged={() => {}}
+      />,
+    ),
+  )
+  await act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+
+  expect(host.querySelectorAll('[data-rebase-header] > span')).toHaveLength(4)
+  const rows = [...host.querySelectorAll('[role="row"]')]
+  expect(rows.map((row) => row.querySelector('span.truncate')?.textContent?.trim())).toEqual([
+    'newest',
+    'middle',
+    'oldest',
+  ])
+  const middle = rows.find((row) => row.textContent?.includes('middle'))!
+  await act(async () => middle.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  expect(middle.getAttribute('aria-selected')).toBe('true')
+  await act(async () => {
+    middle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }))
+    await Promise.resolve()
+  })
+  expect(host.querySelector('textarea')?.value).toBe('Middle full message')
+  await clickButton(/Cancel/)
+
+  await clickButton(/Squash with previous commit/)
+  const group = host.querySelector('button[aria-expanded]')?.closest('[role="row"]')
+  expect(group).not.toBeNull()
+  await act(async () =>
+    group!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 })),
+  )
+
+  const textarea = host.querySelector('textarea')!
+  expect(textarea.value).toBe(
+    'newest (+1 squashed commits)\n\nSquashed commits:\n[bbbbbbbbbb] middle',
+  )
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      textarea,
+      'Release summary\n\nCustom body',
+    )
+    textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await clickButton(/Save/)
+  await clickButton(/Edit message/)
+  expect(host.querySelector('textarea')!.value).toBe('Release summary\n\nCustom body')
 })

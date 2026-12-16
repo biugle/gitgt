@@ -10,6 +10,38 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-16 v0.1.14 release source gate
+
+`pnpm release:prepare 0.1.14` validated the English and Chinese summaries and synchronized the
+application, package, Cargo and Tauri versions. The versioned `rtk proxy pnpm verify` passed: i18n
+(eight languages / 1,155 source entries), TypeScript, 106 frontend test files / 521 tests, 47 script
+tests and runtime contracts, Rust format/check/tests, and desktop/website builds and budgets. Desktop
+JS/CSS gzip measured 39,888 / 39,936 bytes and total runtime 457,934 / 524,288 bytes; website JS/CSS
+gzip measured 45,071 / 49,152 bytes and screenshots 484,630 / 1,048,576 bytes. Existing Vite
+native-config compatibility notices remain within budget. Per the user's direction, this release pass
+did not repeat Knip or run UI, installer or target-OS acceptance.
+
+### 2026-12-16 Interactive rebase and coverage audit
+
+Interactive rebase now presents the plan newest-first while preserving Git's oldest-first replay
+order. Squash text stays portable and editable; row and squash-group double-click open message editing.
+The Select column is removed while row selection highlight and the separate Edit action remain.
+
+`rtk proxy pnpm verify` passed: i18n (eight languages / 1,155 source entries), TypeScript, 106
+frontend test files / 521 tests, script and runtime-contract tests, Rust format/check/tests, desktop
+and website builds and budgets. Desktop JS/CSS gzip measured 39,897 / 39,936 bytes and total runtime
+457,977 / 524,288 bytes; website JS/CSS gzip measured 45,071 / 49,152 bytes and screenshots
+484,630 / 1,048,576 bytes. Existing Vite native-config compatibility notices remain within budget.
+After adding focused UI coverage, `GitHistoryDialogs.test.tsx` passed 5/5; targeted Prettier and
+`git diff --check` passed. Knip's advisory and strict unused-code commands both exited successfully
+without findings. Static source scan found no TODO/FIXME/XXX markers. Knip covers JS/TS, not Rust
+reachability or the safety of deleting registered native IPC commands.
+
+The SourceTree menu/code comparison confirms the main local Git flows are covered, with known gaps in
+patch-file import/export, external diff/merge tool integration, repository archive, pull-request
+creation and Bitbucket migration. Mercurial/Hg-flow is outside GitGT's Git-only scope. Per the user's
+direction, this audit did not repeat desktop interaction acceptance or installer testing.
+
 ### 2026-12-16 Error-log boundary and keyboard-focus follow-up
 
 The error-log writer now redacts credentials for every source, including uncaught global errors.

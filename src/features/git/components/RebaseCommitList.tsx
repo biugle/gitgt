@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { GitRebaseEntry } from '../lib/ipc'
-import { rebaseGroups } from '../lib/rebaseSelection'
+import { rebaseDisplayGroups } from '../lib/rebaseSelection'
 import { useT } from '../i18n'
 import { absoluteTime } from '../lib/format'
 import { Icon } from './Icon'
@@ -11,6 +11,7 @@ export function RebaseCommitList({
   disabled,
   onSelect,
   onGroup,
+  onEditMessage,
   onAmend,
 }: {
   entries: GitRebaseEntry[]
@@ -21,11 +22,12 @@ export function RebaseCommitList({
     event: Pick<React.MouseEvent, 'shiftKey' | 'ctrlKey' | 'metaKey'>,
   ) => void
   onGroup: (indices: number[]) => void
+  onEditMessage: (indices: number[]) => void
   onAmend: (index: number, checked: boolean) => void
 }) {
   const t = useT(),
     [collapsed, setCollapsed] = useState<Set<string>>(new Set())
-  const groups = rebaseGroups(entries)
+  const groups = rebaseDisplayGroups(entries)
   return (
     <div
       role="grid"
@@ -36,36 +38,61 @@ export function RebaseCommitList({
         data-rebase-header
         className="sticky top-0 z-10 rebase-plan-row h-8 items-center gap-2 border-b border-line bg-panel px-3 text-xs font-semibold text-muted"
       >
-        <span className="min-w-0 truncate" title={t('git.graph.commitId')}>
+        <span className="min-w-0 truncate" data-tip={t('git.graph.commitId')}>
           {t('git.graph.commitId')}
         </span>
-        <span className="min-w-0 truncate" title={t('git.rebase.amend')}>
+        <span className="min-w-0 truncate" data-tip={t('git.rebase.amend')}>
           {t('git.rebase.editColumn')}
         </span>
-        <span className="min-w-0 truncate" title={t('git.graph.message')}>
+        <span className="min-w-0 truncate" data-tip={t('git.graph.message')}>
           {t('git.graph.message')}
         </span>
-        <span className="min-w-0 truncate text-right" title={t('git.graph.date')}>
+        <span className="min-w-0 truncate text-right" data-tip={t('git.graph.date')}>
           {t('git.graph.date')}
         </span>
       </div>
-      {groups.map(({ first, last }) => {
+      {groups.map(({ first, last, indices }) => {
         const group = entries[first],
-          indices = Array.from({ length: last - first + 1 }, (_, offset) => first + offset),
+          latest = entries[last],
           multiple = last > first
+        const summary =
+          latest.message?.split('\n', 1)[0] ??
+          `${latest.subject} (${t('git.rebase.squashed', { count: last - first })})`
         return (
           <div key={group.sha}>
             {multiple ? (
               <div
                 className="rebase-plan-row h-7 cursor-pointer items-center gap-2 bg-panel-alt px-3 text-xs"
                 role="row"
+                tabIndex={0}
                 aria-selected={indices.every((index) => selected.has(index))}
                 onClick={() => onGroup(indices)}
+                onDoubleClick={(event) => {
+                  if (disabled) return
+                  event.preventDefault()
+                  onEditMessage(indices)
+                }}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    onGroup(indices)
+                  }
+                }}
               >
                 <button
                   className="flex min-w-0 items-center gap-1"
                   aria-expanded={!collapsed.has(group.sha)}
-                  title={t('git.rebase.group', { count: indices.length })}
+                  aria-label={t(
+                    collapsed.has(group.sha)
+                      ? 'git.rebase.expandGroup'
+                      : 'git.rebase.collapseGroup',
+                  )}
+                  data-tip={t(
+                    collapsed.has(group.sha)
+                      ? 'git.rebase.expandGroup'
+                      : 'git.rebase.collapseGroup',
+                  )}
                   onClick={(event) => {
                     event.stopPropagation()
                     setCollapsed((current) => {
@@ -75,6 +102,7 @@ export function RebaseCommitList({
                       return next
                     })
                   }}
+                  onDoubleClick={(event) => event.stopPropagation()}
                 >
                   <Icon
                     name={collapsed.has(group.sha) ? 'chevron-right' : 'chevron-down'}
@@ -85,8 +113,8 @@ export function RebaseCommitList({
                   </span>
                 </button>
                 <span />
-                <span className="truncate" title={group.subject}>
-                  {group.subject} ({t('git.rebase.squashed', { count: last - first })})
+                <span className="truncate" data-tip={latest.message ?? summary}>
+                  {summary}
                 </span>
                 <span />
               </div>
@@ -103,7 +131,16 @@ export function RebaseCommitList({
                       className={`rebase-plan-row h-7 cursor-pointer items-center gap-2 px-3 text-xs ${selected.has(index) ? 'bg-row-selected' : 'hover:bg-hover'}`}
                       onClick={(event) => onSelect(index, event)}
                       onKeyDown={(event) => {
-                        if (event.key === 'Enter') onSelect(index, event)
+                        if (event.target !== event.currentTarget) return
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          onSelect(index, event)
+                        }
+                      }}
+                      onDoubleClick={(event) => {
+                        if (disabled) return
+                        event.preventDefault()
+                        onEditMessage([index])
                       }}
                     >
                       <span className={`font-mono text-muted ${multiple ? 'pl-4' : ''}`}>
@@ -119,13 +156,22 @@ export function RebaseCommitList({
                       </span>
                       <span
                         className={`truncate ${entry.action === 'drop' ? 'line-through text-muted' : ''}`}
-                        title={entry.message ?? entry.subject}
+                        data-tip={
+                          entry.action === 'squash'
+                            ? entry.subject
+                            : (entry.message ?? entry.subject)
+                        }
                       >
-                        {(entry.message ?? entry.subject).split('\n', 1)[0]}
+                        {
+                          (entry.action === 'squash'
+                            ? entry.subject
+                            : (entry.message ?? entry.subject)
+                          ).split('\n', 1)[0]
+                        }
                       </span>
                       <span
                         className="min-w-0 truncate text-right text-muted"
-                        title={absoluteTime(entry.time)}
+                        data-tip={absoluteTime(entry.time)}
                       >
                         {absoluteTime(entry.time)}
                       </span>

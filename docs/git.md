@@ -324,8 +324,27 @@ File menus share relative/absolute path copying and platform folder reveal. Stat
 glyphs are consistent across staging, history and stashes, with 4px spacing and centered columns.
 
 Images use only side-by-side or latest-result preview, including stashes. Apply stash has a keep-after-apply
-checkbox: enabled applies; disabled pops. Interactive rebase supports contiguous multi-selection squash
-with the prior base and expandable grouped commit rows, refusing merge/segment boundaries.
+checkbox: enabled applies; disabled pops. Interactive rebase keeps Git's oldest-first replay plan internally
+and presents commits newest-first with no date-order toggle. Move up/down follow the visible row order and
+move a selected squash group as one unit. Squash combines the selected contiguous range with the next newer
+visible commit; when the selection already includes the top row, that newest selected commit remains the
+resulting commit. Existing groups expand as a whole, while merge nodes and segment boundaries refuse the action.
+The resulting commit starts with the newer commit's subject and uses the fixed, locale-independent text
+format below; each additional commit is listed newest-first with its 10-character object ID and subject:
+
+```text
+<newer subject> (+N squashed commits)
+
+Squashed commits:
+[<10-character ID>] <subject>
+```
+
+This is ordinary commit-message text that any Git client can display. Squashing keeps the resulting
+group selected and makes Edit message immediately available with the complete generated text; users can
+rewrite or remove any part of the format. Editing a regular commit still loads its full original message.
+Dropping a selected squash group drops every member, preventing orphaned squash actions. The Edit checkbox
+marks Git's pause-to-edit action. Double-clicking a commit row or squash-group row opens its message in
+the editor. Reset returns the original range.
 
 Worktree creation proposes a repository-prefixed, millisecond-timestamp name, a current-branch-prefixed
 new branch (or `worktree_<timestamp>` when no current branch is available) and a read-only destination

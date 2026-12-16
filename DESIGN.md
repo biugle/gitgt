@@ -362,6 +362,15 @@ the complete Pause to edit contents action in its tooltip, a 32px header and sha
 for every row. Checkboxes align to the row center. Tables scroll inside their bounded viewport when
 the window cannot fit all columns; they never expand the modal.
 
+Interactive rebase displays its replay plan newest-first while retaining Git's oldest-first sequence
+for execution. The Date column has no sort toggle. Expanded squash groups show their resulting commit
+first, followed by the included commits in reverse order; Move up/down follow this visible order and
+move a selected group as one unit. Selected commits use the row selection background; the Edit checkbox
+marks Git's pause-to-edit action. Double-clicking a commit row or squash-group row opens its message
+editor. Selecting a squash group keeps Edit message available for the generated cross-platform plain-text
+summary, and Reset returns the original plan. Icon-only move controls and group disclosure controls have
+localized action names and shared hover/focus tooltips, including while disabled.
+
 Merge direction uses a solid source-to-current arrow. Rebase direction instead labels the current
 branch and base in vertically stacked cards on the left, joins them with a plus, then uses a dashed
 replay arrow to the rewritten current branch. Keep branch names on one line with ellipsis and a shared

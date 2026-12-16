@@ -337,7 +337,7 @@ export const en: Record<string, string> = {
   'git.graph.copySha': 'Copy SHA only',
   'git.graph.actionConfirm': 'Apply {action} to {sha} on {branch}?',
   'git.rebase.range': 'Commits to rewrite',
-  'git.rebase.restore': 'Restore plan',
+  'git.rebase.restore': 'Reset',
   'git.rebase.message': 'Edit message',
   'git.rebase.squash': 'Squash with previous commit',
   'git.rebase.drop': 'Drop commit',
@@ -622,6 +622,8 @@ export const en: Record<string, string> = {
   'git.conflictEmpty': 'No content on this side',
   'diff.copy': 'Copy',
   'git.rebase.group': '{count} commits',
+  'git.rebase.expandGroup': 'Expand squashed commit group',
+  'git.rebase.collapseGroup': 'Collapse squashed commit group',
   'git.rebase.squashed': '+{count} squashed commits',
   'git.rebase.selectionBoundary':
     'Select consecutive commits within one segment; merge nodes cannot be squashed.',

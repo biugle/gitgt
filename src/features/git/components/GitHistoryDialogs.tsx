@@ -1,4 +1,12 @@
-import { squashRebaseSelection, rebaseGroups } from '../lib/rebaseSelection'
+import {
+  dropRebaseSelection,
+  formatSquashedCommitMessage,
+  moveRebaseSelection,
+  rebaseGroups,
+  rebaseMessageTarget,
+  setRebaseEditAction,
+  squashRebaseSelection,
+} from '../lib/rebaseSelection'
 import { RebaseCommitList } from './RebaseCommitList'
 import { GitGraphFiles } from './GitGraphFiles'
 import { useEffect, useRef, useState } from 'react'
@@ -31,6 +39,19 @@ export type GitHistoryDialog = {
   source?: GitHistoryAction['source']
   action: GitHistoryAction['action'] | 'interactive'
 }
+
+function rebasePlanFits(plan: GitRebasePlan) {
+  const encoder = new TextEncoder()
+  return (
+    encoder.encode(JSON.stringify(plan)).length <= budget.gitRebasePlanBytes() &&
+    plan.entries.every(
+      (entry) =>
+        entry.message == null ||
+        encoder.encode(entry.message).length <= budget.gitRebaseMessageBytes(),
+    )
+  )
+}
+
 export function GitHistoryDialogs({
   dialog,
   onClose,
@@ -66,24 +87,42 @@ export function GitHistoryDialogs({
   const filesOffset = useRef(0),
     fileGeneration = useRef(0),
     filesRequest = useRef('')
-  const [message, setMessage] = useState<{ sha: string; value: string } | null>(null),
+  const [message, setMessage] = useState<{
+      sha: string
+      value: string
+      kind: 'commit' | 'squash'
+    } | null>(null),
     [messageLoading, setMessageLoading] = useState(false)
   const messageRequest = useRef('')
   const previewGroup = plan
     ? rebaseGroups(plan.entries).find(
         (group) =>
           group.last > group.first &&
+          selectedIndices.size === group.last - group.first + 1 &&
           Array.from(
             { length: group.last - group.first + 1 },
             (_, offset) => group.first + offset,
           ).every((index) => selectedIndices.has(index)),
       )
     : undefined
+  const squashResult = plan ? squashRebaseSelection(plan.entries, selectedIndices) : null
+  const canApplySquash = Boolean(plan && squashResult)
+  const dropResult = plan ? dropRebaseSelection(plan.entries, selectedIndices) : null
+  const canDrop = Boolean(plan && dropResult)
+  const messageTarget = plan ? rebaseMessageTarget(plan.entries, selectedIndices) : null
+  const moveUp = plan ? moveRebaseSelection(plan.entries, selectedIndices, 'up') : null
+  const moveDown = plan ? moveRebaseSelection(plan.entries, selectedIndices, 'down') : null
+  const canExecuteRebase = Boolean(plan && rebasePlanFits(plan))
   const preview = plan
     ? previewGroup
       ? { ...plan.entries[previewGroup.last], parents: plan.entries[previewGroup.first].parents }
       : plan.entries[selected]
     : undefined
+  const previewTitle =
+    previewGroup && plan
+      ? (plan.entries[previewGroup.last].message ??
+        formatSquashedCommitMessage(plan.entries, previewGroup))
+      : (plan?.entries[selected]?.message ?? plan?.entries[selected]?.subject)
   const choose = (
     index: number,
     event: Pick<React.MouseEvent, 'shiftKey' | 'ctrlKey' | 'metaKey'>,
@@ -107,16 +146,40 @@ export function GitHistoryDialogs({
     })
   }
   const squash = () => {
-    if (!plan) return
-    const result = squashRebaseSelection(plan.entries, selectedIndices)
-    if (!result) return
+    if (!plan || !squashResult || !canApplySquash) return
+    const result = squashResult
     setPlan({ ...plan, entries: result.entries })
-    setSelected(result.first)
+    setSelected(result.last)
     setSelectedIndices(
       new Set(
         Array.from({ length: result.last - result.first + 1 }, (_, index) => result.first + index),
       ),
     )
+    selectionAnchor.current = result.last
+  }
+  const drop = () => {
+    if (!plan || !dropResult || !canDrop) return
+    setPlan({ ...plan, entries: dropResult })
+  }
+  const restorePlan = () => {
+    if (!plan) return
+    const entries = original.map((entry) => ({ ...entry }))
+    const newest = entries.length - 1
+    setPlan({ ...plan, entries })
+    setSelected(newest)
+    setSelectedIndices(newest >= 0 ? new Set([newest]) : new Set())
+    selectionAnchor.current = newest
+  }
+  const applyMove = (result: NonNullable<typeof moveUp>) => {
+    if (!plan) return
+    setPlan({ ...plan, entries: result.entries })
+    setSelected(result.last)
+    setSelectedIndices(
+      new Set(
+        Array.from({ length: result.last - result.first + 1 }, (_, index) => result.first + index),
+      ),
+    )
+    selectionAnchor.current = result.last
   }
   const labels = {
     'checkout-as': 'git.checkoutAs',
@@ -177,6 +240,10 @@ export function GitHistoryDialogs({
         if (alive) {
           setPlan(plan)
           setOriginal(plan.entries.map((entry) => ({ ...entry })))
+          const newest = plan.entries.length - 1
+          setSelected(newest)
+          setSelectedIndices(newest >= 0 ? new Set([newest]) : new Set())
+          selectionAnchor.current = newest
         }
       })
       .catch((error) => {
@@ -302,31 +369,19 @@ export function GitHistoryDialogs({
     },
     [],
   )
-  const update = (change: Partial<GitRebaseEntry>) =>
-    setPlan((current) =>
-      current
-        ? {
-            ...current,
-            entries: current.entries.map((entry, index) =>
-              index === selected
-                ? {
-                    ...entry,
-                    ...change,
-                    message:
-                      change.action && change.action !== 'reword'
-                        ? null
-                        : (change.message ?? entry.message),
-                  }
-                : entry,
-            ),
-          }
-        : current,
-    )
-  const editMessage = async () => {
-    const entry = plan?.entries[selected]
-    if (!entry || messageRequest.current) return
+  const editMessage = async (target = messageTarget) => {
+    const entry = target ? plan?.entries[target.index] : undefined
+    if (!target || !entry || messageRequest.current) return
+    const squashMessage =
+      target.kind === 'squash' && plan
+        ? formatSquashedCommitMessage(plan.entries, target.group)
+        : null
     if (entry.message != null) {
-      setMessage({ sha: entry.sha, value: entry.message })
+      setMessage({ sha: entry.sha, value: entry.message, kind: target.kind })
+      return
+    }
+    if (squashMessage != null) {
+      setMessage({ sha: entry.sha, value: squashMessage, kind: 'squash' })
       return
     }
     const id = `rebase-message:${crypto.randomUUID()}`
@@ -334,7 +389,7 @@ export function GitHistoryDialogs({
     setMessageLoading(true)
     try {
       const value = await api.gitRebaseMessage(dialog.root, id, entry.sha)
-      if (messageRequest.current === id) setMessage({ sha: entry.sha, value })
+      if (messageRequest.current === id) setMessage({ sha: entry.sha, value, kind: 'commit' })
     } catch (error) {
       if (messageRequest.current === id) reportGitError(error, dialog.root, title)
     } finally {
@@ -344,20 +399,21 @@ export function GitHistoryDialogs({
       }
     }
   }
-  const messageFits = (value: string) =>
-    Boolean(
-      plan &&
-      message &&
-      new TextEncoder().encode(value).length <= budget.gitRebaseMessageBytes() &&
-      new TextEncoder().encode(
-        JSON.stringify({
-          ...plan,
-          entries: plan.entries.map((entry) =>
-            entry.sha === message.sha ? { ...entry, action: 'reword', message: value } : entry,
-          ),
-        }),
-      ).length <= budget.gitRebasePlanBytes(),
-    )
+  const messageFits = (value: string) => {
+    if (!plan || !message) return false
+    return rebasePlanFits({
+      ...plan,
+      entries: plan.entries.map((entry) =>
+        entry.sha === message.sha
+          ? {
+              ...entry,
+              action: message.kind === 'commit' ? 'reword' : entry.action,
+              message: value,
+            }
+          : entry,
+      ),
+    })
+  }
   const saveMessage = () => {
     if (!message?.value.trim() || !messageFits(message.value)) return
     const edited = message
@@ -367,7 +423,11 @@ export function GitHistoryDialogs({
             ...current,
             entries: current.entries.map((entry) =>
               entry.sha === edited.sha
-                ? { ...entry, action: 'reword', message: edited.value }
+                ? {
+                    ...entry,
+                    action: edited.kind === 'commit' ? 'reword' : entry.action,
+                    message: edited.value,
+                  }
                 : entry,
             ),
           }
@@ -375,24 +435,9 @@ export function GitHistoryDialogs({
     )
     setMessage(null)
   }
-  const move = (delta: number) => {
-    if (!plan) return
-    const to = selected + delta
-    if (
-      to < 0 ||
-      to >= plan.entries.length ||
-      plan.entries[selected].segment !== plan.entries[to].segment
-    )
-      return
-    const entries = [...plan.entries]
-    ;[entries[selected], entries[to]] = [entries[to], entries[selected]]
-    setPlan({ ...plan, entries })
-    setSelected(to)
-    setSelectedIndices(new Set([to]))
-  }
   const submit = async () => {
     if (running || messageLoading || message || checkoutBranches === null) return
-    if (dialog.action === 'interactive' && !plan) return
+    if (dialog.action === 'interactive' && !canExecuteRebase) return
     if (
       !['cherry-pick', 'checkout', 'checkout-as'].includes(dialog.action) &&
       !(await useUi.getState().confirm({
@@ -487,7 +532,7 @@ export function GitHistoryDialogs({
             disabled={running}
             aria-label={t('common.close')}
             className="shrink-0 rounded p-1 hover:bg-hover"
-            title={t('common.close')}
+            data-tip={t('common.close')}
           >
             <Icon name="close" size={14} />
           </button>
@@ -505,6 +550,10 @@ export function GitHistoryDialogs({
                 setSelectedIndices(new Set(indices))
                 selectionAnchor.current = indices[0]
               }}
+              onEditMessage={(indices) => {
+                if (!plan) return
+                void editMessage(rebaseMessageTarget(plan.entries, new Set(indices)))
+              }}
               onAmend={(index, checked) => {
                 setSelected(index)
                 setSelectedIndices(new Set([index]))
@@ -512,10 +561,10 @@ export function GitHistoryDialogs({
                   current
                     ? {
                         ...current,
-                        entries: current.entries.map((entry, at) =>
-                          at === index
-                            ? { ...entry, action: checked ? 'edit' : 'pick', message: null }
-                            : entry,
+                        entries: setRebaseEditAction(
+                          current.entries,
+                          index,
+                          checked ? 'edit' : 'pick',
                         ),
                       }
                     : current,
@@ -526,80 +575,64 @@ export function GitHistoryDialogs({
               <button
                 className={settingsButton}
                 disabled={running || !plan}
-                onClick={() => {
-                  if (plan) setPlan({ ...plan, entries: original.map((entry) => ({ ...entry })) })
-                }}
+                onClick={restorePlan}
+                data-tip={t('git.rebase.restore')}
               >
-                <span className="min-w-0 truncate" title={t('git.rebase.restore')}>
-                  {t('git.rebase.restore')}
-                </span>
+                <span className="min-w-0 truncate">{t('git.rebase.restore')}</span>
               </button>
               <button
                 className={settingsButton}
-                disabled={!entry || selectedIndices.size !== 1 || running || messageLoading}
+                disabled={!messageTarget || running || messageLoading}
                 onClick={() => void editMessage()}
+                data-tip={t('git.rebase.message')}
               >
-                <span className="min-w-0 truncate" title={t('git.rebase.message')}>
-                  {t('git.rebase.message')}
-                </span>
+                <span className="min-w-0 truncate">{t('git.rebase.message')}</span>
               </button>
               <button
                 className={settingsButton}
-                disabled={running || !plan || !squashRebaseSelection(plan.entries, selectedIndices)}
+                disabled={running || !canApplySquash}
                 data-tip={t('git.rebase.selectionBoundary')}
                 onClick={squash}
               >
-                <span className="min-w-0 truncate" title={t('git.rebase.squash')}>
-                  {t('git.rebase.squash')}
-                </span>
+                <span className="min-w-0 truncate">{t('git.rebase.squash')}</span>
               </button>
               <button
                 className={settingsButton}
-                disabled={!entry || entry.parents.length > 1 || running}
-                onClick={() => update({ action: 'drop' })}
+                disabled={running || !canDrop}
+                onClick={drop}
+                data-tip={t('git.rebase.drop')}
               >
-                <span className="min-w-0 truncate" title={t('git.rebase.drop')}>
-                  {t('git.rebase.drop')}
-                </span>
+                <span className="min-w-0 truncate">{t('git.rebase.drop')}</span>
               </button>
               <button
                 className={settingsButton}
-                disabled={
-                  !entry ||
-                  selected === 0 ||
-                  entry.segment !== plan?.entries[selected - 1]?.segment ||
-                  running
-                }
-                onClick={() => move(-1)}
+                disabled={running || !moveUp}
+                onClick={() => moveUp && applyMove(moveUp)}
                 aria-label={t('git.rebase.moveUp')}
+                data-tip={t('git.rebase.moveUp')}
               >
                 <Icon name="arrow-up" size={12} />
               </button>
               <button
                 className={settingsButton}
-                disabled={
-                  !entry ||
-                  !plan ||
-                  selected === plan.entries.length - 1 ||
-                  entry.segment !== plan.entries[selected + 1]?.segment ||
-                  running
-                }
-                onClick={() => move(1)}
+                disabled={running || !moveDown}
+                onClick={() => moveDown && applyMove(moveDown)}
                 aria-label={t('git.rebase.moveDown')}
+                data-tip={t('git.rebase.moveDown')}
               >
                 <Icon name="arrow-down" size={12} />
               </button>
             </div>
+            {plan && !canExecuteRebase ? (
+              <p role="alert" className="px-4 py-1 text-xs text-danger">
+                {t('error.git.outputLimit')}
+              </p>
+            ) : null}
             <div className="git-dialog-preview flex min-h-0 min-w-0 flex-1">
               <div className="git-dialog-preview-sidebar flex w-[30%] min-w-0 shrink-0 flex-col border-r border-line-soft">
                 <div className="select-text border-b border-line-soft p-3 text-xs">
-                  <p
-                    className="git-label-two font-semibold"
-                    title={entry?.message ?? entry?.subject}
-                  >
-                    {previewGroup
-                      ? t('git.rebase.group', { count: previewGroup.last - previewGroup.first + 1 })
-                      : (entry?.message ?? entry?.subject)?.split('\n', 1)[0]}
+                  <p className="git-label-two font-semibold" data-tip={previewTitle}>
+                    {previewTitle?.split('\n', 1)[0]}
                   </p>
                   <p className="mt-2 break-all font-mono text-muted">{entry?.sha}</p>
                 </div>
@@ -762,7 +795,7 @@ export function GitHistoryDialogs({
               ((['tag', 'branch', 'checkout-as'].includes(dialog.action) ||
                 (dialog.action === 'checkout' && checkoutTarget)) &&
                 !name.trim()) ||
-              (dialog.action === 'interactive' && (!plan || messageLoading))
+              (dialog.action === 'interactive' && (!canExecuteRebase || messageLoading))
             }
             onClick={() => void submit()}
           >
@@ -785,14 +818,17 @@ export function GitHistoryDialogs({
             className="flex w-[640px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
           >
             <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
-              <h2 className="min-w-0 flex-1 truncate font-semibold" title={t('git.rebase.message')}>
+              <h2
+                className="min-w-0 flex-1 truncate font-semibold"
+                data-tip={t('git.rebase.message')}
+              >
                 {t('git.rebase.message')}
               </h2>
               <button
                 onClick={() => setMessage(null)}
                 aria-label={t('common.close')}
                 className="shrink-0 rounded p-1 hover:bg-hover"
-                title={t('common.close')}
+                data-tip={t('common.close')}
               >
                 <Icon name="close" size={14} />
               </button>
