@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.14
+
+## Git
+
+- Show interactive-rebase commits newest-first, preserve Git's replay order, and align move/squash/drop
+  actions with visible squash groups. Generate an editable, cross-platform squash message in a stable
+  SourceTree-compatible plain-text format. Open message editing on double-click and label plan
+  restoration Reset in every locale.
+
+- feat(rebase): improve newest-first plan editing (cfda038)
+
 ## 0.1.13
 
 - Persist caught software operation errors across the shell, settings, Git and task flows in the local error log; keep Git command history and its normal output separate.

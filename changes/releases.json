@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.14",
+    "sha": "cfda038a90ed5731deb8ffafd47cd56da83a336e",
+    "date": "2026-12-16T13:39:29.457Z",
+    "notes": "## Git\n\n- Show interactive-rebase commits newest-first, preserve Git's replay order, and align move/squash/drop\n  actions with visible squash groups. Generate an editable, cross-platform squash message in a stable\n  SourceTree-compatible plain-text format. Open message editing on double-click and label plan\n  restoration Reset in every locale.\n\n- feat(rebase): improve newest-first plan editing (cfda038)",
+    "notesByLanguage": {
+      "en": "## Git\n\n- Show interactive-rebase commits newest-first, preserve Git's replay order, and align move/squash/drop\n  actions with visible squash groups. Generate an editable, cross-platform squash message in a stable\n  SourceTree-compatible plain-text format. Open message editing on double-click and label plan\n  restoration Reset in every locale.\n\n- feat(rebase): improve newest-first plan editing (cfda038)",
+      "zh": "## Git\n\n- 交互式变基列表固定按最新到最旧显示，Git 重放顺序不变；移动、压缩和删除操作与可见的压缩组一致。压缩生成可编辑、跨平台兼容的固定纯文本说明。双击提交行或压缩组即可编辑说明，方案恢复入口统一标为 Reset。"
+    }
+  },
+  {
     "version": "0.1.13",
     "sha": "8b68f216edea209455228830e093af9696001289",
     "date": "2026-12-16T10:03:33.649Z",
