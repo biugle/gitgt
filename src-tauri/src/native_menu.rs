@@ -183,10 +183,19 @@ pub struct MenuLabels {
     #[serde(flatten)]
     values: BTreeMap<String, String>,
 }
+const MAX_NATIVE_MENU_LABELS: usize = 96;
 impl MenuLabels {
     fn text<'a>(&'a self, key: &str, fallback: &'a str) -> &'a str {
         self.values.get(key).map(String::as_str).unwrap_or(fallback)
     }
+}
+fn valid_native_menu_labels(labels: &MenuLabels) -> bool {
+    labels.values.len() <= MAX_NATIVE_MENU_LABELS
+        && labels.values.values().all(|value| {
+            !value.trim().is_empty()
+                && value.chars().count() <= 120
+                && !value.chars().any(char::is_control)
+        })
 }
 fn action(
     app: &tauri::AppHandle,
@@ -220,6 +229,15 @@ pub fn build(
                 "shell:welcome",
                 "repositories",
                 "Repositories",
+                true,
+                None,
+            )?,
+            &action(
+                app,
+                labels,
+                "shell:group-management",
+                "manage_groups",
+                "Manage groups",
                 true,
                 None,
             )?,
@@ -741,13 +759,7 @@ pub fn sync_native_menu(
     git_enabled: Option<bool>,
     enabled: Option<BTreeMap<String, bool>>,
 ) -> Result<(), String> {
-    if labels.values.len() > 64
-        || labels.values.values().any(|value| {
-            value.trim().is_empty()
-                || value.chars().count() > 120
-                || value.chars().any(char::is_control)
-        })
-    {
+    if !valid_native_menu_labels(&labels) {
         return Err("Invalid native menu label".into());
     }
     let enabled = enabled.unwrap_or_default();
@@ -809,6 +821,8 @@ mod macos_dock {
         opened_label: &str,
         recent_label: &str,
         new_window_label: &str,
+        fullscreen_label: &str,
+        restart_label: &str,
         empty_label: &str,
         opened: &[DockOpenedProject],
         recent: &[DockRecentProject],
@@ -856,7 +870,9 @@ mod macos_dock {
         let empty_item = MenuItem::with_id("dock:recent:empty", empty_label, false, None);
         let separator = PredefinedMenuItem::separator();
         let new_window = MenuItem::with_id("dock:new-window", new_window_label, true, None);
-        let mut items: Vec<&dyn IsMenuItem> = Vec::with_capacity(rows.len() + 5);
+        let fullscreen = MenuItem::with_id("dock:fullscreen", fullscreen_label, true, None);
+        let restart = MenuItem::with_id("dock:restart", restart_label, true, None);
+        let mut items: Vec<&dyn IsMenuItem> = Vec::with_capacity(rows.len() + 7);
         let mut tooltip_rows = Vec::with_capacity(tooltips.len());
         let mut item_index = 0;
         let opened_count = opened.len().min(rows.len());
@@ -882,6 +898,8 @@ mod macos_dock {
         }
         items.push(&separator);
         items.push(&new_window);
+        items.push(&fullscreen);
+        items.push(&restart);
 
         // Returning this submenu's NSMenu directly flattens its rows into the Dock menu.
         let menu = Submenu::with_id_and_items("dock:flat", "Dock menu", true, &items)
@@ -904,6 +922,8 @@ mod macos_dock {
         opened_label: &str,
         recent_label: &str,
         new_window_label: &str,
+        fullscreen_label: &str,
+        restart_label: &str,
         empty_label: &str,
         opened: Vec<DockOpenedProject>,
         recent: Vec<DockRecentProject>,
@@ -912,6 +932,8 @@ mod macos_dock {
             opened_label,
             recent_label,
             new_window_label,
+            fullscreen_label,
+            restart_label,
             empty_label,
             &opened,
             &recent,
@@ -992,6 +1014,8 @@ mod macos_dock {
         opened_label: &str,
         recent_label: &str,
         new_window_label: &str,
+        fullscreen_label: &str,
+        restart_label: &str,
         empty_label: &str,
         opened: Vec<DockOpenedProject>,
         recent: Vec<DockRecentProject>,
@@ -1000,6 +1024,8 @@ mod macos_dock {
             opened_label,
             recent_label,
             new_window_label,
+            fullscreen_label,
+            restart_label,
             empty_label,
             opened,
             recent,
@@ -1012,6 +1038,8 @@ mod macos_dock {
         opened_label: String,
         recent_label: String,
         new_window_label: String,
+        fullscreen_label: String,
+        restart_label: String,
         empty_label: String,
         opened: Vec<DockOpenedProject>,
         recent: Vec<DockRecentProject>,
@@ -1022,6 +1050,8 @@ mod macos_dock {
                 &opened_label,
                 &recent_label,
                 &new_window_label,
+                &fullscreen_label,
+                &restart_label,
                 &empty_label,
                 opened,
                 recent,
@@ -1041,6 +1071,8 @@ pub fn initialize_dock_menu(app: &tauri::AppHandle) -> Result<(), String> {
             "Opened",
             "Recently opened",
             "New Window",
+            "Enter/Exit Full Screen",
+            "Restart",
             "No recent repositories",
             Vec::new(),
             Vec::new(),
@@ -1062,12 +1094,16 @@ pub fn sync_dock_recent_projects(
     opened_label: String,
     recent_label: String,
     new_window_label: String,
+    fullscreen_label: String,
+    restart_label: String,
     empty_label: String,
 ) -> Result<(), String> {
     if [
         &opened_label,
         &recent_label,
         &new_window_label,
+        &fullscreen_label,
+        &restart_label,
         &empty_label,
     ]
     .iter()
@@ -1109,6 +1145,8 @@ pub fn sync_dock_recent_projects(
             opened_label,
             recent_label,
             new_window_label,
+            fullscreen_label,
+            restart_label,
             empty_label,
             opened,
             recent,
@@ -1124,9 +1162,44 @@ pub fn sync_dock_recent_projects(
             opened_label,
             recent_label,
             new_window_label,
+            fullscreen_label,
+            restart_label,
             empty_label,
         );
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod native_menu_label_tests {
+    use super::{valid_native_menu_labels, MenuLabels, MAX_NATIVE_MENU_LABELS};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn accepts_the_combined_git_and_application_menu_label_set() {
+        let labels = MenuLabels {
+            values: (0..65)
+                .map(|index| (format!("label-{index}"), format!("Label {index}")))
+                .collect(),
+        };
+        assert!(valid_native_menu_labels(&labels));
+    }
+
+    #[test]
+    fn keeps_the_label_count_and_text_bounds() {
+        let too_many = MenuLabels {
+            values: (0..=MAX_NATIVE_MENU_LABELS)
+                .map(|index| (format!("label-{index}"), format!("Label {index}")))
+                .collect(),
+        };
+        assert!(!valid_native_menu_labels(&too_many));
+
+        for value in [" ".to_owned(), "a".repeat(121), "bad\nlabel".to_owned()] {
+            let invalid = MenuLabels {
+                values: BTreeMap::from([(String::from("label"), value)]),
+            };
+            assert!(!valid_native_menu_labels(&invalid));
+        }
     }
 }
 

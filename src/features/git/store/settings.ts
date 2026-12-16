@@ -7,6 +7,7 @@ import { DEFAULT_PREFERENCES, normalizePreferences } from '../../../lib/settings
 import { normalizeSavedSearches, normalizeRecentSearches } from '../../../shared/saved-searches'
 import { normalizeCommitTemplates } from '../lib/commitMessages'
 import { useUi } from './ui'
+import { recordCapturedError } from '../../../lib/error-log-api'
 type GraphDensity = 'compact' | 'default' | 'comfortable'
 type Settings = {
   gitLocale: string
@@ -84,6 +85,7 @@ export const useSettings = create<Settings>((set) => ({
         return true
       })
       .catch((error) => {
+        recordCapturedError(error, 'git-settings-operation')
         useUi.getState().toast(error instanceof Error ? error.message : String(error), 'error')
         return false
       })

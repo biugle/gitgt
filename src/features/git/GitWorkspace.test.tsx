@@ -248,6 +248,32 @@ it('checks out a sidebar local branch directly from its context menu', async () 
   expect(api.gitCheckout).toHaveBeenCalledOnce()
   expect(useUi.getState().confirmReq).toBeNull()
 })
+it('opens a sidebar branch menu with Left and dismisses it with Right after vertical navigation', async () => {
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const branch = host.querySelector<HTMLButtonElement>('aside button[title="feature"]')!
+  branch.focus()
+  await act(async () =>
+    branch.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })),
+  )
+  const menu = document.querySelector<HTMLElement>('[data-context-menu]')!
+  const first = document.activeElement as HTMLButtonElement
+  expect(menu.contains(first)).toBe(true)
+  await act(async () =>
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+  )
+  expect(menu.contains(document.activeElement)).toBe(true)
+  await act(async () =>
+    (document.activeElement as HTMLElement).dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    ),
+  )
+  expect(document.querySelector('[data-context-menu]')).toBeNull()
+  expect(document.activeElement).toBe(branch)
+})
 it('offers safe Pull after Jump to and colors branch operations by meaning', async () => {
   const pullBranch = vi.spyOn(api, 'gitPullBranch').mockResolvedValue('')
   await act(async () =>
@@ -304,6 +330,34 @@ it.each(['feature', 'origin/main'])('keeps picker checkout confirmation for %s',
   expect(api.gitCheckout).toHaveBeenCalledOnce()
   expect(useUi.getState().confirmReq).toBeNull()
 })
+it.each(['feature', 'origin/main'])(
+  'checks out %s directly when selected with Enter',
+  async (name) => {
+    await act(async () =>
+      renderer.render(
+        <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+      ),
+    )
+    const trigger = Array.from(host.querySelectorAll<HTMLButtonElement>('aside button')).find(
+      (button) => button.textContent === 'All branches',
+    )!
+    await act(async () => trigger.click())
+    const branch = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((button) => button.title.startsWith(name))!
+    await act(async () => {
+      branch.focus()
+      branch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    await act(async () => vi.waitFor(() => expect(api.gitCheckout).toHaveBeenCalledOnce()))
+    expect(api.gitCheckout).toHaveBeenCalledWith(
+      root,
+      name,
+      name === 'feature' ? 'local' : 'remote',
+    )
+    expect(useUi.getState().confirmReq).toBeNull()
+  },
+)
 it('keeps checkout confirmation for a local branch context menu inside the picker', async () => {
   await act(async () =>
     renderer.render(

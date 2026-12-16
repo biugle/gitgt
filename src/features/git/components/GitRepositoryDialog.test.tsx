@@ -130,6 +130,15 @@ it('uses branch-list arrows to select, locate with ArrowRight and switch with En
         time: 1,
         subject: 'feature',
       },
+      {
+        name: 'origin/feature',
+        kind: 'remote',
+        current: false,
+        upstream: '',
+        sha: 'c'.repeat(40),
+        time: 0,
+        subject: 'remote feature',
+      },
     ],
     remotes: [],
     hasMore: false,
@@ -140,7 +149,7 @@ it('uses branch-list arrows to select, locate with ArrowRight and switch with En
   vi.spyOn(api, 'gitBranchPage').mockResolvedValue(page)
   vi.spyOn(api, 'gitWorktreeList').mockResolvedValue([])
   vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
-  vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+  const confirm = vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
   const host = document.createElement('div')
   document.body.append(host)
   const renderer = createRoot(host)
@@ -171,14 +180,235 @@ it('uses branch-list arrows to select, locate with ArrowRight and switch with En
       search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })),
     )
     expect(branchTip).toHaveBeenCalledWith(root, 'feature', expect.any(String), 'local')
+    search.setSelectionRange(0, 0)
+    await act(async () =>
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })),
+    )
+    const branchMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
+    const firstAction = document.activeElement as HTMLButtonElement
+    expect(branchMenu.contains(firstAction)).toBe(true)
+    await act(async () =>
+      firstAction.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+    )
+    expect(branchMenu.contains(document.activeElement)).toBe(true)
+    await act(async () =>
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      ),
+    )
+    expect(document.querySelector('[data-context-menu]')).toBeNull()
+    expect(document.activeElement).toBe(search)
     await act(async () =>
       search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
     )
     await act(async () =>
       vi.waitFor(() => expect(checkout).toHaveBeenCalledWith(root, 'feature', 'local')),
     )
+    expect(confirm).not.toHaveBeenCalled()
     expect(close).toHaveBeenCalledOnce()
+
+    const refFilter = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.repo.refFilter')}"]`,
+    )!
+    await act(async () => refFilter.click())
+    const remoteOption = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]'),
+    ].find((button) => button.textContent?.trim() === t('git.repo.typeRemote'))!
+    await act(async () => remoteOption.click())
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(host.querySelector('[data-branch-ref="remote:origin/feature"]')).not.toBeNull(),
+      ),
+    )
+    await act(async () =>
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+    )
+    await act(async () =>
+      vi.waitFor(() => expect(checkout).toHaveBeenCalledWith(root, 'origin/feature', 'remote')),
+    )
+    expect(confirm).not.toHaveBeenCalled()
   } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useGit.setState(initial, true)
+    useWorkspace.setState(initialWorkspace, true)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('locates HEAD and closes when Enter selects the already checked out local branch', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  applyLocale('en')
+  const initial = useGit.getState()
+  const initialWorkspace = useWorkspace.getState()
+  const root = '/current-branch-location-test'
+  const close = vi.fn()
+  const onChanged = vi.fn()
+  const head = 'a'.repeat(40)
+  useGit.setState({ busy: null })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Current branch', isGitRepo: true }],
+    activeRootId: root,
+  })
+  vi.spyOn(useGit.getState(), 'loadBranches').mockResolvedValue(undefined)
+  vi.spyOn(api, 'gitBranchPage').mockResolvedValue({
+    current: 'main',
+    detached: false,
+    head,
+    branches: [
+      {
+        name: 'main',
+        kind: 'local',
+        current: true,
+        upstream: '',
+        sha: head,
+        time: 2,
+        subject: 'current head',
+      },
+    ],
+    remotes: [],
+    hasMore: false,
+    nextCursor: '',
+  })
+  const branchTip = vi.spyOn(api, 'gitBranchTip').mockResolvedValue(head)
+  const checkout = vi.spyOn(api, 'gitCheckout').mockResolvedValue('')
+  vi.spyOn(api, 'gitWorktreeList').mockResolvedValue([])
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const graphJump = vi.fn()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  window.addEventListener('git:graph-jump', graphJump)
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitRepositoryDialog root={root} mode="branches" onClose={close} onChanged={onChanged} />,
+      ),
+    )
+    await act(async () =>
+      [...host.querySelectorAll<HTMLButtonElement>('[role="group"] button')]
+        .find((button) => button.textContent === t('git.repo.deleteBranches'))!
+        .click(),
+    )
+    await act(async () =>
+      vi.waitFor(() => expect(host.querySelector('[data-branch-ref="local:main"]')).not.toBeNull()),
+    )
+    const currentBranch = host.querySelector<HTMLElement>('[data-branch-ref="local:main"]')!
+    await act(async () => {
+      currentBranch.focus()
+      currentBranch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+
+    expect(branchTip).toHaveBeenCalledWith(root, 'main', expect.any(String), 'local')
+    expect(checkout).not.toHaveBeenCalled()
+    expect(graphJump).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detail: { root, sha: head, ref: { name: 'main', kind: 'local' } },
+      }),
+    )
+    expect(close).toHaveBeenCalledOnce()
+    expect(onChanged).not.toHaveBeenCalled()
+  } finally {
+    window.removeEventListener('git:graph-jump', graphJump)
+    await act(async () => renderer.unmount())
+    host.remove()
+    useGit.setState(initial, true)
+    useWorkspace.setState(initialWorkspace, true)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('locates HEAD and closes when Enter selects the already checked out local branch', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  applyLocale('en')
+  const initial = useGit.getState()
+  const initialWorkspace = useWorkspace.getState()
+  const root = '/current-branch-location-test'
+  const close = vi.fn()
+  const onChanged = vi.fn()
+  const head = 'a'.repeat(40)
+  useGit.setState({ busy: null })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Current branch', isGitRepo: true }],
+    activeRootId: root,
+  })
+  vi.spyOn(useGit.getState(), 'loadBranches').mockResolvedValue(undefined)
+  vi.spyOn(api, 'gitBranchPage').mockResolvedValue({
+    current: 'main',
+    detached: false,
+    head,
+    branches: [
+      {
+        name: 'main',
+        kind: 'local',
+        current: true,
+        upstream: '',
+        sha: head,
+        time: 2,
+        subject: 'current head',
+      },
+    ],
+    remotes: [],
+    hasMore: false,
+    nextCursor: '',
+  })
+  const branchTip = vi.spyOn(api, 'gitBranchTip').mockResolvedValue(head)
+  const checkout = vi.spyOn(api, 'gitCheckout').mockResolvedValue('')
+  vi.spyOn(api, 'gitWorktreeList').mockResolvedValue([])
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  const graphJump = vi.fn()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  window.addEventListener('git:graph-jump', graphJump)
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitRepositoryDialog root={root} mode="branches" onClose={close} onChanged={onChanged} />,
+      ),
+    )
+    await act(async () =>
+      [...host.querySelectorAll<HTMLButtonElement>('[role="group"] button')]
+        .find((button) => button.textContent === t('git.repo.deleteBranches'))!
+        .click(),
+    )
+    await act(async () =>
+      vi.waitFor(() => expect(host.querySelector('[data-branch-ref="local:main"]')).not.toBeNull()),
+    )
+    const search = host.querySelector<HTMLInputElement>(
+      `input[placeholder="${t('branch.searchPlaceholder')}"]`,
+    )!
+    await act(async () =>
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+    )
+
+    expect(branchTip).toHaveBeenCalledWith(root, 'main', expect.any(String), 'local')
+    expect(checkout).not.toHaveBeenCalled()
+    expect(graphJump).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detail: { root, sha: head, ref: { name: 'main', kind: 'local' } },
+      }),
+    )
+    expect(close).toHaveBeenCalledOnce()
+    expect(onChanged).not.toHaveBeenCalled()
+  } finally {
+    window.removeEventListener('git:graph-jump', graphJump)
     await act(async () => renderer.unmount())
     host.remove()
     useGit.setState(initial, true)
@@ -463,7 +693,10 @@ it('labels local-only and worktree branches and keeps occupied branches undeleta
     )
     expect(checkbox(busyLabel).disabled).toBe(true)
     await act(async () => checkbox(localOnlyLabel).click())
+    const deleteButton = [...host.querySelectorAll<HTMLButtonElement>('button')].at(-1)!
+    expect(deleteButton.className).not.toContain('git-button-danger')
     await act(async () => checkbox(t('git.repo.forceDelete')).click())
+    expect(deleteButton.className).toContain('git-button-danger')
     expect(checkbox(busyLabel).disabled).toBe(true)
   } finally {
     await act(async () => renderer.unmount())
@@ -835,6 +1068,20 @@ it('shows an untracked current branch as mixed and syncs its tracking choice wit
       (button) => button.textContent?.trim() === t('git.push'),
     )!
     expect(submit.disabled).toBe(false)
+    const forcePush = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('git.forcePush')}"]`,
+    )!
+    await act(async () => forcePush.click())
+    const forceSubmit = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.trim() === t('git.forcePush'),
+    )!
+    expect(forceSubmit.querySelector('span')?.title).toBe(t('git.forcePush'))
+    expect(forceSubmit.classList.contains('git-button-primary')).toBe(true)
+    expect(forceSubmit.classList.contains('git-button-force-push-outline')).toBe(true)
+    expect(forceSubmit.classList.contains('git-button-danger')).toBe(false)
+    await act(async () => forcePush.click())
+    expect(submit.textContent?.trim()).toBe(t('git.push'))
+    expect(submit.classList.contains('git-button-primary')).toBe(true)
     await act(async () => submit.click())
     await act(async () => vi.waitFor(() => expect(pushSelection).toHaveBeenCalledOnce()))
     expect(pushSelection.mock.calls[0]?.[1].branches).toEqual(

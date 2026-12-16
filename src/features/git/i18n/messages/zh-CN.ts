@@ -617,6 +617,7 @@ export const zhCN: Record<string, string> = {
   'git.graph.locateCurrent': '定位当前分支',
   'git.graph.locateHead': '定位 HEAD',
   'git.graph.top': '回到顶部',
+  'git.graph.bottom': '回到底部',
   'git.submodules': '子模块',
   'git.subtrees': '子树',
   'git.config.largeFiles': '大文件传输',

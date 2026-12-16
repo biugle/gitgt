@@ -44,7 +44,7 @@ Ordinary nonempty commits do not ask for an extra confirmation. An empty or whit
 
 The after-commit Push checkbox starts enabled and saves an explicit choice in that repository's view preferences. Toggling it off for one repository does not change another. A programmatically enabled, one-operation Force push does not rewrite this preference. A checked-out branch without an upstream shows a mixed checkbox until the user explicitly chooses after-commit Push for that branch. Its first push targets the same branch name and sets tracking only after the push succeeds. The remote is selected in this order: `branch.<name>.pushRemote`, `remote.pushDefault`, `origin`, then the sole configured remote; when multiple remotes remain, the user chooses one. A target absent from the local remote-tracking refs appears after the target on the same commit-option row with the target name in the accent color and the parenthetical “created on push” annotation in warning yellow. A failed push leaves the commit in place and does not configure tracking.
 
-In the Push dialog, the checked-out local branch without an upstream is also shown in a mixed state; the Track checkbox starts unchecked and the destination stays empty. Selecting that branch for push opts into tracking and fills the same-name destination. The destination selector can be changed to another known remote branch. Destinations absent from the local remote-tracking refs use a muted dashed “created on push” label; the selector's missing-ref snapshot is local and can lag until Fetch. Existing upstreams are checked only when they belong to the selected remote. Unchecking Track for a no-upstream branch clears its pending destination and returns its row checkbox to mixed while keeping the branch selected; unchecking the branch clears its push selection, Track choice and destination. Other upstream and destination behavior is unchanged.
+In the Push dialog, the checked-out local branch without an upstream is also shown in a mixed state; the Track checkbox starts unchecked and the destination stays empty. Selecting that branch for push opts into tracking and fills the same-name destination. The destination selector can be changed to another known remote branch. Destinations absent from the local remote-tracking refs use a muted dashed “created on push” label; the selector's missing-ref snapshot is local and can lag until Fetch. Existing upstreams are checked only when they belong to the selected remote. Unchecking Track for a no-upstream branch clears its pending destination and returns its row checkbox to mixed while keeping the branch selected; unchecking the branch clears its push selection, Track choice and destination. When Force push is checked, the Push action keeps its normal accent fill and gains a solid 2px danger border; the commit action keeps its existing force appearance.
 
 Global and project-local author settings remain persistent in their corresponding Git config scopes;
 the project's effective identity uses its local value when configured and otherwise falls back to the
@@ -107,11 +107,12 @@ available.
 Worktree creation defaults the worktree name to `<repository-name>_<yyyyMMddHHmmssSSS>` using local time to millisecond precision. The new branch defaults to `<current-branch>_<timestamp>`; if the current branch is detached or unavailable, use `worktree_<timestamp>`. The generated directory is `<main-parent>/.gitgt-worktrees/<main-name>/<worktree-name>`; its path is read-only and follows edits to the worktree name. Names reject path separators, control characters, Windows-reserved characters/device names, a leading hyphen and trailing dots/spaces on every platform. The native fallback uses the same underscore timestamp format. A created worktree opens as a tab in the original repository's group unless another group is chosen. Closing its tab unloads the view and leaves the worktree intact.
 
 The worktree selector reads Git's current registered worktrees, including ones created externally.
-Existing entries can be reopened; deletion from the list requires a second confirmation. Main, locked,
-stale and still-open worktrees refuse removal with recovery information. The deletion action does not
-silently close a tab; the user closes open worktree views first. Dirty worktrees remain protected by
-Git's normal removal checks, without an implicit force flag. Never manually recursively delete a user
-directory as a replacement for `git worktree remove`.
+Existing entries can be reopened; deletion from the list requires confirmation. Confirming closes any
+open project tabs for that worktree, cancels its pending Git reads, then removes its tab, recent and
+Git-view preference records after Git succeeds. Main, locked and stale worktrees remain protected.
+Normal deletion keeps Git's dirty-worktree check; Force delete is a separate confirmed operation and
+passes `--force` only for that choice. Never manually recursively delete a user directory as a
+replacement for `git worktree remove`.
 
 ## History and data lifetime
 
@@ -172,6 +173,12 @@ The Git menu, project-title menu and workspace status bar open the same on-deman
 
 The native recorder sits on the shared Git process runner, commit runner, project Git-configuration runner and saved Git Actions runner. Each repository uses a separate hashed path under the application config directory. Commands and each output stream are byte-capped, ANSI sequences are stripped, and common URL user info, sensitive command options and authorization headers are redacted before persistence. The JSON reader, in-memory project LRU and pending atomic-write queue are bounded by `gitUiLimits.json`; writes are coalesced off the Git operation path. The feature is local application data and is not synced or exported as project configuration. Commands typed into a separately launched system terminal are not captured; no shell hook or background terminal watcher is installed.
 
+Git command history is separate from the app-wide `error.log`: it keeps user operation commands,
+output streams and results per repository. When a Git operation fails, `error.log` may record the
+software failure's operation, repository, exit code and sanitized error message, but it does not copy
+the command or output. Failures in the history feature itself (such as loading or clearing its store)
+are application errors and may be recorded there.
+
 When a failed command leaves an active operation and status has no unresolved conflicts, the error dialog offers a red Return and abort action after Close and Copy. Clicking this explicit recovery action directly invokes the native operation-specific `--abort` without a second confirmation; error details close only when abort succeeds. The action is hidden if no operation is active or conflicts still need resolution. Empty cherry-pick recovery remains Abort; Skip is a separate sequencer action. Other Abort entry points retain their confirmation.
 
 ## Branch navigation and anchored menus
@@ -186,8 +193,8 @@ branch name and “All branches” sidebar row open the same shared searchable l
 with the current branch pinned, ten recent entries per group and up to 200 search results. A row single click locates history and keeps the dialog open; double-click
 requests confirmed checkout; right-click exposes Jump to, checkout, checkout-as, copy, rename, merge,
 rebase, fetch and confirmed deletion. The sidebar, picker and management dialog share this single-branch
-menu; while branch search/list has focus, Up/Down moves the active row, Enter requests the existing
-confirmed checkout, and Right locates that row in history without closing the dialog. Bulk Delete other
+menu; while branch search/list has focus, Up/Down moves the active row, Enter checks out the focused
+local or remote branch without confirmation, and Right locates that row in history without closing the dialog. Bulk Delete other
 branches remains at the branch-list level. Mutations keep native validation,
 confirmation and actual-status refresh.
 
@@ -366,13 +373,16 @@ text, excludes line numbers and diff markers, and otherwise copies the selected 
 gets an explicit solid-accent HEAD badge; an attached HEAD keeps its normal local-branch badge and
 ref order. Tracking badges use contrast appropriate to the current-branch background.
 
-The worktree context menu separately offers normal Delete and red Force delete. Force requires an
-explicit confirmation naming uncommitted/new files and passes only one `--force` to Git. Main,
-locked, stale/moved and still-open worktrees retain the same native protection. The toolbar folder
-action opens the current project's working directory, including a worktree's own directory.
+The worktree context menu separately offers normal Delete and red Force delete. Both require explicit
+confirmation; Force names uncommitted/new files and passes only one `--force` to Git. Main, locked and
+stale/moved worktrees retain native protection. Removing an open worktree closes its project tabs and
+clears tab, recent and Git-view preference records. The toolbar folder action opens the current
+project's working directory, including a worktree's own directory.
 
 History refreshes after checkout preserve the visible commit anchor and selected row when Git reports
-no position change. A fresh status follows actual current HEAD when the branch, HEAD SHA or upstream
+no position change. Every successful checkout locates the refreshed current HEAD, including when the
+new branch resolves to the same SHA as the previous selection; selecting the already checked-out local
+branch also locates that branch's tip. A fresh status follows actual current HEAD when the branch, HEAD SHA or upstream
 ahead/behind counts change, regardless of which view or Git operation caused that change; this includes
 pull, push, commit, reset, cherry-pick, revert, checkout, merge/rebase and other ref-moving operations
 without a command-name allowlist. After a successful HEAD-changing mutation, the shared locator reads
@@ -498,7 +508,7 @@ The same Git objects can produce different histories under different scopes. For
 while an All Branches view displays it. Fetch/Refresh do not rewrite manual filters. Matching All Branches,
 remote visibility, source and ordering exposes the same relevant branch/tag commits.
 
-Remote branches use warm emphasis above neutral local/source tags. Multiple source prefixes use subtly tinted blue/violet tones. Ahead and behind occupy separate contrasting bordered badges with direction arrows and spacing, including on the current branch.
+Remote branches use warm emphasis above neutral local/source tags. Multiple source prefixes use subtly tinted blue/violet tones. In the history graph, ahead and behind count badges retain their semantic fills and arrows without a visible border; branch and tracking badges elsewhere keep their current borders.
 
 Branch/commit navigation first locates within the active filters. Probe the smallest necessary relaxation and apply it only when the target is found. Branch jumps preserve tag visibility; tag jumps preserve unrelated remote-branch visibility. Missing commits do not rewrite filters. No excluded-target banner is shown.
 
@@ -664,13 +674,19 @@ Pointer single clicks toggle none/all, double clicks enter local; from local a s
 and a double selects none. A delayed single prevents duplicate query changes during a double click;
 keyboard activation is immediate. The compact filter checkbox uses the palette's accessible accent
 foreground and a full-size bold mark, matching other checkboxes. The related scope selects all local
-branches and their upstream refs and sets the remote checkbox to mixed. Source selection composes with these modes.
+branches and their upstream refs and sets the remote checkbox to mixed. Resolve that upstream set against
+the same bounded, refname-ordered reference snapshot before passing it to Git: an upstream configured for
+a deleted remote-tracking branch is omitted, while its local branch remains in history. A stale upstream
+must not make the full revision query fail and hide HEAD. Source selection composes with these modes.
 
 Single clicks in branch/tag browsers locate the commit and keep the browser open. Embedded selection
 checkboxes keep their separate selection behavior. Double-click/context checkout retains confirmation
 and closes after success, except the established direct sidebar-local checkout. Search-result click
 and its first context action Jump clear the search and reveal global history. Five distinct recent
 searches, case-insensitively deduplicated, precede saved searches; typing does not persist every key.
+In repository and branch result lists, Left opens the active row's context menu. For a menu opened this
+way, Left or Right dismisses the menu and returns focus to the list; Up and Down continue to navigate
+menu actions. Mouse-opened menus retain their existing arrow-key behavior.
 Branch/tag/HEAD navigation selects immediately. Reveal only the requested reference's visibility;
 blocking scope/source filters widen only after a minimally relaxed lookup finds the target. A hidden
 remote badge does not by itself require All branches. A genuinely missing target cannot silently

@@ -142,6 +142,14 @@ export function rememberRepository(
     ].slice(0, WORKSPACE_LIMITS.recent),
   }
 }
+/** Remove a project from remembered workspace records after an explicit destructive removal. */
+export function forgetRepository(state: Workspace, root: string): Workspace {
+  return {
+    ...state,
+    tabs: state.tabs.filter((repository) => repository.root !== root),
+    recent: state.recent.filter((repository) => repository.root !== root),
+  }
+}
 export function moveRepository(
   state: Workspace,
   id: string,

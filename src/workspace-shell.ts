@@ -4,6 +4,7 @@ import { icon } from './lib/icons'
 import {
   emptyWorkspace,
   knownRepositories,
+  lastUsedOpenRepository,
   moveRepository,
   normalizeWorkspace,
   reorderRepository,
@@ -17,6 +18,7 @@ import { presentDialog } from './shared/dialog'
 import { sanitizeGitText } from './lib/redact'
 import { enhanceSelects } from './shared/lazy-select'
 import { type PopupAnchor } from './shared/popup'
+import { recordCapturedError } from './lib/error-log-api'
 
 type RepositoryInfo = { root: string; name: string; isWorktree: boolean; parentRoot?: string }
 type ShellOptions = {
@@ -38,6 +40,7 @@ export class WorkspaceShell {
   private dismiss?: () => void
   private disposeDialogSelects?: () => void
   private cancelDialogRequest?: () => void
+  private finishFolderConfirmation?: (confirmed: boolean) => void
   private disposed = false
   private busy: string | null = null
   private idleWaiters = new Set<() => void>()
@@ -71,7 +74,16 @@ export class WorkspaceShell {
     this.openEpoch++
     this.state = normalizeWorkspace(value)
     this.persisted = structuredClone(this.state)
-    if (native) void shellApi.syncTabs(this.state.tabs.map((tab) => tab.root)).catch(() => {})
+    if (native)
+      void shellApi
+        .syncTabs(this.state.tabs.map((tab) => tab.root))
+        .catch((error) =>
+          recordCapturedError(
+            error,
+            'workspace-tabs-sync',
+            'Could not synchronize open project tabs.',
+          ),
+        )
     if (!this.state.tabs.some((t) => t.root === this.activeRoot)) this.activeRoot = null
     for (const root of this.grants)
       if (!this.state.tabs.some((t) => t.root === root)) void this.releaseRoot(root)
@@ -88,6 +100,11 @@ export class WorkspaceShell {
   }
   receiveWorkspace(value: unknown) {
     const shared = normalizeWorkspace(value)
+    const removedTabs = this.state.tabs.filter(
+      (tab) =>
+        !shared.tabs.some((item) => item.root === tab.root) &&
+        !shared.recent.some((item) => item.root === tab.root),
+    )
     const tabs = this.state.tabs
       .filter(
         (tab) =>
@@ -113,6 +130,10 @@ export class WorkspaceShell {
       this.unmountGit()
       this.activeRoot = null
       this.options.navigate('welcome')
+    }
+    for (const tab of removedTabs) {
+      void this.releaseRoot(tab.root)
+      this.gitModule?.forgetGitRepository(tab.root)
     }
     if (native)
       void shellApi.syncTabs(tabs.map((tab) => tab.root)).catch((error) => this.error(error))
@@ -156,8 +177,8 @@ export class WorkspaceShell {
             : ''
         })
         .join('')
-    return `<div class="repository-groups" aria-label="${h(this.t('仓库'))}">${strips(groups, (g) => `<button class="repository-group" data-group="${h(g.id)}" draggable="true" aria-pressed="${g.id === this.state.activeGroupId}" title="${h(this.groupName(g.id))}">${icon(g.pinned ? 'pin' : 'box', 14)}<span class="repository-group-name">${h(this.groupName(g.id))}</span><span class="group-count">${this.state.tabs.filter((t) => t.groupId === g.id).length}</span></button>`)}<div class="tab-row-actions"><button class="icon-button" data-new-group title="${h(this.t('新建分组'))}" aria-label="${h(this.t('新建分组'))}">${icon('plus', 14)}</button></div></div>
-      <div class="repository-tabs" role="tablist" aria-label="${h(this.t('仓库'))}">${strips(tabs, (t) => `<div class="repository-tab" data-worktree="${!!t.isWorktree}" draggable="true" data-tab="${h(t.id)}" data-active="${page === 'repository' && t.root === this.activeRoot}"><button class="repository-tab-open" role="tab" aria-selected="${page === 'repository' && t.root === this.activeRoot}" data-open-tab="${h(t.id)}" title="${h(t.root)}">${icon(t.pinned ? 'pin' : t.isWorktree ? 'worktree' : 'folder', 15)}<span>${h(t.name)}</span></button><button class="tab-close" data-close-tab="${h(t.id)}" title="${h(this.t('关闭标签'))}" aria-label="${h(this.t('关闭标签'))}">${icon('close', 12)}</button></div>`)}<div class="tab-row-actions"><button class="icon-button" data-add-repository title="${h(this.t('新增仓库'))}" aria-label="${h(this.t('新增仓库'))}">${icon('plus', 15)}</button></div></div>`
+    return `<div class="repository-groups" aria-label="${h(this.t('仓库'))}">${strips(groups, (g) => `<button class="repository-group" data-group="${h(g.id)}" draggable="true" aria-pressed="${g.id === this.state.activeGroupId}" title="${h(this.groupName(g.id))}">${icon(g.pinned ? 'pin' : 'box', 14)}<span class="repository-group-name">${h(this.groupName(g.id))}</span><span class="group-count">${this.state.tabs.filter((t) => t.groupId === g.id).length}</span></button>`)}<div class="tab-row-actions"><button class="icon-button" data-group-management title="${h(this.t('分组管理'))}" aria-label="${h(this.t('分组管理'))}">${icon('groupManage', 15)}</button></div></div>
+      <div class="repository-tabs" role="tablist" aria-label="${h(this.t('仓库'))}">${strips(tabs, (t) => `<div class="repository-tab" data-worktree="${!!t.isWorktree}" draggable="true" data-tab="${h(t.id)}" data-active="${page === 'repository' && t.root === this.activeRoot}"><button class="repository-tab-open" role="tab" aria-selected="${page === 'repository' && t.root === this.activeRoot}" data-open-tab="${h(t.id)}" title="${h(t.root)}">${icon(t.pinned ? 'pin' : t.isWorktree ? 'worktree' : 'folder', 15)}<span>${h(t.name)}</span></button><button class="tab-close" data-close-tab="${h(t.id)}" title="${h(this.t('关闭标签'))}" aria-label="${h(this.t('关闭标签'))}">${icon('close', 12)}</button></div>`)}<div class="tab-row-actions"><button class="icon-button" data-add-repository title="${h(this.t('新增'))}" aria-label="${h(this.t('新增'))}">${icon('plus', 15)}</button></div></div>`
   }
 
   welcome() {
@@ -167,7 +188,7 @@ export class WorkspaceShell {
       ${native ? '' : `<p class="preview-notice">${h(this.t('浏览器预览'))}</p>`}
       <div class="recent-heading"><h2>${h(this.t('最近打开'))}</h2><button class="text-button" data-all-repositories>${h(this.t('更多'))}</button></div>
       <div class="recent-repositories">${list.length ? list.map((r) => `<div class="recent-repository" data-recent="${h(r.id)}"><button data-open-recent="${h(r.id)}" ${this.nativeAttrs()} title="${h(r.root)}">${icon(r.isWorktree ? 'worktree' : 'folder', 24)}<span><strong title="${h(r.name)}">${h(r.name)}</strong><span class="recent-path" title="${h(r.root)}">${h(r.root)}</span></span><span class="recent-group" title="${h(this.groupName(r.groupId))}">${h(this.groupName(r.groupId))}</span></button><button class="icon-button" data-recent-menu="${h(r.id)}" aria-label="${h(r.name)}" title="${h(this.t('移至分组'))}">${icon('more', 17)}</button></div>`).join('') : `<div class="recent-empty">${h(this.t('没有最近仓库'))}</div>`}</div>
-      <div class="welcome-footer"><button class="text-button" data-new-group>${h(this.t('新建分组'))}</button><button class="text-button" data-shell-settings>${h(this.common('设置'))}</button></div></section>`
+      <div class="welcome-footer"><button class="text-button welcome-footer-link" data-manage-groups>${h(this.t('分组管理'))}</button><button class="text-button welcome-footer-link" data-shell-settings>${h(this.common('设置'))}</button></div></section>`
   }
   private async allRepositories() {
     const { showRepositories } = await import('./workspace-recents')
@@ -180,9 +201,74 @@ export class WorkspaceShell {
       close: () => this.closeDialog(),
       closeLabel: this.common('关闭'),
       open: (repo) => this.open(repo),
-      context: (repo, x, y) => {
+      deleteRepositories: native
+        ? (repositories) => this.deleteRepositories(repositories)
+        : undefined,
+      context: (repo, x, y, keyboardOpened) => {
         this.menuPoint = { x, y }
-        void this.repositoryMenu(repo, true, true)
+        void this.repositoryMenu(repo, true, true, Boolean(keyboardOpened))
+      },
+    })
+  }
+  private deleteRepositories(repositories: Repository[]) {
+    if (!native || !repositories.length) return
+    const epoch = this.menuEpoch
+    void import('./workspace-delete')
+      .then(({ deleteRepositories }) => {
+        if (this.disposed || epoch !== this.menuEpoch) return
+        deleteRepositories(repositories, {
+          t: this.t,
+          show: (...args) => this.show(...args),
+          closeRepositories: (roots) => this.closeRepositories(roots),
+          removeRepository: (root, deleteFiles) => shellApi.removeRepository(root, deleteFiles),
+          receiveWorkspace: (state) => this.receiveWorkspace(state),
+          confirmFolderDeletion: (targets) => this.confirmFolderDeletion(targets),
+          render: () => this.options.render(),
+        })
+      })
+      .catch((error) => this.error(error))
+  }
+  private async closeRepositories(roots: string[]) {
+    await this.waitForIdle()
+    if (this.disposed) return
+    const removing = new Set(roots)
+    const closed = this.state.tabs.filter((tab) => removing.has(tab.root))
+    if (!closed.length) return
+    const activeClosed = this.activeRoot !== null && removing.has(this.activeRoot)
+    if (activeClosed) this.unmountGit()
+    this.openEpoch++
+    this.state = { ...this.state, tabs: this.state.tabs.filter((tab) => !removing.has(tab.root)) }
+    for (const tab of closed) {
+      await this.releaseRoot(tab.root)
+      this.gitModule?.forgetGitRepository(tab.root)
+    }
+    if (this.disposed) return
+    if (activeClosed) {
+      this.activeRoot = null
+      const sameGroup = this.state.tabs.filter((tab) => tab.groupId === this.state.activeGroupId)
+      const next =
+        lastUsedOpenRepository({ ...this.state, tabs: sameGroup }) ??
+        lastUsedOpenRepository(this.state)
+      if (next) {
+        await this.open(next)
+        return
+      }
+      this.options.navigate('welcome')
+    }
+    await this.save(this.state)
+  }
+  private async confirmFolderDeletion(repositories: Repository[]): Promise<boolean> {
+    if (this.disposed) return false
+    const { confirmFolderDeletion } = await import('./workspace-delete')
+    if (this.disposed) return false
+    return confirmFolderDeletion(repositories, {
+      t: this.t,
+      common: this.common,
+      registerFinish: (finish) => {
+        this.finishFolderConfirmation = finish
+      },
+      clearFinish: (finish) => {
+        if (this.finishFolderConfirmation === finish) this.finishFolderConfirmation = undefined
       },
     })
   }
@@ -222,7 +308,7 @@ export class WorkspaceShell {
       ) {
         if (event.type === 'contextmenu') event.preventDefault()
         this.menuPoint = { x: event.clientX, y: event.clientY }
-        if (row.matches('.repository-groups')) this.editGroup()
+        if (row.matches('.repository-groups') && event.type === 'dblclick') this.editGroup()
         else this.addMenu()
       }
     }
@@ -240,10 +326,14 @@ export class WorkspaceShell {
     host.querySelectorAll<HTMLElement>('[data-group]').forEach((el) => {
       el.addEventListener('click', () => {
         this.state.activeGroupId = el.dataset.group!
-        const next = this.state.tabs.find((r) => r.groupId === this.state.activeGroupId)
-        if (page === 'repository' && next) void this.open(next)
+        const groupTabs = this.state.tabs.filter(
+          (repo) => repo.groupId === this.state.activeGroupId,
+        )
+        const next = lastUsedOpenRepository({ ...this.state, tabs: groupTabs })
+        if (next) void this.open(next)
         else {
           if (page === 'repository') {
+            this.unmountGit()
             this.activeRoot = null
             this.options.navigate('welcome')
           }
@@ -356,6 +446,7 @@ export class WorkspaceShell {
     bind('[data-home]', () => this.options.navigate('welcome'))
     bind('[data-shell-settings]', () => this.options.navigate('settings'))
     bind('[data-new-group]', () => this.editGroup())
+    bind('[data-manage-groups], [data-group-management]', () => this.manageGroups())
     bind('[data-add-repository]', () => this.addMenu())
     bind('[data-open-local]', () => void this.chooseLocal())
     bind('[data-clone]', () => void this.cloneDialog())
@@ -467,7 +558,21 @@ export class WorkspaceShell {
     } catch (error) {
       if (acquired && !this.state.tabs.some((r) => r.root === acquired)) {
         this.grants.delete(acquired)
-        await nativeCall('git_close_repository', { root: acquired }).catch(() => {})
+        await nativeCall('git_close_repository', { root: acquired }).catch((closeError) =>
+          recordCapturedError(
+            closeError,
+            'repository-open-cleanup',
+            'Could not release a repository after opening it failed.',
+            'warning',
+          ),
+        )
+      }
+      if (epoch === this.openEpoch && this.state.tabs.some((tab) => tab.root === candidate.root)) {
+        // Keep the remembered tab so the user can remove it manually, but don't leave
+        // the previously active repository visible after an unavailable project fails.
+        this.unmountGit()
+        this.activeRoot = null
+        this.options.navigate('welcome')
       }
       this.error(error)
     }
@@ -486,7 +591,10 @@ export class WorkspaceShell {
     if (this.gitModule) this.gitModule.forgetGitRepository(repo.root)
     if (this.activeRoot === repo.root) {
       this.activeRoot = null
-      const next = this.state.tabs.find((t) => t.groupId === repo.groupId)
+      const next = lastUsedOpenRepository({
+        ...this.state,
+        tabs: this.state.tabs.filter((tab) => tab.groupId === repo.groupId),
+      })
       if (next) {
         await this.open(next)
         return
@@ -516,8 +624,10 @@ export class WorkspaceShell {
     if (activeClosed && epoch === this.openEpoch) {
       this.activeRoot = null
       const next =
-        this.state.tabs.find((tab) => tab.groupId === this.state.activeGroupId) ??
-        this.state.tabs[0]
+        lastUsedOpenRepository({
+          ...this.state,
+          tabs: this.state.tabs.filter((tab) => tab.groupId === this.state.activeGroupId),
+        }) ?? lastUsedOpenRepository(this.state)
       if (next) {
         await this.open(next)
         return
@@ -574,7 +684,8 @@ export class WorkspaceShell {
     }
   }
   private addMenu() {
-    this.menu(this.t('新增仓库'), [
+    this.menu(this.t('新增'), [
+      { label: this.t('新增分组'), action: () => this.editGroup() },
       {
         label: this.t('打开仓库'),
         action: () => void this.allRepositories().catch((error) => this.error(error)),
@@ -607,6 +718,31 @@ export class WorkspaceShell {
       .catch((error) => this.error(error))
   }
 
+  private manageGroups() {
+    const epoch = this.menuEpoch
+    void import('./workspace-repository-menu')
+      .then(({ renderGroupManager }) => {
+        if (this.disposed || epoch !== this.menuEpoch) return
+        renderGroupManager({
+          state: () => this.state,
+          t: this.t,
+          common: this.common,
+          groupName: (id) => this.groupName(id),
+          show: (title, body, submit, button, danger) =>
+            this.show(title, body, submit, button, undefined, danger),
+          save: (state) => this.save(state),
+          removeRepository: (root, deleteFiles) => shellApi.removeRepository(root, deleteFiles),
+          receiveWorkspace: (state) => this.receiveWorkspace(state),
+          closeRepositories: (roots) => this.closeRepositories(roots),
+          confirmFolderDeletion: (repositories) => this.confirmFolderDeletion(repositories),
+          editGroup: () => this.editGroup(),
+          newId: () => this.newId(),
+          render: () => this.options.render(),
+        })
+      })
+      .catch((error) => this.error(error))
+  }
+
   private async groupMenu(id: string) {
     const epoch = this.menuEpoch
     try {
@@ -620,6 +756,8 @@ export class WorkspaceShell {
         removeRepository: (root, deleteFiles) => shellApi.removeRepository(root, deleteFiles),
         receiveWorkspace: (state) => this.receiveWorkspace(state),
         closeGroupTabs: (group) => this.closeGroupTabs(group),
+        closeRepositories: (roots) => this.closeRepositories(roots),
+        confirmFolderDeletion: (repositories) => this.confirmFolderDeletion(repositories),
         save: (state) => this.save(state),
         show: (title, body, submit, button, danger) =>
           this.show(title, body, submit, button, undefined, danger),
@@ -631,7 +769,12 @@ export class WorkspaceShell {
       this.error(error)
     }
   }
-  private async repositoryMenu(repo: Repository, recent: boolean, nested = false) {
+  private async repositoryMenu(
+    repo: Repository,
+    recent: boolean,
+    nested = false,
+    dismissOnHorizontalArrow = false,
+  ) {
     const epoch = this.menuEpoch
     try {
       const { renderRepositoryMenu } = await import('./workspace-repository-menu')
@@ -647,6 +790,8 @@ export class WorkspaceShell {
         open: (repo) => this.open(repo),
         closeTab: (id) => this.closeTab(id),
         closeTabs: (id, side) => this.closeTabs(id, side),
+        closeRepositories: (roots) => this.closeRepositories(roots),
+        confirmFolderDeletion: (repositories) => this.confirmFolderDeletion(repositories),
         error: (error) => this.error(error),
         receiveWorkspace: (state) => this.receiveWorkspace(state),
         removeRepository: (root, deleteFiles) => shellApi.removeRepository(root, deleteFiles),
@@ -654,9 +799,9 @@ export class WorkspaceShell {
         render: () => this.options.render(),
         show: (title, body, submit, button, danger) =>
           this.show(title, body, submit, button, undefined, danger),
-        menu: (...args) => {
+        menu: (title, items) => {
           if (nested) this.nestedMenu = true
-          this.menu(...args)
+          this.menu(title, items, undefined, undefined, dismissOnHorizontalArrow)
         },
       })
     } catch (error) {
@@ -725,7 +870,16 @@ export class WorkspaceShell {
           this.show(title, body, submit, button, undefined, danger),
         menu: (...args) => this.menu(...args),
         error: (error) => this.error(error),
-        save: (state) => this.save(state),
+        closeRepositories: (roots) => this.closeRepositories(roots),
+        forgetRepository: async (root) => {
+          if (
+            !this.state.tabs.some((tab) => tab.root === root) &&
+            !this.state.recent.some((item) => item.root === root)
+          )
+            return
+          const workspace = await shellApi.removeRepository(root, false)
+          this.receiveWorkspace(workspace)
+        },
         open: (repo) => this.open(repo),
       }).worktrees(repo, anchor)
     } catch (error) {
@@ -737,6 +891,7 @@ export class WorkspaceShell {
     items: import('./shell-menu').ShellMenuItem[],
     anchor?: PopupAnchor,
     position?: { x: number; y: number },
+    dismissOnHorizontalArrow = false,
   ) {
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const rect = focused?.getBoundingClientRect()
@@ -767,13 +922,15 @@ export class WorkspaceShell {
             this.nestedMenu = true
             action()
           },
-          open: (title, items) => this.menu(title, items),
+          open: (title, items) =>
+            this.menu(title, items, undefined, undefined, dismissOnHorizontalArrow),
         },
         title,
         items,
         point,
         anchor,
         focused,
+        dismissOnHorizontalArrow,
       )
     }
     if (this.menuRenderer) render()
@@ -836,6 +993,7 @@ export class WorkspaceShell {
         await action(form)
         if (this.dialog === dialog) this.closeDialog()
       } catch (error) {
+        this.logError(error, 'workspace-dialog-operation')
         form.querySelector('.form-error')!.textContent = this.message(error)
       } finally {
         busy = false
@@ -868,8 +1026,13 @@ export class WorkspaceShell {
     }
     return sanitizeGitText(String(error))
   }
+  private logError(error: unknown, kind = 'workspace-operation') {
+    const message = this.message(error)
+    recordCapturedError(error, kind, message)
+  }
   error(error: unknown) {
     const message = this.message(error)
+    this.logError(error)
     void import('./shared/notice').then(({ notify }) => {
       if (!this.disposed) notify(message, 'error')
     })
@@ -886,6 +1049,7 @@ export class WorkspaceShell {
     this.dismiss = parent.dismiss
   }
   closeDialog() {
+    this.finishFolderConfirmation?.(false)
     this.menuRequest++
     while (this.parentMenus.length) {
       const parent = this.parentMenus.pop()!
@@ -917,6 +1081,7 @@ export class WorkspaceShell {
     if (action === 'shell:init') void this.initializeRepository()
     if (action === 'shell:scan') void this.scan()
     if (action === 'shell:group') this.editGroup()
+    if (action === 'shell:group-management') this.manageGroups()
     const repo = this.state.tabs.find((r) => r.root === this.activeRoot)
     if (action === 'shell:close-tab' && repo) void this.closeTab(repo.id)
     if (action === 'shell:worktree' && repo)

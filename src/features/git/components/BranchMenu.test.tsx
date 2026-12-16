@@ -147,6 +147,85 @@ it('moves through branch search results with arrows and locates the active resul
   expect(close).not.toHaveBeenCalled()
 })
 
+it('opens a branch context menu with Left, keeps vertical menu navigation, and closes with Right', async () => {
+  const actions = vi.fn()
+  await act(async () =>
+    renderer.render(
+      <BranchMenu
+        root={root}
+        onClose={() => {}}
+        onPick={() => {}}
+        actions={() => [
+          { label: 'Copy branch', onClick: actions },
+          { label: 'Rename branch', onClick: actions },
+        ]}
+      />,
+    ),
+  )
+  await act(async () =>
+    vi.waitFor(() => expect(host.querySelector('[data-branch-ref="local:main"]')).not.toBeNull()),
+  )
+  const search = host.querySelector<HTMLInputElement>('input')!
+  search.setSelectionRange(0, 0)
+  await act(async () =>
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })),
+  )
+  const menu = document.querySelector<HTMLElement>('[data-context-menu]')!
+  const first = document.activeElement as HTMLButtonElement
+  expect(first.dataset.menuIndex).toBe('0')
+  await act(async () =>
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+  )
+  expect((document.activeElement as HTMLElement).dataset.menuIndex).toBe('1')
+  await act(async () =>
+    (document.activeElement as HTMLElement).dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    ),
+  )
+  expect(document.querySelector('[data-context-menu]')).toBeNull()
+  expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+  expect(document.activeElement).toBe(search)
+  expect(menu.isConnected).toBe(false)
+})
+
+it('focuses and visibly marks the first action when Left opens a branch-row menu', async () => {
+  const selected = vi.fn()
+  await act(async () =>
+    renderer.render(
+      <BranchMenu
+        root={root}
+        onClose={() => {}}
+        onPick={() => {}}
+        actions={() => [
+          { label: 'Jump to commit', onClick: selected },
+          { label: 'Rename branch', onClick: vi.fn() },
+        ]}
+      />,
+    ),
+  )
+  await act(async () =>
+    vi.waitFor(() =>
+      expect(host.querySelector('[data-branch-ref="local:feature/local"]')).not.toBeNull(),
+    ),
+  )
+  const row = host.querySelector<HTMLButtonElement>('[data-branch-ref="local:feature/local"]')!
+  row.focus()
+  await act(async () =>
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })),
+  )
+  const first = document.querySelector<HTMLButtonElement>(
+    '[data-context-menu] [data-menu-index="0"]',
+  )!
+  expect(document.activeElement).toBe(first)
+  expect(first.textContent).toContain('Jump to commit')
+  expect(first.className).toContain('focus:bg-hover')
+  await act(async () =>
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
+  )
+  expect(selected).toHaveBeenCalledOnce()
+  expect(document.querySelector('[data-context-menu]')).toBeNull()
+})
+
 it('orders the current branch first, worktree branches next, and marks occupied rows with the shared yellow icon', async () => {
   const refs = [
     branch('normal-a'),
@@ -362,5 +441,18 @@ it('does not read ahead without scrolling and never transfers an evicted highlig
   await act(async () =>
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
   )
-  expect(pick).toHaveBeenCalledWith(expect.objectContaining({ name: 'branch-100' }))
+  expect(pick).toHaveBeenCalledWith(expect.objectContaining({ name: 'branch-100' }), true)
+})
+
+it('marks Enter on a focused branch row as a keyboard checkout', async () => {
+  const pick = vi.fn()
+  await act(async () =>
+    renderer.render(<BranchMenu root={root} onClose={() => {}} onPick={pick} actions={() => []} />),
+  )
+  const item = host.querySelector<HTMLButtonElement>('button[title="feature/local"]')!
+  await act(async () => {
+    item.focus()
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  expect(pick).toHaveBeenCalledWith(expect.objectContaining({ name: 'feature/local' }), true)
 })

@@ -1,6 +1,7 @@
 import './workspace-recents.css'
 import { escapeHtml as h } from './lib/settings'
 import { icon } from './lib/icons'
+import { checkbox } from './views/controls'
 import type { Repository } from './lib/workspace'
 import type { RepositoryKey } from './repository-copy'
 type Host = {
@@ -16,13 +17,14 @@ type Host = {
   close: () => void
   closeLabel: string
   open: (repo: Repository) => Promise<void>
-  context?: (repo: Repository, x: number, y: number) => void
+  deleteRepositories?: (repositories: Repository[]) => void
+  context?: (repo: Repository, x: number, y: number, keyboardOpened?: boolean) => void
 }
 export function showRepositories(host: Host) {
   const { list, t, groupName, show, close, closeLabel, open } = host
   const form = show(
     t('打开仓库'),
-    `<input class="text-input" data-project-search type="search" role="combobox" aria-autocomplete="list" aria-controls="all-repositories-list" aria-expanded="true" placeholder="${h(t('搜索仓库'))}" aria-label="${h(t('搜索仓库'))}" autofocus><div class="all-repositories" id="all-repositories-list" role="listbox" aria-label="${h(t('打开仓库'))}"></div>`,
+    `<div class="repository-search-row"><input class="text-input" data-project-search type="search" role="searchbox" aria-controls="all-repositories-list" placeholder="${h(t('搜索仓库'))}" aria-label="${h(t('搜索仓库'))}" autofocus></div><div class="all-repositories" id="all-repositories-list" role="list" aria-label="${h(t('打开仓库'))}"></div><div class="visually-hidden" data-active-result aria-live="polite"></div><div class="all-repository-actions"><button type="button" class="button danger" data-delete-selected hidden>${h(t('删除'))}</button></div>`,
     async () => {},
     t('确定'),
   )
@@ -39,17 +41,40 @@ export function showRepositories(host: Host) {
     closeButton.title = closeLabel
     closeButton.innerHTML = icon('close', 14)
     closeButton.addEventListener('click', close)
+    const selectAll = document.createElement('button')
+    selectAll.type = 'button'
+    selectAll.className = 'icon-button all-repository-select-all'
+    selectAll.dataset.selectAll = ''
+    selectAll.setAttribute('aria-label', t('全选'))
+    selectAll.setAttribute('aria-pressed', 'false')
+    selectAll.title = t('全选')
+    selectAll.innerHTML = icon('listCheck', 15)
     heading.before(header)
-    header.append(heading, closeButton)
+    header.append(heading, selectAll, closeButton)
   }
   const input = form.querySelector<HTMLInputElement>('[data-project-search]')!
   const results = form.querySelector<HTMLElement>('.all-repositories')!
+  const selectAll = form.querySelector<HTMLButtonElement>('[data-select-all]')!
+  const deleteSelected = form.querySelector<HTMLButtonElement>('[data-delete-selected]')!
+  const activeResult = form.querySelector<HTMLElement>('[data-active-result]')!
+  const selectedRoots = new Set<string>()
   let matches: Repository[] = []
   let activeIndex = -1
+  const updateSelectionControls = () => {
+    const selectedCount = selectedRoots.size
+    deleteSelected.hidden = !host.deleteRepositories || selectedCount === 0
+    deleteSelected.textContent = `${t('删除')} (${selectedCount})`
+    const allSelected = matches.length > 0 && matches.every((repo) => selectedRoots.has(repo.root))
+    const label = allSelected ? t('取消全选') : t('全选')
+    selectAll.hidden = !host.deleteRepositories
+    selectAll.setAttribute('aria-pressed', String(allSelected))
+    selectAll.setAttribute('aria-label', label)
+    selectAll.title = label
+  }
   const activate = (index: number) => {
     if (!matches.length) {
       activeIndex = -1
-      input.removeAttribute('aria-activedescendant')
+      activeResult.textContent = ''
       return
     }
     activeIndex = Math.max(0, Math.min(matches.length - 1, index))
@@ -57,10 +82,10 @@ export function showRepositories(host: Host) {
     results.querySelectorAll<HTMLButtonElement>('[data-project]').forEach((button, at) => {
       const selected = at === activeIndex
       button.dataset.active = String(selected)
-      button.setAttribute('aria-selected', String(selected))
+      button.setAttribute('aria-current', String(selected))
     })
     if (active) {
-      input.setAttribute('aria-activedescendant', active.id)
+      activeResult.textContent = matches[activeIndex]?.name || ''
       active.scrollIntoView?.({ block: 'nearest' })
     }
   }
@@ -70,6 +95,16 @@ export function showRepositories(host: Host) {
     close()
     void open(repo)
   }
+  const openProjectMenu = (index: number, trigger: HTMLElement, keyboardOpened: boolean) => {
+    const repo = matches[index]
+    if (!repo) return
+    const rect = trigger.getBoundingClientRect()
+    host.context?.(repo, keyboardOpened ? rect.right : rect.left, rect.top, keyboardOpened)
+  }
+  const openProjectMenuAt = (index: number, x: number, y: number) => {
+    const repo = matches[index]
+    if (repo) host.context?.(repo, x, y)
+  }
   const update = () => {
     const q = input.value.trim().toLocaleLowerCase()
     matches = list.filter((r) =>
@@ -77,12 +112,22 @@ export function showRepositories(host: Host) {
     )
     results.innerHTML = matches.length
       ? matches
-          .map(
-            (r, i) =>
-              `<button type="button" role="option" id="repository-option-${i}" data-project="${i}" aria-selected="false" title="${h(r.root)}">${icon(r.isWorktree ? 'worktree' : 'folder', 18)}<span><strong title="${h(r.name)}">${h(r.name)}</strong><span title="${h(r.root)}">${h(r.root)}</span></span><small class="repository-group-name" title="${h(groupName(r.groupId))}">${h(groupName(r.groupId))}</small></button>`,
-          )
+          .map((r, i) => {
+            const select = host.deleteRepositories
+              ? `<label class="all-repository-select" title="${h(r.name)}">${checkbox('selectedRepositories', r.root, selectedRoots.has(r.root), r.name).replace('<input ', `<input data-select-repository="${i}" `)}</label>`
+              : ''
+            return `<div class="all-repository-row ${host.deleteRepositories ? 'has-selection' : ''}" role="listitem">${select}<button type="button" id="repository-option-${i}" data-project="${i}" aria-current="false" title="${h(r.root)}">${icon(r.isWorktree ? 'worktree' : 'folder', 18)}<span><strong title="${h(r.name)}">${h(r.name)}</strong><span title="${h(r.root)}">${h(r.root)}</span></span><small class="repository-group-name" title="${h(groupName(r.groupId))}">${h(groupName(r.groupId))}</small></button></div>`
+          })
           .join('')
       : `<p role="status">${h(t('没有匹配仓库'))}</p>`
+    results.querySelectorAll<HTMLInputElement>('[data-select-repository]').forEach((checkbox) => {
+      const repo = matches[Number(checkbox.dataset.selectRepository)]
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) selectedRoots.add(repo.root)
+        else selectedRoots.delete(repo.root)
+        updateSelectionControls()
+      })
+    })
     results.querySelectorAll<HTMLButtonElement>('[data-project]').forEach((button) => {
       button.addEventListener('click', () => {
         activeIndex = Number(button.dataset.project)
@@ -91,15 +136,34 @@ export function showRepositories(host: Host) {
       button.addEventListener('mouseenter', () => {
         activate(Number(button.dataset.project))
       })
+      button.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowLeft') return
+        event.preventDefault()
+        event.stopPropagation()
+        openProjectMenu(Number(button.dataset.project), button, true)
+      })
       button.addEventListener('contextmenu', (event) => {
         event.preventDefault()
         event.stopPropagation()
-        host.context?.(matches[Number(button.dataset.project)], event.clientX, event.clientY)
+        openProjectMenuAt(Number(button.dataset.project), event.clientX, event.clientY)
       })
     })
     activeIndex = matches.length ? 0 : -1
     activate(activeIndex)
+    updateSelectionControls()
   }
+  selectAll.addEventListener('click', () => {
+    const allSelected = matches.length > 0 && matches.every((repo) => selectedRoots.has(repo.root))
+    for (const repo of matches) {
+      if (allSelected) selectedRoots.delete(repo.root)
+      else selectedRoots.add(repo.root)
+    }
+    update()
+  })
+  deleteSelected.addEventListener('click', () => {
+    const repositories = list.filter((repo) => selectedRoots.has(repo.root))
+    if (repositories.length) void host.deleteRepositories?.(repositories)
+  })
   input.addEventListener('input', update)
   input.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -109,6 +173,17 @@ export function showRepositories(host: Host) {
     } else if (event.key === 'Enter') {
       event.preventDefault()
       openActive()
+    } else if (
+      event.key === 'ArrowLeft' &&
+      input.selectionStart === 0 &&
+      input.selectionEnd === 0 &&
+      matches[activeIndex]
+    ) {
+      const trigger = results.querySelector<HTMLElement>(`[data-project="${activeIndex}"]`)
+      if (trigger) {
+        event.preventDefault()
+        openProjectMenu(activeIndex, trigger, true)
+      }
     }
   })
   update()

@@ -4,7 +4,7 @@
  * still works when the view layer has already failed. Every captured failure is
  * also appended to a local, app-owned error log the user can reveal from About.
  */
-import { appendErrorLog, ensureErrorLog } from './lib/error-log-api'
+import { ensureErrorLog, recordErrorLog } from './lib/error-log-api'
 import { native } from './lib/api'
 import { translate, type Key } from './i18n'
 import type { Locale } from './shared/locale'
@@ -91,16 +91,12 @@ const sendReport = (failure: Failure) => {
 /** Persist one failure to the local log. Logging must never throw back into the error path. */
 const persistLog = (failure: Failure) => {
   if (!native) return
-  try {
-    void appendErrorLog({
-      time: new Date(failure.when).toISOString(),
-      kind: failure.kind,
-      reason: failure.message,
-      content: [failure.source, failure.detail].filter(Boolean).join('\n'),
-    }).catch(() => {})
-  } catch {
-    // A broken logging bridge must not mask the original failure.
-  }
+  recordErrorLog({
+    time: new Date(failure.when).toISOString(),
+    kind: failure.kind,
+    reason: failure.message,
+    content: [failure.source, failure.detail].filter(Boolean).join('\n'),
+  })
 }
 
 const dialogText = (failure: Failure) =>

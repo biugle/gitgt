@@ -140,6 +140,7 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
         resolveRecoveryPage = resolve
       })
     }
+    if (query.search === 'no-results') return { ...page, commits: [], total: 0 }
     if (query.search && deferFilterPage) {
       deferFilterPage = false
       return await new Promise<GitGraphPage>((resolve) => {
@@ -548,10 +549,224 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     await act(async () => vi.waitFor(() => expect(filteredLoading()).toBeNull()))
     expect(historyRows()).toEqual(commits.slice(0, 2).map((item) => item.sha.slice(0, 8)))
     expect(host.querySelector('.git-graph-result-enter')).not.toBe(previousResult)
+
+    const clearSearchCalls = vi.mocked(api.gitGraphLocate).mock.calls.length
+    const clearSearchButton = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.graph.clearSearch')}"]`,
+    )!
+    await act(async () => clearSearchButton.click())
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(
+          vi
+            .mocked(api.gitGraphLocate)
+            .mock.calls.slice(clearSearchCalls)
+            .some(([, , query, sha]) => query.search === '' && sha === commits[0].sha),
+        ).toBe(true),
+      ),
+    )
+    await act(async () => vi.waitFor(() => expect(searchInput.value).toBe('')))
+
+    const setSearchValue = async (value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          searchInput,
+          value,
+        )
+        searchInput.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    const locateHeadAfter = async (previousCalls: number) =>
+      act(async () =>
+        vi.waitFor(() =>
+          expect(
+            vi
+              .mocked(api.gitGraphLocate)
+              .mock.calls.slice(previousCalls)
+              .some(([, , query, sha]) => query.search === '' && sha === commits[0].sha),
+          ).toBe(true),
+        ),
+      )
+
+    await setSearchValue('no-results')
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(
+          vi
+            .mocked(api.gitGraphLocate)
+            .mock.calls.some(([, , query]) => query.search === 'no-results'),
+        ).toBe(true),
+      ),
+    )
+    await act(async () => vi.waitFor(() => expect(historyRows()).toEqual([])))
+    const manualClearCalls = vi.mocked(api.gitGraphLocate).mock.calls.length
+    await setSearchValue('')
+    await locateHeadAfter(manualClearCalls)
+    expect(searchInput.value).toBe('')
+
+    await setSearchValue('filtered-only')
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(host.querySelectorAll('[role="row"][aria-selected]')).not.toHaveLength(0),
+      ),
+    )
+    const resultSha = commits[3].sha
+    const resultRow = [...host.querySelectorAll<HTMLElement>('[role="row"][aria-selected]')].find(
+      (row) => row.textContent?.includes('commit-3'),
+    )!
+    expect(resultRow).toBeTruthy()
+    await act(async () => resultRow.click())
+    expect(searchInput.value).toBe('filtered-only')
+    const resultLocateCalls = vi.mocked(api.gitGraphLocate).mock.calls.length
+    await act(async () => resultRow.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(
+          vi
+            .mocked(api.gitGraphLocate)
+            .mock.calls.slice(resultLocateCalls)
+            .some(([, , query, sha]) => query.search === '' && sha === resultSha),
+        ).toBe(true),
+      ),
+    )
+    expect(searchInput.value).toBe('')
   } finally {
     await act(async () => renderer.unmount())
     host.remove()
     useSettings.getState().patch({ graphDensity: 'default' })
+    gitGraphNavigation.delete(root)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('loads the final history page directly and scrolls the graph viewport to its bottom', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+
+  const root = '/history-bottom-direct'
+  const total = 450
+  const snapshot = 'history-bottom-snapshot'
+  const commitAt = (index: number) => ({
+    sha: index.toString(16).padStart(40, '0'),
+    parents: index + 1 < total ? [(index + 1).toString(16).padStart(40, '0')] : [],
+    subject: `commit-${index}`,
+    author: 'Author',
+    email: 'author@example.invalid',
+    time: total - index,
+  })
+  const makePage = (offset: number, count: number, hasMore: boolean): GitGraphPage => ({
+    commits: Array.from({ length: count }, (_, index) => commitAt(offset + index)),
+    refs: [],
+    head: commitAt(0).sha,
+    branch: 'main',
+    snapshot,
+    offset,
+    hasMore,
+    branches: [],
+    sources: [],
+    total,
+  })
+  gitGraphNavigation.set(root, {
+    scope: 'all',
+    branch: '',
+    returnBranch: '',
+    remote: false,
+    tags: false,
+    ascending: false,
+    search: '',
+    selected: commitAt(0).sha,
+    offset: 0,
+  })
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'History bottom', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, statuses: {}, identities: {} })
+  useSettings.setState({ graphDensity: 'default' })
+
+  const pageRead = vi.spyOn(api, 'gitGraphPage').mockImplementation(async (_root, _id, query) => {
+    if (query.limit === 1 && query.ascending && query.offset === 0 && query.snapshot === null)
+      return makePage(0, 1, true)
+    if (query.offset === 0) return makePage(0, query.limit, true)
+    return makePage(query.offset, Math.min(query.limit, total - query.offset), false)
+  })
+  vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => {
+    const index = Number.parseInt(sha, 16)
+    const commit = commitAt(Number.isFinite(index) ? index : 0)
+    return { ...commit, body: '', authorTime: commit.time, labels: [], labelsTruncated: false }
+  })
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () => renderer.render(<GitGraphView root={root} />))
+    await act(async () => vi.waitFor(() => expect(pageRead).toHaveBeenCalledOnce()))
+
+    const table =
+      host.querySelector<HTMLElement>('[data-git-graph-header]')!.parentElement!.parentElement!
+    // One sticky header and a full 200-row page at the default 28px row height.
+    Object.defineProperty(table, 'scrollHeight', { configurable: true, value: 28 + 200 * 28 })
+    const scrollTo = vi.fn(({ top }: ScrollToOptions) => {
+      table.scrollTop = top ?? 0
+    })
+    Object.defineProperty(table, 'scrollTo', { configurable: true, value: scrollTo })
+
+    const button = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.graph.bottom')}"]`,
+    )!
+    const initialCalls = pageRead.mock.calls.length
+    await act(async () => button.click())
+
+    await act(async () =>
+      vi.waitFor(() => {
+        const requests = pageRead.mock.calls.slice(initialCalls).map(([, , query]) => query)
+        const countQuery = requests.find(
+          (query) => query.limit === 1 && query.ascending && query.offset === 0,
+        )
+        const lastPageQuery = requests.find(
+          (query) => query.limit > 1 && query.offset === total - query.limit,
+        )
+        expect(countQuery).toEqual(
+          expect.objectContaining({
+            ascending: true,
+            offset: 0,
+            limit: 1,
+            snapshot: null,
+            total: null,
+            includeLayoutSeed: false,
+          }),
+        )
+        expect(lastPageQuery).toEqual(
+          expect.objectContaining({
+            ascending: false,
+            offset: total - lastPageQuery!.limit,
+            snapshot,
+            total,
+          }),
+        )
+        expect(requests).toHaveLength(2)
+      }),
+    )
+    const expectedBottom = 28 + 200 * 28 - 200
+    await act(async () => vi.waitFor(() => expect(table.scrollTop).toBe(expectedBottom)))
+    expect(scrollTo).toHaveBeenCalledWith({ top: expectedBottom, behavior: 'smooth' })
+    expect(pageRead.mock.calls.slice(initialCalls)).toHaveLength(2)
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
     gitGraphNavigation.delete(root)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
@@ -1459,6 +1674,9 @@ it('keeps Worktree filters and branch location coherent after either date sort',
       await act(async () => option.click())
     }
     const chooseBranch = async (name: string) => {
+      const graphTable =
+        host.querySelector<HTMLElement>('[data-git-graph-header]')!.parentElement!.parentElement!
+      graphTable.scrollTop = 900
       const previousReads = locate.mock.calls.length
       await pickBranch(name)
       const tip = name === 'feature-a' ? featureATip : featureBTip
@@ -1481,6 +1699,11 @@ it('keeps Worktree filters and branch location coherent after either date sort',
         vi.waitFor(
           () => {
             expect(selectedSubject()).toContain(tip.subject)
+            expect(graphTable.scrollTop).toBe(
+              orderPage(pageFor('branch', name), ascending).commits.findIndex(
+                (commit) => commit.sha === tip.sha,
+              ) * 28,
+            )
             expect(graphRows()).toEqual(
               orderPage(pageFor('branch', name), ascending).commits.map((commit) => commit.sha),
             )
@@ -1508,6 +1731,9 @@ it('keeps Worktree filters and branch location coherent after either date sort',
       expect(gitGraphJumpTargets.has(root)).toBe(false)
     }
     const chooseHeadScope = async (scope: 'current' | 'all' | 'related') => {
+      const graphTable =
+        host.querySelector<HTMLElement>('[data-git-graph-header]')!.parentElement!.parentElement!
+      graphTable.scrollTop = 900
       const previousReads = locate.mock.calls.length
       await pickScope(scope)
       const queryScope = scope === 'related' ? 'all' : scope
@@ -1533,6 +1759,11 @@ it('keeps Worktree filters and branch location coherent after either date sort',
         vi.waitFor(
           () => {
             expect(selectedSubject()).toContain(featureBTip.subject)
+            expect(graphTable.scrollTop).toBe(
+              orderPage(pageFor(queryScope, null), ascending).commits.findIndex(
+                (commit) => commit.sha === featureBTip.sha,
+              ) * 28,
+            )
             expect(graphRows()).toEqual(
               orderPage(pageFor(queryScope, null), ascending).commits.map((commit) => commit.sha),
             )

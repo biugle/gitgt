@@ -94,23 +94,44 @@ type Host = {
   ) => HTMLFormElement
   menu: (title: string, items: Item[], anchor?: PopupAnchor) => void
   error: (error: unknown) => void
-  save: (state: Workspace) => Promise<void>
+  closeRepositories: (roots: string[]) => Promise<void>
+  forgetRepository: (root: string) => Promise<void>
   open: (repo: Pick<Repository, 'root' | 'groupId'> & Partial<Repository>) => Promise<void>
 }
 export class Worktrees {
   constructor(private host: Host) {}
-  private openWorktree(repo: Repository, w: Worktree) {
+  private repositoryForWorktree(repo: Repository, w: Worktree) {
     const saved =
       this.host.state().tabs.find((r) => r.root === w.path) ||
       this.host.state().recent.find((r) => r.root === w.path)
-    return this.host.open({
+    return {
       ...saved,
       root: w.path,
       name: saved?.name || w.name,
       groupId: saved?.groupId || repo.groupId,
       isWorktree: true,
       parentRoot: saved?.parentRoot || repo.parentRoot || repo.root,
-    })
+    }
+  }
+  private openWorktree(repo: Repository, w: Worktree) {
+    return this.host.open(this.repositoryForWorktree(repo, w))
+  }
+  private async removeWorktree(repo: Repository, w: Worktree, force: boolean) {
+    const wasOpen = this.host.state().tabs.some((tab) => tab.root === w.path)
+    const remembered = this.repositoryForWorktree(repo, w)
+    await this.host.closeRepositories([w.path])
+    try {
+      await nativeCall('git_worktree_remove', {
+        root: repo.root,
+        path: w.path,
+        force,
+        expectedHead: w.head,
+      })
+    } catch (error) {
+      if (wasOpen) await this.host.open(remembered)
+      throw error
+    }
+    await this.host.forgetRepository(w.path)
   }
   async worktrees(repo: Repository, anchor?: PopupAnchor) {
     const epoch = this.host.epoch()
@@ -155,33 +176,17 @@ export class Worktrees {
                 {
                   label: this.host.t('删除'),
                   danger: true,
-                  disabled:
-                    !!w.locked ||
-                    !!w.prunable ||
-                    this.host.state().tabs.some((tab) => tab.root === w.path),
+                  disabled: !!w.locked || !!w.prunable,
                   hint: w.locked
                     ? this.host.t('工作树锁定说明')
                     : w.prunable
                       ? this.host.t('工作树失效说明')
-                      : this.host.state().tabs.some((tab) => tab.root === w.path)
-                        ? this.host.t('工作树打开说明')
-                        : undefined,
+                      : undefined,
                   action: () =>
                     this.host.show(
                       this.host.t('删除'),
                       `<p>${h(this.host.t('删除工作树确认'))}</p><p class="worktree-path">${h(w.path)}</p>`,
-                      async () => {
-                        await nativeCall('git_worktree_remove', {
-                          root: repo.root,
-                          path: w.path,
-                          force: false,
-                          expectedHead: w.head,
-                        })
-                        await this.host.save({
-                          ...this.host.state(),
-                          recent: this.host.state().recent.filter((r) => r.root !== w.path),
-                        })
-                      },
+                      () => this.removeWorktree(repo, w, false),
                       this.host.t('删除'),
                       true,
                     ),
@@ -189,33 +194,17 @@ export class Worktrees {
                 {
                   label: this.host.t('强制删除'),
                   danger: true,
-                  disabled:
-                    !!w.locked ||
-                    !!w.prunable ||
-                    this.host.state().tabs.some((tab) => tab.root === w.path),
+                  disabled: !!w.locked || !!w.prunable,
                   hint: w.locked
                     ? this.host.t('工作树锁定说明')
                     : w.prunable
                       ? this.host.t('工作树失效说明')
-                      : this.host.state().tabs.some((tab) => tab.root === w.path)
-                        ? this.host.t('工作树打开说明')
-                        : undefined,
+                      : undefined,
                   action: () =>
                     this.host.show(
                       this.host.t('强制删除'),
                       `<p>${h(this.host.t('强制删除工作树确认'))}</p><p class="worktree-path">${h(w.path)}</p>`,
-                      async () => {
-                        await nativeCall('git_worktree_remove', {
-                          root: repo.root,
-                          path: w.path,
-                          force: true,
-                          expectedHead: w.head,
-                        })
-                        await this.host.save({
-                          ...this.host.state(),
-                          recent: this.host.state().recent.filter((r) => r.root !== w.path),
-                        })
-                      },
+                      () => this.removeWorktree(repo, w, true),
                       this.host.t('强制删除'),
                       true,
                     ),

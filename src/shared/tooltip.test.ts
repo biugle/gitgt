@@ -107,3 +107,31 @@ it('highlights the leading timestamp in a multiline shared tooltip', () => {
   expect(tooltip.textContent).toBe('Dec 15, 2026 09:30\nabc123\nAuthor\nSubject')
   controller.abort()
 })
+
+it('renders group project names as emphasized text with secondary paths', () => {
+  document.body.innerHTML = '<button data-tip-interactive="true">3</button>'
+  const button = document.querySelector<HTMLButtonElement>('button')!
+  button.dataset.tip = 'Project <one> · /projects/one\nProject two · /projects/two'
+  button.dataset.tipProjects = JSON.stringify({
+    projects: [
+      { name: 'Project <one>', path: '/projects/one' },
+      { name: 'Project two', path: '/projects/two' },
+    ],
+    more: 1,
+  })
+  boot()
+  button.dispatchEvent(new Event('pointerover', { bubbles: true }))
+  vi.advanceTimersByTime(400)
+  const tooltip = document.querySelector<HTMLElement>('[role="tooltip"]')!
+  expect(tooltip.dataset.projectList).toBe('true')
+  expect([...tooltip.querySelectorAll('strong')].map((name) => name.textContent)).toEqual([
+    'Project <one>',
+    'Project two',
+  ])
+  expect(
+    [...tooltip.querySelectorAll('.hover-tooltip-project span')].map((path) => path.textContent),
+  ).toEqual(['/projects/one', '/projects/two'])
+  expect(tooltip.querySelector('img')).toBeNull()
+  expect(tooltip.querySelector('.hover-tooltip-more')?.textContent).toBe('… 1 more')
+  controller.abort()
+})

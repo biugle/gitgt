@@ -30,6 +30,7 @@ export function renderMenu(
   point: { x: number; y: number; anchor?: PopupAnchor },
   anchor: PopupAnchor | undefined,
   focused: HTMLElement | null,
+  dismissOnHorizontalArrow = false,
 ) {
   const dialog = document.createElement('dialog')
   dialog.className = 'repository-menu'
@@ -49,6 +50,9 @@ export function renderMenu(
       index = buttons.indexOf(document.activeElement as HTMLButtonElement)
     if (event.key === 'Escape' || event.key === 'Tab') {
       if (event.key === 'Escape') event.preventDefault()
+      host.pop()
+    } else if (dismissOnHorizontalArrow && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      event.preventDefault()
       host.pop()
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault()

@@ -60,12 +60,34 @@ The shell owns official Tauri window/updater integrations. Business pages use ty
 On primary-window startup, the shell restores the most recently used repository that is still an
 open tab, using the persisted recent order. A first-use workspace or one with no open tabs stays on
 Welcome. Explicit repository/group window requests keep their own target and do not restore another
-tab. The active repository name, its right-click menu, the File menu's Open repository action, Git footer
-path and project-tab + menu share one searchable known-project list; Up/Down selects a result and Enter
-opens it. A group context submenu lists known projects in that group and can open all of them in recent
+tab. Switching groups restores the most recently used open tab in that group even from Welcome. A
+remembered project that no longer exists stays in the tab list; attempting to open it reports the
+failure and returns to Welcome without blocking other group tabs. Confirmed Worktree removal closes
+any open views, removes its tab, recent and Git-view preference records, and cancels its pending reads.
+The active repository name, its right-click menu, the File menu's Open repository action, Git footer
+path and the project-tab + menu's Open repository action share one searchable known-project list;
+Up/Down selects a result and Enter opens it. The chooser supports batch project deletion and separately
+confirmed local-folder deletion, then synchronizes workspace views. Group management is available from
+the welcome footer, group-row action and File/title context menus. It lists all groups, protects Default
+and supports batch deletion with select-all excluding Default, scrollable project tooltips and fixed-size
+content scrolling. Local-folder selection opens its red confirmation immediately and cancellation resets
+the checkbox. A group context submenu lists known projects in that group and can open all of them in recent
 order, subject to the open-tab limit. Project context menus
 opened from the chooser remain nested over it. Scanning reports its selected directory in the window
 status line and can import selected records without opening them, or open only the last imported project.
+
+The app-wide local `error.log` lives in the platform application log directory. It records uncaught
+window errors, unhandled promise rejections, render/graph failures, and caught error-level operations
+from the shell, preferences, Git, command-history loading, tasks and other app features. Global UI
+source kinds are `window`, `promise`, `graph`, `render` and `error`; caught-operation kinds identify
+their feature/action, such as `workspace-dialog-operation` or `git-operation`. Records carry time,
+source kind, reason and details; credential redaction is applied at the shared write boundary.
+Warnings and recoverable fallbacks (including native/Dock menu sync, optional controls/catalog loading,
+visibility subscription and best-effort cleanup) are excluded. The serialized file is capped at 2 MiB.
+Git failures can add a `git-operation` error record with operation, repository, exit code and sanitized
+error text. This does not copy the command, stdout, stderr or history record. A failure to load or clear
+the command-history feature may be logged as an app error, but its stored Git command records and their
+normal output stay in the separate per-repository store under the application config directory.
 
 ## Platforms
 
@@ -76,9 +98,11 @@ headers; it does not nest recent projects in a submenu. Open repository tabs app
 by up to ten newest unique recent repositories that are not already open. Long names are shortened
 for the native row and retain the complete name as a tooltip. Selecting an open project activates its
 owning window; selecting a recent project uses the preferred existing window or creates a repository
-window when none remains. New Window appears after the project sections. The menu refreshes from
-startup, recent-workspace changes and foreground synchronization; it adds no polling or background
-service. Windows keeps its native taskbar behavior.
+window when none remains. New Window appears after the project sections, followed by Enter/Exit Full
+Screen and Restart. Full-screen toggles the preferred window; Restart goes through the shell's normal
+confirmation, save and Git-idle path. The menu refreshes from startup, recent-workspace changes and
+foreground synchronization; it adds no polling or background service. Windows keeps its native taskbar
+behavior.
 
 The confirmed Quit completely action closes each webview through its normal save/idle-close path.
 The native exit event then stops app-owned Git/helper processes and previews and removes owned

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { en } from './messages/en'
 import type { Messages } from './types'
 import { DEFAULT_LOCALE, isLocale, type Locale, type MessageKey } from './types'
+import { recordCapturedError } from '../../../lib/error-log-api'
 
 export { LOCALES, LOCALE_LABELS, isLocale } from './types'
 export type { Locale, MessageKey } from './types'
@@ -26,26 +27,41 @@ const CATALOG_LOADERS: Record<Exclude<Locale, 'en'>, () => Promise<{ default: Me
   fr: () => import('./messages/fr').then((m) => ({ default: m.fr })),
 }
 
-const pendingCatalogs = new Set<Locale>()
+const pendingCatalogs = new Map<Locale, Promise<void>>()
+
+function requestCatalog(locale: Locale): Promise<void> {
+  if (CATALOGS[locale]) return Promise.resolve()
+  const pending = pendingCatalogs.get(locale)
+  if (pending) return pending
+  const loader = CATALOG_LOADERS[locale as Exclude<Locale, 'en'>]
+  if (!loader) return Promise.resolve()
+  const request = loader()
+    .then((mod) => {
+      CATALOGS[locale] = mod.default
+      localeStore.setState({ locale: localeStore.getState().locale, version: nextVersion++ })
+    })
+    .catch((error) => {
+      recordCapturedError(
+        error,
+        'git-catalog-load',
+        `Could not load the ${locale} Git catalog.`,
+        'warning',
+      )
+      throw error
+    })
+    .finally(() => pendingCatalogs.delete(locale))
+  pendingCatalogs.set(locale, request)
+  return request
+}
 
 /**
  * Fetch a catalog in the background. Until it lands, t() falls back to English; the notify re-renders
  * every subscriber once the real strings are in place.
  */
 function loadCatalog(locale: Locale) {
-  if (CATALOGS[locale] || pendingCatalogs.has(locale)) return
-  if (!(locale in CATALOG_LOADERS)) return
-  pendingCatalogs.add(locale)
-  void CATALOG_LOADERS[locale as Exclude<Locale, 'en'>]()
-    .then((mod) => {
-      CATALOGS[locale] = mod.default
-      // Another locale may have been chosen meanwhile: bumping the counter re-renders either way
-      localeStore.setState({ locale: localeStore.getState().locale, version: nextVersion++ })
-    })
-    .catch(() => {
-      /* Keep English: a missing catalog must not blank the UI */
-    })
-    .finally(() => pendingCatalogs.delete(locale))
+  void requestCatalog(locale).catch(() => {
+    /* Keep English: a missing catalog must not blank the UI. */
+  })
 }
 
 let nextVersion = 1
@@ -79,12 +95,8 @@ export function applyLocale(next: Locale): void {
  */
 export async function awaitCatalog(locale: Locale): Promise<void> {
   const normalized = isLocale(locale) ? locale : DEFAULT_LOCALE
-  if (CATALOGS[normalized]) return
-  if (!(normalized in CATALOG_LOADERS)) return
   try {
-    const mod = await CATALOG_LOADERS[normalized as Exclude<Locale, 'en'>]()
-    CATALOGS[normalized] = mod.default
-    localeStore.setState({ locale: localeStore.getState().locale, version: nextVersion++ })
+    await requestCatalog(normalized)
   } catch {
     /* Keep English: a missing catalog must not blank the UI */
   }

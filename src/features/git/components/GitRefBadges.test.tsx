@@ -61,7 +61,9 @@ it('keeps the complete reference priority while using the commit lane hue for br
     expect(labels[4].style.getPropertyValue('--git-ref-color')).toBe('')
     expect(labels[4].textContent).toBe('v1')
     expect(labels[5].textContent).toBe('origin/v1')
-    expect(labels[0].querySelectorAll('[data-tracking]')).toHaveLength(2)
+    const trackingBadges = [...labels[0].querySelectorAll<HTMLElement>('[data-tracking]')]
+    expect(trackingBadges).toHaveLength(2)
+    expect(trackingBadges.every((badge) => !badge.classList.contains('border'))).toBe(true)
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

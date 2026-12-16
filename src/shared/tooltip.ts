@@ -90,13 +90,55 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
         bubble.tabIndex = 0
       }
       if (target.dataset.tipOmitted === 'true') bubble.dataset.omitted = 'true'
-      const leading = target.dataset.tipLeading
-      if (leading && item.text.startsWith(leading)) {
-        const emphasized = document.createElement('span')
-        emphasized.className = 'hover-tooltip-leading'
-        emphasized.textContent = leading
-        bubble.append(emphasized, document.createTextNode(item.text.slice(leading.length)))
-      } else bubble.textContent = item.text
+      const projectPayload = target.dataset.tipProjects
+      let renderedProjects = false
+      if (projectPayload) {
+        try {
+          const payload: unknown = JSON.parse(projectPayload)
+          if (
+            payload &&
+            typeof payload === 'object' &&
+            'projects' in payload &&
+            Array.isArray(payload.projects)
+          ) {
+            const list = document.createElement('div')
+            list.className = 'hover-tooltip-project-list'
+            bubble.dataset.projectList = 'true'
+            for (const value of payload.projects.slice(0, 100)) {
+              if (!value || typeof value !== 'object') continue
+              const project = value as { name?: unknown; path?: unknown }
+              const row = document.createElement('div')
+              row.className = 'hover-tooltip-project'
+              const name = document.createElement('strong')
+              name.textContent = typeof project.name === 'string' ? project.name.slice(0, 160) : ''
+              const path = document.createElement('span')
+              path.textContent = typeof project.path === 'string' ? project.path.slice(0, 512) : ''
+              row.append(name, path)
+              list.append(row)
+            }
+            const more = 'more' in payload ? Number(payload.more) : 0
+            if (Number.isFinite(more) && more > 0) {
+              const omitted = document.createElement('span')
+              omitted.className = 'hover-tooltip-more'
+              omitted.textContent = `… ${more} more`
+              list.append(omitted)
+            }
+            bubble.append(list)
+            renderedProjects = true
+          }
+        } catch {
+          // Malformed structured tooltip data falls back to its escaped text label.
+        }
+      }
+      if (!renderedProjects) {
+        const leading = target.dataset.tipLeading
+        if (leading && item.text.startsWith(leading)) {
+          const emphasized = document.createElement('span')
+          emphasized.className = 'hover-tooltip-leading'
+          emphasized.textContent = leading
+          bubble.append(emphasized, document.createTextNode(item.text.slice(leading.length)))
+        } else bubble.textContent = item.text
+      }
       ;(target.closest('dialog[open]') ?? document.body).append(bubble)
       target.setAttribute('aria-describedby', [describedBy, bubble.id].filter(Boolean).join(' '))
       positionPopup(bubble, { x: 0, y: 0 }, target.getBoundingClientRect())

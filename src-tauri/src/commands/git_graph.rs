@@ -567,6 +567,7 @@ fn read_refs(
 ) -> AppResult<RefSnapshot> {
     let args = strings(&[
         "for-each-ref",
+        "--sort=refname",
         "--format=%(objectname)%00%(refname)%00%(*objectname)%00%(upstream:track)%00%(upstream)",
         "refs/heads",
         "refs/remotes",
@@ -605,6 +606,7 @@ fn read_refs(
             let mut refs_bytes = 0usize;
             let mut branches_bytes = 0usize;
             let mut digest = Sha256::new();
+            let mut related_candidates = HashSet::new();
             let mut related = HashSet::new();
             let mut related_bytes = 0usize;
             while let Some(line) = record(&mut reader, b'\n', 16 * 1024)? {
@@ -631,17 +633,19 @@ fn read_refs(
                         .get(4)
                         .filter(|value| value.starts_with("refs/remotes/"))
                     {
-                        if !related.contains(*upstream) {
+                        if related_candidates.insert((*upstream).to_owned()) {
                             related_bytes += upstream.len();
-                            if related.len() >= max || related_bytes > byte_cap {
+                            if related_candidates.len() > max || related_bytes > byte_cap {
                                 return Err(std::io::Error::new(
                                     std::io::ErrorKind::InvalidData,
                                     "Related branch references exceed the graph budget",
                                 ));
                             }
-                            related.insert((*upstream).to_owned());
                         }
                     }
+                }
+                if related_only && kind == "remote" && related_candidates.contains(parts[1]) {
+                    related.insert(parts[1].to_owned());
                 }
                 if collect_branches
                     && kind == "local"
@@ -2674,6 +2678,40 @@ mod tests {
         assert!(result.commits.iter().any(|c| c.sha == base));
         assert!(result.refs.iter().any(|r| r.kind == "remote-tag"));
         assert!(!result.refs.iter().any(|r| r.kind == "remote"));
+    }
+
+    #[test]
+    fn related_remote_scope_skips_missing_upstream_refs() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        let head = repo.commit("base");
+        repo.git(&["remote", "add", "origin", repo.path()]);
+        repo.git(&["update-ref", "refs/remotes/origin/main", &head]);
+        repo.git(&["branch", "--set-upstream-to=origin/main", "main"]);
+        repo.git(&["branch", "stale"]);
+        repo.git(&["config", "branch.stale.remote", "origin"]);
+        repo.git(&["config", "branch.stale.merge", "refs/heads/deleted"]);
+
+        let mut request = query("all");
+        request.remote = true;
+        request.related_remotes = true;
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        let snapshot = read_refs(repo.path(), &request, &job.cancel, None).unwrap();
+        assert_eq!(snapshot.related, vec!["refs/remotes/origin/main"]);
+
+        let page = read_graph_page(repo.path(), request.clone(), &job).unwrap();
+        assert_eq!(page.head, head);
+        assert!(page.commits.iter().any(|commit| commit.sha == head));
+
+        let located = locate_graph_page(repo.path(), request, &head, &job)
+            .unwrap()
+            .unwrap();
+        assert_eq!(located.head, head);
+        assert!(located.commits.iter().any(|commit| commit.sha == head));
     }
 
     #[test]

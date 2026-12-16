@@ -63,10 +63,17 @@ Uncaught window errors, unhandled promise rejections and history-graph rendering
 dialog with a localized timestamp, source-kind and repeat-count badges, copy, close and reload actions.
 The badges use semantic palette colors, and the latest failure is the one copied when several occur in
 the same dialog. Escape and backdrop input do not dismiss the dialog; its accessible header close and
-footer Close actions remain available. Captured details are stored in a bounded, serialized `error.log`
-in the application log directory; About can reveal its location. Log field labels use English (`Reason`
-and `Details`), while the original error text is preserved without translation. Production never sends error reports.
-Development can send them only when the developer explicitly configures `VITE_ERROR_BEACON`.
+footer Close actions remain available. Captured details are stored in an `error.log` capped at 2 MiB
+in the application log directory; About can reveal its location. Caught error-level operations across
+the shell, settings, Git and other app features are also appended, including failures shown only as
+retry state. Recoverable warnings and optional UI fallbacks are excluded. Credentials are redacted
+before every write. Git operation records retain the operation, repository, exit code and sanitized
+error text; the command, stdout, stderr and Git command-history entries stay in their separate
+per-repository history store and are never copied into `error.log`. A failure while the history feature
+itself loads or clears can still be recorded as an application error. Log field labels use English
+(`Reason` and `Details`), while error text stays in its original language. Production never sends error
+reports. Development can send unhandled/interface diagnostics only when the developer explicitly
+configures `VITE_ERROR_BEACON`.
 
 A damaged/unread preferences file never triggers an implicit write of defaults. Appearance controls stay
 locked, while Configuration permits an explicit, confirmed backup import or reset. Export is unavailable

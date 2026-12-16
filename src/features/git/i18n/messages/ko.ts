@@ -650,6 +650,7 @@ export const ko: Record<string, string> = {
   'git.graph.locateCurrent': '현재 브랜치로 이동',
   'git.graph.locateHead': 'HEAD로 이동',
   'git.graph.top': '맨 위로',
+  'git.graph.bottom': '맨 아래로 이동',
   'git.submodules': '하위 모듈',
   'git.subtrees': '하위 트리',
   'git.config.largeFiles': '대용량 파일 전송',

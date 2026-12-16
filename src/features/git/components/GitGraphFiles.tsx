@@ -97,18 +97,26 @@ export function GitGraphFiles({
               >
                 {row.file ? (
                   <>
-                    <span className={`git-file-status ${fileStatusClass(row.file.status)}`}>
+                    <span
+                      className={`git-file-marker git-file-status ${fileStatusClass(row.file.status)}`}
+                    >
                       {row.file.status}
                     </span>
-                    <FileIcon name={row.path} status={row.file.status} size={14} />
+                    <span className="git-file-marker w-[14px]">
+                      <FileIcon name={row.path} status={row.file.status} size={14} />
+                    </span>
                   </>
                 ) : (
                   <>
-                    <Icon
-                      name={collapsed.has(row.path) ? 'chevron-right' : 'chevron-down'}
-                      size={10}
-                    />
-                    <FileIcon name={row.path} isDir isOpen={!collapsed.has(row.path)} size={14} />
+                    <span className="git-file-marker w-[14px]">
+                      <Icon
+                        name={collapsed.has(row.path) ? 'chevron-right' : 'chevron-down'}
+                        size={10}
+                      />
+                    </span>
+                    <span className="git-file-marker w-[14px]">
+                      <FileIcon name={row.path} isDir isOpen={!collapsed.has(row.path)} size={14} />
+                    </span>
                   </>
                 )}
                 <span className="git-file-name min-w-0 flex-1 truncate">{row.name}</span>

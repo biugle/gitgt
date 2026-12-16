@@ -265,10 +265,34 @@ export function GitWorkspace({
       y: number
       anchor: HTMLElement
     } | null>(null),
-    [branchMenu, setBranchMenu] = useState<{ branch: GitBranch; x: number; y: number } | null>(
-      null,
-    ),
+    [branchMenu, setBranchMenu] = useState<{
+      branch: GitBranch
+      x: number
+      y: number
+      keyboardOpened?: boolean
+      returnFocus?: HTMLElement
+    } | null>(null),
     [resetMenu, setResetMenu] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(null)
+  const openBranchContextMenu = (
+    branch: GitBranch,
+    trigger: HTMLElement,
+    keyboardOpened: boolean,
+    position?: { x: number; y: number },
+  ) => {
+    const rect = trigger.getBoundingClientRect()
+    setBranchMenu({
+      branch,
+      x: position?.x ?? (keyboardOpened ? rect.right : rect.left),
+      y: position?.y ?? rect.top,
+      keyboardOpened,
+      returnFocus: keyboardOpened ? trigger : undefined,
+    })
+  }
+  const closeBranchContextMenu = () => {
+    const target = branchMenu?.keyboardOpened ? branchMenu.returnFocus : undefined
+    setBranchMenu(null)
+    if (target?.isConnected) target.focus({ preventScroll: true })
+  }
   const container = useRef<HTMLDivElement>(null),
     changed = Boolean(
       status &&
@@ -710,10 +734,11 @@ export function GitWorkspace({
       if (branchJump.current === id) branchJump.current = ''
     }
   }
-  const checkout = async (branch: GitBranch, fromSidebar = false) => {
+  const checkout = async (branch: GitBranch, fromSidebar = false, skipConfirmation = false) => {
     if (branch.current || busy) return
     if (
       (!fromSidebar || branch.kind !== 'local') &&
+      !skipConfirmation &&
       !(await useUi.getState().confirm({
         title: t('git.checkoutBranch'),
         message: branch.name,
@@ -1236,9 +1261,18 @@ export function GitWorkspace({
                       }
                       onClick={() => void focusBranch(branch)}
                       onDoubleClick={() => void checkout(branch, true)}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'ArrowLeft') return
+                        event.preventDefault()
+                        event.stopPropagation()
+                        openBranchContextMenu(branch, event.currentTarget, true)
+                      }}
                       onContextMenu={(event) => {
                         event.preventDefault()
-                        setBranchMenu({ branch, x: event.clientX, y: event.clientY })
+                        openBranchContextMenu(branch, event.currentTarget, false, {
+                          x: event.clientX,
+                          y: event.clientY,
+                        })
                       }}
                     >
                       {usedByWorktree ? (
@@ -1444,7 +1478,7 @@ export function GitWorkspace({
           root={root}
           onClose={closeBranchPicker}
           worktreeBranches={worktreeBranches}
-          onPick={(branch) => void checkout(branch)}
+          onPick={(branch, skipConfirmation) => void checkout(branch, false, skipConfirmation)}
           onLocate={(branch) => void focusBranch(branch)}
           actions={branchItems}
         />
@@ -1453,7 +1487,9 @@ export function GitWorkspace({
         <ContextMenu
           {...branchMenu}
           items={branchItems(branchMenu.branch, true)}
-          onClose={() => setBranchMenu(null)}
+          dismissOnHorizontalArrow={branchMenu.keyboardOpened}
+          focusFirstOnOpen
+          onClose={closeBranchContextMenu}
         />
       ) : null}
       {cleanup ? (

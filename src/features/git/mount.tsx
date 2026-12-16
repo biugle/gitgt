@@ -15,6 +15,7 @@ import { disposeTaskEvents } from './store/tasks'
 import './git.css'
 import { applyGitButtonColors } from './lib/gitButtonColors'
 import { installInputFocus } from '../../shared/input-focus'
+import { recordCapturedError } from '../../lib/error-log-api'
 export type { GitWorkspaceOptions }
 /** A single lazy React island. Inactive repositories retain only bounded scalar navigation. */
 export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOptions): () => void {
@@ -60,6 +61,7 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
       if (active()) root.render(<GitWorkspace {...options} />)
     } catch (error) {
       if (!active()) return
+      recordCapturedError(error, 'git-view-initialization')
       options.onError?.(error)
       root.render(<GitWorkspace {...options} />)
       useUi.getState().toast(error instanceof Error ? error.message : String(error), 'error')
@@ -98,7 +100,14 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
       if (disposed) stop()
       else stopNative = stop
     })
-    .catch(() => {})
+    .catch((error) =>
+      recordCapturedError(
+        error,
+        'application-visibility-listener',
+        'Could not subscribe to application visibility.',
+        'warning',
+      ),
+    )
   window.addEventListener('gitgt:preferences', preferences)
   window.addEventListener('focus', visibility)
   window.addEventListener('git:busy', visibility)

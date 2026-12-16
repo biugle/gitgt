@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Worktrees } from './workspace-worktrees'
 import { nativeCall } from './lib/api'
-import { emptyWorkspace } from './lib/workspace'
+import { emptyWorkspace, forgetRepository } from './lib/workspace'
 import { repositoryText } from './repository-copy'
 import { enhanceSelects } from './shared/select-control'
 let dispose: (() => void) | undefined
@@ -12,11 +12,20 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.resetAllMocks()
 })
-async function setup(currentBranch: string | null = 'main') {
+async function setup(currentBranch: string | null = 'main', includeWorktree = false) {
   const repo = { id: '/repo', root: '/repo', name: 'repo', groupId: 'default', isWorktree: false }
   let form!: HTMLFormElement
   let submit!: (form: HTMLFormElement) => Promise<unknown>
   const actions: { action: () => void }[] = []
+  const menus: {
+    items: {
+      label: string
+      action: () => void
+      onContext?: () => void
+      disabled?: boolean
+    }[]
+  }[] = []
+  const workspace = emptyWorkspace()
   vi.mocked(nativeCall).mockImplementation(async (command) => {
     if (command === 'git_worktree_list')
       return [
@@ -27,6 +36,17 @@ async function setup(currentBranch: string | null = 'main') {
           head: 'a'.repeat(40),
           isMain: true,
         },
+        ...(includeWorktree
+          ? [
+              {
+                path: '/worktree',
+                name: 'linked',
+                branch: 'feature',
+                head: 'b'.repeat(40),
+                isMain: false,
+              },
+            ]
+          : []),
       ] as never
     if (command === 'git_branches')
       return {
@@ -39,8 +59,14 @@ async function setup(currentBranch: string | null = 'main') {
     return { path: '/worktree', head: 'a'.repeat(40), branch: 'feature' } as never
   })
   const open = vi.fn(async () => {})
+  const closeRepositories = vi.fn(async (roots: string[]) => {
+    workspace.tabs = workspace.tabs.filter((tab) => !roots.includes(tab.root))
+  })
+  const forget = vi.fn(async (root: string) => {
+    Object.assign(workspace, forgetRepository(workspace, root))
+  })
   const host = {
-    state: emptyWorkspace,
+    state: () => workspace,
     activeRoot: () => repo.root,
     disposed: () => false,
     epoch: () => 0,
@@ -54,15 +80,38 @@ async function setup(currentBranch: string | null = 'main') {
       submit = callback
       return form
     },
-    menu: (_title: string, items: { action: () => void }[]) => actions.push(...items),
+    menu: (
+      _title: string,
+      items: {
+        label: string
+        action: () => void
+        onContext?: () => void
+        disabled?: boolean
+      }[],
+    ) => {
+      menus.push({ items })
+      actions.push(...items)
+    },
     error: vi.fn(),
-    save: vi.fn(async () => {}),
+    closeRepositories,
+    forgetRepository: forget,
     open,
   }
   await new Worktrees(host).worktrees(repo)
   actions[0].action()
   await Promise.resolve()
-  return { form, submit, open }
+  return {
+    form,
+    submit,
+    currentForm: () => form,
+    submitCurrent: (target: HTMLFormElement) => submit(target),
+    open,
+    actions,
+    menus,
+    workspace,
+    closeRepositories,
+    forget,
+  }
 }
 it('uses a short millisecond timestamp for the default worktree, branch, and folder names', async () => {
   const { form } = await setup()
@@ -188,4 +237,80 @@ it('shows only local branches for existing mode and does not send a misleading s
     'refs/remotes/origin/main',
     '__commit',
   ])
+})
+
+it.each([
+  ['Delete', false],
+  ['Force delete', true],
+] as const)(
+  'closes and forgets linked tab and recent records after confirmed %s',
+  async (label, force) => {
+    const { menus, currentForm, submitCurrent, workspace, closeRepositories, forget } = await setup(
+      'main',
+      true,
+    )
+    workspace.tabs.push({
+      id: '/worktree',
+      root: '/worktree',
+      name: 'linked',
+      groupId: 'default',
+      isWorktree: true,
+    })
+    workspace.recent.push({
+      id: '/worktree',
+      root: '/worktree',
+      name: 'linked',
+      groupId: 'default',
+      isWorktree: true,
+      openedAt: 1,
+    })
+    menus[0].items[1].onContext?.()
+    const deletion = menus[1].items.find((item) => item.label === label)!
+    expect(deletion.disabled).toBe(false)
+    deletion.action()
+    await Promise.resolve()
+
+    await submitCurrent(currentForm())
+
+    expect(nativeCall).toHaveBeenCalledWith('git_worktree_remove', {
+      root: '/repo',
+      path: '/worktree',
+      expectedHead: 'b'.repeat(40),
+      force,
+    })
+    expect(closeRepositories).toHaveBeenCalledWith(['/worktree'])
+    expect(forget).toHaveBeenCalledWith('/worktree')
+    expect(workspace.recent).toEqual([])
+    expect(workspace.tabs).toEqual([])
+  },
+)
+
+it('restores an open worktree tab if safe removal fails after confirmation', async () => {
+  const { menus, currentForm, submitCurrent, workspace, open } = await setup('main', true)
+  workspace.tabs.push({
+    id: '/worktree',
+    root: '/worktree',
+    name: 'linked',
+    groupId: 'default',
+    isWorktree: true,
+  })
+  vi.mocked(nativeCall).mockImplementation(async (command) => {
+    if (command === 'git_worktree_list')
+      return [
+        { path: '/repo', branch: 'main', head: 'a'.repeat(40), isMain: true },
+        { path: '/worktree', branch: 'feature', head: 'b'.repeat(40), isMain: false },
+      ] as never
+    if (command === 'git_worktree_remove') throw new Error('Worktree has local changes')
+    return undefined as never
+  })
+  menus[0].items[1].onContext?.()
+  const deletion = menus[1].items.find((item) => item.label === 'Force delete')!
+  expect(deletion.disabled).toBe(false)
+  deletion.action()
+  await Promise.resolve()
+
+  await expect(submitCurrent(currentForm())).rejects.toThrow('Worktree has local changes')
+  expect(open).toHaveBeenCalledWith(
+    expect.objectContaining({ root: '/worktree', isWorktree: true, parentRoot: '/repo' }),
+  )
 })

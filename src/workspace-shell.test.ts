@@ -1,7 +1,14 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkspaceShell } from './workspace-shell'
-import { moveRepository, emptyWorkspace, type Repository, type Workspace } from './lib/workspace'
+import * as errorLog from './lib/error-log-api'
+import {
+  moveRepository,
+  emptyWorkspace,
+  forgetRepository,
+  type Repository,
+  type Workspace,
+} from './lib/workspace'
 const boundary = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('./lib/api', () => ({
   native: true,
@@ -125,6 +132,118 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 describe('repository shell interactions', () => {
+  it('manages groups with select-all, clickable names, count tooltips and immediate folder confirmation', async () => {
+    shell.initialize(state([repo('/one', 'work'), repo('/two', 'other')]))
+    render()
+    element('[data-group-management]').click()
+    await vi.waitFor(() => expect(document.querySelector('.group-manager-dialog')).not.toBeNull())
+
+    const dialog = document.querySelector<HTMLDialogElement>('.group-manager-dialog')!
+    expect(dialog.querySelector('.group-manager-title svg')).not.toBeNull()
+    expect(dialog.querySelector('[data-select-all-groups]')?.parentElement).toBe(
+      dialog.querySelector('.group-manager-title'),
+    )
+    expect(dialog.querySelector('.group-manager-toolbar')).toBeNull()
+    expect(dialog.querySelector<HTMLButtonElement>('.group-manager-new')?.classList).toContain(
+      'secondary',
+    )
+    const headerActions = dialog.querySelector('.group-manager-header-actions')!
+    expect(
+      headerActions
+        .querySelector('.group-manager-new')
+        ?.nextElementSibling?.getAttribute('aria-label'),
+    ).toBe('Close')
+    const defaultGroup = dialog.querySelector<HTMLInputElement>(
+      '[name="selectedGroups"][value="default"]',
+    )!
+    const selectAll = dialog.querySelector<HTMLButtonElement>('[data-select-all-groups]')!
+    expect(defaultGroup.disabled).toBe(true)
+    selectAll.click()
+    expect(
+      [...dialog.querySelectorAll<HTMLInputElement>('[name="selectedGroups"]:checked')].map(
+        (input) => input.value,
+      ),
+    ).toEqual(['work', 'other'])
+    expect(selectAll.getAttribute('aria-pressed')).toBe('true')
+    expect(
+      dialog
+        .querySelector('.group-manager-row:nth-child(2) .group-manager-count')
+        ?.getAttribute('data-tip'),
+    ).toContain('/one')
+    expect(
+      dialog
+        .querySelector('.group-manager-row:nth-child(2) .group-manager-count')
+        ?.classList.contains('cursor-pointer'),
+    ).toBe(true)
+    const workCheckbox = dialog.querySelector<HTMLInputElement>(
+      '[name="selectedGroups"][value="work"]',
+    )!
+    const workName = workCheckbox
+      .closest('label')!
+      .querySelector<HTMLElement>('.group-manager-name')!
+    workName.click()
+    expect(
+      dialog.querySelector<HTMLInputElement>('[name="selectedGroups"][value="work"]')?.checked,
+    ).toBe(false)
+    const deleteGroups = dialog.querySelector<HTMLButtonElement>('[data-delete-groups]')!
+    expect(deleteGroups.textContent).toBe('Delete (1)')
+    expect(deleteGroups.classList).toContain('button')
+    expect(deleteGroups.classList).toContain('danger')
+    deleteGroups.click()
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('.repository-dialog input[name="moveToDefault"]'),
+      ).not.toBeNull(),
+    )
+
+    const confirmation = document.querySelector<HTMLFormElement>('.repository-dialog form')!
+    const groupConfirmationRow = confirmation.querySelector<HTMLElement>('.bulk-group-confirm-row')!
+    expect(groupConfirmationRow.lastElementChild?.classList).toContain('group-manager-count')
+    const move = confirmation.querySelector<HTMLInputElement>('[name="moveToDefault"]')!
+    move.checked = false
+    move.dispatchEvent(new Event('change', { bubbles: true }))
+    const deleteFiles = confirmation.querySelector<HTMLInputElement>('[name="deleteFiles"]')!
+    expect(deleteFiles.checked).toBe(false)
+    confirmation.querySelector<HTMLElement>('.bulk-delete-files-option span:last-child')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.folder-delete-confirm')).not.toBeNull())
+    document.querySelector<HTMLButtonElement>('.folder-delete-confirm [data-cancel]')!.click()
+    await vi.waitFor(() => expect(document.querySelector('.folder-delete-confirm')).toBeNull())
+    await vi.waitFor(() => expect(deleteFiles.disabled).toBe(false))
+    expect(deleteFiles.checked).toBe(false)
+    shell.closeDialog()
+  })
+  it('restores the most recently opened tab when returning from an empty group', async () => {
+    shell.initialize(state([repo('/a-old'), repo('/a-last')]))
+    shell.activeRoot = '/a-last'
+    host.innerHTML = shell.chrome('repository')
+    shell.attach(host, 'repository')
+
+    element('[data-group="other"]').click()
+    expect(shell.activeRoot).toBeNull()
+    expect(navigate).toHaveBeenCalledWith('welcome')
+
+    host.innerHTML = shell.chrome('welcome') + shell.welcome()
+    shell.attach(host, 'welcome')
+    element('[data-group="default"]').click()
+    await vi.waitFor(() => expect(shell.activeRoot).toBe('/a-last'))
+    expect(boundary.call).toHaveBeenCalledWith('git_open_repository', { path: '/a-last' })
+  })
+  it('keeps a remembered tab selectable after its folder disappeared and returns to Welcome on failure', async () => {
+    shell.initialize(state([repo('/gone', 'work')], 'work'))
+    render()
+    boundary.call.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+      if (command === 'git_open_repository' && args?.path === '/gone')
+        throw new Error('Repository folder no longer exists')
+      if (command === 'git_close_repository') return
+      throw new Error(`Unexpected native call ${command}`)
+    })
+
+    element('[data-open-tab="/gone"]').click()
+
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('welcome'))
+    expect(shell.activeRoot).toBeNull()
+    expect(shell.state.tabs.map((tab) => tab.root)).toEqual(['/gone'])
+  })
   it('closes tabs to the left in visual pinned order with one state save and retains other groups and recent paths', async () => {
     const tabs = [
       repo('/a'),
@@ -292,7 +411,23 @@ describe('repository shell interactions', () => {
     const move = form.querySelector<HTMLInputElement>('[name="moveToDefault"]')!
     move.checked = false
     move.dispatchEvent(new Event('change', { bubbles: true }))
-    form.querySelector<HTMLInputElement>('[name="deleteFiles"]')!.checked = true
+    const deleteFiles = form.querySelector<HTMLInputElement>('[name="deleteFiles"]')!
+    deleteFiles.checked = true
+    deleteFiles.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(document.querySelector('.folder-delete-confirm')).not.toBeNull())
+    const secondConfirmation = document.querySelector<HTMLDialogElement>('.folder-delete-confirm')!
+    expect(secondConfirmation.querySelector('.bulk-confirm-list')).toBeNull()
+    expect(secondConfirmation.textContent).toContain(
+      'If selected, all files, uncommitted changes and Git data are permanently deleted.',
+    )
+    expect(secondConfirmation.textContent).not.toContain('/delete-me')
+    expect(secondConfirmation.textContent).not.toContain('Work')
+    secondConfirmation
+      .querySelector<HTMLFormElement>('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(document.querySelector('.folder-delete-confirm')).toBeNull())
+    await vi.waitFor(() => expect(deleteFiles.disabled).toBe(false))
+    expect(deleteFiles.checked).toBe(true)
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await vi.waitFor(() =>
       expect(shell.state.groups.some((group) => group.id === 'work')).toBe(false),
@@ -328,7 +463,13 @@ describe('repository shell interactions', () => {
     const move = form.querySelector<HTMLInputElement>('[name="moveToDefault"]')!
     move.checked = false
     move.dispatchEvent(new Event('change', { bubbles: true }))
-    form.querySelector<HTMLInputElement>('[name="deleteFiles"]')!.checked = true
+    const deleteFiles = form.querySelector<HTMLInputElement>('[name="deleteFiles"]')!
+    deleteFiles.click()
+    await vi.waitFor(() => expect(document.querySelector('.folder-delete-confirm')).not.toBeNull())
+    document
+      .querySelector<HTMLFormElement>('.folder-delete-confirm form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(document.querySelector('.folder-delete-confirm')).toBeNull())
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await vi.waitFor(() =>
       expect(form.querySelector<HTMLElement>('.form-error')?.textContent).toContain('/blocked'),
@@ -369,6 +510,9 @@ describe('repository shell interactions', () => {
         .find((node) => node.textContent === label)!
         .click()
     await menu()
+    click('Copy project name')
+    expect(copy).toHaveBeenCalledWith('a spaces')
+    await menu()
     click('Copy project path')
     expect(copy).toHaveBeenCalledWith('/a spaces')
     await menu()
@@ -399,6 +543,7 @@ describe('repository shell interactions', () => {
       'Open in new window',
       'Open project folder',
       'Open terminal',
+      'Copy project name',
       'Copy project path',
       'Rename',
       'Move to group',
@@ -471,7 +616,9 @@ describe('repository shell interactions', () => {
   it('preserves exact user casing when creating a group', async () => {
     shell.initialize(state([]))
     render()
-    element('[data-new-group]').click()
+    element('.repository-groups .tab-strip').dispatchEvent(
+      new MouseEvent('dblclick', { bubbles: true, cancelable: true }),
+    )
     await vi.waitFor(() => expect(document.querySelector('.repository-dialog form')).not.toBeNull())
     const form = document.querySelector<HTMLFormElement>('.repository-dialog form')!
     const input = form.querySelector<HTMLInputElement>('input[name="name"]')!
@@ -518,39 +665,60 @@ describe('repository shell interactions', () => {
     )
     expect(shell.state.tabs.every((tab) => tab.groupId === 'default')).toBe(true)
   })
-  it.each(['contextmenu', 'dblclick'])(
-    'opens the group editor from a blank group strip via %s',
-    async (eventType) => {
-      shell.initialize(state([repo('/a')]))
-      render()
-      const blank = element('.repository-groups .tab-strip')
-      const event = new MouseEvent(eventType, {
+  it('opens the add menu on a blank group strip context menu', async () => {
+    shell.initialize(state([repo('/a')]))
+    render()
+    const blank = element('.repository-groups .tab-strip')
+    const event = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 70,
+      clientY: 12,
+    })
+    blank.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+    expect(document.querySelector('.repository-menu')?.textContent).toContain('New group')
+  })
+  it('opens the group editor on a blank group strip double click', async () => {
+    shell.initialize(state([repo('/a')]))
+    render()
+    element('.repository-groups .tab-strip').dispatchEvent(
+      new MouseEvent('dblclick', {
         bubbles: true,
         cancelable: true,
         clientX: 70,
         clientY: 12,
-      })
-      blank.dispatchEvent(event)
-      if (eventType === 'contextmenu') expect(event.defaultPrevented).toBe(true)
-      await vi.waitFor(() =>
-        expect(document.querySelector('dialog input[name="name"]')).not.toBeNull(),
-      )
-      expect(document.querySelector('dialog')?.getAttribute('aria-label')).toBe('New group')
-      expect(element('.repository-group-name').textContent).toBe('Default')
-      const input = document.querySelector<HTMLInputElement>('dialog input[name="name"]')!
-      expect(input.getAttribute('autocapitalize')).toBe('none')
-      expect(input.getAttribute('autocorrect')).toBe('off')
-      input.value = 'MiXeD Team'
-      await act(async () =>
-        document
-          .querySelector<HTMLFormElement>('dialog form')!
-          .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
-      )
-      await vi.waitFor(() =>
-        expect(shell.state.groups.some((group) => group.name === 'MiXeD Team')).toBe(true),
-      )
-    },
-  )
+      }),
+    )
+    await vi.waitFor(() =>
+      expect(document.querySelector('dialog input[name="name"]')).not.toBeNull(),
+    )
+    expect(document.querySelector('dialog')?.getAttribute('aria-label')).toBe('New group')
+    expect(element('.repository-group-name').textContent).toBe('Default')
+    const input = document.querySelector<HTMLInputElement>('dialog input[name="name"]')!
+    expect(input.getAttribute('autocapitalize')).toBe('none')
+    expect(input.getAttribute('autocorrect')).toBe('off')
+    input.value = 'MiXeD Team'
+    await act(async () =>
+      document
+        .querySelector<HTMLFormElement>('dialog form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+    )
+    await vi.waitFor(() =>
+      expect(shell.state.groups.some((group) => group.name === 'MiXeD Team')).toBe(true),
+    )
+  })
+  it('logs caught shell operation errors for the local error log', () => {
+    const captured = vi.spyOn(errorLog, 'recordCapturedError').mockImplementation(() => {})
+    const failure = new Error('project operation failed')
+    shell.error(failure)
+    expect(captured).toHaveBeenCalledWith(
+      failure,
+      'workspace-operation',
+      'project operation failed',
+    )
+  })
   it.each(['contextmenu', 'dblclick'])(
     'opens the repository add menu from a blank tab strip via %s',
     async (eventType) => {
@@ -710,7 +878,7 @@ describe('repository shell interactions', () => {
     document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     expect(document.querySelector('.repository-menu')).toBeNull()
   })
-  it('refuses deleting an open worktree and explains how to recover without closing its tab', async () => {
+  it('deletes an open worktree after confirmation and removes its tab and recent records', async () => {
     const parent = repo('/parent'),
       parallel = repo('/parallel', 'default', { isWorktree: true, parentRoot: '/parent' })
     shell.initialize(state([parent, parallel]))
@@ -722,6 +890,14 @@ describe('repository shell interactions', () => {
           { path: '/parent', head: 'a', branch: 'main', isMain: true },
           { path: '/parallel', head: 'b', branch: 'feature' },
         ]
+      if (command === 'git_close_repository') return
+      if (command === 'git_worktree_remove') return
+      if (command === 'shell_remove_repository')
+        return {
+          ...shell.state,
+          tabs: shell.state.tabs.filter((tab) => tab.root !== '/parallel'),
+          recent: shell.state.recent.filter((item) => item.root !== '/parallel'),
+        }
       throw new Error(`Unexpected ${command}`)
     })
     shell.handleMenu('shell:worktree')
@@ -732,20 +908,36 @@ describe('repository shell interactions', () => {
     const remove = Array.from(
       document.querySelectorAll<HTMLButtonElement>('.repository-menu button'),
     ).find((button) => button.textContent?.startsWith('Delete'))!
-    expect(remove.disabled).toBe(true)
+    expect(remove.disabled).toBe(false)
     expect(remove.classList.contains('danger')).toBe(true)
-    expect(remove.title).toContain('Close this worktree tab')
     const forceRemove = Array.from(
       document.querySelectorAll<HTMLButtonElement>('.repository-menu button'),
     ).find((button) => button.textContent?.startsWith('Force delete'))!
     expect(forceRemove.classList.contains('danger')).toBe(true)
     remove.click()
-    expect(shell.state.tabs.some((item) => item.root === '/parallel')).toBe(true)
-    expect(
-      boundary.call.mock.calls.some(
-        ([command]) => command === 'git_worktree_remove' || command === 'git_close_repository',
-      ),
-    ).toBe(false)
+    const dialog = document.querySelector<HTMLDialogElement>('.repository-dialog')!
+    expect(dialog.textContent).toContain('Its project tab and recent entry will also be removed.')
+    dialog
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() =>
+      expect(shell.state.tabs.some((item) => item.root === '/parallel')).toBe(false),
+    )
+    await vi.waitFor(() =>
+      expect(shell.state.recent.some((item) => item.root === '/parallel')).toBe(false),
+    )
+    expect(shell.state.recent.some((item) => item.root === '/parallel')).toBe(false)
+    expect(boundary.call).toHaveBeenCalledWith('git_close_repository', { root: '/parallel' })
+    expect(boundary.call).toHaveBeenCalledWith('git_worktree_remove', {
+      root: '/parent',
+      path: '/parallel',
+      force: false,
+      expectedHead: 'b',
+    })
+    expect(boundary.call).toHaveBeenCalledWith('shell_remove_repository', {
+      root: '/parallel',
+      deleteFiles: false,
+    })
   })
   it('closes an inactive restored tab once and releases its native grant without switching repositories', async () => {
     shell.initialize(state([repo('/active'), repo('/restored', 'work')]))
@@ -761,6 +953,22 @@ describe('repository shell interactions', () => {
     expect(shell.state.recent.some((item) => item.root === '/restored')).toBe(true)
     expect(shell.activeRoot).toBe('/active')
     expect(navigate).not.toHaveBeenCalled()
+  })
+  it('releases an inactive tab and Git grant when another window deletes its worktree', async () => {
+    const active = repo('/active')
+    const linked = repo('/linked', 'work', { isWorktree: true, parentRoot: '/parent' })
+    shell.initialize(state([active, linked]))
+    await shell.open(linked)
+    await shell.open(active)
+
+    shell.receiveWorkspace(forgetRepository(shell.state, linked.root))
+
+    await vi.waitFor(() =>
+      expect(boundary.call).toHaveBeenCalledWith('git_close_repository', { root: linked.root }),
+    )
+    expect(shell.state.tabs.map((item) => item.root)).toEqual([active.root])
+    expect(shell.activeRoot).toBe(active.root)
+    expect(navigate).not.toHaveBeenCalledWith('welcome')
   })
   it('keeps the latest open request when native replies arrive in reverse order', async () => {
     const first = deferred<{ root: string; name: string; isWorktree: boolean }>(),
@@ -1161,6 +1369,10 @@ it('shows six recent projects and searches the complete local list on demand', a
   element('[data-all-repositories]').click()
   await vi.waitFor(() => expect(document.querySelector('[data-project-search]')).not.toBeNull())
   expect(document.querySelectorAll('[data-project]')).toHaveLength(9)
+  const heading = document.querySelector('.all-repositories-heading')!
+  const selectAll = heading.querySelector<HTMLButtonElement>('[data-select-all]')!
+  expect(selectAll.parentElement).toBe(heading)
+  expect(selectAll.querySelectorAll('svg path')).toHaveLength(2)
   const input = document.querySelector<HTMLInputElement>('[data-project-search]')!
   input.value = 'project-8'
   input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -1189,8 +1401,11 @@ it('opens the shared project picker from the plus menu and preserves it under a 
   const first = [
     ...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]'),
   ][0]!
-  expect(first.textContent).toBe('Open repository')
-  first.click()
+  expect(first.textContent).toBe('New group')
+  expect(first.nextElementSibling?.textContent).toBe('Open repository')
+  ;[...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]')]
+    .find((button) => button.textContent === 'Open repository')!
+    .click()
   await vi.waitFor(() => expect(document.querySelector('[data-project-search]')).not.toBeNull())
   expect(document.querySelectorAll('[data-project]')).toHaveLength(2)
 
@@ -1222,6 +1437,48 @@ it('opens the searchable known-project picker from the File menu action', async 
     .find((button) => button.title === '/beta')!
     .click()
   await vi.waitFor(() => expect(shell.activeRoot).toBe('/beta'))
+})
+
+it('shows each batch-deleted project path on its own line beneath the project name', async () => {
+  shell.initialize(state([repo('/one'), repo('/two')]))
+  render()
+  shell.handleMenu('shell:repositories')
+  await vi.waitFor(() => expect(document.querySelector('[data-project-search]')).not.toBeNull())
+  document.querySelector<HTMLInputElement>('[data-select-repository="0"]')!.click()
+  document.querySelector<HTMLButtonElement>('[data-delete-selected]')!.click()
+  await vi.waitFor(() =>
+    expect(document.querySelector('.bulk-project-confirm-list')).not.toBeNull(),
+  )
+  const rows = [...document.querySelectorAll<HTMLElement>('.bulk-project-confirm-row')]
+  expect(rows).toHaveLength(1)
+  expect(rows[0]!.children[0].tagName).toBe('STRONG')
+  expect(rows[0]!.children[1].tagName).toBe('SPAN')
+  expect(rows[0]!.children[1].textContent).toBe(`/${rows[0]!.children[0].textContent}`)
+  expect(rows[0]!.classList).toContain('bulk-project-confirm-row')
+})
+
+it('opens the active repository context menu with Left and closes it with horizontal arrows', async () => {
+  shell.initialize(state([repo('/alpha'), repo('/beta')]))
+  render()
+  shell.handleMenu('shell:repositories')
+  await vi.waitFor(() => expect(document.querySelector('[data-project-search]')).not.toBeNull())
+  const search = document.querySelector<HTMLInputElement>('[data-project-search]')!
+  search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+  expect(document.querySelector('[data-project="1"]')?.getAttribute('aria-current')).toBe('true')
+  search.setSelectionRange(0, 0)
+  search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+  await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
+  const picker = document.querySelector('.repository-dialog')!
+  const menu = document.querySelector<HTMLElement>('.repository-menu')!
+  const first = document.activeElement as HTMLButtonElement
+  expect(menu.contains(first)).toBe(true)
+  first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+  expect(menu.contains(document.activeElement)).toBe(true)
+  const active = document.activeElement as HTMLButtonElement
+  active.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+  await vi.waitFor(() => expect(document.querySelector('.repository-menu')).toBeNull())
+  expect(document.querySelector('.repository-dialog')).toBe(picker)
+  expect(document.activeElement).toBe(search)
 })
 
 it('offers all and individual group projects above folder actions and opens all in order', async () => {

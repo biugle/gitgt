@@ -37,3 +37,31 @@
   overflow: auto;
   overflow-wrap: normal;
 }
+.hover-tooltip[data-project-list='true'] {
+  width: min(460px, calc(100vw - 16px));
+  height: min(252px, calc(100vh - 16px));
+  overflow: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.hover-tooltip-project-list {
+  display: grid;
+  gap: 3px;
+}
+.hover-tooltip-project {
+  display: grid;
+  gap: 1px;
+  padding: 3px 4px;
+  border-radius: var(--r-row);
+}
+.hover-tooltip-project strong {
+  color: var(--c-accent);
+  font-weight: var(--font-weight-bold);
+}
+.hover-tooltip-project span,
+.hover-tooltip-more {
+  color: var(--c-muted);
+}
+.hover-tooltip-project span {
+  font-size: var(--text-2xs);
+}

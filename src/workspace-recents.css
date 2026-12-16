@@ -1,9 +1,52 @@
 @layer components {
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .repository-search-row {
+    display: flex;
+    align-items: center;
+  }
+  .repository-search-row .text-input {
+    min-width: 0;
+  }
   .all-repositories {
     display: grid;
     gap: 4px;
     max-height: 50vh;
     overflow: auto;
+  }
+  .all-repository-row {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    align-items: center;
+    gap: 4px;
+  }
+  .all-repository-row:not(.has-selection) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .all-repository-select {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .all-repository-row > button {
+    width: 100%;
+  }
+  .all-repository-actions {
+    display: flex;
+    justify-content: flex-start;
+  }
+  .all-repository-actions[hidden] {
+    display: none;
   }
   .all-repositories-heading {
     display: flex;
@@ -15,6 +58,12 @@
     flex: 1;
     min-width: 0;
     margin: 0;
+  }
+  .all-repository-select-all {
+    color: var(--c-accent);
+  }
+  .all-repository-select-all:hover:not(:disabled) {
+    color: var(--c-accent);
   }
   .all-repositories button {
     display: flex;

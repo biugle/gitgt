@@ -74,6 +74,8 @@ export const api = {
     openedLabel: string,
     recentLabel: string,
     newWindowLabel: string,
+    fullscreenLabel: string,
+    restartLabel: string,
     emptyLabel: string,
   ): Promise<void> =>
     nativeCall('sync_dock_recent_projects', {
@@ -82,6 +84,8 @@ export const api = {
       openedLabel,
       recentLabel,
       newWindowLabel,
+      fullscreenLabel,
+      restartLabel,
       emptyLabel,
     }),
   newRepositoryWindow: (root: string): Promise<void> => nativeCall('shell_new_window', { root }),

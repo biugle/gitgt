@@ -6,6 +6,12 @@ import { api, type GitCommandHistoryEntry } from '../lib/ipc'
 import { copyText } from '../lib/clipboard'
 import { useUi } from '../store/ui'
 import { GitCommandHistoryDialog } from './GitCommandHistoryDialog'
+import { recordCapturedError } from '../../../lib/error-log-api'
+
+vi.mock('../../../lib/error-log-api', () => ({
+  recordCapturedError: vi.fn(),
+  recordErrorLog: vi.fn(),
+}))
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }))
@@ -249,6 +255,38 @@ it('does not apply a pending clear confirmation to a different project tab', asy
     await act(async () => renderer.unmount())
     host.remove()
     useUi.setState(initialUi, true)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('logs command history read failures without copying command history data', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  applyLocale('en')
+  const failure = new Error('history store is unavailable')
+  vi.mocked(recordCapturedError).mockClear()
+  vi.spyOn(api, 'gitCommandHistory').mockRejectedValue(failure)
+
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitCommandHistoryDialog root="/command-history-failure" onClose={() => {}} />,
+      ),
+    )
+    await act(async () =>
+      vi.waitFor(() => expect(host.textContent).toContain('Could not read command history')),
+    )
+    expect(recordCapturedError).toHaveBeenCalledWith(
+      failure,
+      'git-command-history-load',
+      'Could not load Git command history.',
+    )
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   }

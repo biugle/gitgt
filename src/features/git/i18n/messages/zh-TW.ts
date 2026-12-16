@@ -616,6 +616,7 @@ export const zhTW: Record<string, string> = {
   'git.graph.locateCurrent': '定位目前分支',
   'git.graph.locateHead': '定位 HEAD',
   'git.graph.top': '回到頂部',
+  'git.graph.bottom': '回到底部',
   'git.submodules': '子模組',
   'git.subtrees': '子樹',
   'git.config.largeFiles': '大型檔案傳輸',

@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 import { positionPopup } from '../../../shared/popup'
 import { SAVED_SEARCH_LIMITS, normalizeSavedSearches } from '../../../shared/saved-searches'
 import { Icon } from './Icon'
+import { logGitError } from '../lib/gitErrors'
 import {
   COMMIT_MESSAGE_LIMITS,
   normalizeCommitTemplates,
@@ -110,7 +111,10 @@ export function GitCommitHistory({
           if (!disposed) setHistory(value)
         })
         .catch((error) => {
-          if (!disposed) setError(errorText(error))
+          if (!disposed) {
+            logGitError(error, root, translate('git.commitHistory'))
+            setError(errorText(error))
+          }
         })
     const down = (event: MouseEvent) => {
       if (!ref.current?.contains(event.target as Node)) onClose()

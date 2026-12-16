@@ -419,6 +419,7 @@
     font-size: var(--text-sm);
     line-height: 1;
     white-space: nowrap;
+    cursor: pointer;
     transition:
       background-color var(--dur-fast) var(--ease-islands),
       color var(--dur-fast) var(--ease-islands);
@@ -437,15 +438,26 @@
   .button.secondary:hover:not(:disabled) {
     background: var(--c-hover-soft);
   }
+  .button.danger {
+    color: var(--c-danger);
+    border: 1px solid color-mix(in srgb, var(--c-danger) 52%, var(--c-border));
+    background: color-mix(in srgb, var(--c-danger) 7%, var(--c-panel));
+  }
+  .button.danger:hover:not(:disabled) {
+    border-color: var(--c-danger);
+    background: color-mix(in srgb, var(--c-danger) 13%, var(--c-panel));
+  }
   .button:disabled {
     color: color-mix(in srgb, var(--c-fg) 60%, var(--c-panel));
     background: var(--c-panel);
     border: 1px solid var(--c-border);
+    cursor: not-allowed;
   }
   .text-button {
     min-height: 24px;
     color: var(--c-muted);
     font-size: var(--text-xs);
+    cursor: pointer;
   }
   .text-button:hover:not(:disabled) {
     color: var(--c-fg);
@@ -463,6 +475,7 @@
     flex-shrink: 0;
     border-radius: var(--r-control);
     color: var(--c-muted);
+    cursor: pointer;
   }
   .icon-button:hover:not(:disabled) {
     color: var(--c-fg);
@@ -470,6 +483,7 @@
   }
   .icon-button:disabled {
     opacity: 0.4;
+    cursor: not-allowed;
   }
 
   .text-input {
@@ -525,6 +539,7 @@
   }
   .dialog-actions {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
     gap: 8px;
     margin-top: 20px;

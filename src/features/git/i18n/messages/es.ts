@@ -665,6 +665,7 @@ export const es: Record<string, string> = {
   'git.graph.locateCurrent': 'Localizar rama actual',
   'git.graph.locateHead': 'Localizar HEAD',
   'git.graph.top': 'Volver arriba',
+  'git.graph.bottom': 'Ir al final',
   'git.submodules': 'Submódulos',
   'git.subtrees': 'Subárboles',
   'git.config.largeFiles': 'Transferencia de archivos grandes',

@@ -167,7 +167,7 @@ it('keeps an absent full-history baseline reserved but invisible until a real pa
   ).toBe(true)
   expect(continuation.lanes[0]).toEqual({ sha: 'root', colorLane: 0 })
 })
-it('connects the working route only when the actual HEAD is in the initial newest-first page', () => {
+it('connects the working route to a resident HEAD or its reserved HEAD baseline lane', () => {
   const commits = [commit('tip', ['head']), commit('head', ['root'])]
   const input = {
     enabled: true,
@@ -175,15 +175,85 @@ it('connects the working route only when the actual HEAD is in the initial newes
     ascending: false,
     firstPageOffset: 0,
     head: 'head',
+    baseline: 'head',
     firstPageCommits: commits,
   }
 
   expect(shouldConnectWorkingTreeRoute(input)).toBe(true)
-  expect(shouldConnectWorkingTreeRoute({ ...input, firstPageCommits: [commits[0]] })).toBe(false)
+  expect(shouldConnectWorkingTreeRoute({ ...input, firstPageCommits: [commits[0]] })).toBe(true)
+  expect(
+    shouldConnectWorkingTreeRoute({
+      ...input,
+      baseline: 'other-branch-tip',
+      firstPageCommits: [commits[0]],
+    }),
+  ).toBe(false)
+  expect(
+    shouldConnectWorkingTreeRoute({
+      ...input,
+      baseline: 'other-branch-tip',
+    }),
+  ).toBe(true)
   expect(shouldConnectWorkingTreeRoute({ ...input, firstPageOffset: 200 })).toBe(false)
   expect(shouldConnectWorkingTreeRoute({ ...input, ascending: true })).toBe(false)
   expect(shouldConnectWorkingTreeRoute({ ...input, searching: true })).toBe(false)
   expect(shouldConnectWorkingTreeRoute({ ...input, enabled: false })).toBe(false)
+})
+it('keeps the uncommitted route continuous when the HEAD branch is more than one page away', () => {
+  const sideHistory = Array.from({ length: 240 }, (_, index) =>
+    commit(`side-${index}`, [index < 239 ? `side-${index + 1}` : 'base']),
+  )
+  const firstPage = sideHistory.slice(0, 200)
+  expect(
+    shouldConnectWorkingTreeRoute({
+      enabled: true,
+      searching: false,
+      ascending: false,
+      firstPageOffset: 0,
+      head: 'head',
+      baseline: 'head',
+      firstPageCommits: firstPage,
+    }),
+  ).toBe(true)
+
+  const partial = layoutGitGraph(
+    [commit('*', ['head']), ...firstPage],
+    false,
+    false,
+    false,
+    [],
+    'head',
+  )
+  const complete = layoutGitGraph(
+    [commit('*', ['head']), ...sideHistory, commit('head', ['base']), commit('base', [])],
+    false,
+    false,
+    false,
+    [],
+    'head',
+  )
+  const headIndex = complete.findIndex((row) => row.commit.sha === 'head')
+
+  for (const rowHeight of [22, 28, 36]) {
+    const partialPaths = graphRowPaths(partial, false, rowHeight).filter((path) => path.working)
+    expect(partialPaths).toHaveLength(firstPage.length + 1)
+    for (const [index, path] of partialPaths.slice(1).entries()) {
+      const previous = partialPaths[index]
+      expect(previous.endY).toBe(path.startY)
+      expect(previous.endLane).toBe(path.startLane)
+      expect(path.startLane).toBe(0)
+      expect(path.endLane).toBe(0)
+    }
+
+    const completePaths = graphRowPaths(complete, false, rowHeight).filter((path) => path.working)
+    expect(completePaths).toHaveLength(headIndex + 1)
+    expect(completePaths.at(-1)?.id).toBe('incoming:head:0')
+    for (const [index, path] of completePaths.slice(1).entries()) {
+      const previous = completePaths[index]
+      expect(previous.endY).toBe(path.startY)
+      expect(previous.endLane).toBe(path.startLane)
+    }
+  }
 })
 it('keeps the graph within shared lane and parent budgets and reports every omitted route', () => {
   expect(GRAPH_MAX_LANES).toBe(64)

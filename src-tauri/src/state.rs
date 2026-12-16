@@ -64,6 +64,11 @@ impl AppState {
         let _ = crate::commands::git_file_open::remove_temporary(directory);
     }
     pub fn forget_repository(&self, root: &Path) {
+        for job in self.git_reads.lock().values() {
+            if Path::new(&job.root) == root {
+                job.cancel.store(true, Ordering::Relaxed);
+            }
+        }
         for roots in self.logical_tabs.lock().values_mut() {
             roots.remove(root);
         }

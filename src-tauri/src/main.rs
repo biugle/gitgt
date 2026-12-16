@@ -146,6 +146,20 @@ fn main() {
                 return;
             }
             #[cfg(target_os = "macos")]
+            if action == "dock:fullscreen" || action == "dock:restart" {
+                if let Some(window) = window_activation::preferred_window(app) {
+                    let label = window.label().to_owned();
+                    let _ = window_activation::activate(app, &label);
+                    let shell_action = if action == "dock:fullscreen" {
+                        "shell:fullscreen"
+                    } else {
+                        "shell:restart"
+                    };
+                    let _ = window.emit("shell-menu", shell_action);
+                }
+                return;
+            }
+            #[cfg(target_os = "macos")]
             if let Some(project) = native_menu::dock_project_action(action) {
                 let root = project.root;
                 if let Some(window) = project

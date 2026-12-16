@@ -320,19 +320,27 @@
   align-items: center;
   gap: 4px;
 }
+.git-file-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 14px;
+  flex-shrink: 0;
+}
 .git-file-status {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100%;
+  height: 14px;
   width: 16px;
   flex-shrink: 0;
-  line-height: 1.15;
+  line-height: 1.4;
   font-weight: 400;
 }
 .git-file-name {
   align-self: center;
-  line-height: 1.15;
+  line-height: 1.4;
+  transform: translateY(-1px);
 }
 
 .git-workspace {
@@ -424,6 +432,9 @@ html[data-scheme='dark'] .git-workspace {
 .git-button-primary:hover:not(:disabled) {
   color: var(--git-accent-button-hover-fg, var(--c-accent-fg));
   background: var(--git-accent-button-hover, var(--c-accent));
+}
+.git-button-force-push-outline {
+  border: 2px solid var(--c-danger);
 }
 .git-commit-push-marker {
   color: inherit;

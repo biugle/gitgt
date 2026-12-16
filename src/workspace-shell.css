@@ -388,6 +388,14 @@
     justify-content: space-between;
     margin-top: 16px;
   }
+  .welcome-footer .welcome-footer-link {
+    color: var(--c-accent);
+    font-weight: var(--font-weight-semibold);
+  }
+  .welcome-footer-link:hover:not(:disabled) {
+    color: var(--c-accent);
+    text-decoration: underline;
+  }
 
   .repository-dialog {
     width: min(640px, calc(100vw - 32px));

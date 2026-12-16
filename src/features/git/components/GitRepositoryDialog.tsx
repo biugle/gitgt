@@ -68,7 +68,13 @@ export function GitRepositoryDialog({
     [refFilter, setRefFilter] = useState<'all' | 'local' | 'remote'>('all'),
     [viewport, setViewport] = useState({ top: 0, height: 240 })
   const [activeBranch, setActiveBranch] = useState('')
-  const [menu, setMenu] = useState<{ x: number; y: number; branch: GitRepositoryRef } | null>(null)
+  const [menu, setMenu] = useState<{
+    x: number
+    y: number
+    branch: GitRepositoryRef
+    keyboardOpened?: boolean
+    returnFocus?: HTMLElement
+  } | null>(null)
   const branchPages = useBranchPages(
     root,
     mode === 'branches' ? search : '',
@@ -102,26 +108,35 @@ export function GitRepositoryDialog({
     },
     [root],
   )
-  const locate = async (branch: GitRepositoryRef) => {
+  const locate = async (branch: GitRepositoryRef): Promise<boolean> => {
     if (locateRequest.current) void api.gitCancelRead(locateRequest.current).catch(() => {})
     const request = `branch-location:${crypto.randomUUID()}`
     locateRequest.current = request
     try {
       const sha = await api.gitBranchTip(root, branch.name, request, branch.kind)
-      if (locateRequest.current === request)
-        jumpToGitCommit(root, sha, false, { name: branch.name, kind: branch.kind })
+      if (locateRequest.current !== request) return false
+      jumpToGitCommit(root, sha, false, { name: branch.name, kind: branch.kind })
+      return true
     } catch (error) {
       if (locateRequest.current === request && errorCode(error) !== 'git.readCancelled')
         reportGitError(error, root)
+      return false
     }
   }
-  const switchBranch = async (ref: GitRepositoryRef) => {
-    if (locked || (ref.kind === 'local' && ref.name === snapshot?.current)) return
+  const switchBranch = async (ref: GitRepositoryRef, skipConfirmation = false) => {
+    if (locked) return
+    if (ref.kind === 'local' && ref.name === snapshot?.current) {
+      if (await locate(ref)) onClose()
+      return
+    }
     if (ref.kind === 'local' && ref.name !== snapshot?.current && worktreeBranches?.has(ref.name)) {
       reportGitError({ code: 'git.branchInUse' }, root)
       return
     }
-    if (!(await useUi.getState().confirm({ title: t('git.checkoutBranch'), message: ref.name })))
+    if (
+      !skipConfirmation &&
+      !(await useUi.getState().confirm({ title: t('git.checkoutBranch'), message: ref.name }))
+    )
       return
     if (
       await branchMutation(root, 'checkout', () => api.gitCheckout(root, ref.name, ref.kind), true)
@@ -296,6 +311,27 @@ export function GitRepositoryDialog({
       mode === 'branches' ? worktreeBranches : null,
     )
   }, [snapshot, mode, search, refFilter, worktreeBranches])
+  const openBranchContextMenu = (
+    ref: GitRepositoryRef,
+    trigger: HTMLElement,
+    keyboardOpened: boolean,
+    position?: { x: number; y: number },
+    returnFocus = trigger,
+  ) => {
+    const rect = trigger.getBoundingClientRect()
+    setMenu({
+      x: position?.x ?? (keyboardOpened ? rect.right : rect.left),
+      y: position?.y ?? rect.top,
+      branch: ref,
+      keyboardOpened,
+      returnFocus: keyboardOpened ? returnFocus : undefined,
+    })
+  }
+  const closeBranchContextMenu = () => {
+    const target = menu?.keyboardOpened ? menu.returnFocus : undefined
+    setMenu(null)
+    if (target?.isConnected) target.focus({ preventScroll: true })
+  }
   useEffect(() => {
     setActiveBranch((current) =>
       refs.some((ref) => id(ref) === current) ? current : refs[0] ? id(refs[0]) : '',
@@ -327,7 +363,22 @@ export function GitRepositoryDialog({
     } else if (event.key === 'Enter') {
       event.preventDefault()
       const ref = refs[current]
-      if (ref) void switchBranch(ref)
+      if (ref) void switchBranch(ref, true)
+    } else if (
+      event.key === 'ArrowLeft' &&
+      event.currentTarget.selectionStart === 0 &&
+      event.currentTarget.selectionEnd === 0
+    ) {
+      const ref = refs[current >= 0 ? current : 0]
+      const target = ref
+        ? [...(list.current?.querySelectorAll<HTMLElement>('[data-branch-ref]') ?? [])].find(
+            (node) => node.dataset.branchRef === id(ref),
+          )
+        : undefined
+      if (ref && target) {
+        event.preventDefault()
+        openBranchContextMenu(ref, target, true, undefined, event.currentTarget)
+      }
     } else if (event.key === 'ArrowRight') {
       event.preventDefault()
       const ref = refs[current]
@@ -381,6 +432,14 @@ export function GitRepositoryDialog({
     mode === 'push'
       ? (snapshot?.refs.filter((ref) => drafts[ref.name]?.selected) ?? [])
       : [...selectedRecords.current.values()].filter((ref) => selected.has(id(ref)))
+  const submitLabel =
+    mode === 'push'
+      ? force
+        ? t('git.forcePush')
+        : t('git.push')
+      : tab === 'create'
+        ? t('git.repo.newBranch')
+        : t('git.repo.deleteBranches')
   const submit = async () => {
     if (!snapshot || locked || loading) return
     if (mode === 'push') {
@@ -764,6 +823,53 @@ export function GitRepositoryDialog({
                           key={id(ref)}
                           data-branch-ref={id(ref)}
                           data-active={mode === 'branches' && id(ref) === activeBranch}
+                          tabIndex={mode === 'branches' && tab === 'delete' ? 0 : undefined}
+                          onFocus={() => {
+                            if (mode === 'branches') setActiveBranch(id(ref))
+                          }}
+                          onKeyDown={(event) => {
+                            if (
+                              mode !== 'branches' ||
+                              tab !== 'delete' ||
+                              (event.target as Element).closest('button,input')
+                            )
+                              return
+                            if (event.key === 'Enter') {
+                              event.preventDefault()
+                              event.stopPropagation()
+                              void switchBranch(ref, true)
+                            } else if (event.key === 'ArrowLeft') {
+                              event.preventDefault()
+                              event.stopPropagation()
+                              openBranchContextMenu(ref, event.currentTarget, true)
+                            } else if (event.key === 'ArrowRight') {
+                              event.preventDefault()
+                              void locate(ref)
+                            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                              event.preventDefault()
+                              const current = refs.findIndex(
+                                (candidate) => id(candidate) === id(ref),
+                              )
+                              const next =
+                                refs[
+                                  Math.max(
+                                    0,
+                                    Math.min(
+                                      refs.length - 1,
+                                      current + (event.key === 'ArrowDown' ? 1 : -1),
+                                    ),
+                                  )
+                                ]
+                              if (next)
+                                Array.from(
+                                  list.current?.querySelectorAll<HTMLElement>(
+                                    '[data-branch-ref]',
+                                  ) ?? [],
+                                )
+                                  .find((node) => node.dataset.branchRef === id(next))
+                                  ?.focus()
+                            }
+                          }}
                           onClick={(event) => {
                             if (
                               mode === 'branches' &&
@@ -784,7 +890,10 @@ export function GitRepositoryDialog({
                           }}
                           onContextMenu={(event) => {
                             event.preventDefault()
-                            setMenu({ x: event.clientX, y: event.clientY, branch: ref })
+                            openBranchContextMenu(ref, event.currentTarget, false, {
+                              x: event.clientX,
+                              y: event.clientY,
+                            })
                           }}
                           className={`grid h-7 items-center gap-2 px-2 text-xs hover:bg-hover data-[active=true]:bg-active ${mode === 'push' ? 'grid-cols-[22px_minmax(0,1fr)_minmax(0,1fr)_48px]' : 'cursor-pointer grid-cols-[22px_minmax(0,1fr)_minmax(80px,20%)]'}`}
                         >
@@ -940,7 +1049,7 @@ export function GitRepositoryDialog({
             </span>
           </button>
           <button
-            className={`${settingsButton} ${tab === 'delete' && mode === 'branches' ? 'text-danger' : 'git-button-primary'}`}
+            className={`${settingsButton} ${mode === 'push' ? `git-button-primary${force ? ' git-button-force-push-outline' : ''}` : tab === 'delete' && mode === 'branches' ? (force ? 'git-button-danger' : 'text-danger') : 'git-button-primary'}`}
             disabled={
               locked ||
               loading ||
@@ -956,23 +1065,8 @@ export function GitRepositoryDialog({
             }
             onClick={() => void submit()}
           >
-            <span
-              className="min-w-0 truncate"
-              title={t(
-                mode === 'push'
-                  ? 'git.push'
-                  : tab === 'create'
-                    ? 'git.repo.newBranch'
-                    : 'git.repo.deleteBranches',
-              )}
-            >
-              {t(
-                mode === 'push'
-                  ? 'git.push'
-                  : tab === 'create'
-                    ? 'git.repo.newBranch'
-                    : 'git.repo.deleteBranches',
-              )}
+            <span className="min-w-0 truncate" title={submitLabel}>
+              {submitLabel}
             </span>
           </button>
         </div>
@@ -1021,7 +1115,9 @@ export function GitRepositoryDialog({
                   },
                 ]
           }
-          onClose={() => setMenu(null)}
+          dismissOnHorizontalArrow={menu.keyboardOpened}
+          focusFirstOnOpen
+          onClose={closeBranchContextMenu}
         />
       ) : null}
       {cleanup ? (

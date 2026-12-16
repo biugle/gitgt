@@ -21,7 +21,7 @@ import { useTabs } from './tabs'
 import { t } from '../i18n'
 import defaults from '../lib/gitPreferenceDefaults.json'
 import { forgetGitGraph, jumpToGitCommit } from '../lib/gitGraphState'
-import { reportGitError } from '../lib/gitErrors'
+import { logGitError, reportGitError } from '../lib/gitErrors'
 import type { GitLineSelection } from '../lib/gitLineSelection'
 type GitPullSelection = Omit<Parameters<typeof api.gitPullSelection>[1], 'identity'>
 const readEpochs = new Map<string, object>()
@@ -102,7 +102,8 @@ export async function branchMutation(
           previousStatus.branch !== currentStatus.branch),
       )
       const branchRefsChanged = !sameGitBranches(previousBranches, currentBranches)
-      if (headChanged || (completed && action === 'pull')) headToLocate = currentStatus?.head ?? ''
+      if (headChanged || (completed && (action === 'pull' || action === 'checkout')))
+        headToLocate = currentStatus?.head ?? ''
       else if (
         (bumpGraph || branchRefsChanged) &&
         (useTabs.getState().diffEpoch[root] ?? 0) === graphEpoch
@@ -745,8 +746,9 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
         await Promise.allSettled([get().refresh(root, true), get().loadBranches(root, true)])
         if (open(root) && (useTabs.getState().diffEpoch[root] ?? 0) === before)
           useTabs.getState().bump(root)
-      } catch {
-        /* Optional background fetch retains no error state. */
+      } catch (error) {
+        // Keep background fetch failures out of the UI while retaining the software failure.
+        logGitError(error, root, t('git.fetchBranch'))
       }
     } else await branchMutation(root, 'fetch', () => api.gitFetch(root), true, false)
   },

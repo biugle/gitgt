@@ -218,7 +218,7 @@ export function GitStatusFiles({
                       onChange={() => onToggle(file)}
                     />
                     <span
-                      className={`git-file-status ${conflict ? 'text-conflict' : fileStatusClass(file.status)}`}
+                      className={`git-file-marker git-file-status ${conflict ? 'text-conflict' : fileStatusClass(file.status)}`}
                       aria-label={conflict ? t('git.pendingConflict') : file.status}
                     >
                       {conflict ? (
@@ -229,20 +229,20 @@ export function GitStatusFiles({
                         file.status
                       )}
                     </span>
-                    <span className="flex w-[14px] shrink-0 items-center justify-center">
+                    <span className="git-file-marker flex w-[14px] shrink-0 items-center justify-center">
                       <FileIcon name={row.path} status={conflict ? 'U' : file.status} size={14} />
                     </span>
                   </>
                 ) : (
                   <>
                     <span className="w-[14px] shrink-0" />
-                    <span className="flex w-4 shrink-0 items-center justify-center">
+                    <span className="git-file-marker flex w-4 shrink-0 items-center justify-center">
                       <Icon
                         name={collapsed.has(row.path) ? 'chevron-right' : 'chevron-down'}
                         size={10}
                       />
                     </span>
-                    <span className="flex w-[14px] shrink-0 items-center justify-center">
+                    <span className="git-file-marker flex w-[14px] shrink-0 items-center justify-center">
                       <FileIcon name={row.path} isDir isOpen={!collapsed.has(row.path)} size={14} />
                     </span>
                   </>

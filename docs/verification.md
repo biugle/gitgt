@@ -10,6 +10,75 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-16 Error-log boundary and keyboard-focus follow-up
+
+The error-log writer now redacts credentials for every source, including uncaught global errors.
+Warnings and recoverable fallbacks remain excluded. Git operation failures store only their sanitized
+error summary; Git commands and stdout/stderr remain in the separate per-repository command-history
+store. Left-opened repository and branch menus focus the first enabled action, and group deletion count
+tags align to the right edge of each row.
+
+Focused regression passed: six files, 80 tests across error capture, Git error reporting, branch menus,
+the branch picker and workspace shell. Targeted Prettier and `git diff --check` passed. The development
+app build passed TypeScript, Vite budgets and Rust compilation; its ad-hoc macOS signature verified.
+The rebuilt Dev app was restarted and confirmed running. Manual UI acceptance remains with the user.
+
+### 2026-12-16 Keyboard context menus and deletion dialog polish
+
+Group count tags use a pointer cursor. Local-folder deletion uses one shared compact warning sentence
+without repeating project names or paths. Enabling Force delete fills the branch Delete action with
+the danger color. In repository and branch result lists, Left opens the active row's context menu;
+Left or Right closes keyboard-opened menus, while Up and Down remain available for menu navigation.
+Mouse-opened menus retain their existing behavior. The focused workspace, All Branches, branch-dialog
+and sidebar suites passed 93/93.
+
+`rtk proxy pnpm verify` passed: formatting, i18n (eight languages / 1,152 entries), TypeScript,
+106 frontend test files / 509 tests, 47 script tests and runtime contracts, Rust formatting/check and
+233 native tests (six existing environment-dependent acceptance tests ignored), plus desktop and
+website builds and budgets. Desktop JS/CSS gzip measured 39,902 / 39,936 bytes; website JS/CSS gzip
+measured 45,071 / 49,152 bytes and screenshots 484,630 / 1,048,576 bytes. Existing Vite large-chunk
+and website native-config compatibility notices remain under budget.
+
+`rtk proxy corepack pnpm app:build:dev -- --bundles app` rebuilt the 8.95-MiB macOS Dev app. Its
+ad-hoc code signature verified, the app was gracefully restarted, and the new process was confirmed
+running. Notarization is unavailable because Apple signing credentials are not configured; manual UI
+acceptance remains with the user.
+
+### 2026-12-16 Release polish, branch Enter checkout and error logging
+
+Group and project deletion dialogs now use compact aligned selection controls, clear bordered actions,
+and reusable text-sized local-folder confirmations. Group count tooltips emphasize project names and
+show paths as secondary text. Force push keeps its normal fill and uses a 2px red border; only the
+history graph's ahead/behind badges lose their borders. All Branches Enter directly checks out the
+selected local or remote branch while pointer and context-menu confirmation behavior stays unchanged.
+The native menu label capacity now accommodates the 65 active labels, and recoverable menu-sync
+failures and other non-error conditions no longer enter `error.log`.
+
+`rtk proxy pnpm verify` passed: formatting, i18n across eight languages / 1,152 entries, TypeScript,
+106 frontend test files / 506 tests, 47 script tests and runtime contracts, Rust formatting/check and
+233 native tests (six existing environment-dependent acceptance tests ignored), plus desktop and
+website builds and budgets. Desktop JS/CSS gzip measured 39,885 / 39,936 bytes; website JS/CSS gzip
+measured 45,071 / 49,152 bytes. Existing Vite large-chunk and website native-config compatibility
+notices remain under budget. The rebuilt macOS Dev app's signature was verified and the app was
+restarted; its process is running. Manual UI acceptance remains with the user.
+
+### 2026-12-16 Related history with a deleted upstream
+
+The failure was traced to a local branch whose configured upstream no longer had a corresponding
+remote-tracking ref. Related mode passed that stale name to Git's revision walk; one bad revision
+aborted the entire query, including otherwise reachable HEAD. The graph now intersects configured
+upstreams with live refs from a bounded, refname-ordered snapshot. The regression covers both initial
+page loading and exact HEAD location while a stale upstream and a valid upstream coexist.
+
+The ordered source gate passed: `pnpm check` (format, i18n across eight languages / 1,152 entries,
+TypeScript, 106 frontend test files / 501 tests, 47 script tests and runtime contracts),
+`pnpm check:rust`, `pnpm test:rust` (231 passed; six existing environment-dependent acceptance tests
+ignored), `pnpm build` (initial JS/CSS 39,762 / 39,936 bytes; total runtime 454,917 / 524,288 bytes),
+and `pnpm site:build` (JS/CSS 44,649 / 49,152 bytes; screenshots 484,630 / 1,048,576 bytes).
+Vite still reports existing large lazy chunks and the website's native-config compatibility notice;
+all configured budgets pass. Development-app restart and GUI interaction acceptance are recorded
+separately after launch.
+
 ### 2026-12-15 related remote reference visibility and dependency audit
 
 `rtk proxy pnpm check:ai` passed: all six project skills passed metadata/link/Codex-copy checks, and
@@ -1182,3 +1251,21 @@ earlier layout counts above, which were measured before the current parent-lane 
 SourceTree's first-1000 SHA sequence comparison remains the 2026-12-11 check recorded above; this
 restart added a direct visual comparison at the two real merge viewports, not a pixel-by-pixel walk of
 all 1000 rows.
+
+## File-list alignment and workspace interaction follow-up — 2026-12-16
+
+The complete sequential `corepack pnpm verify` passed after the graph-route and 1px optical-lift
+changes: formatting, 5 catalogs across 8 languages, TypeScript, 106 frontend suites / 514 tests,
+47 script tests, Rust formatting/checks and 233 Rust tests passed; six opt-in Rust acceptance tests
+remain ignored. The production desktop measured 39,898 / 39,936 bytes initial JS/CSS gzip and
+456,445 / 524,288 bytes total JS/CSS. The website measured 45,071 / 49,152 bytes JS/CSS gzip and
+484,630 / 1,048,576 bytes of screenshots.
+
+The graph regression checks an actual HEAD placed beyond the initial 200 rows, preserves the muted
+lane-0 route through partial and complete history at 22/28/36px row heights, and ends at the real
+HEAD node. The macOS Dev app was rebuilt with `corepack pnpm app:build:dev`; its ad-hoc signature
+passed `codesign --verify --deep --strict`. Notarization was skipped because no Apple signing
+credentials were configured. The bundle was relaunched from
+`src-tauri/target/development/release/bundle/macos/GitGT Dev.app` (PID 98890). File-list path line
+height follows the selected UI font with a 1px optical lift; semantic theme colors are preserved.
+The app is ready for visual acceptance.

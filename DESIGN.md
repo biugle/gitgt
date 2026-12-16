@@ -90,16 +90,38 @@ updates separate so ordinary tab sorting never calls the move-to-group action. G
 left before Move left/Move right. Project tab menus place Move left/Move right directly below Pin to
 left; those actions stay within the current group and pinned/unpinned strip.
 
-The project-tab + menu starts with Open repository and omits New group; group creation stays on the
-group row and existing welcome entry. The project action, active project title and Git footer path open one
+The project-tab + menu is titled New and starts with New group, followed by the repository actions. The
+group row's rightmost unique icon opens Group management; the welcome footer uses the same entry. Group
+management lists every group including the protected Default group and supports multi-select deletion.
+The dialog has fixed dimensions with a scrollable, compact group list. The list-check control sits beside
+the title and excludes Default; group names are emphasized and toggle their checkboxes, while count tags
+reveal a bounded, scrollable project list on hover with emphasized names and secondary paths; their cursor
+is a pointer. New group
+and all shell Delete actions use clear bordered buttons; destructive actions use a restrained danger
+border. New group stays beside the header close control and Delete stays at the lower left, vertically
+aligned with Cancel. The unchecked local-folder option is compact and aligned at the left of the action
+row; selecting it opens a shared compact red confirmation with one warning sentence and no project/path
+list; cancelling resets the checkbox.
+The group row opens the new-group dialog on double-click and the New menu on right-click. The project
+action, active project title and Git footer path open one
 searchable known-project chooser. Keep Up/Down selection and Enter-to-open available while search
 retains focus. Keep chooser rows compact and provide a close icon in the title row's upper-right corner.
+Place the select-all list-check beside the chooser title, before its close icon.
+The chooser supports selecting multiple repositories for deletion; its primary confirmation lists each
+selected project in a bounded scroll region. Deleting local folders needs an unchecked opt-in; selecting
+it opens the same compact red text-only warning, and cancelling clears the checkbox. Update all workspace
+views and windows after deletion. With a result active, Left opens that project's context menu; Left or
+Right dismisses a keyboard-opened menu, while Up and Down continue navigating its actions.
+When Left opens a project or branch context menu from the keyboard, focus its first enabled action;
+Up/Down moves through actions and Enter activates the focused action. In group deletion confirmation,
+align each project-count tag to the right edge of its row.
 Context menus opened from a project row stay inside the chooser's modal surface so the chooser remains
 visible. A group context menu places an Open repository submenu above Open project
 folder, with Open all first and that group's known projects below it. Open all proceeds in recent order
 and reports when the workspace tab limit prevents opening the remainder.
 
 Welcome places repository creation/opening, recent repositories and project groups in the workspace.
+The welcome footer's Group management and Settings links use accent-colored semibold text.
 Settings use a compact left navigation and a scrolling content column. Appearance presents mode pills,
 day/night palette slots, grouped swatch choices and distinct code/UI typography previews. Controls
 retain their focused target when settings redraw after a change. The workspace menu is anchored to its
@@ -123,8 +145,9 @@ On macOS, the Dock context menu is a flat list with Opened and Recently opened s
 open project tabs first, then up to ten newest recent projects that are not already open. Keep each
 item on one line; truncate long names and expose the complete name on hover. Selecting an open item
 activates its owning window; selecting a recent item opens it in the preferred existing window or a
-new repository window. Place New Window after the project sections. Windows keeps its native taskbar
-menu behavior.
+new repository window. Place New Window after the project sections, then provide Enter/Exit Full
+Screen and Restart. Full-screen targets the preferred window; Restart uses the existing confirmation
+and save flow. Windows keeps its native taskbar menu behavior.
 
 At smaller widths, preserve accessible action names, readable text and scrollable content. Do not
 allow small status text to become the default action size. Native captions, system scrollbars and
@@ -279,8 +302,12 @@ projects and fields. Nested context menus retain their parent, with Escape dismi
 The Window menu provides a new blank Home window and Hide without closing the process/state.
 
 Current-branch tracking labels share the accent foreground contrast; detached HEAD uses the same
-badge treatment. File-type icons use the compact bundled Material suffix atlas with generic folders, while status
-letters independently retain change colors. Submodules use nested frames, distinct from grouping and worktree glyphs. Diff row
+badge treatment. File-type icons use the compact bundled Material suffix atlas with generic folders. In
+status and history file lists, status marks and file icons use centered 14px marker boxes; path line
+height follows the selected interface font and its text receives a 1px optical lift. Their centers
+line up across row heights and font sizes.
+Status letters independently retain change colors.
+Submodules use nested frames, distinct from grouping and worktree glyphs. Diff row
 selection uses a faint overlay and retains red/green semantics. Split diff panes contain long lines
 independently. Drag ghosts retain a solid border; the vacated source slot uses a dashed placeholder.
 Footer memory text has slightly stronger foreground contrast, and Install update sits beside version.
@@ -372,6 +399,8 @@ secondary parent labels and native placeholder text. Commit message
 textareas have fixed dimensions and no native resize handle. Existing Push-after-commit targets remain
 semibold/accent, or danger for one-shot force push. A missing first-push target name uses the accent
 color and its parenthetical “created on push” annotation uses warning yellow on the same row.
+In the Push dialog, Force push keeps the normal button fill and adds a solid 2px danger border; the
+commit action retains its existing force styling.
 Branch/tag
 remote-delete and force-delete choices
 use danger-colored labels; ordinary push-tag choices retain normal text.
@@ -412,7 +441,9 @@ carry that route's existing color over the remaining muted segments to HEAD; sub
 stable graph order, so each covers earlier colors only on shared geometry. This paint-only layer must not alter
 SHA, parent edges, lane allocation or route colors. The twelve lane colors follow the requested red, sky,
 jade, purple, orange, cyan, pink, indigo, grass, silver, violet and brown order, adapted to the active
-theme; tags stay neutral and ahead/behind retain semantic colors. Draw visible rows and boundary segments
+theme; tags stay neutral and ahead/behind retain semantic colors. The history graph's ahead/behind count
+badges keep their semantic fill without a visible border; other reference badges retain their current
+border treatment. Draw visible rows and boundary segments
 in one SVG, keep it below the sticky opaque header, and clip horizontal overflow to the Graph column.
 The column remains independently resizable. Full graph, filter and reference behavior is in
 [the standalone graph specification](docs/git-graph.md). Commit-detail refs use neutral tags, wrap without
@@ -442,6 +473,8 @@ button. Progress is noninteractive and remains visible through page changes.
 
 The Git configuration dialog uses one Save/Close footer for all edited groups. Group changes retain drafts; unchanged values are skipped. A complete save displays a success title notice, and incomplete/failed saves display an error title notice with unsaved drafts retained. Hidden visited groups cannot receive keyboard focus; unvisited groups do not mount.
 
+The history graph footer places an icon-only, tooltip-labeled scroll-to-bottom control immediately before Load more. It requests the last page of the active history directly, skips intermediate pages, then scrolls to its final row while respecting reduced-motion preferences.
+
 Windows uses three caption controls: Minimize, Maximize/Restore and Close. F11 and double-click on
 Maximize toggle fullscreen; this is the explicit window-shortcut exception. Chrome state is read
 on resize, not polled. The outer application surface has rounded corners, with maximized/fullscreen
@@ -467,7 +500,10 @@ branches. Its current-branch emphasis remains, and a small yellow Git-branch ico
 branches in the sidebar and Branch search popup without changing their actions. The current project branch name uses the primary
 foreground and semibold text in the All branches dialog, Branch search popup and Push dialog.
 Branch search and management results support Up/Down movement, Enter checkout and Right-arrow history
-location. A context menu opened inside a modal stays nested above its parent; dismissing that menu
-returns to the still-open modal.
+location. Left opens the active row's context menu; Left or Right dismisses a keyboard-opened menu and
+returns focus to the list, while Up and Down continue navigating menu actions. Mouse-opened context menus
+keep their existing keyboard behavior. A context menu opened inside a modal stays nested above its parent;
+dismissing that menu returns to the still-open modal. In branch deletion, enabling Force delete changes
+the Delete action to a solid danger button; without it, the action keeps its existing lighter treatment.
 Destructive branch/tag actions and list-level choices use danger-colored text; cleanup uses red menu/control text and one explicit preview
 confirmation; unmerged branch inclusion is a separate choice.

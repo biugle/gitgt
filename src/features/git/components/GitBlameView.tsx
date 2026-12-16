@@ -6,6 +6,7 @@ import { useTabs } from '../store/tabs'
 import { useSettings } from '../store/settings'
 import { jumpToGitCommit } from '../lib/gitGraphState'
 import { absoluteTime } from '../lib/format'
+import { logGitError } from '../lib/gitErrors'
 
 export function GitBlameView({
   root,
@@ -36,7 +37,10 @@ export function GitBlameView({
         if (alive) setData(data)
       })
       .catch((error) => {
-        if (alive && errorCode(error) !== 'git.readCancelled') setError(errorText(error))
+        if (alive && errorCode(error) !== 'git.readCancelled') {
+          logGitError(error, root, t('diff.blame'))
+          setError(errorText(error))
+        }
       })
     return () => {
       alive = false

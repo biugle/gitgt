@@ -265,7 +265,7 @@ export function GitRefBadges({
                 data-tracking={direction}
                 title={`${ref[direction]} ${direction}`}
                 aria-label={`${ref[direction]} ${direction}`}
-                className={`git-tracking-badge git-tracking-${direction} inline-flex items-center gap-1 rounded border px-1 tabular-nums`}
+                className={`git-tracking-badge git-tracking-${direction} inline-flex items-center gap-1 rounded px-1 tabular-nums`}
               >
                 <span className="git-tracking-arrow" aria-hidden="true">
                   {direction === 'ahead' ? '↑' : '↓'}

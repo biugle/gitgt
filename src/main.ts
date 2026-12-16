@@ -19,6 +19,7 @@ import { repositoryText, loadRepositoryCatalog } from './repository-copy'
 import { presentDialog } from './shared/dialog'
 import { enhanceSelects } from './shared/lazy-select'
 import { installErrorReporting } from './shell-errors'
+import { recordCapturedError } from './lib/error-log-api'
 
 import type { UpdateState } from './shell-updates'
 installErrorReporting()
@@ -207,7 +208,13 @@ function syncNativeMenu(force = false) {
         gitMenuEnabled,
       )
       menuFailed = false
-    } catch {
+    } catch (error) {
+      recordCapturedError(
+        error,
+        'native-menu-sync',
+        'Could not update the application menu.',
+        'warning',
+      )
       menuFailed = true
     }
     renderStatus()
@@ -238,9 +245,17 @@ function syncDockRecentMenu(force = false) {
           repositoryText(locale, '已打开'),
           repositoryText(locale, '最近打开'),
           repositoryText(locale, '新建窗口'),
+          translate(locale, '全屏'),
+          repositoryText(locale, '重启应用'),
           repositoryText(locale, '没有最近仓库'),
         )
       } catch (error) {
+        recordCapturedError(
+          error,
+          'dock-menu-sync',
+          'Could not update the macOS Dock recent-project menu.',
+          'warning',
+        )
         console.error('Could not update the macOS Dock recent-project menu.', error)
       }
     })
@@ -278,8 +293,13 @@ async function patch(value: Partial<Preferences>, replace = false): Promise<bool
         render()
       }
     })
-    .catch(() => {
+    .catch((error) => {
       if (request === saveRequest) {
+        recordCapturedError(
+          error,
+          'preference-render',
+          'Could not refresh settings after a change.',
+        )
         saveState = 'error'
         renderStatus()
       }
@@ -296,7 +316,12 @@ async function patch(value: Partial<Preferences>, replace = false): Promise<bool
     await transaction
     saved = true
     if (request === saveRequest) saveState = 'saved'
-  } catch {
+  } catch (error) {
+    recordCapturedError(
+      error,
+      replace ? 'preferences-import-save' : 'preferences-save',
+      replace ? 'Could not save imported preferences.' : 'Could not save preferences.',
+    )
     if (request === saveRequest) saveState = 'error'
   }
   if (request === saveRequest) renderStatus()
@@ -641,7 +666,8 @@ async function stageImport(read: () => Promise<unknown | null>) {
         importedActionsRevision = (await api.exportActions()).revision
       importedGitPreferences = importGitPreferences(value)
     }
-  } catch {
+  } catch (error) {
+    recordCapturedError(error, 'configuration-import', t('配置导入失败'))
     const { notify } = await import('./shared/notice')
     notify(t('配置导入失败'), 'error')
   } finally {
@@ -672,7 +698,8 @@ async function exportSettings() {
       )
     )
       (await import('./shared/notice')).notify(t('配置已导出'), 'success')
-  } catch {
+  } catch (error) {
+    recordCapturedError(error, 'configuration-export', t('配置导出失败'))
     ;(await import('./shared/notice')).notify(t('配置导出失败'), 'error')
   } finally {
     transferBusy = false
@@ -831,11 +858,17 @@ window.addEventListener(
 async function start() {
   const results = await Promise.allSettled([api.info(), api.loadPreferences()])
   if (results[0].status === 'fulfilled') info = results[0].value
+  else
+    recordCapturedError(
+      results[0].reason,
+      'application-info-load',
+      'Could not load application info.',
+    )
   loadFailed = results[1].status === 'rejected'
   if (results[1].status === 'fulfilled') {
     preferences = results[1].value
     saveState = 'ready'
-  }
+  } else recordCapturedError(results[1].reason, 'preferences-load', 'Could not load preferences.')
   repositoryShell.initialize(preferences.workspace)
   const groupId = windowQuery.get('group')
   const groupTabs = groupId
@@ -934,7 +967,12 @@ if (native)
     const offPreferences = await listen<Record<string, unknown>>(
       'shell-preferences-changed',
       (event) => {
-        void receiveSharedPreferences(event.payload).catch(() => {
+        void receiveSharedPreferences(event.payload).catch((error) => {
+          recordCapturedError(
+            error,
+            'shared-preferences-sync',
+            'Could not apply shared preferences.',
+          )
           menuFailed = true
           renderStatus()
         })
@@ -971,7 +1009,12 @@ if (native)
           await repositoryShell.waitForIdle()
           await api.flushPreferences()
           await window.destroy()
-        } catch {
+        } catch (error) {
+          recordCapturedError(
+            error,
+            'window-close-save',
+            'Could not save application state before closing.',
+          )
           closing = false
           saveState = 'error'
           renderStatus()

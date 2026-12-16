@@ -19,6 +19,7 @@ import { Icon } from './Icon'
 import { GitCommandTranscript } from './GitCommandTranscript'
 import { GitCommandRecordHeader } from './GitCommandRecordHeader'
 import { dismissOnBackdrop } from './dialogBackdrop'
+import { recordCapturedError } from '../../../lib/error-log-api'
 
 type HistoryChanged = { root: string; record: GitCommandHistoryEntry; revision: number }
 type HistoryCleared = { root: string; revision: number }
@@ -159,8 +160,15 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
       const next = await api.gitCommandHistory(root)
       if (requestVersion === loadVersion.current)
         applySnapshot(next, snapshotRevision, snapshotClearVersion)
-    } catch {
-      if (requestVersion === loadVersion.current) setLoadFailed(true)
+    } catch (error) {
+      if (requestVersion === loadVersion.current) {
+        recordCapturedError(
+          error,
+          'git-command-history-load',
+          'Could not load Git command history.',
+        )
+        setLoadFailed(true)
+      }
     } finally {
       if (requestVersion === loadVersion.current) setLoading(false)
     }
@@ -225,8 +233,15 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
         })
         if (alive) unlisteners.push(stop)
         else stop()
-      } catch {
-        // The snapshot below remains available if event delivery is unavailable.
+      } catch (error) {
+        // The snapshot below remains available, but log the failed live update subscription.
+        if (alive)
+          recordCapturedError(
+            error,
+            'git-command-history-updates',
+            'Could not subscribe to Git command history updates.',
+            'warning',
+          )
       }
       try {
         const stop = await listen<HistoryCleared>('git-command-history:cleared', (event) => {
@@ -235,8 +250,15 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
         })
         if (alive) unlisteners.push(stop)
         else stop()
-      } catch {
+      } catch (error) {
         // A local clear still updates this dialog after the native command succeeds.
+        if (alive)
+          recordCapturedError(
+            error,
+            'git-command-history-updates',
+            'Could not subscribe to Git command history clear updates.',
+            'warning',
+          )
       }
       const snapshotRevision = revision.current
       const snapshotClearVersion = clearVersion.current
@@ -244,8 +266,15 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
         const next = await api.gitCommandHistory(root)
         if (alive && requestVersion === loadVersion.current)
           applySnapshot(next, snapshotRevision, snapshotClearVersion)
-      } catch {
-        if (alive && requestVersion === loadVersion.current) setLoadFailed(true)
+      } catch (error) {
+        if (alive && requestVersion === loadVersion.current) {
+          recordCapturedError(
+            error,
+            'git-command-history-load',
+            'Could not load Git command history.',
+          )
+          setLoadFailed(true)
+        }
       } finally {
         if (alive && requestVersion === loadVersion.current) setLoading(false)
       }

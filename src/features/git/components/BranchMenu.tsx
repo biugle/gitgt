@@ -25,7 +25,7 @@ export function BranchMenu({
   root: string
   remoteOnly?: boolean
   onClose: () => void
-  onPick: (branch: GitBranch) => void
+  onPick: (branch: GitBranch, skipConfirmation?: boolean) => void
   onLocate?: (branch: GitBranch) => void
   worktreeBranches?: ReadonlySet<string> | null
   actions: (branch: GitBranch) => MenuItem[]
@@ -35,7 +35,13 @@ export function BranchMenu({
   const [query, setQuery] = useState(''),
     [highlight, setHighlight] = useState<string | null>(null),
     [creating, setCreating] = useState(false)
-  const [context, setContext] = useState<{ x: number; y: number; branch: GitBranch } | null>(null)
+  const [context, setContext] = useState<{
+    x: number
+    y: number
+    branch: GitBranch
+    keyboardOpened?: boolean
+    returnFocus?: HTMLElement
+  } | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const pages = useBranchPages(root, query, remoteOnly),
     data = pages.data
@@ -55,6 +61,26 @@ export function BranchMenu({
     highlight === 'create'
       ? shown.length
       : shown.findIndex((branch) => keyForBranch(branch) === highlight)
+  const openContextMenu = (
+    branch: GitBranch,
+    trigger: HTMLElement,
+    keyboardOpened: boolean,
+    returnFocus = trigger,
+  ) => {
+    const rect = trigger.getBoundingClientRect()
+    setContext({
+      x: keyboardOpened ? rect.right : rect.left,
+      y: rect.top,
+      branch,
+      keyboardOpened,
+      returnFocus: keyboardOpened ? returnFocus : undefined,
+    })
+  }
+  const closeContextMenu = () => {
+    const target = context?.keyboardOpened ? context.returnFocus : undefined
+    setContext(null)
+    if (target?.isConnected) target.focus({ preventScroll: true })
+  }
   const total = shown.length + (canCreate ? 1 : 0)
   const dismiss = useCallback(() => {
     if (busy !== null || creating || useUi.getState().confirmReq) return
@@ -112,10 +138,13 @@ export function BranchMenu({
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [context, dismiss])
-  const pick = (branch: GitBranch) => {
+  const pick = (branch: GitBranch, skipConfirmation = false) => {
     if (busy !== null) return
     close()
-    if (!branch.current) onPick(branch)
+    if (!branch.current) {
+      if (skipConfirmation) onPick(branch, true)
+      else onPick(branch)
+    }
   }
   const runCreate = () => {
     if (!canCreate || creating || busy !== null) return
@@ -181,7 +210,23 @@ export function BranchMenu({
               } else if (event.key === 'Enter') {
                 event.preventDefault()
                 if (index === shown.length) runCreate()
-                else if (shown[index]) pick(shown[index])
+                else if (shown[index]) pick(shown[index], true)
+              } else if (
+                event.key === 'ArrowLeft' &&
+                event.currentTarget.selectionStart === 0 &&
+                event.currentTarget.selectionEnd === 0
+              ) {
+                const branch = shown[index >= 0 ? index : 0]
+                const target = branch
+                  ? [
+                      ...(dialogRef.current?.querySelectorAll<HTMLElement>('[data-branch-ref]') ??
+                        []),
+                    ].find((row) => row.dataset.branchRef === keyForBranch(branch))
+                  : undefined
+                if (branch && target) {
+                  event.preventDefault()
+                  openContextMenu(branch, target, true, event.currentTarget)
+                }
               } else if (event.key === 'ArrowRight' && onLocate && shown[index]) {
                 event.preventDefault()
                 onLocate(shown[index])
@@ -245,6 +290,17 @@ export function BranchMenu({
                 data-branch-ref={`${branch.kind}:${branch.name}`}
                 onMouseEnter={() => setHighlight(keyForBranch(branch))}
                 onClick={() => (onLocate ? onLocate(branch) : pick(branch))}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    pick(branch, true)
+                  } else if (event.key === 'ArrowLeft') {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    openContextMenu(branch, event.currentTarget, true)
+                  }
+                }}
                 onDoubleClick={() => {
                   if (onLocate) pick(branch)
                 }}
@@ -295,7 +351,9 @@ export function BranchMenu({
         <ContextMenu
           {...context}
           items={actions(context.branch)}
-          onClose={() => setContext(null)}
+          dismissOnHorizontalArrow={context.keyboardOpened}
+          focusFirstOnOpen
+          onClose={closeContextMenu}
         />
       ) : null}
     </div>

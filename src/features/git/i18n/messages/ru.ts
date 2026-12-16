@@ -663,6 +663,7 @@ export const ru: Record<string, string> = {
   'git.graph.locateCurrent': 'Перейти к текущей ветке',
   'git.graph.locateHead': 'Перейти к HEAD',
   'git.graph.top': 'Наверх',
+  'git.graph.bottom': 'Вниз',
   'git.submodules': 'Подмодули',
   'git.subtrees': 'Поддеревья',
   'git.config.largeFiles': 'Передача больших файлов',

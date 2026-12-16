@@ -95,6 +95,7 @@ export async function titleMenu(host: {
     entry('shell:new-window', repositoryText(host.locale, '新开空白窗口'), !host.native),
     separator,
     entry('shell:welcome', t('主页')),
+    entry('shell:group-management', repositoryText(host.locale, '分组管理')),
     entry('shell:repositories', repositoryText(host.locale, '打开仓库')),
     entry('shell:open', repositoryText(host.locale, '打开本地仓库'), !host.native),
     entry('shell:clone', repositoryText(host.locale, '克隆仓库'), !host.native),

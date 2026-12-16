@@ -820,22 +820,13 @@ pub(super) fn remove_worktree(
         return Err(AppError::c("git.graphChanged"));
     }
     validate_worktree_directory(&root, requested, &expected_head)?;
-    if state
-        .open_roots()
-        .iter()
-        .chain(state.tab_roots().iter())
-        .any(|open| *open == canonical)
-    {
-        return Err(AppError::new(
-            "Close this worktree in every window before deleting it.",
-        ));
-    }
     let mut args = strings(&["worktree", "remove"]);
     if force {
         args.push("--force".into());
     }
     args.extend(["--".into(), canonical.to_string_lossy().into_owned()]);
     bounded(&root_string, &args, 64 * 1024, None)?;
+    state.forget_repository(&canonical);
     Ok(())
 }
 fn merge_both(text: &str) -> AppResult<String> {
@@ -1190,7 +1181,8 @@ mod tests {
         assert!(!destination.exists());
     }
     #[test]
-    fn explicit_force_worktree_removal_preserves_main_locked_open_and_stale_guards() {
+    fn explicit_force_worktree_removal_allows_open_tabs_but_preserves_main_locked_and_stale_guards()
+    {
         let repo = super::super::git_test_repo::TestRepo::new();
         repo.write("tracked.txt", "baseline\n");
         let head = repo.commit("baseline");
@@ -1203,13 +1195,6 @@ mod tests {
         assert!(
             remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, false).is_err()
         );
-        state
-            .sync_tabs("test", &[linked.to_string_lossy().into_owned()])
-            .unwrap();
-        assert!(
-            remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, true).is_err()
-        );
-        state.sync_tabs("test", &[]).unwrap();
         repo.git(&["worktree", "lock", linked.to_str().unwrap()]);
         assert!(
             remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, true).is_err()
@@ -1224,9 +1209,44 @@ mod tests {
         )
         .is_err());
         assert!(linked.join("new.txt").exists());
+        state.register_root("test", &linked).unwrap();
+        state
+            .sync_tabs("test", &[linked.to_string_lossy().into_owned()])
+            .unwrap();
+        let read = std::sync::Arc::new(super::super::git_graph::GitReadJob {
+            owner: "test".into(),
+            root: linked.to_string_lossy().into_owned(),
+            cancel: std::sync::atomic::AtomicBool::new(false),
+        });
+        state
+            .git_reads
+            .lock()
+            .insert("linked-read".into(), read.clone());
         remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, true).unwrap();
         assert!(!linked.exists());
         assert_eq!(worktree_list(repo.path()).unwrap().len(), 1);
+        assert!(state.open_roots().is_empty());
+        assert!(state.tab_roots().is_empty());
+        assert!(read.cancel.load(std::sync::atomic::Ordering::Relaxed));
+    }
+    #[test]
+    fn ordinary_worktree_removal_clears_an_open_project_tab_and_grant() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("tracked.txt", "baseline\n");
+        let head = repo.commit("baseline");
+        let linked = repo.root.join("linked");
+        repo.git(&["worktree", "add", "-b", "linked", linked.to_str().unwrap()]);
+        let state = AppState::default();
+        state.register_root("test", &linked).unwrap();
+        state
+            .sync_tabs("test", &[linked.to_string_lossy().into_owned()])
+            .unwrap();
+
+        remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, false).unwrap();
+
+        assert!(!linked.exists());
+        assert!(state.open_roots().is_empty());
+        assert!(state.tab_roots().is_empty());
     }
     #[test]
     fn worktree_destination_creates_default_parent_without_entering_git_storage() {

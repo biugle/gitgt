@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GitFilesPage } from './GitFilesPage'
+import { GitGraphFiles } from './GitGraphFiles'
 import { api, type GitBranches, type GitRepositoryRefs, type GitStatus } from '../lib/ipc'
 import { useGit } from '../store/git'
 import { useWorkspace } from '../store/workspace'
@@ -176,6 +177,33 @@ function fileRow(list: Element, path: string) {
   )!
 }
 describe('Git file status workflow', () => {
+  it('centers status marks and file icons in both status and history file lists', async () => {
+    status = { ...blank(), untracked: [{ path: 'src/new-file.tsx', status: '?' }] }
+    await render()
+
+    const statusRow = fileRow(host.querySelectorAll('[role="listbox"]')[1]!, 'new-file.tsx')
+    expect(statusRow.classList).toContain('items-center')
+    expect(statusRow.querySelectorAll('.git-file-marker')).toHaveLength(2)
+    expect(statusRow.querySelector('.git-file-status')?.classList).toContain('git-file-marker')
+    expect(statusRow.querySelector('.git-file-name')?.textContent).toBe('src/new-file.tsx')
+
+    await act(async () =>
+      renderer.render(
+        <GitGraphFiles
+          files={[{ path: 'src/new-file.tsx', status: 'A' }]}
+          tree={false}
+          selected="src/new-file.tsx"
+          onSelect={() => {}}
+        />,
+      ),
+    )
+    const historyRow = host.querySelector<HTMLButtonElement>('[role="listitem"]')!
+    expect(historyRow.classList).toContain('items-center')
+    expect(historyRow.querySelectorAll('.git-file-marker')).toHaveLength(2)
+    expect(historyRow.querySelector('.git-file-status')?.classList).toContain('git-file-marker')
+    expect(historyRow.querySelector('.git-file-name')?.textContent).toBe('src/new-file.tsx')
+  })
+
   it('stages and unstages files by dragging them between the two status lists', async () => {
     status = {
       ...blank(),

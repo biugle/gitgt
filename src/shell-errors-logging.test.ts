@@ -5,8 +5,8 @@ const ensure = vi.fn().mockResolvedValue('/logs/error.log')
 
 vi.mock('./lib/api', () => ({ native: true }))
 vi.mock('./lib/error-log-api', () => ({
-  appendErrorLog: append,
   ensureErrorLog: ensure,
+  recordErrorLog: append,
 }))
 
 const { installErrorReporting } = await import('./shell-errors')

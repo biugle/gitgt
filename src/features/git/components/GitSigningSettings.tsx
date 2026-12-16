@@ -4,6 +4,7 @@ import { api, errorText, type GitSigningConfig, type GitSigningKey } from '../li
 import { absoluteTime } from '../lib/format'
 import { useT } from '../i18n'
 import { useGit } from '../store/git'
+import { logGitError } from '../lib/gitErrors'
 import {
   Card,
   Row,
@@ -35,7 +36,10 @@ export function GitSigningSettings({ root }: { root: string | null }) {
         if (alive) setConfig(value)
       })
       .catch((error) => {
-        if (alive) setError(errorText(error))
+        if (alive) {
+          logGitError(error, target ?? '', t('git.signing.title'))
+          setError(errorText(error))
+        }
       })
     return () => {
       alive = false
@@ -58,7 +62,10 @@ export function GitSigningSettings({ root }: { root: string | null }) {
         if (alive) setKeys(value)
       })
       .catch((error) => {
-        if (alive) setKeyError(`${t('git.signing.toolUnavailable')} ${errorText(error)}`)
+        if (alive) {
+          logGitError(error, target ?? '', t('git.signing.title'))
+          setKeyError(`${t('git.signing.toolUnavailable')} ${errorText(error)}`)
+        }
       })
     return () => {
       alive = false
@@ -83,6 +90,7 @@ export function GitSigningSettings({ root }: { root: string | null }) {
       window.dispatchEvent(new Event('gitgt:signing-changed'))
       return true
     } catch (error) {
+      logGitError(error, target ?? '', t('git.signing.title'))
       setError(errorText(error))
       return false
     } finally {

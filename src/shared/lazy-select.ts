@@ -1,3 +1,5 @@
+import { recordCapturedError } from '../lib/error-log-api'
+
 let controls: typeof import('./select-control') | undefined
 
 /** Settings/dialog controls load only when a page contains a select; abandoned pages stay untouched. */
@@ -18,8 +20,14 @@ export function enhanceSelects(root: HTMLElement, ready?: () => void): () => voi
           ?.focus({ preventScroll: true })
       ready?.()
     })
-    .catch(() => {
+    .catch((error) => {
       // Native select behavior remains available if the optional visual module cannot load.
+      recordCapturedError(
+        error,
+        'select-control-load',
+        'Could not load enhanced select controls.',
+        'warning',
+      )
     })
   return () => {
     cancelled = true

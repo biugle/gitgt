@@ -613,6 +613,7 @@ export function shouldConnectWorkingTreeRoute(input: {
   ascending: boolean
   firstPageOffset: number | undefined
   head: string | undefined
+  baseline: string | undefined
   firstPageCommits: GitGraphCommit[]
 }) {
   return Boolean(
@@ -621,6 +622,7 @@ export function shouldConnectWorkingTreeRoute(input: {
     !input.ascending &&
     input.firstPageOffset === 0 &&
     input.head &&
-    input.firstPageCommits.some((commit) => commit.sha === input.head),
+    (input.baseline === input.head ||
+      input.firstPageCommits.some((commit) => commit.sha === input.head)),
   )
 }

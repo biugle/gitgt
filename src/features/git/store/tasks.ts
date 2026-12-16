@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { api, type TaskDefinition } from '../lib/ipc'
+import { recordCapturedError } from '../../../lib/error-log-api'
 export type TaskExecution = {
   id: string
   root: string
@@ -94,6 +95,9 @@ export const useTaskStore = create<{
           : {}
       })
     } catch (error) {
+      // The configured command and captured output stay in command history; the software failure
+      // log receives only the start failure itself.
+      recordCapturedError(error, 'git-task-start', 'Could not start the configured Git task.')
       get().append(id, error instanceof Error ? error.message : String(error))
       get().finish(id, 1, false)
     }

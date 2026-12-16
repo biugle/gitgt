@@ -656,6 +656,7 @@ export const ja: Record<string, string> = {
   'git.graph.locateCurrent': '現在のブランチへ移動',
   'git.graph.locateHead': 'HEAD へ移動',
   'git.graph.top': '先頭に戻る',
+  'git.graph.bottom': '末尾に移動',
   'git.submodules': 'サブモジュール',
   'git.subtrees': 'サブツリー',
   'git.config.largeFiles': '大きなファイル転送',

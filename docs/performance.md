@@ -238,6 +238,11 @@ current HEAD when its branch, SHA or upstream ahead/behind counts change; it doe
 hard-coded operation list. The store retains per-root status and one follow target, with obsolete reads
 cancelled as usual.
 
+The history footer's bottom action runs a count-only pass for the active scope, sort and search, then
+reads only the final page under that ref snapshot and sets the viewport to its scrollable end. It does
+not fetch or retain intervening pages. Counting still scans the matching history, so read time scales
+with the number of matching revisions while retained graph data stays within the single-page budget.
+
 Branchless non-HEAD history rows do not mount decoration measuring controls. Empty badge sets skip canvases/observers; unchanged source/ref arrays retain identity. Width checks cache repeated strings only within the measurement, immediately choose the minimum legal labels when even those cannot fit, and avoid redundant layout-state updates. No permanent measurement cache is added. Sidebar virtual lists share one outer scroll viewport and dispose their scroll/resize listeners on unmount. Batch tab closing persists once and avoids intermediate repository mounts.
 
 Tab/group drop placement loads on the explicit drop action; native drag ghosts and placeholders stay synchronous. The shared drop calculation excludes the moved item before choosing its successor, uses the target half for before/after insertion, and preserves pinned strips. Dense reference overflow measures only visible rows, keeps separate branch/tag counters, and uses the existing bounded/virtualized context menu for omitted names. No background listener or polling is added.

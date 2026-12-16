@@ -37,6 +37,9 @@ type Props = {
   align?: 'start' | 'end'
   searchLabel?: string
   pageSize?: number
+  /** Keyboard-opened row menus close on horizontal navigation, returning focus to the row. */
+  dismissOnHorizontalArrow?: boolean
+  focusFirstOnOpen?: boolean
 }
 
 export function ContextMenu({
@@ -51,6 +54,8 @@ export function ContextMenu({
   align = 'start',
   searchLabel,
   pageSize,
+  dismissOnHorizontalArrow = false,
+  focusFirstOnOpen = false,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
@@ -94,6 +99,13 @@ export function ContextMenu({
   }, [first, last, visibleCount])
 
   useLayoutEffect(() => {
+    if (!focusFirstOnOpen) return
+    ref.current
+      ?.querySelector<HTMLButtonElement>('[data-menu-index]:not(:disabled)')
+      ?.focus({ preventScroll: true })
+  }, [focusFirstOnOpen])
+
+  useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const place = () =>
@@ -114,11 +126,17 @@ export function ContextMenu({
       if (!ref.current?.contains(e.target as Node) && !anchor?.contains(e.target as Node)) onClose()
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !topmost()) return
-      // Menus consume Escape so the owning dialog is not dismissed by the same key.
-      e.preventDefault()
-      e.stopPropagation()
-      onClose()
+      if (!topmost()) return
+      if (e.key === 'Escape') {
+        // Menus consume Escape so the owning dialog is not dismissed by the same key.
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
+      } else if (dismissOnHorizontalArrow && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
+      }
     }
     const scroll = (event: Event) => {
       if (event.target instanceof Element && !event.target.closest('[data-context-menu]')) onClose()
@@ -134,7 +152,7 @@ export function ContextMenu({
       document.removeEventListener('mousedown', onDown, true)
       document.removeEventListener('keydown', onKey, true)
     }
-  }, [onClose, anchor])
+  }, [onClose, anchor, dismissOnHorizontalArrow])
 
   return createPortal(
     <div
@@ -157,6 +175,15 @@ export function ContextMenu({
       }}
       onMouseDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          const target = (event.target as HTMLElement).closest<HTMLButtonElement>(
+            '[data-menu-index]',
+          )
+          if (!target || target.disabled) return
+          event.preventDefault()
+          target.click()
+          return
+        }
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
         const input = event.target instanceof HTMLInputElement
         if (input && !['ArrowDown', 'ArrowUp'].includes(event.key)) return
@@ -279,7 +306,7 @@ export function ContextMenu({
                       ? highlighted
                         ? `cursor-not-allowed ${selectionClass} ${tone ? toneClass : 'text-fg'}`
                         : 'cursor-not-allowed text-muted/50'
-                      : `cursor-pointer hover:bg-hover ${highlighted ? `${selectionClass} ${tone ? toneClass : 'text-fg'}` : tone ? toneClass : 'text-fg'}`
+                      : `cursor-pointer hover:bg-hover focus:bg-hover ${highlighted ? `${selectionClass} ${tone ? toneClass : 'text-fg'}` : tone ? toneClass : 'text-fg'}`
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2">

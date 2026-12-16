@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   emptyWorkspace,
+  forgetRepository,
   knownRepositories,
   moveRepository,
   normalizeWorkspace,
@@ -124,5 +125,23 @@ describe('repository workspace persistence', () => {
     expect(lastUsedOpenRepository(s)?.root).toBe('/b')
     expect(lastUsedOpenRepository({ ...s, recent: [] })?.root).toBe('/b')
     expect(lastUsedOpenRepository({ ...s, tabs: [] })).toBeNull()
+  })
+  it('forgets deleted repositories from both open tabs and recents', () => {
+    const first = { id: 'a', root: '/a', name: 'A', groupId: 'default', isWorktree: false }
+    const second = { id: 'b', root: '/b', name: 'B', groupId: 'work', isWorktree: true }
+    const workspace = {
+      ...emptyWorkspace(),
+      tabs: [first, second],
+      recent: [
+        { ...first, openedAt: 1 },
+        { ...second, openedAt: 2 },
+      ],
+    }
+    const next = forgetRepository(workspace, '/b')
+
+    expect(next.tabs.map((item) => item.root)).toEqual(['/a'])
+    expect(next.recent.map((item) => item.root)).toEqual(['/a'])
+    expect(workspace.tabs).toHaveLength(2)
+    expect(workspace.recent).toHaveLength(2)
   })
 })
