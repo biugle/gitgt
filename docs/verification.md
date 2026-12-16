@@ -334,20 +334,6 @@ drop target, and verifies the new Move left/Move right menu actions. The focused
 passed all 35 tests after the follow-up. Manual GUI acceptance remains pending; the running Dev app is
 ready for review.
 
-### 2026-12-14 graph polish (c27886f → accdd62)
-
-See the [replay instructions and evidence matrix](../changes/git-graph-polish.md) for the exact
-fixture, source checks, baseline failures, comparison limits and outstanding target-OS checks.
-V1 passed the Mac source gate (429 client, 44 script and 220 Rust tests) and local AI
-checks. Five separate Git acceptance cases and the isolated Unix OpenPGP case passed.
-V2 passed 56 focused tests, the AI checks and a second source gate (430 client, 44 script,
-220 Rust). **Not accepted:** V1 stopped at a row boundary; V2 still had two visible kinks
-on the way to a real node. Neither checkpoint certifies both real desktop targets,
-the website or end-to-end performance. The baseline moved to accdd62 after V2. Earlier
-results below do not carry over. V3 passed 57 targeted tests, the full source gate
-(431 client, 44 script, 220 Rust), the AI check, both bundle budgets and a scoped arm64
-Dev regression. Full platform, native performance and visual acceptance remain outstanding.
-
 ### 2026-12-14 v0.1.10 recovery and graph-color source gate
 
 `pnpm check:ai` passed. The complete sequential `pnpm verify` gate passed formatting, i18n (five
@@ -1332,20 +1318,6 @@ earlier layout counts above, which were measured before the current parent-lane 
 SourceTree's first-1000 SHA sequence comparison remains the 2026-12-11 check recorded above; this
 restart added a direct visual comparison at the two real merge viewports, not a pixel-by-pixel walk of
 all 1000 rows.
-
-## 2026-12-14 Git graph integration: scoped results only
-
-See the [dated addendum](../changes/git-graph-polish.md#2026-12-14-integrated-follow-up)
-and [batch identities](git-graph-review/git-graph-acceptance.md). For the 612-file C input
-(`41a4a53d…`), Mac `pnpm check:ai` reported synchronized skills and no Knip candidates;
-sequential `pnpm verify` passed 454 client, 46 script and 222 Rust tests, plus both production
-builds and budgets. Five of six ignored Rust tests passed separately; Unix OpenPGP was not
-rerun on C. Windows x64 passed `pnpm check` (454 client, 46 script) and 212 regular + five
-opt-in Rust tests, not a full Windows `verify`. These counts apply to C before
-the reports and documentation corrections, not to a later tree. Native, website and performance
-acceptance are separate. MAC-N01 failed on stale detail labels after same-SHA ref changes.
-Windows W-PC05 showed stale native menu language; W-PC06 title contrast needs a retest.
-C+refs (`1657d939…`) passed 78 targeted component/unit tests, not a new full or native gate.
 
 ## File-list alignment and workspace interaction follow-up — 2026-12-16
 
