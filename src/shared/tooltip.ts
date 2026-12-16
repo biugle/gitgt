@@ -182,7 +182,10 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
           const emphasized = document.createElement('span')
           emphasized.className = 'hover-tooltip-leading'
           emphasized.textContent = leading
-          bubble.replaceChildren(emphasized, document.createTextNode(item.text.slice(leading.length)))
+          bubble.replaceChildren(
+            emphasized,
+            document.createTextNode(item.text.slice(leading.length)),
+          )
         } else bubble.textContent = item.text
       }
       renderedContent = { text: item.text, leading, projects: projectPayload }

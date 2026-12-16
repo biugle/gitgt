@@ -159,7 +159,11 @@ it.each([false, true])(
     const blame = () =>
       act(async () => host.querySelector<HTMLButtonElement>('aside button')!.click())
     const waitPage = async () => {
-      await act(async () => vi.waitFor(() => expect(read).toHaveBeenCalled()))
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(read.mock.calls.length + locate.mock.calls.length).toBeGreaterThan(0),
+        ),
+      )
       await act(async () =>
         vi.waitFor(() => expect(graph().querySelector('[role="row"]')).not.toBeNull()),
       )
@@ -184,6 +188,10 @@ it.each([false, true])(
       await search('')
       await act(async () => vi.waitFor(() => expect(locate).toHaveBeenCalled()))
       await scroll(21 * 28 + 7)
+      const selectedRow = [...graph().querySelectorAll<HTMLElement>('[role="row"]')].find((row) =>
+        row.textContent?.includes(selected.subject),
+      )!
+      await act(async () => selectedRow.click())
       await search('history')
       await act(async () =>
         vi.waitFor(() =>
@@ -211,17 +219,28 @@ it.each([false, true])(
       expectWorking()
       await scroll(15)
       read.mockClear()
+      locate.mockClear()
       await act(async () =>
         host
           .querySelector<HTMLButtonElement>('button[aria-label="' + t('git.graph.tags') + '"]')!
           .click(),
       )
       await waitPage()
-      expect(table().scrollTop).toBe(15)
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(table().scrollTop).toBe(
+            Math.max(
+              0,
+              (page.commits.findIndex((commit) => commit.sha === page.head) + 1) * 28 - 100,
+            ),
+          ),
+        ),
+      )
       const diffId = workingDiff.mock.calls.at(-1)?.[5]
       expect(diffId).toEqual(expect.any(String))
       cancel.mockClear()
       read.mockClear()
+      locate.mockClear()
       await search('history')
       expect(cancel).toHaveBeenCalledWith(diffId)
       await waitPage()
@@ -248,6 +267,7 @@ it.each([false, true])(
       // During debounce the old page stays visible, but it does not belong to the
       // new query. Neither pagination nor a quick switch away/back may reuse it.
       read.mockClear()
+      locate.mockClear()
       await search('history')
       const commitRow = '[role="row"][aria-selected]'
       expect(graph().querySelector(commitRow)).not.toBeNull()
@@ -391,7 +411,7 @@ it.each(['locate', 'filter', 'debounce'] as const)(
       await advance(250)
       expect(row().textContent).toContain(target.subject)
       if (mode === 'locate') {
-        await act(async () => row().click())
+        await act(async () => row().dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
       } else {
         const input = host.querySelector<HTMLInputElement>('input[maxlength="512"]')!
         await act(async () => {

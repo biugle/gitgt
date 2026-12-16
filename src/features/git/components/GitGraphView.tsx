@@ -1332,16 +1332,15 @@ export function GitGraphView({
     const workingAnchor =
       leadingRows && !searching && top < ROW_HEIGHT ? { offset: top } : undefined
     const viewportAnchor = row ? { sha: row.commit.sha, offset: position.offset } : undefined
-    const anchor =
-      locationIntent
-        ? undefined
-        : orderChanged
-          ? (selectedAnchor ?? workingAnchor ?? viewportAnchor)
-          : preserveLocation && selectedAnchor
-            ? selectedAnchor
-            : (preserveLocation || preserve) && viewportAnchor
-              ? viewportAnchor
-              : undefined
+    const anchor = locationIntent
+      ? undefined
+      : orderChanged
+        ? (selectedAnchor ?? workingAnchor ?? viewportAnchor)
+        : preserveLocation && selectedAnchor
+          ? selectedAnchor
+          : (preserveLocation || preserve) && viewportAnchor
+            ? viewportAnchor
+            : undefined
     if (filterTransition) scrollOffset.current = null
     pendingQueryTimer.current = window.setTimeout(
       () => {
@@ -2579,14 +2578,12 @@ export function GitGraphView({
                       tabIndex={0}
                       className={`grid h-7 cursor-pointer items-center text-xs ${selected === row.commit.sha ? 'bg-row-selected text-fg' : 'text-fg hover:bg-hover'} ${row.commit.sha === metadata?.head ? 'font-semibold' : ''}`}
                       style={{ gridTemplateColumns: rowColumns, height: ROW_HEIGHT }}
-                      onClick={() =>
+                      onClick={() => setSelected(row.commit.sha)}
+                      onDoubleClick={() =>
                         displayedSearching
                           ? locateSearchResult(row.commit.sha)
-                          : setSelected(row.commit.sha)
+                          : openAction(row.commit, 'checkout')
                       }
-                      onDoubleClick={() => {
-                        if (!displayedSearching) openAction(row.commit, 'checkout')
-                      }}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') setSelected(row.commit.sha)
                       }}
