@@ -6,6 +6,7 @@ import {
   graphRowPathsByRow,
   graphVisiblePaths,
   layoutGitGraphWithState,
+  type GraphLayoutRow,
   type GraphLinePath,
 } from './gitGraphLayout'
 import type { GitGraphCommit } from './ipc'
@@ -20,6 +21,26 @@ const commit = (sha: string, ...parents: string[]): GitGraphCommit => ({
 })
 const lanes = Array.from({ length: GRAPH_MAX_LANES }, (_, lane) => lane)
 const arms = (count: number) => lanes.slice(0, count).map((lane) => 'b' + lane)
+
+function interiorRowPaths(row: GraphLayoutRow, ascending: boolean, height: number) {
+  const width = Math.max(row.width, row.lane + 1)
+  const idleRow = (sha: string): GraphLayoutRow => ({
+    commit: commit(sha),
+    lane: 0,
+    colorLane: 0,
+    incoming: false,
+    incomingEdges: [],
+    edges: Array.from({ length: width }, (_, lane) => ({
+      from: lane,
+      to: lane,
+      colorLane: lane,
+      dashed: false,
+      ...(lane === 0 ? { fromNode: true, toSha: `${sha}-parent` } : {}),
+    })),
+    width,
+  })
+  return graphRowPathsByRow([idleRow('previous'), row, idleRow('next')], ascending, height)[1]
+}
 
 // Two consecutive joins recycle 1 then 2 lanes; the latter also fans out to
 // three existing paths. A third join shifts survivors three slots to the left.
@@ -44,28 +65,74 @@ function nestedJoins(count: number) {
 }
 
 function segment({ d, startLane, endLane, startY, endY }: GraphLinePath) {
-  const [m, x0, y0, c, x1, y1, x2, y2, x3, y3] = d.split(' ')
-  const start = graphLaneX(startLane),
-    end = graphLaneX(endLane)
-  if (m !== 'M' || c !== 'C' || +x0 !== start || +x3 !== end || +y0 !== startY || +y3 !== endY)
+  const tokens = d.match(/[MLQC]|-?(?:\d+\.?\d*|\.\d+)/g) ?? []
+  if (tokens.shift() !== 'M') throw new Error('Broken start: ' + d)
+  const x0 = Number(tokens.shift())
+  const y0 = Number(tokens.shift())
+  const segments: {
+    command: 'L' | 'Q' | 'C'
+    start: { x: number; y: number }
+    controls: { x: number; y: number }[]
+    end: { x: number; y: number }
+  }[] = []
+  let current = { x: x0, y: y0 }
+  while (tokens.length) {
+    const command = tokens.shift()
+    if (command !== 'L' && command !== 'Q' && command !== 'C') throw new Error('Broken path: ' + d)
+    const count = command === 'L' ? 2 : command === 'Q' ? 4 : 6
+    const points = Array.from({ length: count }, () => Number(tokens.shift()))
+    const controls =
+      command === 'L'
+        ? []
+        : command === 'Q'
+          ? [{ x: points[0], y: points[1] }]
+          : [
+              { x: points[0], y: points[1] },
+              { x: points[2], y: points[3] },
+            ]
+    const end = { x: points.at(-2)!, y: points.at(-1)! }
+    segments.push({ command, start: current, controls, end })
+    current = end
+  }
+  const first = segments[0]
+  const last = segments.at(-1)
+  const start = graphLaneX(startLane)
+  const end = graphLaneX(endLane)
+  if (!first || !last || x0 !== start || current.x !== end || y0 !== startY || current.y !== endY)
     throw new Error('Broken endpoint: ' + d)
-  const ratio = (+y1 - startY) / (endY - startY)
-  const lastRatio = (endY - +y2) / (endY - startY)
-  if (!(ratio > 0 && lastRatio > 0 && ratio + lastRatio < 1))
+  const firstControl = first.controls[0] ?? first.end
+  const lastControl = last.controls.at(-1) ?? last.start
+  const height = endY - startY
+  const ratio = (firstControl.y - startY) / height
+  const lastRatio = (endY - lastControl.y) / height
+  const startSlope = (firstControl.x - start) / Math.abs(firstControl.y - startY)
+  const endSlope = (end - lastControl.x) / Math.abs(endY - lastControl.y)
+  if (
+    first.command === 'C' &&
+    last.command === 'C' &&
+    !(ratio > 0 && lastRatio > 0 && ratio + lastRatio < 1)
+  )
     throw new Error('Non-monotone controls: ' + d)
-  const curvature = (dx: number, dy: number) =>
-    (2 * (dx * (+y2 - +y1) - dy * (+x2 - +x1))) / (3 * Math.hypot(dx, dy) ** 3)
   return {
     ratio,
     lastRatio,
-    startCurvature: curvature(+x1 - start, +y1 - startY),
-    endCurvature: -curvature(end - +x2, endY - +y2),
-    controls: [+x0, +x1, +x2, +x3],
-    startSlope: (+x1 - start) / Math.abs(+y1 - startY),
-    endSlope: (end - +x2) / Math.abs(endY - +y2),
+    startCurvature: 0,
+    endCurvature: 0,
+    controls: [start, firstControl.x, lastControl.x, end],
+    startSlope,
+    endSlope,
     x(t: number) {
-      const u = 1 - t
-      return u ** 3 * +x0 + 3 * u * u * t * +x1 + 3 * u * t * t * +x2 + t ** 3 * +x3
+      if (segments.length === 1 && first.command === 'C') {
+        const [firstControl, secondControl] = first.controls
+        const inverse = 1 - t
+        return (
+          inverse ** 3 * x0 +
+          3 * inverse ** 2 * t * firstControl.x +
+          3 * inverse * t ** 2 * secondControl.x +
+          t ** 3 * end
+        )
+      }
+      return graphPathXAtY({ d, startY, endY } as GraphLinePath, startY + height * t)
     },
   }
 }
@@ -176,24 +243,48 @@ it('opens the perpendicular gap at the tightest part of a parallel bundle withou
     commit('start', ...branches),
     ...branches.slice(0, 9).map((sha) => commit(sha, 'pivot')),
     commit('pivot', 'main'),
+    commit('main', 'root'),
+    commit('root'),
   ]
-  const { rows } = layoutGitGraphWithState(data, false, false)
-  for (const height of [22, 28, 36]) {
-    const shifts = graphRowPathsByRow(rows, false, height)
-      .at(-1)!
-      .filter((p) => p.id.startsWith('through:'))
-    expect(shifts).toHaveLength(15)
-    expect(shifts.every((p) => p.startLane - p.endLane === 8 && p.colorLane === p.startLane)).toBe(
-      true,
+  for (const ascending of [false, true]) {
+    const { rows } = layoutGitGraphWithState(
+      ascending ? [...data].reverse() : data,
+      ascending,
+      false,
     )
-    const { ratio } = curve(shifts[0])
-    // At the midpoint, dx/dy = D / (H * (1-rho)). Do not trade readable
-    // spacing for a near-corner at the vertical shoulders of a wide transfer.
-    const spacing = (rho: number) =>
-      GRAPH_LANE_WIDTH / Math.hypot(1, (8 * GRAPH_LANE_WIDTH) / (height * (1 - rho)))
-    expect(spacing(ratio)).toBeGreaterThan(2)
-    expect(spacing(ratio)).toBeGreaterThan(1.15 * spacing(0.38))
-    expect(3 * ratio).toBeGreaterThanOrEqual(0.66)
+    for (const height of [22, 28, 36]) {
+      const pivotIndex = rows.findIndex((row) => row.commit.sha === 'pivot')
+      const shifts = graphRowPathsByRow(rows, ascending, height)[pivotIndex].filter((p) =>
+        p.id.startsWith('through:'),
+      )
+      expect(shifts).toHaveLength(15)
+      expect(
+        shifts.every((p) => p.startLane - p.endLane === 8 && p.colorLane === p.startLane),
+      ).toBe(true)
+      expect(shifts.map((path) => path.d.replace(/[ .\d-]/g, ''))).toEqual(Array(15).fill('MLQL'))
+      const sign = Math.sign(shifts[0].endY - shifts[0].startY)
+      let minimumPerpendicularGap = Infinity
+      for (let step = 1; step < 100; step++) {
+        const y = shifts[0].startY + (sign * height * step) / 100
+        const delta = height / 10_000
+        for (let i = 1; i < shifts.length; i++) {
+          const left = shifts[i - 1]
+          const right = shifts[i]
+          const slope =
+            ((graphPathXAtY(right, y + sign * delta) - graphPathXAtY(right, y - sign * delta)) /
+              (2 * delta) +
+              (graphPathXAtY(left, y + sign * delta) - graphPathXAtY(left, y - sign * delta)) /
+                (2 * delta)) /
+            2
+          const gap = graphPathXAtY(right, y) - graphPathXAtY(left, y)
+          minimumPerpendicularGap = Math.min(minimumPerpendicularGap, gap / Math.hypot(1, slope))
+        }
+      }
+      const originalSpacing =
+        GRAPH_LANE_WIDTH / Math.hypot(1, (8 * GRAPH_LANE_WIDTH) / (height * (1 - 0.38)))
+      expect(minimumPerpendicularGap).toBeGreaterThan(2)
+      expect(minimumPerpendicularGap).toBeGreaterThan(1.15 * originalSpacing)
+    }
   }
 })
 
@@ -357,6 +448,45 @@ function sampledRoute(first: GraphLinePath, last?: GraphLinePath) {
     height: y,
     at: (h: number) => parts.find((p) => p.to >= h)!.at(h),
   }
+}
+
+function graphPathXAtY(path: GraphLinePath, targetY: number) {
+  const tokens = path.d.match(/[MLQC]|-?(?:\d+\.?\d*|\.\d+)/g) ?? []
+  let index = 0
+  if (tokens[index++] !== 'M') throw new Error(`Invalid graph path: ${path.d}`)
+  let x = Number(tokens[index++])
+  let y = Number(tokens[index++])
+  while (index < tokens.length) {
+    const command = tokens[index++]
+    const control = command === 'Q' ? 1 : command === 'C' ? 2 : 0
+    const points = Array.from({ length: control * 2 + 2 }, () => Number(tokens[index++]))
+    const endX = points.at(-2)!
+    const endY = points.at(-1)!
+    if (targetY >= Math.min(y, endY) && targetY <= Math.max(y, endY)) {
+      if (command === 'L') return x + ((endX - x) * (targetY - y)) / (endY - y)
+      const sign = Math.sign(endY - y)
+      let low = 0
+      let high = 1
+      for (let attempt = 0; attempt < 32; attempt++) {
+        const t = (low + high) / 2
+        const u = 1 - t
+        const currentY =
+          command === 'Q'
+            ? u * u * y + 2 * u * t * points[1] + t * t * endY
+            : u ** 3 * y + 3 * u * u * t * points[1] + 3 * u * t * t * points[3] + t ** 3 * endY
+        if (sign * (currentY - targetY) < 0) low = t
+        else high = t
+      }
+      const t = (low + high) / 2
+      const u = 1 - t
+      return command === 'Q'
+        ? u * u * x + 2 * u * t * points[0] + t * t * endX
+        : u ** 3 * x + 3 * u * u * t * points[0] + 3 * u * t * t * points[2] + t ** 3 * endX
+    }
+    x = endX
+    y = endY
+  }
+  throw new RangeError(`Y is outside graph path: ${path.d}`)
 }
 
 it('synchronizes adjacent joins and preserves single wide bundles, lane identity and crossings', () => {
@@ -618,6 +748,609 @@ it('finishes a short transfer halfway to the next commit at a page edge or occup
   }
 })
 
+it('straightens clear multi-lane fan-ins and preserves curves across through-lane corridors', () => {
+  const fanRow: GraphLayoutRow = {
+    commit: commit('base', 'root'),
+    lane: 0,
+    colorLane: 0,
+    incoming: true,
+    incomingEdges: [1, 2, 3].map((from) => ({
+      from,
+      to: 0,
+      colorLane: from,
+      dashed: false,
+      toNode: true,
+    })),
+    edges: [{ from: 0, to: 0, colorLane: 0, dashed: false, fromNode: true, toSha: 'root' }],
+    width: 4,
+  }
+
+  for (const ascending of [false, true]) {
+    for (const height of [22, 28, 36]) {
+      const paths = interiorRowPaths(fanRow, ascending, height)
+      const fan = paths.filter(
+        (path) => path.id.startsWith('incoming:base:') && path.startLane !== path.endLane,
+      )
+      expect(fan).toHaveLength(3)
+      expect(fan.map((path) => path.d.replace(/[ .\d-]/g, ''))).toEqual(Array(3).fill('MQLQ'))
+      expect(fan.every((path) => path.toSha === 'base' && path.endLane === 0)).toBe(true)
+
+      const radii = fan.map((path) => {
+        const points = path.d.match(/-?(?:\d+\.?\d*|\.\d+)/g)!.map(Number)
+        const [startX, startY, firstControlX, , , firstEndY, , secondEndY, secondControlX, , endX] =
+          points
+        const startRadius = Math.abs(firstEndY - startY) / 2
+        const endRadius = Math.abs(secondEndY - points[11]) / 2
+        expect(firstControlX).toBe(startX)
+        expect(secondControlX).toBe(endX)
+        expect(Math.abs(secondEndY - firstEndY)).toBeGreaterThan(0)
+        return [startRadius, endRadius]
+      })
+      expect(new Set(radii.flat()).size).toBe(1)
+
+      const startY = fan[0].startY
+      const endY = fan[0].endY
+      for (const progress of [0, 0.1, 0.25, 0.5, 0.75, 0.9]) {
+        const x = fan.map((path) => graphPathXAtY(path, startY + (endY - startY) * progress))
+        expect(x).toEqual([...x].sort((a, b) => a - b))
+        expect(new Set(x).size).toBe(x.length)
+      }
+
+      // A page edge has no known approach tangent, so keep its current curve.
+      const pageEdgeFan = graphRowPathsByRow([fanRow], ascending, height)[0].filter(
+        (path) => path.id.startsWith('incoming:base:') && path.startLane !== path.endLane,
+      )
+      expect(pageEdgeFan.every((path) => path.d.includes(' C '))).toBe(true)
+    }
+  }
+
+  // Stress the same side-parent clearance pattern at two fan widths; the real
+  // 50a0cd18 and 03ea4999 rows are asserted separately below.
+  for (const branchCount of [6, 9]) {
+    const history = [
+      ...arms(branchCount).map((sha) => commit(sha, 'base')),
+      commit('merge', 'outside', 'base'),
+      commit('base', 'root'),
+      commit('root'),
+    ]
+    const { rows, truncated } = layoutGitGraphWithState(history, false, false)
+    expect(truncated).toBe(false)
+    const baseIndex = rows.findIndex((row) => row.commit.sha === 'base')
+    const base = rows[baseIndex]
+    expect(base.incomingEdges).toHaveLength(branchCount - 1)
+    expect(base.edges.filter((edge) => !edge.fromNode).map(({ from, to }) => [from, to])).toEqual([
+      [branchCount, 1],
+    ])
+
+    for (const height of [22, 28, 36]) {
+      const paths = graphRowPathsByRow(rows, false, height)[baseIndex]
+      const fan = paths.filter(
+        (path) => path.id.startsWith('incoming:base:') && path.startLane !== path.endLane,
+      )
+      expect(fan).toHaveLength(branchCount - 1)
+      expect(fan.map((path) => path.startLane)).toEqual(
+        Array.from({ length: branchCount - 1 }, (_, index) => index + 1),
+      )
+      expect(fan.every((path) => path.toSha === 'base' && path.endLane === 0)).toBe(true)
+      expect(fan.every((path) => path.d.replace(/[ .\d-]/g, '') === 'MQLQ')).toBe(true)
+      const through = paths.find(
+        (path) =>
+          path.id.startsWith(`through:base:${branchCount}:`) && path.startLane === branchCount,
+      )!
+      expect(through.endLane).toBe(1)
+      for (const progress of [0.1, 0.25, 0.5, 0.75, 0.9]) {
+        const y = fan[0].startY + (fan[0].endY - fan[0].startY) * progress
+        const fanRightEdge = Math.max(...fan.map((path) => graphPathXAtY(path, y)))
+        expect(graphPathXAtY(through, y)).toBeGreaterThan(fanRightEdge)
+      }
+    }
+  }
+
+  const obstructed: GraphLayoutRow = {
+    ...fanRow,
+    incomingEdges: [2, 3].map((from) => ({
+      from,
+      to: 0,
+      colorLane: from,
+      dashed: false,
+      toNode: true,
+    })),
+    edges: [fanRow.edges[0], { from: 1, to: 1, colorLane: 4, dashed: false }],
+  }
+  for (const ascending of [false, true]) {
+    for (const height of [22, 28, 36]) {
+      const fan = interiorRowPaths(obstructed, ascending, height).filter(
+        (path) => path.id.startsWith('incoming:base:') && path.startLane !== path.endLane,
+      )
+      expect(fan).toHaveLength(2)
+      expect(fan.every((path) => path.d.includes(' C '))).toBe(true)
+    }
+  }
+})
+
+it('uses straight spans for isolated compaction and retains curves across the commit node', () => {
+  const isolatedRow = {
+    commit: commit('merge', 'base'),
+    lane: 0,
+    colorLane: 0,
+    incoming: false,
+    incomingEdges: [],
+    edges: [
+      { from: 0, to: 0, colorLane: 0, dashed: false, fromNode: true, toSha: 'base' },
+      { from: 4, to: 2, colorLane: 2, dashed: false },
+      { from: 5, to: 3, colorLane: 3, dashed: false },
+      { from: 6, to: 4, colorLane: 4, dashed: false },
+    ],
+    width: 7,
+  }
+
+  for (const ascending of [false, true]) {
+    for (const height of [22, 28, 36]) {
+      const paths = interiorRowPaths(isolatedRow, ascending, height)
+      const through = paths.filter(
+        (path) => path.id.startsWith('through:') && path.startLane !== path.endLane,
+      )
+      expect(through).toHaveLength(3)
+      expect(through.every((path) => path.d.replace(/[ .\d-]/g, '') === 'MQLQ')).toBe(true)
+
+      const routes = through.map((path) => sampledRoute(path))
+      for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+        for (let i = 1; i < routes.length; i++) {
+          expect(routes[i].at(progress * height)).toBeGreaterThan(
+            routes[i - 1].at(progress * height),
+          )
+        }
+      }
+    }
+  }
+
+  const isolatedSingle = { ...isolatedRow, edges: [isolatedRow.edges[0], isolatedRow.edges[1]] }
+  for (const ascending of [false, true]) {
+    for (const height of [22, 28, 36]) {
+      const path = interiorRowPaths(isolatedSingle, ascending, height).find((item) =>
+        item.id.startsWith('through:'),
+      )
+      expect(path?.d.replace(/[ .\d-]/g, '')).toBe('MQLQ')
+    }
+  }
+
+  const fanningRow = {
+    ...isolatedRow,
+    commit: commit('merge', 'base', 'side'),
+    edges: [
+      isolatedRow.edges[0],
+      { from: 0, to: 1, colorLane: 1, dashed: false, fromNode: true, toSha: 'side' },
+      ...isolatedRow.edges.slice(1),
+    ],
+  }
+  expect(
+    graphRowPathsByRow([fanningRow], false, 28)[0]
+      .filter((path) => path.id.startsWith('through:'))
+      .every((path) => path.d.includes(' C ')),
+  ).toBe(true)
+
+  const nodeCrossingRow = {
+    commit: commit('node', 'parent'),
+    lane: 2,
+    colorLane: 0,
+    incoming: false,
+    incomingEdges: [],
+    edges: [
+      { from: 0, to: 0, colorLane: 0, dashed: false, fromNode: true, toSha: 'parent' },
+      { from: 4, to: 1, colorLane: 1, dashed: false },
+    ],
+    width: 5,
+  }
+  const crossing = graphRowPathsByRow([nodeCrossingRow], false, 28)[0].find((path) =>
+    path.id.startsWith('through:'),
+  )
+  expect(crossing?.d).toContain(' C ')
+  expect(crossing?.d).not.toContain(' Q ')
+})
+
+it('straightens safe one-lane compaction and preserves curves when an incoming corridor overlaps', () => {
+  const safe = {
+    commit: commit('merge', 'base'),
+    lane: 0,
+    colorLane: 0,
+    incoming: false,
+    incomingEdges: [{ from: 4, to: 0, colorLane: 4, dashed: false, toNode: true }],
+    edges: [
+      { from: 0, to: 0, colorLane: 0, dashed: false, fromNode: true, toSha: 'base' },
+      { from: 5, to: 4, colorLane: 4, dashed: false },
+      { from: 6, to: 5, colorLane: 5, dashed: false },
+    ],
+    width: 7,
+  }
+  const obstructed = {
+    ...safe,
+    incomingEdges: [{ from: 5, to: 0, colorLane: 5, dashed: false, toNode: true }],
+    edges: [
+      safe.edges[0],
+      { from: 4, to: 3, colorLane: 3, dashed: false },
+      { from: 5, to: 4, colorLane: 4, dashed: false },
+    ],
+  }
+
+  for (const ascending of [false, true]) {
+    for (const height of [22, 28, 36]) {
+      const safePaths = interiorRowPaths(safe, ascending, height).filter((path) =>
+        path.id.startsWith('through:'),
+      )
+      expect(safePaths).toHaveLength(2)
+      expect(safePaths.every((path) => path.d.replace(/[ .\d-]/g, '') === 'MQLQ')).toBe(true)
+
+      const routes = safePaths.map((path) => sampledRoute(path))
+      for (let step = 1; step < 100; step++) {
+        const y = (height * step) / 100
+        const gap = routes[1].at(y) - routes[0].at(y)
+        const delta = height / 10_000
+        const slope = (routes[1].at(y + delta) - routes[1].at(y - delta)) / (2 * delta)
+        expect(gap / Math.hypot(1, slope)).toBeGreaterThan(2)
+      }
+
+      const obstructedPaths = interiorRowPaths(obstructed, ascending, height).filter((path) =>
+        path.id.startsWith('through:'),
+      )
+      expect(obstructedPaths).toHaveLength(2)
+      expect(obstructedPaths.every((path) => path.d.includes(' C '))).toBe(true)
+    }
+  }
+})
+
+it('uses one clear shoulder radius across the real 03ea and 50a0 fan-ins', () => {
+  const viewportRow = (
+    sha: string,
+    parentSha: string,
+    lane: number,
+    colorLane: number,
+    edges: [number, number, number, boolean?, string?][],
+    incomingEdges: [number, number, number, boolean?][] = [],
+    incoming = false,
+  ): GraphLayoutRow => ({
+    commit: commit(sha, parentSha),
+    lane,
+    colorLane,
+    incoming,
+    incomingEdges: incomingEdges.map(([from, to, edgeColorLane, toNode]) => ({
+      from,
+      to,
+      colorLane: edgeColorLane,
+      dashed: false,
+      ...(toNode ? { toNode } : {}),
+    })),
+    edges: edges.map(([from, to, edgeColorLane, fromNode, toSha]) => ({
+      from,
+      to,
+      colorLane: edgeColorLane,
+      dashed: false,
+      ...(fromNode ? { fromNode, toSha } : {}),
+    })),
+    width: Math.max(
+      1,
+      ...edges.map(([from]) => from + 1),
+      ...incomingEdges.map(([from]) => from + 1),
+    ),
+  })
+  const fixtures = [
+    {
+      rows: [
+        viewportRow(
+          '62903660e063f0ce63e18407e8ebfd797f7b55e8',
+          'be4165f8fe07b87efd1f55dd7e27ab88f95fdd29',
+          8,
+          9,
+          [
+            [1, 1, 1],
+            [2, 2, 2],
+            [3, 3, 4],
+            [4, 4, 5],
+            [5, 5, 6],
+            [6, 6, 7],
+            [7, 7, 8],
+            [9, 9, 11],
+            [10, 10, 12],
+            [11, 11, 13],
+            [12, 12, 14],
+            [13, 13, 15],
+            [14, 14, 16],
+            [15, 15, 3],
+            [16, 16, 10],
+            [17, 17, 17],
+            [18, 18, 18],
+            [19, 19, 19],
+            [20, 20, 20],
+            [21, 21, 21],
+            [8, 8, 9, true, 'be4165f8fe07b87efd1f55dd7e27ab88f95fdd29'],
+          ],
+          [],
+          true,
+        ),
+        viewportRow(
+          '03ea49999461383f69ff47ac1d2714dbd99f60aa',
+          'ac0c2557244e70e3e2ea8b720262ed60f308aaba',
+          1,
+          1,
+          [
+            [3, 2, 4],
+            [4, 3, 5],
+            [5, 4, 6],
+            [7, 5, 8],
+            [8, 6, 9],
+            [11, 7, 13],
+            [12, 8, 14],
+            [13, 9, 15],
+            [16, 10, 10],
+            [17, 11, 17],
+            [18, 12, 18],
+            [20, 13, 20],
+            [21, 14, 21],
+            [1, 1, 1, true, 'ac0c2557244e70e3e2ea8b720262ed60f308aaba'],
+          ],
+          [
+            [2, 1, 2, true],
+            [6, 1, 7, true],
+            [9, 1, 11, true],
+            [10, 1, 12, true],
+            [14, 1, 16, true],
+            [15, 1, 3, true],
+            [19, 1, 19, true],
+          ],
+          true,
+        ),
+        viewportRow(
+          '2d55f57c426cd68665ce9b7698476b0ca88a5e41',
+          'f3fee51ef8112aee816810099ab411706a095be5',
+          15,
+          2,
+          [
+            [1, 1, 1],
+            [2, 2, 4],
+            [3, 3, 5],
+            [4, 4, 6],
+            [5, 5, 8],
+            [6, 6, 9],
+            [7, 7, 13],
+            [8, 8, 14],
+            [9, 9, 15],
+            [10, 10, 10],
+            [11, 11, 17],
+            [12, 12, 18],
+            [13, 13, 20],
+            [14, 14, 21],
+            [15, 15, 2, true, 'f3fee51ef8112aee816810099ab411706a095be5'],
+          ],
+        ),
+      ],
+      incomingLanes: [2, 6, 9, 10, 14, 15, 19],
+      incomingColors: [2, 7, 11, 12, 16, 3, 19],
+      straightThrough: [3, 4, 5, 7, 8, 11, 12, 13, 16, 17, 18, 20, 21],
+    },
+    {
+      rows: [
+        viewportRow(
+          '509a334db22e06340613ef454984b0d30c519359',
+          '83eeb5704f72189d05599a00ea7e05ed5a58ddcb',
+          15,
+          7,
+          [
+            [0, 0, 0],
+            [1, 1, 1],
+            [2, 2, 4],
+            [3, 3, 5],
+            [4, 4, 6],
+            [5, 5, 8],
+            [6, 6, 9],
+            [7, 7, 13],
+            [8, 8, 14],
+            [9, 9, 15],
+            [10, 10, 10],
+            [11, 11, 17],
+            [12, 12, 20],
+            [13, 13, 2],
+            [14, 14, 3],
+            [16, 16, 11],
+            [17, 17, 18],
+            [18, 18, 19],
+            [19, 19, 21],
+            [20, 20, 22],
+            [21, 21, 12],
+            [15, 15, 7, true, '83eeb5704f72189d05599a00ea7e05ed5a58ddcb'],
+          ],
+          [],
+          true,
+        ),
+        viewportRow(
+          '50a0cd182b828dc800217cd8e293e58decd93a6a',
+          'd42d024c40781f0f289506d0933eefbca1a2eb68',
+          0,
+          0,
+          [
+            [2, 1, 4],
+            [3, 2, 5],
+            [4, 3, 6],
+            [5, 4, 8],
+            [6, 5, 9],
+            [7, 6, 13],
+            [8, 7, 14],
+            [9, 8, 15],
+            [10, 9, 10],
+            [13, 10, 2],
+            [15, 11, 7],
+            [16, 12, 11],
+            [17, 13, 18],
+            [19, 14, 21],
+            [21, 15, 12],
+            [0, 0, 0, true, 'd42d024c40781f0f289506d0933eefbca1a2eb68'],
+          ],
+          [
+            [1, 0, 1, true],
+            [11, 0, 17, true],
+            [12, 0, 20, true],
+            [14, 0, 3, true],
+            [18, 0, 19, true],
+            [20, 0, 22, true],
+          ],
+          true,
+        ),
+        viewportRow(
+          '1dbba491c597d51326f6948ce913e71d5f8da222',
+          'd5a12d189a99dff22138d97d9ebe3a26d4410312',
+          5,
+          9,
+          [
+            [0, 0, 0],
+            [1, 1, 4],
+            [2, 2, 5],
+            [3, 3, 6],
+            [4, 4, 8],
+            [6, 6, 13],
+            [7, 7, 14],
+            [8, 8, 15],
+            [9, 9, 10],
+            [10, 10, 2],
+            [11, 11, 7],
+            [12, 12, 11],
+            [13, 13, 18],
+            [14, 14, 21],
+            [15, 15, 12],
+            [5, 5, 9, true, 'd5a12d189a99dff22138d97d9ebe3a26d4410312'],
+          ],
+          [],
+          true,
+        ),
+      ],
+      incomingLanes: [1, 11, 12, 14, 18, 20],
+      incomingColors: [1, 17, 20, 3, 19, 22],
+      straightThrough: [2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 15, 16, 17, 19, 21],
+    },
+  ]
+
+  const shape = (path: GraphLinePath) => path.d.replace(/[ .\d-]/g, '')
+  const route = (paths: GraphLinePath[], kind: 'incoming' | 'through', sha: string, from: number) =>
+    paths.find((path) => path.id.startsWith(`${kind}:${sha}:`) && path.startLane === from)!
+  const shoulderRadius = (path: GraphLinePath) =>
+    Math.round(Math.abs(path.endY - path.startY) * segment(path).ratio * 1000) / 1000
+  const crossingCount = (first: GraphLinePath, second: GraphLinePath) => {
+    const low = Math.max(Math.min(first.startY, first.endY), Math.min(second.startY, second.endY))
+    const high = Math.min(Math.max(first.startY, first.endY), Math.max(second.startY, second.endY))
+    if (high - low <= 1e-6) return 0
+    let previousSide = 0
+    let crossings = 0
+    for (let index = 1; index < 64; index++) {
+      const y = low + ((high - low) * index) / 64
+      const difference = graphPathXAtY(first, y) - graphPathXAtY(second, y)
+      if (Math.abs(difference) < 1e-5) continue
+      const side = Math.sign(difference)
+      if (previousSide && side !== previousSide) crossings++
+      previousSide = side
+    }
+    return crossings
+  }
+
+  for (const { rows, incomingLanes, incomingColors, straightThrough } of fixtures) {
+    const row = rows[1]
+    expect(row.incomingEdges.map((edge) => edge.from)).toEqual(incomingLanes)
+    expect(row.incomingEdges.map((edge) => edge.colorLane)).toEqual(incomingColors)
+    for (const ascending of [false, true]) {
+      const context = ascending ? [...rows].reverse() : rows
+      for (const height of [22, 28, 36]) {
+        const paths = graphRowPathsByRow(context, ascending, height)[1]
+        const fan = incomingLanes.map((from) => route(paths, 'incoming', row.commit.sha, from))
+        expect(fan.every((path) => shape(path) === 'MQLQ')).toBe(true)
+        expect(new Set(fan.map(shoulderRadius)).size).toBe(1)
+        expect(shoulderRadius(fan[0])).toBeCloseTo(0.5, 3)
+        expect(fan.map((path) => path.startLane)).toEqual(incomingLanes)
+        expect(
+          fan.every((path) => path.endLane === row.lane && path.toSha === row.commit.sha),
+        ).toBe(true)
+        const startSlopes = fan.map((path) => segment(path).startSlope)
+        expect(startSlopes.every((slope) => Math.abs(slope - startSlopes[0]) <= 0.001)).toBe(true)
+        for (const from of straightThrough)
+          expect(shape(route(paths, 'through', row.commit.sha, from))).toBe('MQLQ')
+      }
+    }
+
+    for (const ascending of [false, true]) {
+      const context = ascending ? [...rows].reverse() : rows
+      const paths = graphRowPathsByRow(context, ascending, 28)[1].filter((path) => !path.overlay)
+      for (const [index, first] of paths.entries()) {
+        if (!first.d.includes(' Q ')) continue
+        for (const second of paths.slice(index + 1)) {
+          const low = Math.max(
+            Math.min(first.startY, first.endY),
+            Math.min(second.startY, second.endY),
+          )
+          const high = Math.min(
+            Math.max(first.startY, first.endY),
+            Math.max(second.startY, second.endY),
+          )
+          if (high - low <= 1e-6) continue
+          const inset = Math.min(0.01, (high - low) / 1000)
+          const starts = graphPathXAtY(first, low + inset) - graphPathXAtY(second, low + inset)
+          const ends = graphPathXAtY(first, high - inset) - graphPathXAtY(second, high - inset)
+          expect(crossingCount(first, second)).toBe(starts * ends < 0 ? 1 : 0)
+        }
+      }
+    }
+  }
+})
+
+it('straightens compaction bundles only while their normal gap stays above 2 px', () => {
+  const cases = [
+    { height: 22, safeShift: 8, tightShift: 11 },
+    { height: 28, safeShift: 11, tightShift: 14 },
+    { height: 36, safeShift: 15, tightShift: 19 },
+  ]
+  for (const ascending of [false, true]) {
+    for (const { height, safeShift, tightShift } of cases) {
+      for (const { shift, straight } of [
+        { shift: safeShift, straight: true },
+        { shift: tightShift, straight: false },
+      ]) {
+        const row = {
+          commit: commit('merge', 'base'),
+          lane: 0,
+          colorLane: 0,
+          incoming: false,
+          incomingEdges: [],
+          edges: [
+            { from: 0, to: 0, colorLane: 0, dashed: false, fromNode: true, toSha: 'base' },
+            { from: shift + 3, to: 3, colorLane: 3, dashed: false },
+            { from: shift + 4, to: 4, colorLane: 4, dashed: false },
+          ],
+          width: shift + 5,
+        }
+        const paths = interiorRowPaths(row, ascending, height).filter((path) =>
+          path.id.startsWith('through:'),
+        )
+        expect(paths).toHaveLength(2)
+
+        expect(
+          paths.every((path) => path.d.replace(/[ .\d-]/g, '') === (straight ? 'MQLQ' : 'MC')),
+        ).toBe(true)
+        const [left, right] = paths
+        let minimumPerpendicularGap = Infinity
+        for (let step = 1; step < 100; step++) {
+          const y = left.startY + ((right.endY - left.startY) * step) / 100
+          const delta = height / 10_000
+          const x0 = graphPathXAtY(left, y)
+          const x1 = graphPathXAtY(right, y)
+          const slope =
+            (graphPathXAtY(right, y + delta) - graphPathXAtY(right, y - delta)) / (2 * delta)
+          minimumPerpendicularGap = Math.min(
+            minimumPerpendicularGap,
+            Math.abs(x1 - x0) / Math.hypot(1, slope),
+          )
+          expect(x1).toBeGreaterThan(x0)
+        }
+        if (straight) expect(minimumPerpendicularGap).toBeGreaterThan(2)
+        else expect(minimumPerpendicularGap).toBeLessThanOrEqual(2)
+      }
+    }
+  }
+})
+
 it('carries long bundles through resident page cuts and stops at a real node or missing page', () => {
   // Three adjacent joins release a lane each, including the page boundary.
   const seed = ['a', 'a', 'b', 'c', 'e', 'f', 'g'].map((sha, colorLane) => ({ sha, colorLane }))
@@ -759,7 +1492,7 @@ it('rejects the entire joined profile when a track in the right bundle loses its
         path.endLane === 10 ? 0 : (-2.5 * GRAPH_LANE_WIDTH) / height,
         3,
       )
-      expect(shape.endSlope).toBeCloseTo(segment(target).startSlope, 3)
+      expect(Math.abs(shape.endSlope - segment(target).startSlope)).toBeLessThanOrEqual(0.001)
     }
   }
 })

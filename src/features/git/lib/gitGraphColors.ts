@@ -1,4 +1,4 @@
-import { graphLaneKeys } from '../../../theme/graphPalette'
+import { graphLaneKeys, graphLanePaletteCssVars } from '../../../theme/graphPalette'
 
 export const gitLaneKeys = graphLaneKeys
 export const gitLaneColor = (lane: number) => {
@@ -18,7 +18,19 @@ export function gitLaneForeground(color: string): string {
   const luminance = values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722
   return luminance > 0.179 ? '#000000' : '#ffffff'
 }
-export function readGitLaneForegrounds(): string[] {
-  const style = getComputedStyle(document.documentElement)
-  return gitLaneKeys.map((key) => gitLaneForeground(style.getPropertyValue(`--c-graph-${key}`)))
+export function applyGitLanePalette(): string[] {
+  const root = document.documentElement
+  const style = getComputedStyle(root)
+  const vars = graphLanePaletteCssVars(
+    style.getPropertyValue('--c-bg'),
+    root.dataset.scheme === 'dark',
+    {
+      panel: style.getPropertyValue('--c-panel'),
+      fg: style.getPropertyValue('--c-fg'),
+      accent: style.getPropertyValue('--c-accent'),
+      defaultLight: root.dataset.theme === 'default-light',
+    },
+  )
+  for (const [key, value] of Object.entries(vars)) root.style.setProperty(key, value)
+  return gitLaneKeys.map((key) => gitLaneForeground(vars[`--c-graph-${key}`]))
 }

@@ -189,8 +189,8 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
         } else bubble.textContent = item.text
       }
       renderedContent = { text: item.text, leading, projects: projectPayload }
-      positionPopup(bubble, { x: 0, y: 0 }, target.getBoundingClientRect())
     }
+    positionPopup(bubble, { x: 0, y: 0 }, target.getBoundingClientRect())
   }
   const enter = (event: Event) => {
     clearTimeout(closeTimer)

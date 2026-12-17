@@ -1,7 +1,6 @@
 import registry from './registry.json'
 import defaultLight from './palettes/default-light.json'
 import darkModern from './palettes/dark-modern.json'
-import { graphLanePaletteCssVars } from './graphPalette'
 
 export type AppearanceMode = 'system' | 'light' | 'dark'
 export type ThemeSide = 'light' | 'dark'
@@ -89,11 +88,5 @@ export function cssVars(p: Palette): Record<string, string> {
     ...Object.fromEntries(
       Object.entries(keys).map(([key, css]) => [`--c-${css}`, p.ui[key as keyof UiColors]]),
     ),
-    ...graphLanePaletteCssVars(p.ui.bg, p.dark, {
-      panel: p.ui.panel,
-      fg: p.ui.fg,
-      accent: p.ui.accent,
-      defaultLight: p.id === DEFAULT_THEME,
-    }),
   }
 }

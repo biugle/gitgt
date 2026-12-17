@@ -489,6 +489,9 @@ moving the row boundary, adding lanes or staggering individual tracks. Use a sin
 for ordinary turns. For eligible transfers, use a straight diagonal between two short quadratic
 Bézier corners. At fully matched consecutive dense joins, align the turns from vertical at the
 midpoint between adjacent commit rows. Both fans share a radius and still end at their own nodes.
+For an unblocked interior fan-in, give every incoming path the same short shoulder radius and a
+straight middle section; retain the ordinary curve when approach slopes differ, a through lane
+occupies the corridor, or the adjacent row is missing.
 Split a diagonal at the row boundary without adding a bend or changing the logical lanes. Each
 bundle shares one vertical profile. When space is tight, allow local overlap while keeping every
 real node endpoint and lane color. Draw the muted working route first as an underlay. When a real

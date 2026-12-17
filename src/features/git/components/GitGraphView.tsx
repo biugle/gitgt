@@ -64,7 +64,7 @@ import {
   type GraphLaneSlots,
   type GraphLayoutRow,
 } from '../lib/gitGraphLayout'
-import { gitLaneColor, gitLaneKeys, readGitLaneForegrounds } from '../lib/gitGraphColors'
+import { applyGitLanePalette, gitLaneColor, gitLaneKeys } from '../lib/gitGraphColors'
 import { copyText } from '../lib/clipboard'
 import { logGitError, reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
@@ -94,7 +94,7 @@ const control = compactInput
 const dropdown = compactFilterPicker
 const iconButton =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:opacity-40'
-type GraphDetailSnapshot = { root: string; snapshot: string; data: GitGraphDetail }
+type GraphDetailSnapshot = { root: string; snapshot: string | undefined; data: GitGraphDetail }
 type GitGraphPageDirection = 'replace' | 'append' | 'prepend'
 type GitGraphLayoutPage = GitGraphPage & {
   layoutAscending: boolean
@@ -242,7 +242,7 @@ export function GitGraphView({
   const [laneForegrounds, setLaneForegrounds] = useState<string[]>([])
   useLayoutEffect(() => {
     const refresh = () => {
-      const next = readGitLaneForegrounds()
+      const next = applyGitLanePalette()
       setLaneForegrounds((current) =>
         current.every((color, index) => color === next[index]) && current.length === next.length
           ? current
@@ -1602,7 +1602,7 @@ export function GitGraphView({
     return () => observer.disconnect()
   }, [automaticColumns, validRoot])
   useEffect(() => {
-    if (suspended || !selected || selected === '*' || snapshot === undefined) {
+    if (suspended || !selected || selected === '*') {
       setDetail(null)
       return
     }

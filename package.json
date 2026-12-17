@@ -12,7 +12,7 @@
     "configure": "node scripts/configure.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && pnpm build:assets",
-    "build:assets": "vite build && node scripts/budget.mjs",
+    "build:assets": "vite build && node scripts/minify-theme-boot.mjs && node scripts/budget.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "app:dev": "node scripts/native.mjs dev",
     "app:build": "node scripts/native.mjs build",

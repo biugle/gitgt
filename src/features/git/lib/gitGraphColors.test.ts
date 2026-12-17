@@ -3,12 +3,7 @@ import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { cssVars, THEME_OPTIONS, loadPalette } from '../../../theme/palettes'
 import { graphLanePaletteCssVars } from '../../../theme/graphPalette'
-import {
-  gitLaneColor,
-  gitLaneForeground,
-  gitLaneKeys,
-  readGitLaneForegrounds,
-} from './gitGraphColors'
+import { applyGitLanePalette, gitLaneColor, gitLaneForeground, gitLaneKeys } from './gitGraphColors'
 
 const expectedKeys = [
   'blue',
@@ -103,6 +98,13 @@ function mix(ink: string, base: string, weight: number) {
 const expectedHues = [
   213, 268, 145, 45, 189, 333, 65, 233, 31, 317, 159, 12, 202, 91, 279, 25, 174, 300, 213, 355,
 ]
+const graphVarsFor = (palette: Awaited<ReturnType<typeof loadPalette>>) =>
+  graphLanePaletteCssVars(palette.ui.bg, palette.dark, {
+    panel: palette.ui.panel,
+    fg: palette.ui.fg,
+    accent: palette.ui.accent,
+    defaultLight: palette.id === 'default-light',
+  })
 const hueDistance = (first: number, second: number) =>
   Math.min(Math.abs(first - second), 360 - Math.abs(first - second))
 
@@ -114,15 +116,15 @@ it('starts with blue, purple, green, yellow and cyan and cycles every 20 lanes',
   }
 })
 
-it('keeps the default first paint in sync without turning actions yellow', async () => {
+it('keeps graph lane colors out of shell first paint', async () => {
   const css = readFileSync(new URL('../../../styles.css', import.meta.url), 'utf8')
   for (const dark of [false, true]) {
-    const vars = cssVars(await loadPalette(dark ? 'dark-modern' : 'default-light'))
+    const palette = await loadPalette(dark ? 'dark-modern' : 'default-light')
+    const vars = graphVarsFor(palette)
     const fallback = css.split(dark ? ":root[data-scheme='dark'] {" : ':root {')[1].split('}')[0]
-    for (const name of [...gitLaneKeys.map((k) => '--c-graph-' + k), '--c-action-blue']) {
-      expect(fallback).toContain(name + ': ' + vars[name] + ';')
-    }
-    expect(vars['--c-action-blue']).toBe(dark ? '#29b6f6' : '#077bb0')
+    expect(Object.keys(cssVars(palette)).some((key) => key.startsWith('--c-graph-'))).toBe(false)
+    expect(fallback).not.toContain('--c-graph-')
+    expect(Object.keys(vars).every((key) => key.startsWith('--c-graph-'))).toBe(true)
   }
 })
 
@@ -131,7 +133,7 @@ it('keeps lanes distinct and text legible on normal, hovered and selected rows i
     const palette = await loadPalette(option.id, option.dark ? 'dark' : 'light')
     expect(palette.id).toBe(option.id)
     const { id, ui, dark } = palette
-    const vars = cssVars(palette)
+    const vars = graphVarsFor(palette)
     const surfaces = [
       ui.bg,
       mix(ui.fg, ui.bg, 0.06),
@@ -204,19 +206,34 @@ it('adapts all twenty colors to custom light, dark and mid-tone backgrounds', ()
   }
 })
 
-it('reads foreground colors for all twenty current theme lanes', () => {
-  const bright = graphLanePaletteCssVars('#fff', false)
-  const dark = graphLanePaletteCssVars('#1f1f1f', true)
-  let active = bright
-  vi.stubGlobal('document', { documentElement: {} })
+it('applies active theme lane colors before deriving badge foregrounds', async () => {
+  let palette = await loadPalette('default-light')
+  const applied = new Map<string, string>()
+  const root = {
+    dataset: { theme: palette.id, scheme: 'light' },
+    style: {
+      setProperty: vi.fn((key: string, value: string) => applied.set(key, value)),
+    },
+  }
+  vi.stubGlobal('document', { documentElement: root })
   vi.stubGlobal('getComputedStyle', () => ({
-    getPropertyValue: (property: string) => active[property] ?? '',
+    getPropertyValue: (property: string) => {
+      const name = property.replace('--c-', '') as keyof typeof palette.ui
+      return name in palette.ui ? palette.ui[name] : ''
+    },
   }))
   try {
-    for (active of [bright, dark, bright]) {
-      expect(readGitLaneForegrounds()).toEqual(
-        gitLaneKeys.map((key) => gitLaneForeground(active['--c-graph-' + key])),
+    for (const id of ['default-light', 'dark-modern', 'tide'] as const) {
+      palette = await loadPalette(id, id === 'dark-modern' ? 'dark' : 'light')
+      root.dataset.theme = palette.id
+      root.dataset.scheme = palette.dark ? 'dark' : 'light'
+      applied.clear()
+      const vars = graphVarsFor(palette)
+      expect(applyGitLanePalette()).toEqual(
+        gitLaneKeys.map((key) => gitLaneForeground(vars['--c-graph-' + key])),
       )
+      for (const key of gitLaneKeys)
+        expect(applied.get('--c-graph-' + key)).toBe(vars['--c-graph-' + key])
     }
   } finally {
     vi.unstubAllGlobals()

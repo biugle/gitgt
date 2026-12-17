@@ -28,7 +28,6 @@ export const graphLaneKeys = graphLaneTones.map(([key]) => key)
 
 // A small margin above 3:1 covers rounding when the browser blends a row.
 const graphContrastTarget = 3.1
-const actionBlue = '#29b6f6'
 
 type Rgb = [number, number, number]
 
@@ -162,6 +161,5 @@ export function graphLanePaletteCssVars(
         colorForLane(dark ? night : light, surface, preferredLightness),
       ]),
     ),
-    '--c-action-blue': colorForLane(actionBlue, relativeLuminance(rgb), preferredLightness, 4.5),
   }
 }

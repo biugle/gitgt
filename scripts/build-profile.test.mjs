@@ -47,7 +47,12 @@ test('standalone build and full verification each typecheck the desktop once bef
       const subcommand = /^pnpm ([\w:-]+)$/.exec(command)?.[1]
       return subcommand && Object.hasOwn(pkg.scripts, subcommand) ? steps(subcommand) : command
     })
-  const desktop = ['tsc --noEmit', 'vite build', 'node scripts/budget.mjs']
+  const desktop = [
+    'tsc --noEmit',
+    'vite build',
+    'node scripts/minify-theme-boot.mjs',
+    'node scripts/budget.mjs',
+  ]
   assert.deepEqual(steps('build'), desktop)
   assert.deepEqual(
     steps('verify').filter((step) => desktop.includes(step)),

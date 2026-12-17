@@ -23,9 +23,10 @@ const commit = (sha: string, parents: string[]): GitGraphCommit => ({
   time: 0,
 })
 const graphCoordinateForTest = (value: number) => String(Number(value.toFixed(3)))
-const graphCurveControlYsForTest = (path: { d: string }) => {
-  const controls = path.d.match(/ C \d+ (-?\d+(?:\.\d+)?) \d+ (-?\d+(?:\.\d+)?)/)
-  return controls ? [Number(controls[1]), Number(controls[2])] : []
+const graphFanShoulderYsForTest = (path: { d: string }) => {
+  if (path.d.replace(/[ .\d-]/g, '') !== 'MQLQ') return []
+  const coordinates = path.d.match(/-?(?:\d+\.?\d*|\.\d+)/g)?.map(Number) ?? []
+  return [coordinates[5], coordinates[7]]
 }
 it('keeps merge lanes connected and produces the same graph when date order reverses', () => {
   const commits = [
@@ -954,16 +955,14 @@ it('keeps nine same-parent paths distinct and brings every lane into the commit 
           (path) => path.id.startsWith('incoming:shared:') && path.startLane !== orderedShared.lane,
         )
         .sort((left, right) => left.startLane - right.startLane)
-      const controlYs = fanPaths.map(graphCurveControlYsForTest)
-      const sharedBendYs = controlYs.map((values) => values[0])
-      const arrivalYs = controlYs.map((values) => values[1])
+      const shoulderYs = fanPaths.map(graphFanShoulderYsForTest)
 
       expect(fanPaths).toHaveLength(count - 1)
       expect(
-        controlYs.every((values) => values.length === 2 && values.every(Number.isFinite)),
+        shoulderYs.every((values) => values.length === 2 && values.every(Number.isFinite)),
       ).toBe(true)
-      expect(new Set(sharedBendYs).size).toBe(1)
-      expect(new Set(arrivalYs).size).toBe(1)
+      expect(new Set(shoulderYs.map((values) => values[0])).size).toBe(1)
+      expect(new Set(shoulderYs.map((values) => values[1])).size).toBe(1)
       for (const path of fanPaths) {
         expect(path.d.endsWith(`${graphLaneX(orderedShared.lane)} ${path.endY}`)).toBe(true)
       }
@@ -971,7 +970,7 @@ it('keeps nine same-parent paths distinct and brings every lane into the commit 
   }
 })
 
-it('keeps dense fan-in curves aligned without widening the graph', () => {
+it('keeps dense fan-in shoulders aligned without widening the graph', () => {
   for (const laneCount of [3, 9, 18]) {
     const commits = [
       ...Array.from({ length: laneCount }, (_, index) => commit(`tip-${index}`, ['shared'])),
@@ -989,13 +988,12 @@ it('keeps dense fan-in curves aligned without widening the graph', () => {
             (path) => path.id.startsWith('incoming:shared:') && path.startLane !== shared.lane,
           )
           .sort((left, right) => left.startLane - right.startLane)
-        const controlYs = incomingPaths.map(graphCurveControlYsForTest)
-        const sharedBendYs = controlYs.map((values) => values[0])
-        const arrivalYs = controlYs.map((values) => values[1])
+        const shoulderYs = incomingPaths.map(graphFanShoulderYsForTest)
 
         expect(incomingPaths).toHaveLength(laneCount - 1)
-        expect(new Set(sharedBendYs).size).toBe(1)
-        expect(new Set(arrivalYs).size).toBe(1)
+        expect(shoulderYs.every((values) => values.length === 2)).toBe(true)
+        expect(new Set(shoulderYs.map((values) => values[0])).size).toBe(1)
+        expect(new Set(shoulderYs.map((values) => values[1])).size).toBe(1)
         expect(
           incomingPaths.every((path) => path.d.endsWith(`${graphLaneX(shared.lane)} ${path.endY}`)),
         ).toBe(true)

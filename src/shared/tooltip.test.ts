@@ -185,6 +185,28 @@ it('keeps the next control independent of the previous hint and cleans up a remo
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it('repositions an unchanged tooltip after its target moves', async () => {
+  document.body.innerHTML =
+    '<button aria-label="Graph icon" data-tip="Graph action"><svg></svg></button>'
+  const button = document.querySelector<HTMLButtonElement>('button')!
+  let rect = { left: 40, right: 60, top: 16, bottom: 36, width: 20, height: 20 }
+  vi.spyOn(button, 'getBoundingClientRect').mockImplementation(() => rect as DOMRect)
+  boot()
+  button.dispatchEvent(new Event('pointerover', { bubbles: true }))
+  vi.advanceTimersByTime(400)
+  const bubble = document.querySelector<HTMLElement>('[role="tooltip"]')!
+  expect(bubble.textContent).toBe('Graph action')
+  expect(bubble.style.left).toBe('40px')
+  expect(bubble.style.top).toBe('40px')
+
+  rect = { left: 140, right: 160, top: 100, bottom: 120, width: 20, height: 20 }
+  button.setAttribute('aria-label', 'Renamed graph icon')
+  await Promise.resolve()
+  expect(bubble.textContent).toBe('Graph action')
+  expect(bubble.style.left).toBe('140px')
+  expect(bubble.style.top).toBe('124px')
+})
+
 it('leaves empty and absent titles distinct after Escape and blur', async () => {
   document.body.innerHTML =
     '<button title="" data-tip="A">Date</button><button aria-label="B"><svg></svg></button>'

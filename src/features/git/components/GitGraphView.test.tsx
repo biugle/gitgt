@@ -628,7 +628,19 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     await locateHeadAfter(manualClearCalls)
     expect(searchInput.value).toBe('')
 
+    const filteredSearchCalls = vi.mocked(api.gitGraphLocate).mock.calls.length
     await setSearchValue('filtered-only')
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(
+          vi
+            .mocked(api.gitGraphLocate)
+            .mock.calls.slice(filteredSearchCalls)
+            .some(([, , query]) => query.search === 'filtered-only'),
+        ).toBe(true),
+      ),
+    )
+    await act(async () => vi.waitFor(() => expect(filteredLoading()).toBeNull()))
     await act(async () =>
       vi.waitFor(() =>
         expect(host.querySelectorAll('[role="row"][aria-selected]')).not.toHaveLength(0),
@@ -639,9 +651,10 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
       (row) => row.textContent?.includes('commit-3'),
     )!
     expect(resultRow).toBeTruthy()
+    const resultLocateCalls = vi.mocked(api.gitGraphLocate).mock.calls.length
     await act(async () => resultRow.click())
     expect(searchInput.value).toBe('filtered-only')
-    const resultLocateCalls = vi.mocked(api.gitGraphLocate).mock.calls.length
+    expect(vi.mocked(api.gitGraphLocate).mock.calls).toHaveLength(resultLocateCalls)
     await act(async () => resultRow.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
     await act(async () =>
       vi.waitFor(() =>
@@ -2502,7 +2515,8 @@ it('locates resident commits during a pending page read and restores a deep tab 
   const renderer = createRoot(host)
   try {
     await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
-    await act(async () => vi.waitFor(() => expect(host.textContent).toContain('resident-0')))
+    await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)))
+    expect(host.textContent).toContain('resident-0')
     await act(async () =>
       [...host.querySelectorAll<HTMLButtonElement>('button')]
         .find((button) => button.textContent === 'Load more')!

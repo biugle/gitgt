@@ -175,6 +175,24 @@ function graphSweep(row: GraphLayoutRow, next: GraphLayoutRow | undefined) {
   return sweep.size >= 2 ? sweep : undefined
 }
 
+function graphHasCompactionContinuation(
+  row: GraphLayoutRow | undefined,
+  next: GraphLayoutRow | undefined,
+) {
+  if (!row || !next) return false
+  const moving = new Map<number, GraphEdge>()
+  for (const edge of row.edges) {
+    if (edge.fromNode || edge.from <= edge.to || edge.working) continue
+    moving.set(edge.to, edge)
+  }
+  if (!moving.size) return false
+  return [...next.edges, ...next.incomingEdges].some((edge) => {
+    if (edge.fromNode || edge.working || edge.from <= edge.to) return false
+    const previous = moving.get(edge.from)
+    return previous?.colorLane === edge.colorLane
+  })
+}
+
 // A transfer uses only its own row and at most the next half-row.
 // Only the paint cut moves; lanes stay logical row
 // coordinates so paging, joins, overlays and hit testing use the same layout.
@@ -213,6 +231,117 @@ function graphBundleRadius(height: number, lanes: number) {
   const reach = 1.5 // lane pitches
   const fit = (height * reach) / (lanes + 2 * reach)
   return Math.round(Math.min(graphFilletRadius(height), Math.max(0.75, fit)) * 1000) / 1000
+}
+
+function graphIncomingCorridorsStayOrdered(row: GraphLayoutRow, throughEdges: GraphEdge[]) {
+  const incoming = row.incomingEdges
+  if (!incoming.length || !throughEdges.length) return true
+
+  let minIncomingFrom = Infinity
+  let maxIncomingFrom = -Infinity
+  let minIncomingTo = Infinity
+  let maxIncomingTo = -Infinity
+  for (const edge of incoming) {
+    minIncomingFrom = Math.min(minIncomingFrom, edge.from)
+    maxIncomingFrom = Math.max(maxIncomingFrom, edge.from)
+    minIncomingTo = Math.min(minIncomingTo, edge.to)
+    maxIncomingTo = Math.max(maxIncomingTo, edge.to)
+  }
+
+  // Every through lane must stay on the same side of the entire incoming
+  // bundle at both its source boundary and its row-center crossing.
+  for (const edge of throughEdges) {
+    const startSide = edge.from < minIncomingFrom ? -1 : edge.from > maxIncomingFrom ? 1 : 0
+    if (!startSide) return false
+    const center = (edge.from + edge.to) / 2
+    const centerSide = center < minIncomingTo ? -1 : center > maxIncomingTo ? 1 : 0
+    if (centerSide !== startSide) return false
+  }
+  return true
+}
+
+function graphUnobstructedFanRadius(row: GraphLayoutRow, height: number, startSpeeds: number[]) {
+  const radius = graphFanRadius(row, height, startSpeeds)
+  if (!radius) return
+
+  // Share the bounded corridor-order check used by compaction; ambiguous
+  // lane order keeps the established curve for the whole fan.
+  if (
+    !graphIncomingCorridorsStayOrdered(
+      row,
+      row.edges.filter((edge) => !edge.fromNode),
+    )
+  )
+    return
+
+  return Math.min(radius, GRAPH_PREFERRED_STRAIGHTENING_RADIUS)
+}
+
+function graphFanRadius(row: GraphLayoutRow, height: number, startSpeeds: number[]) {
+  const incoming = row.incomingEdges
+  if (
+    row.nodeOmitted ||
+    incoming.length < 2 ||
+    incoming.some((edge) => edge.to !== row.lane || !edge.toNode) ||
+    startSpeeds.length !== incoming.length ||
+    new Set(incoming.map((edge) => edge.from)).size !== incoming.length
+  )
+    return
+
+  const startSpeed = startSpeeds[0]
+  if (startSpeeds.some((speed) => Math.abs(speed - startSpeed) > 1e-9)) return
+
+  const span = Math.max(...incoming.map((edge) => Math.abs(edge.from - edge.to)))
+  if (!span || height <= 0) return
+  const radius = graphBundleRadius(height, span)
+  if (!radius || height - 2 * radius <= 0) return
+
+  // A shared entry slope and controls inside each source/target interval keep
+  // the straight spans ordered and tangent to any preceding row segment.
+  const handle = Math.round(radius * 1000)
+  for (const edge of incoming) {
+    const startX = graphLaneX(edge.from)
+    const endX = graphLaneX(edge.to)
+    const firstControlX = (startX * 1000 - Math.round(handle * startSpeed)) / 1000
+    if (firstControlX < Math.min(startX, endX) || firstControlX > Math.max(startX, endX)) return
+  }
+  return radius
+}
+
+function graphIsolatedCompactionRadius(row: GraphLayoutRow, edges: GraphEdge[], rowHeight: number) {
+  const tracks = edges.filter((edge) => !edge.fromNode)
+  const moving = tracks.filter((edge) => edge.from !== edge.to)
+  if (
+    moving.length < 2 ||
+    moving.some((edge) => edge.working || edge.to > edge.from) ||
+    row.edges.some((edge) => edge.fromNode && edge.to !== row.lane)
+  )
+    return
+
+  const shift = moving[0].from - moving[0].to
+  if (shift < 1 || moving.some((edge) => edge.from - edge.to !== shift)) return
+
+  // Incoming duplicate-SHA paths approach the node through the upper half of
+  // this row. Retain curves where a through track crosses or touches them.
+  if (!graphIncomingCorridorsStayOrdered(row, tracks)) return
+
+  const ordered = [...tracks].sort((a, b) => a.from - b.from)
+  for (const [index, edge] of ordered.entries()) {
+    if (
+      (index > 0 && (ordered[index - 1].from >= edge.from || ordered[index - 1].to >= edge.to)) ||
+      (!row.nodeOmitted && (edge.from - row.lane) * (edge.to - row.lane) < 0)
+    )
+      return
+  }
+
+  const span = Math.max(...moving.map((edge) => edge.from - edge.to))
+  const radius = graphBundleRadius(rowHeight, span)
+  const straightHeight = rowHeight - 2 * radius
+  if (straightHeight <= 0) return
+  // Keep at least 2 px of normal centerline spacing, including serialization rounding.
+  const normalGap = GRAPH_LANE_WIDTH / Math.hypot(1, (span * GRAPH_LANE_WIDTH) / straightHeight)
+  if (normalGap <= 2.01) return
+  return Math.min(radius, GRAPH_PREFERRED_STRAIGHTENING_RADIUS)
 }
 
 function graphMixedRadius(row: GraphLayoutRow, rowHeight: number) {
@@ -389,6 +518,349 @@ function graphTransitionPath(
   return `M ${startX} ${startY} C ${firstControlX} ${firstControlY} ${secondControlX} ${secondControlY} ${endX} ${endY}`
 }
 
+type GraphTransitionSpec = {
+  from: number
+  to: number
+  startY: number
+  endY: number
+  ratio: number
+  startSpeed: number
+  endSpeed: number
+  radius?: number
+}
+
+type GraphStraighteningCandidate = {
+  routeIndex: number
+  radius: number
+  bundleKey?: string
+  avoidNode?: true
+  rejectSharedStart?: true
+}
+
+// Prefer a near-linear shoulder; clearance checks can still select a wider
+// shared radius when a row needs extra room around neighboring paths.
+const GRAPH_PREFERRED_STRAIGHTENING_RADIUS = 0.5
+
+function graphStraighteningRadiusChoices(maxRadius: number) {
+  const max = Math.round(maxRadius * 1000) / 1000
+  const min = Math.min(GRAPH_PREFERRED_STRAIGHTENING_RADIUS, max)
+  const middle = Math.round(((min + max) / 2) * 1000) / 1000
+  return [...new Set([min, middle, max])]
+}
+
+type GraphPoint = { x: number; y: number }
+type GraphTransitionTrace = { minY: number; maxY: number; step: number; x: number[] }
+
+const graphTransitionTraceCache = new WeakMap<GraphTransitionSpec, GraphTransitionTrace>()
+
+function graphPointOnQuadraticAtY(
+  start: GraphPoint,
+  control: GraphPoint,
+  end: GraphPoint,
+  y: number,
+) {
+  const direction = Math.sign(end.y - start.y)
+  let low = 0
+  let high = 1
+  for (let iteration = 0; iteration < 16; iteration++) {
+    const t = (low + high) / 2
+    const inverse = 1 - t
+    const pointY = inverse * inverse * start.y + 2 * inverse * t * control.y + t * t * end.y
+    if (direction * (pointY - y) < 0) low = t
+    else high = t
+  }
+  const t = (low + high) / 2
+  const inverse = 1 - t
+  return inverse * inverse * start.x + 2 * inverse * t * control.x + t * t * end.x
+}
+
+function graphPointOnCubicAtY(
+  start: GraphPoint,
+  first: GraphPoint,
+  second: GraphPoint,
+  end: GraphPoint,
+  y: number,
+) {
+  const direction = Math.sign(end.y - start.y)
+  let low = 0
+  let high = 1
+  for (let iteration = 0; iteration < 16; iteration++) {
+    const t = (low + high) / 2
+    const inverse = 1 - t
+    const pointY =
+      inverse ** 3 * start.y +
+      3 * inverse * inverse * t * first.y +
+      3 * inverse * t * t * second.y +
+      t ** 3 * end.y
+    if (direction * (pointY - y) < 0) low = t
+    else high = t
+  }
+  const t = (low + high) / 2
+  const inverse = 1 - t
+  return (
+    inverse ** 3 * start.x +
+    3 * inverse * inverse * t * first.x +
+    3 * inverse * t * t * second.x +
+    t ** 3 * end.x
+  )
+}
+
+/** Evaluate the same monotone line, quadratic or cubic profile used by graphTransitionPath. */
+function graphTransitionXAtY(route: GraphTransitionSpec, y: number) {
+  const startX = graphLaneX(route.from)
+  const endX = graphLaneX(route.to)
+  const height = Math.abs(route.endY - route.startY)
+  if (route.from === route.to || !height) {
+    if (route.endY === route.startY) return startX + (endX - startX) * 0.5
+    return startX + ((endX - startX) * (y - route.startY)) / (route.endY - route.startY)
+  }
+
+  const sign = route.startY < route.endY ? 1 : -1
+  if (route.radius && Math.abs(startX - endX - route.startSpeed * height) < 1e-9) {
+    return startX + ((endX - startX) * (y - route.startY)) / (route.endY - route.startY)
+  }
+
+  if (route.radius) {
+    const handle = Math.round(route.radius * 1000)
+    const firstControlX = (startX * 1000 - Math.round(handle * route.startSpeed)) / 1000
+    const secondControlX = (endX * 1000 + Math.round(handle * route.endSpeed)) / 1000
+    const firstControlY = (route.startY * 1000 + sign * handle) / 1000
+    const secondControlY = (route.endY * 1000 - sign * handle) / 1000
+    const offset = Math.round(
+      ((secondControlX - firstControlX) * handle) / (height - 2 * route.radius),
+    )
+    const firstEnd = {
+      x: (Math.round(firstControlX * 1000) + offset) / 1000,
+      y: (route.startY * 1000 + sign * 2 * handle) / 1000,
+    }
+    const secondStart = {
+      x: (Math.round(secondControlX * 1000) - offset) / 1000,
+      y: (route.endY * 1000 - sign * 2 * handle) / 1000,
+    }
+    const control = { x: firstControlX, y: firstControlY }
+    const secondControl = { x: secondControlX, y: secondControlY }
+    const progress = sign * (y - route.startY)
+    if (progress <= 2 * route.radius) {
+      return graphPointOnQuadraticAtY({ x: startX, y: route.startY }, control, firstEnd, y)
+    }
+    if (progress <= height - 2 * route.radius) {
+      return (
+        firstEnd.x +
+        ((secondStart.x - firstEnd.x) * (y - firstEnd.y)) / (secondStart.y - firstEnd.y)
+      )
+    }
+    return graphPointOnQuadraticAtY(secondStart, secondControl, { x: endX, y: route.endY }, y)
+  }
+
+  const handle = Math.round(height * route.ratio * 1000)
+  const first = {
+    x: (startX * 1000 - Math.round(handle * route.startSpeed)) / 1000,
+    y: (route.startY * 1000 + sign * handle) / 1000,
+  }
+  const second = {
+    x: (endX * 1000 + Math.round(handle * route.endSpeed)) / 1000,
+    y: (route.endY * 1000 - sign * handle) / 1000,
+  }
+  return graphPointOnCubicAtY(
+    { x: startX, y: route.startY },
+    first,
+    second,
+    { x: endX, y: route.endY },
+    y,
+  )
+}
+
+function graphTransitionTrace(route: GraphTransitionSpec) {
+  const cached = graphTransitionTraceCache.get(route)
+  if (cached) return cached
+
+  const minY = Math.min(route.startY, route.endY)
+  const maxY = Math.max(route.startY, route.endY)
+  const step = (maxY - minY) / 32
+  const trace = {
+    minY,
+    maxY,
+    step,
+    x: Array.from({ length: 33 }, (_, index) => graphTransitionXAtY(route, minY + step * index)),
+  }
+  graphTransitionTraceCache.set(route, trace)
+  return trace
+}
+
+function graphTransitionTraceXAtY(route: GraphTransitionSpec, y: number) {
+  const trace = graphTransitionTrace(route)
+  if (!trace.step) return trace.x[0]
+  const position = Math.max(0, Math.min(32, (y - trace.minY) / trace.step))
+  const lower = Math.floor(position)
+  const upper = Math.min(32, lower + 1)
+  const mix = position - lower
+  return trace.x[lower] + (trace.x[upper] - trace.x[lower]) * mix
+}
+
+function graphTransitionProfilesHaveClearance(
+  a: GraphTransitionSpec,
+  b: GraphTransitionSpec,
+  allowRequiredCrossing = false,
+) {
+  const aStartX = graphLaneX(a.from)
+  const aEndX = graphLaneX(a.to)
+  const bStartX = graphLaneX(b.from)
+  const bEndX = graphLaneX(b.to)
+  const sharesStart = a.startY === b.startY && Math.abs(aStartX - bStartX) < 1e-6
+  const sharesEnd = a.endY === b.endY && Math.abs(aEndX - bEndX) < 1e-6
+  if (sharesStart && sharesEnd) return false
+
+  const low = Math.max(Math.min(a.startY, a.endY), Math.min(b.startY, b.endY))
+  const high = Math.min(Math.max(a.startY, a.endY), Math.max(b.startY, b.endY))
+  if (high - low <= 1e-6) return true
+
+  const samples = 32
+  const ys = Array.from(
+    { length: samples + 1 },
+    (_, index) => low + ((high - low) * index) / samples,
+  )
+  const differences = ys.map((y) => graphTransitionXAtY(a, y) - graphTransitionXAtY(b, y))
+  const requiredCrossing = allowRequiredCrossing && differences[0] * differences[samples] < 0
+  let previousSide = 0
+  let previousIndex = -1
+  let crossings = 0
+  let crossingY = 0
+  for (let index = 0; index <= samples; index++) {
+    const y = ys[index]
+    const difference = differences[index]
+    const atSharedEndpoint =
+      (sharesStart && Math.abs(y - a.startY) < 1e-6) || (sharesEnd && Math.abs(y - a.endY) < 1e-6)
+    if (Math.abs(difference) < 1e-3) {
+      if (atSharedEndpoint) continue
+      if (!requiredCrossing) return false
+      continue
+    }
+
+    const side = Math.sign(difference)
+    if (previousSide && side !== previousSide) {
+      crossings++
+      crossingY = (ys[previousIndex] + y) / 2
+      if (!requiredCrossing || crossings > 1) return false
+    }
+    previousSide = side
+    previousIndex = index
+  }
+
+  if (requiredCrossing) {
+    if (crossings !== 1) return false
+    const delta = Math.max(0.05, Math.min((high - low) / samples / 2, (high - low) / 4))
+    const before = Math.max(low, crossingY - delta)
+    const after = Math.min(high, crossingY + delta)
+    if (after <= before) return false
+    const aSlope =
+      (graphTransitionXAtY(a, after) - graphTransitionXAtY(a, before)) / (after - before)
+    const bSlope =
+      (graphTransitionXAtY(b, after) - graphTransitionXAtY(b, before)) / (after - before)
+    if (Math.abs(Math.atan(aSlope) - Math.atan(bSlope)) < 0.12) return false
+  }
+
+  const nearCrossingWindow = ((high - low) / samples) * 1.5
+  for (let index = 0; index <= samples; index++) {
+    const y = ys[index]
+    const difference = differences[index]
+    const atSharedEndpoint =
+      (sharesStart && Math.abs(y - a.startY) < 1e-6) || (sharesEnd && Math.abs(y - a.endY) < 1e-6)
+    if (Math.abs(difference) < 1e-3) {
+      if (atSharedEndpoint) continue
+      if (requiredCrossing && Math.abs(y - crossingY) <= nearCrossingWindow) continue
+      return false
+    }
+
+    if (!sharesStart && !sharesEnd) {
+      const aStep = graphTransitionTrace(a).step
+      const bStep = graphTransitionTrace(b).step
+      const delta = Math.min(aStep, bStep) / 2
+      const aLow = Math.max(Math.min(a.startY, a.endY), y - delta)
+      const aHigh = Math.min(Math.max(a.startY, a.endY), y + delta)
+      const bLow = Math.max(Math.min(b.startY, b.endY), y - delta)
+      const bHigh = Math.min(Math.max(b.startY, b.endY), y + delta)
+      const aSlope =
+        aHigh > aLow
+          ? (graphTransitionTraceXAtY(a, aHigh) - graphTransitionTraceXAtY(a, aLow)) /
+            (aHigh - aLow)
+          : 0
+      const bSlope =
+        bHigh > bLow
+          ? (graphTransitionTraceXAtY(b, bHigh) - graphTransitionTraceXAtY(b, bLow)) /
+            (bHigh - bLow)
+          : 0
+      const parallel = Math.abs(Math.atan(aSlope) - Math.atan(bSlope)) < 0.01
+      const centerlineGap = parallel
+        ? Math.abs(difference) / Math.hypot(1, Math.max(Math.abs(aSlope), Math.abs(bSlope)))
+        : Math.abs(difference)
+      const nearRequiredCrossing = requiredCrossing && Math.abs(y - crossingY) <= nearCrossingWindow
+      if (centerlineGap <= 2.01 && !nearRequiredCrossing) return false
+    }
+  }
+  return true
+}
+
+function graphSelectStraighteningCandidates(
+  routes: GraphTransitionSpec[],
+  candidates: GraphStraighteningCandidate[],
+  nodeLane: number,
+  nodeY: number,
+) {
+  const selected = routes.slice()
+  const radii = new Map<number, number>()
+  const groups: GraphStraighteningCandidate[][] = []
+  const bundled = new Map<string, GraphStraighteningCandidate[]>()
+  for (const candidate of candidates) {
+    if (!candidate.bundleKey) {
+      groups.push([candidate])
+      continue
+    }
+    const group = bundled.get(candidate.bundleKey)
+    if (group) group.push(candidate)
+    else {
+      const next = [candidate]
+      bundled.set(candidate.bundleKey, next)
+      groups.push(next)
+    }
+  }
+
+  for (const group of groups) {
+    const maxRadius = Math.min(...group.map((candidate) => candidate.radius))
+    for (const radius of graphStraighteningRadiusChoices(maxRadius)) {
+      const proposed = selected.slice()
+      for (const { routeIndex } of group) proposed[routeIndex] = { ...routes[routeIndex], radius }
+
+      const clear = group.every(({ routeIndex, avoidNode, rejectSharedStart }) => {
+        const route = proposed[routeIndex]
+        if (avoidNode && Math.abs(graphTransitionXAtY(route, nodeY) - graphLaneX(nodeLane)) <= 5.76)
+          return false
+        if (
+          rejectSharedStart &&
+          proposed.some(
+            (obstacle, index) =>
+              index !== routeIndex &&
+              route.startY === obstacle.startY &&
+              graphLaneX(route.from) === graphLaneX(obstacle.from),
+          )
+        )
+          return false
+        return proposed.every(
+          (obstacle, index) =>
+            index === routeIndex || graphTransitionProfilesHaveClearance(route, obstacle, true),
+        )
+      })
+      if (!clear) continue
+
+      for (const { routeIndex } of group) {
+        selected[routeIndex] = proposed[routeIndex]
+        radii.set(routeIndex, radius)
+      }
+      break
+    }
+  }
+  return radii
+}
+
 /** Draws each row's active lanes and node connectors in one graph coordinate space. */
 export function graphRowPaths(
   rows: GraphLayoutRow[],
@@ -488,6 +960,143 @@ export function graphRowPathsByRow(
 
     const parentEdges = row.edges.filter((item) => item.fromNode)
     const departureRatio = graphBendRatio(parentEdges, rowHeight / 2)
+    const throughEdges = row.edges.filter((item) => !item.fromNode)
+    const compactionRatio = graphBendRatio(throughEdges, rowHeight)
+    const isolatedCompactionEligible = Boolean(
+      !radius &&
+      !departure &&
+      !entry &&
+      rows[rowIndex + step] &&
+      rows[rowIndex - step] &&
+      !sweeps[rowIndex] &&
+      !sweeps[rowIndex - step] &&
+      !graphHasCompactionContinuation(row, rows[rowIndex + step]) &&
+      !graphHasCompactionContinuation(rows[rowIndex - step], row),
+    )
+    const isolatedCompactionRadius = isolatedCompactionEligible
+      ? graphIsolatedCompactionRadius(row, throughEdges, rowHeight)
+      : undefined
+    const arrivalSpeeds = row.incomingEdges.map((edge) => speed(rowIndex - step, edge.from))
+    const arrivalRadius =
+      !radius && !departure && !entry && rows[rowIndex - step]
+        ? graphUnobstructedFanRadius(row, rowHeight / 2, arrivalSpeeds)
+        : undefined
+    const arrivalRatio = graphBendRatio(row.incomingEdges, rowHeight / 2)
+
+    // Keep the all-or-nothing checks as fast paths, then try each otherwise
+    // blocked route against its actual neighboring curves. Dense rows often
+    // contain a clear outside channel beside an interleaved merge corridor.
+    const transitionProfiles: GraphTransitionSpec[] = []
+    const parentRouteIndices: number[] = []
+    const throughRouteIndices: (number | undefined)[] = []
+    const incomingRouteIndices: (number | undefined)[] = []
+    for (const edge of parentEdges) {
+      parentRouteIndices.push(transitionProfiles.length)
+      transitionProfiles.push({
+        from: edge.from,
+        to: edge.to,
+        startY: centerY,
+        endY: exitY,
+        ratio: departureRatio,
+        startSpeed: 0,
+        endSpeed: 0,
+        radius,
+      })
+    }
+    for (const edge of throughEdges) {
+      if (!departure && !entry) {
+        throughRouteIndices.push(transitionProfiles.length)
+        transitionProfiles.push({
+          from: edge.from,
+          to: edge.to,
+          startY: ascending ? bottomY : topY,
+          endY: ascending ? topY : bottomY,
+          ratio: compactionRatio,
+          startSpeed: speed(rowIndex - step, edge.from),
+          endSpeed: speed(rowIndex, edge.to),
+          radius: radius ?? isolatedCompactionRadius,
+        })
+      } else throughRouteIndices.push(undefined)
+    }
+    if (row.incoming) {
+      transitionProfiles.push({
+        from: row.lane,
+        to: row.lane,
+        startY: entryY,
+        endY: centerY,
+        ratio: GRAPH_CURVE_CONTROL_RATIO,
+        startSpeed: 0,
+        endSpeed: 0,
+      })
+    }
+    for (const [edgeIndex, edge] of row.incomingEdges.entries()) {
+      if (!entry && !departure) {
+        incomingRouteIndices.push(transitionProfiles.length)
+        transitionProfiles.push({
+          from: edge.from,
+          to: edge.to,
+          startY: entryY,
+          endY: centerY,
+          ratio: arrivalRatio,
+          startSpeed: arrivalSpeeds[edgeIndex],
+          endSpeed: 0,
+          radius: radius ?? arrivalRadius,
+        })
+      } else incomingRouteIndices.push(undefined)
+    }
+
+    const straighteningCandidates: GraphStraighteningCandidate[] = []
+    if (!row.nodeOmitted && !radius && !departure && !entry) {
+      if (!arrivalRadius && rows[rowIndex - step]) {
+        const fanRadius = graphFanRadius(row, rowHeight / 2, arrivalSpeeds)
+        if (fanRadius) {
+          for (const routeIndex of incomingRouteIndices) {
+            if (routeIndex !== undefined)
+              straighteningCandidates.push({
+                routeIndex,
+                radius: fanRadius,
+                bundleKey: 'incoming-fan',
+              })
+          }
+        }
+      }
+
+      if (isolatedCompactionEligible && !isolatedCompactionRadius) {
+        const moving = throughEdges
+          .map((edge, edgeIndex) => ({ edge, routeIndex: throughRouteIndices[edgeIndex] }))
+          .filter(
+            ({ edge, routeIndex }) =>
+              routeIndex !== undefined &&
+              edge.from !== edge.to &&
+              !edge.working &&
+              edge.from > row.lane &&
+              edge.to > row.lane &&
+              edge.to < edge.from &&
+              !row.edges.some((item) => item.fromNode && item.to !== row.lane),
+          )
+        const span = Math.max(0, ...moving.map(({ edge }) => edge.from - edge.to))
+        const compactionRadius = span ? graphBundleRadius(rowHeight, span) : undefined
+        if (compactionRadius) {
+          for (const { edge, routeIndex } of moving) {
+            if (routeIndex !== undefined)
+              straighteningCandidates.push({
+                routeIndex,
+                radius: compactionRadius,
+                bundleKey: `through:${edge.from - edge.to}`,
+                avoidNode: true,
+                rejectSharedStart: true,
+              })
+          }
+        }
+      }
+    }
+    const straightenedRadii = graphSelectStraighteningCandidates(
+      transitionProfiles,
+      straighteningCandidates,
+      row.lane,
+      centerY,
+    )
+
     for (const [parentIndex, edge] of parentEdges.entries()) {
       paths.push({
         id: `edge:${row.commit.sha}:${parentIndex}`,
@@ -505,9 +1114,6 @@ export function graphRowPathsByRow(
         toSha: edge.toSha ?? row.commit.parents[parentIndex],
       })
     }
-
-    const throughEdges = row.edges.filter((item) => !item.fromNode)
-    const compactionRatio = graphBendRatio(throughEdges, rowHeight)
     for (const [edgeIndex, edge] of throughEdges.entries()) {
       const target = departure?.targets.get(edge.from)
       const origin = entry?.origins?.get(edge.from)
@@ -548,7 +1154,9 @@ export function graphRowPathsByRow(
                     compactionRatio,
                     speed(rowIndex - step, edge.from),
                     speed(rowIndex, edge.to),
-                    radius,
+                    radius ??
+                      isolatedCompactionRadius ??
+                      straightenedRadii.get(throughRouteIndices[edgeIndex] ?? -1),
                   ),
           minY: Math.min(startY, endY),
           maxY: Math.max(startY, endY),
@@ -583,8 +1191,7 @@ export function graphRowPathsByRow(
       )
     }
 
-    const arrivalRatio = graphBendRatio(row.incomingEdges, rowHeight / 2)
-    for (const edge of row.incomingEdges) {
+    for (const [edgeIndex, edge] of row.incomingEdges.entries()) {
       const origin = entry?.origins?.get(edge.from)
       pushGraphPathAndOverlays(
         paths,
@@ -619,9 +1226,11 @@ export function graphRowPathsByRow(
                     entryY,
                     centerY,
                     arrivalRatio,
-                    speed(rowIndex - step, edge.from),
+                    arrivalSpeeds[edgeIndex],
                     0,
-                    radius,
+                    radius ??
+                      arrivalRadius ??
+                      straightenedRadii.get(incomingRouteIndices[edgeIndex] ?? -1),
                   ),
           minY: Math.min(entryY, centerY),
           maxY: Math.max(entryY, centerY),
