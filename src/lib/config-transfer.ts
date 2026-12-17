@@ -7,9 +7,29 @@ import { normalizePreferences, type Preferences } from './settings'
 import { readLimitedJson } from '../shared/http'
 import { normalizeWorkspace, WORKSPACE_LIMITS } from './workspace'
 import actionDefaults from '../features/git/lib/gitActionDefaults.json'
+import type { GitActionTitleColor } from '../features/git/lib/ipc'
 
-export type PortableAction = { id: string; name: string; command: string }
-export type PortableActions = { platform: string; actions: PortableAction[] }
+export type PortableAction = {
+  id: string
+  name: string
+  command: string
+  titleColor?: GitActionTitleColor
+}
+export type PortableActions = { platform: string; actions: PortableAction[]; showOutput?: boolean }
+export type PortableActionEnvironmentVariable = { name: string; value: string }
+export type PortableActionEnvironmentProject = {
+  projectKey: string
+  variables: PortableActionEnvironmentVariable[]
+}
+export type PortableActionEnvironments = {
+  global: PortableActionEnvironmentVariable[]
+  projects: PortableActionEnvironmentProject[]
+}
+export type PortableActionEnvironmentProjectRevision = { projectKey: string; revision: string }
+export type PortableActionEnvironmentRevisions = {
+  globalRevision: string
+  projects: PortableActionEnvironmentProjectRevision[]
+}
 // Local repositories, filesystem choices and credentials never travel with a preference export.
 const localFields = new Set([
   'workspace',
@@ -80,17 +100,19 @@ export function mergeImportedPreferences(document: unknown, current: Preferences
   if (!next.configBackupFolder) next.configBackupEnabled = false
   // Validate the complete document even when no actions are installed on this system.
   importActions(document)
+  importActionEnvironments(document)
   return { ...next, schemaVersion: Math.max(next.schemaVersion, imported.schemaVersion) }
 }
 export function importActions(value: unknown): PortableActions | undefined {
   if (!value || typeof value !== 'object' || !('actions' in value)) return undefined
   const raw = (value as { actions: unknown }).actions
   if (!raw || typeof raw !== 'object') throw new Error('Invalid Actions')
-  const { platform, actions } = raw as PortableActions
+  const { platform, actions, showOutput } = raw as PortableActions
   if (
     typeof platform !== 'string' ||
     !['macos', 'windows', 'linux'].includes(platform) ||
-    !Array.isArray(actions)
+    !Array.isArray(actions) ||
+    (showOutput !== undefined && typeof showOutput !== 'boolean')
   )
     throw new Error('Invalid Actions platform')
   const limits = actionDefaults.limits,
@@ -108,12 +130,81 @@ export function importActions(value: unknown): PortableActions | undefined {
       typeof action.command !== 'string' ||
       !action.command.trim() ||
       action.command.includes('\0') ||
-      new TextEncoder().encode(action.command).length > limits.commandBytes
+      new TextEncoder().encode(action.command).length > limits.commandBytes ||
+      (action.titleColor !== undefined &&
+        !['default', 'accent', 'success', 'warning', 'danger'].includes(action.titleColor))
     )
       throw new Error('Invalid Action')
     ids.add(action.id)
   }
-  return { platform, actions: actions.map(({ id, name, command }) => ({ id, name, command })) }
+  return {
+    platform,
+    actions: actions.map(({ id, name, command, titleColor }) => ({
+      id,
+      name,
+      command,
+      ...(titleColor ? { titleColor } : {}),
+    })),
+    ...(showOutput !== undefined ? { showOutput } : {}),
+  }
+}
+
+function importEnvironmentVariables(value: unknown): PortableActionEnvironmentVariable[] {
+  if (!Array.isArray(value) || value.length > actionDefaults.limits.environmentVariables)
+    throw new Error('Invalid Action environment variables')
+  const names = new Set<string>()
+  return value.map((item) => {
+    if (
+      !item ||
+      typeof item !== 'object' ||
+      typeof item.name !== 'string' ||
+      !/^[A-Za-z_][A-Za-z0-9_]*$/.test(item.name) ||
+      new TextEncoder().encode(item.name).length > actionDefaults.limits.environmentNameBytes ||
+      typeof item.value !== 'string' ||
+      new TextEncoder().encode(item.value).length > actionDefaults.limits.environmentValueBytes ||
+      item.value.includes('\0') ||
+      item.name.toLowerCase() === 'gitgt_task_script' ||
+      names.has(item.name.toLowerCase())
+    )
+      throw new Error('Invalid Action environment variable')
+    names.add(item.name.toLowerCase())
+    return { name: item.name, value: item.value }
+  })
+}
+export function importActionEnvironments(value: unknown): PortableActionEnvironments | undefined {
+  if (!value || typeof value !== 'object' || !('actionEnvironments' in value)) return undefined
+  const raw = (value as { actionEnvironments: unknown }).actionEnvironments
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    throw new Error('Invalid Action environment settings')
+  const source = raw as { global?: unknown; projects?: unknown }
+  if (
+    !Array.isArray(source.projects) ||
+    source.projects.length > actionDefaults.limits.environmentProjects
+  )
+    throw new Error('Too many project Action environment settings')
+  const global = importEnvironmentVariables(source.global)
+  const keys = new Set<string>()
+  const projects = source.projects.map((item) => {
+    if (
+      !item ||
+      typeof item !== 'object' ||
+      typeof item.projectKey !== 'string' ||
+      !/^(?:name-)?[a-f0-9]{64}$/.test(item.projectKey) ||
+      keys.has(item.projectKey)
+    )
+      throw new Error('Invalid project Action environment settings')
+    keys.add(item.projectKey)
+    const variables = importEnvironmentVariables(item.variables)
+    for (const variable of variables) {
+      const globalMatch = global.find(
+        (candidate) => candidate.name.toLowerCase() === variable.name.toLowerCase(),
+      )
+      if (globalMatch && globalMatch.name !== variable.name)
+        throw new Error('Action environment names must match across scopes')
+    }
+    return { projectKey: item.projectKey, variables }
+  })
+  return { global, projects }
 }
 
 const FORMAT = 'gitgt.preferences'
@@ -122,8 +213,9 @@ export function exportDocument(
   preferences: Preferences,
   gitPreferences?: Record<string, string>,
   actions?: PortableActions,
+  actionEnvironments?: PortableActionEnvironments,
 ): Record<string, unknown> {
-  return {
+  const document = {
     format: FORMAT,
     product: productIdentifier,
     exportedAt: new Date().toISOString(),
@@ -131,7 +223,13 @@ export function exportDocument(
     groups: normalizeWorkspace(preferences.workspace).groups,
     ...(gitPreferences ? { gitPreferences: importGitPreferences({ gitPreferences }) } : {}),
     ...(actions ? { actions: importActions({ actions }) } : {}),
+    ...(actionEnvironments
+      ? { actionEnvironments: importActionEnvironments({ actionEnvironments }) }
+      : {}),
   }
+  if (new TextEncoder().encode(JSON.stringify(document)).length > MAX_SETTINGS_BYTES)
+    throw new Error('Settings file is too large')
+  return document
 }
 export function importDocument(value: unknown): Preferences {
   if (!value || typeof value !== 'object' || Array.isArray(value))

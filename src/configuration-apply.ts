@@ -1,4 +1,9 @@
 import { api } from './lib/api'
+import {
+  applyStagedActionEnvironmentImport,
+  exportActions,
+  importActions,
+} from './lib/action-environment-api'
 import { DEFAULT_PREFERENCES, type Preferences } from './lib/settings'
 import { mergeImportedPreferences, type PortableActions } from './lib/config-transfer'
 import type { Workspace } from './lib/workspace'
@@ -26,8 +31,17 @@ export async function applyConfiguration(host: {
       )
   if (host.git) await api.importGitPreferences(host.git)
   const skipped = Boolean(host.actions && host.actions.platform !== host.platform)
-  if (host.actions && !skipped && host.native)
-    host.actionsSaved((await api.importActions(host.actions.actions, host.revision)).revision)
+  if (host.actions && host.native) {
+    const current =
+      skipped && host.actions.showOutput !== undefined ? await exportActions() : undefined
+    if (!skipped || current) {
+      const actions = current?.actions ?? host.actions.actions
+      const showOutput = host.actions.showOutput ?? current?.showOutput ?? false
+      const revision = current?.revision ?? host.revision
+      host.actionsSaved((await importActions(actions, showOutput, revision)).revision)
+    }
+  }
+  await applyStagedActionEnvironmentImport(host.document, host.native && !host.reset)
   if (host.native && !host.reset)
     next = {
       ...next,

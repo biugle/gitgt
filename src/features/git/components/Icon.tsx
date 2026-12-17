@@ -44,6 +44,7 @@ export type IconName =
   | 'check'
   | 'check-circle'
   | 'alert-circle'
+  | 'help-circle'
   | 'info'
   | 'clock'
   | 'undo'
@@ -530,6 +531,13 @@ const shapes: Record<IconName, ReactNode> = {
       <path d="M20.5 11.5c0 4.4-3.8 8-8.5 8-1.3 0-2.6-.3-3.7-.8L4 20l1.4-3.9a7.4 7.4 0 0 1-1.9-4.6c0-4.4 3.8-8 8.5-8s8.5 3.6 8.5 8Z" />
       <path d="M9.6 9.1a2.6 2.6 0 1 1 3.7 2.4c-.9.4-1.3 1-1.3 1.9" />
       <circle cx="12" cy="16.2" r="0.9" fill="currentColor" stroke="none" />
+    </>
+  ),
+  'help-circle': (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.7 9a2.4 2.4 0 1 1 3.9 1.9c-1.1.8-1.6 1.2-1.6 2.6" />
+      <circle cx="12" cy="17" r="0.75" fill="currentColor" stroke="none" />
     </>
   ),
 }

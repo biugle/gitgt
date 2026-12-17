@@ -3,7 +3,7 @@ import { gitOperationLabel } from './lib/gitOperationLabel'
 import { FileIconSprite } from './components/FileIcon'
 import { useSettings } from './store/settings'
 import { useTabs } from './store/tabs'
-import { orderedGitActions, runGitAction } from './lib/gitActions'
+import { confirmAndRunGitAction, gitActionMenuTone } from './lib/gitActions'
 import { jumpToGitCommit, previewGitBranch } from './lib/gitGraphState'
 import { branchSidebarRows } from './lib/branchTree'
 import { patchRepositoryView } from './lib/repositoryView'
@@ -42,6 +42,7 @@ import { GitDialogs, type GitDialog } from './components/GitDialogs'
 import { GitTagsDialog } from './components/GitTagsDialog'
 import { GitStashBrowser } from './components/GitStashBrowser'
 import { GitActionsDialog } from './components/GitActionsDialog'
+import { GitActionResultDialog } from './components/GitActionResultDialog'
 import { GitRepairDialog } from './components/GitRepairDialog'
 import { GitCommandHistoryDialog } from './components/GitCommandHistoryDialog'
 import { GitShellDialogs } from './components/GitShellDialogs'
@@ -260,6 +261,7 @@ export function GitWorkspace({
   }
   const [actions, setActions] = useState<GitActions | null>(null),
     [actionDialog, setActionDialog] = useState<{ initial?: string; autoRun?: boolean } | null>(null)
+  const [actionOutputId, setActionOutputId] = useState<string | null>(null)
   const [actionMenu, setActionMenu] = useState<{
       x: number
       y: number
@@ -1099,7 +1101,10 @@ export function GitWorkspace({
           ))}
         <div className="git-toolbar-extra ml-auto flex shrink-0 items-center gap-1 pl-6">
           <button
-            className="git-toolbar-action"
+            type="button"
+            className="git-toolbar-action cursor-pointer"
+            aria-label={t('git.actions.title')}
+            data-tip={t('git.actions.title')}
             onClick={(event) => {
               const anchor = event.currentTarget
               const rect = anchor.getBoundingClientRect()
@@ -1601,16 +1606,12 @@ export function GitWorkspace({
         <ContextMenu
           {...actionMenu}
           items={[
-            ...orderedGitActions(actions.actions).map((action) => ({
+            ...actions.actions.map((action) => ({
               label: action.name,
+              tone: gitActionMenuTone(action.titleColor),
               disabled: Boolean(busy),
               onClick: () =>
-                void (async () => {
-                  if (
-                    await useUi.getState().confirm({ title: action.name, message: action.command })
-                  )
-                    await runGitAction(root, action, () => {})
-                })(),
+                void confirmAndRunGitAction(root, action, actions.showOutput, setActionOutputId),
             })),
             { type: 'separator' },
             { label: t('git.actions.edit'), onClick: () => setActionDialog({}) },
@@ -1624,7 +1625,14 @@ export function GitWorkspace({
           config={actions}
           {...actionDialog}
           onSaved={setActions}
+          onOutputStarted={setActionOutputId}
           onClose={() => setActionDialog(null)}
+        />
+      ) : null}
+      {actionOutputId ? (
+        <GitActionResultDialog
+          executionId={actionOutputId}
+          onClose={() => setActionOutputId(null)}
         />
       ) : null}
       {pullDialog ? <GitPullDialog root={root} onClose={() => setPullDialog(false)} /> : null}

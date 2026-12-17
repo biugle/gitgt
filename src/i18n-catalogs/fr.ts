@@ -85,7 +85,7 @@ export const catalog = {
   从文件导入: 'Depuis un fichier',
   从链接导入: 'Depuis une URL',
   配置文件说明:
-    'Le JSON conserve tous les réglages. Les champs manquants prennent leur valeur par défaut, les champs inconnus sont préservés.',
+    'Le JSON contient les réglages, les scripts Actions et les variables d’environnement. Les champs manquants prennent leur valeur par défaut et les champs inconnus sont conservés.',
   配置链接: 'URL HTTPS du fichier de réglages',
   读取配置: 'Lire les réglages',
   正在读取: 'Lecture…',

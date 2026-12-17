@@ -279,7 +279,9 @@ pub fn task_run(
         return Err(AppError::c("task.emptyCommand"));
     }
     let cwd = task_cwd(&root_path, &cwd)?;
+    let action_environment = super::git_actions::effective_environment(&app, &root_path)?;
     let (mut process, script) = prepare_shell_command(command, &cwd)?;
+    process.envs(&action_environment);
     let root_for_log = root_path.to_string_lossy().into_owned();
     let mut command_log = super::git_command_history::start_text(&root_for_log, command.to_owned());
     process

@@ -1,6 +1,27 @@
-import { api, type GitAction } from './ipc'
+import { api, errorCode, type GitAction, type GitActionTitleColor } from './ipc'
 import { branchMutation } from '../store/git'
+import { useUi } from '../store/ui'
 import { useTaskStore, type TaskExecution } from '../store/tasks'
+import { reportGitError } from './gitErrors'
+import { t } from '../i18n'
+
+const actionTitleColorClasses: Record<GitActionTitleColor, string> = {
+  default: '',
+  accent: 'text-accent',
+  success: 'text-success',
+  warning: 'text-warning',
+  danger: 'text-danger',
+}
+
+export function gitActionTitleClass(color?: GitActionTitleColor): string {
+  return actionTitleColorClasses[color ?? 'default']
+}
+
+export function gitActionMenuTone(
+  color?: GitActionTitleColor,
+): Exclude<GitActionTitleColor, 'default'> | undefined {
+  return color && color !== 'default' ? color : undefined
+}
 
 function waitForTask(id: string): Promise<TaskExecution> {
   const current = useTaskStore.getState().executions[id]
@@ -26,8 +47,11 @@ export async function runGitAction(
   root: string,
   action: GitAction,
   started: (id: string) => void,
+  showOutput = false,
 ): Promise<boolean> {
-  return branchMutation(
+  let taskStarted = false
+  let outcome: TaskExecution['status'] | null = null
+  const completed = await branchMutation(
     root,
     action.name,
     async () => {
@@ -41,6 +65,7 @@ export async function runGitAction(
         cwd: '',
       })
       if (!id) throw { code: 'git.readCancelled', params: {} }
+      taskStarted = true
       started(id)
       const execution = await waitForTask(id)
       if (execution.status === 'failed')
@@ -53,16 +78,47 @@ export async function runGitAction(
             message: execution.output,
           },
         }
+      outcome = execution.status
     },
     true,
+    true,
+    (error) => {
+      if (errorCode(error) === 'git.readCancelled') return
+      useUi.getState().toast(`${t('git.actions.resultFailed')}: ${action.name}`, 'error')
+      if (!showOutput || !taskStarted) reportGitError(error, root, action.name)
+    },
   )
+  if (completed) {
+    const stopped = outcome === 'stopped'
+    useUi
+      .getState()
+      .toast(
+        `${t(stopped ? 'git.actions.resultStopped' : 'git.actions.resultSuccess')}: ${action.name}`,
+        stopped ? 'warning' : 'success',
+      )
+  }
+  return completed
 }
 
-/** Keep the shipped tag synchronization action third without changing saved scripts. */
-export function orderedGitActions(actions: GitAction[]): GitAction[] {
-  const sync = actions.find((action) => action.id === 'async-tags')
-  if (!sync) return actions
-  const ordered = actions.filter((action) => action !== sync)
-  ordered.splice(Math.min(2, ordered.length), 0, sync)
-  return ordered
+/** Shared confirmation and execution path for Actions launched from an external menu. */
+export async function confirmAndRunGitAction(
+  root: string,
+  action: GitAction,
+  showOutput: boolean,
+  onOutputStarted: (id: string) => void,
+): Promise<void> {
+  const confirmed = await useUi.getState().confirm({
+    title: action.name,
+    message: t('git.actions.runConfirm', { command: action.command }),
+    danger: true,
+  })
+  if (!confirmed) return
+  await runGitAction(
+    root,
+    action,
+    (id) => {
+      if (showOutput) onOutputStarted(id)
+    },
+    showOutput,
+  )
 }

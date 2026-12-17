@@ -165,6 +165,25 @@ Copy; this explicit recovery action aborts directly without a second confirmatio
 details only after success. Other Abort entry points retain their confirmation. Git Actions editing and Edit message
 dialogs ignore backdrop and Escape dismissal; the X and explicit Close/Cancel controls remain available.
 A nested confirmation owns Escape while it is visible.
+The Git Actions editor keeps the user's saved action order and offers accessible move-up/move-down
+controls. Each action can choose a semantic title color shared by the editor list and Actions menus.
+The title places a `Show run output` switch beside Actions, with the switch before its small label,
+and defaults it off. Off preserves silent execution with failure-only error details; on streams output
+and the result state in a compact standalone dialog. Running from the external Actions dropdown
+executes directly after confirmation without opening the editor. Running from the editor keeps it
+open for both visible and silent runs; visible output opens its result dialog above the editor, while
+silent success opens no result dialog. Every completed run also receives a short top title notice in
+green for success, red for failure and yellow when stopped; the notice is independent of the output
+switch. The result dialog ignores backdrop and Escape dismissal and can be closed explicitly after
+execution finishes. Changing the switch saves it immediately and does not change the run-button label.
+The setting travels with Actions import/export across platforms; scripts remain same-platform imports.
+The output header places an accessible copy icon before the execution state; the log body supports
+text selection and uses a text cursor.
+Its lower-left bordered settings control opens the local environment-variable editor with Current
+project and Global scopes; same-named variables are allowed across scopes and project values take
+precedence when actions run. The environment help stays beside the dialog title as a keyboard-focusable
+question-mark tooltip. The environment editor uses the same explicit close/save behavior and modal
+tooltip layer.
 Other Escape/focus/Tab behavior follows native control conventions; active writes cannot be dismissed,
 and read-only dialogs release their reads and virtualized previews on close. Missing optional tools are
 an explicit unavailable state, not an installation prompt or a forced default.

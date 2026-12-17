@@ -1,7 +1,6 @@
 import { normalizeRecentSearches } from '../../../shared/saved-searches'
 import { formatTime } from '../../../shared/date-format'
 import { absoluteTime } from '../lib/format'
-import { orderedGitActions } from '../lib/gitActions'
 import { useRepositoryView } from '../lib/repositoryView'
 import { GitRefBadges } from './GitRefBadges'
 import {
@@ -67,6 +66,7 @@ import {
   type GraphLayoutRow,
 } from '../lib/gitGraphLayout'
 import { gitLaneColor, gitLaneKeys, readGitLaneForegrounds } from '../lib/gitGraphColors'
+import { confirmAndRunGitAction, gitActionMenuTone } from '../lib/gitActions'
 import { copyText } from '../lib/clipboard'
 import { logGitError, reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
@@ -74,6 +74,7 @@ import { GitGraphFiles } from './GitGraphFiles'
 import { useSettings } from '../store/settings'
 import { GitRepositoryDialog } from './GitRepositoryDialog'
 import { GitActionsDialog } from './GitActionsDialog'
+import { GitActionResultDialog } from './GitActionResultDialog'
 import { GitTagsDialog } from './GitTagsDialog'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import { GitCommitHistory } from './GitCommitHistory'
@@ -375,9 +376,8 @@ export function GitGraphView({
     [actionsMenu, setActionsMenu] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(
       null,
     ),
-    [actionsDialog, setActionsDialog] = useState<{ initial?: string; autoRun?: boolean } | null>(
-      null,
-    ),
+    [actionsDialog, setActionsDialog] = useState<{ initial?: string } | null>(null),
+    [actionOutputId, setActionOutputId] = useState<string | null>(null),
     [tagsDialog, setTagsDialog] = useState<{ browse: boolean; target?: string } | null>(null)
   const [fileMode, setFileMode] = useState<'list' | 'tree'>(saved?.fileMode ?? 'list')
   const [toolsMenu, setToolsMenu] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(
@@ -1967,12 +1967,14 @@ export function GitGraphView({
           ))}
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <button
-              className="flex h-7 shrink-0 items-center gap-1 rounded px-2 text-xs text-muted hover:bg-hover hover:text-fg"
+              type="button"
+              className="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded px-2 text-xs text-muted hover:bg-hover hover:text-fg"
               aria-label={t('git.actions.title')}
               onClick={(event) => {
                 const anchor = event.currentTarget
                 const rect = anchor.getBoundingClientRect()
-                void (actions ? Promise.resolve(actions) : api.gitActions())
+                void api
+                  .gitActions()
                   .then((config) => {
                     setActions(config)
                     setActionsMenu({ x: rect.left, y: rect.bottom + 4, anchor })
@@ -2945,10 +2947,12 @@ export function GitGraphView({
         <ContextMenu
           {...actionsMenu}
           items={[
-            ...orderedGitActions(actions.actions).map((action) => ({
+            ...actions.actions.map((action) => ({
               label: action.name,
+              tone: gitActionMenuTone(action.titleColor),
               disabled: Boolean(busy),
-              onClick: () => setActionsDialog({ initial: action.id, autoRun: true }),
+              onClick: () =>
+                void confirmAndRunGitAction(root, action, actions.showOutput, setActionOutputId),
             })),
             { type: 'separator' },
             { label: t('git.actions.edit'), onClick: () => setActionsDialog({}) },
@@ -2962,7 +2966,14 @@ export function GitGraphView({
           config={actions}
           {...actionsDialog}
           onSaved={setActions}
+          onOutputStarted={setActionOutputId}
           onClose={() => setActionsDialog(null)}
+        />
+      ) : null}
+      {actionOutputId ? (
+        <GitActionResultDialog
+          executionId={actionOutputId}
+          onClose={() => setActionOutputId(null)}
         />
       ) : null}
       {tagsDialog && metadata ? (

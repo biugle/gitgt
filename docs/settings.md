@@ -40,7 +40,7 @@ system's light/dark appearance. Explicit saved/imported choices take precedence.
 enhancer styles native values consistently and preserves change events, disabled fieldsets and keyboard
 focus; it introduces no runtime dependency.
 
-Configuration export contains `format`, product id, timestamp, portable preferences, groups and system-labeled Actions. Import accepts
+Configuration export contains `format`, product id, timestamp, portable preferences, groups, system-labeled Actions and Actions environment variables. Import accepts
 both that envelope and legacy plain JSON, validates known fields, defaults missing fields and preserves
 future fields. Unsupported formats, arrays, invalid JSON and oversized documents fail before application.
 A preview/confirmation merges portable fields and groups without replacing local projects or filesystem choices; reset keeps its explicit confirmation boundary.
@@ -228,16 +228,21 @@ SSH key and configuration file choices each expose their own Clear selection act
 ## Portable content and title notices
 
 Exports include all supported portable application fields, common commit/search text, five recent
-searches and group names/order/pinning without project records. Repository-scoped view maps, clone
+searches and group names/order/pinning without workspace project assignments. Repository-scoped view maps, clone
 and backup directories, update/backup timestamps, credentials and keys are excluded. Imports preserve
 current project assignments and local filesystem choices, merge group IDs within the 32-group limit,
 and retain non-sensitive future preference fields. Actions carry their source OS; same-system import
 uses the stored revision guard, while a different system leaves current Actions intact and reports
-that they were skipped. Legacy Linux source labels are read only for this skip behavior, not as a
-supported runtime. Malformed/oversized documents fail before application; the 128-KiB file cap remains.
-Each settings/Git/Actions file is atomic independently; partial multi-file failures remain visible and
-retryable, without claiming a cross-file transaction. Automatic local backups retain their existing
-local-recovery snapshot contract rather than exporting a portable device profile.
+that they were skipped. Environment variables import on every platform. Global and project values are
+included. A project record uses a SHA-256 key derived from the case-folded directory name of its main
+worktree; linked worktrees share that key, and same-named projects share those values. Import replaces
+global variables and merges project entries; records absent from the current workspace or import file
+remain stored, so a later project with that name can use them. Absolute paths are not included. Legacy Linux source labels are read only for this skip
+behavior, not as a supported runtime. Malformed/oversized documents fail before application; the 128-KiB file cap also
+covers scripts and variables. Each settings, Git, Actions and Actions-environment file is atomic
+independently; partial multi-file failures remain visible, and stale Actions-environment drafts must be
+reloaded before retrying, without claiming a cross-file transaction. Automatic local backups retain
+their existing local-recovery snapshot contract rather than exporting a portable device profile.
 
 All non-operation feedback uses the shared top title notice, with success, warning, error, info,
 loading and default semantic colors. Non-loading notices expire after four seconds; loading requires

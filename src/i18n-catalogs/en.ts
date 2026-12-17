@@ -85,7 +85,7 @@ export const catalog = {
   从文件导入: 'Import from file',
   从链接导入: 'Import from URL',
   配置文件说明:
-    'JSON keeps all settings. Missing fields use defaults; unknown fields are preserved.',
+    'JSON contains settings, Actions scripts, and environment variables. Missing settings use defaults; unknown fields are preserved.',
   配置链接: 'Settings file HTTPS URL',
   读取配置: 'Read settings',
   正在读取: 'Reading…',

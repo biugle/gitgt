@@ -67,6 +67,7 @@ export async function branchMutation(
   run: () => Promise<unknown>,
   bumpGraph = false,
   refreshStatus = true,
+  onError?: (error: unknown) => void,
 ): Promise<boolean> {
   const git = useGit.getState()
   if (git.busy) return false
@@ -84,7 +85,8 @@ export async function branchMutation(
     completed = true
     return true
   } catch (error) {
-    reportGitError(error, root, gitOperationLabel(action, t))
+    if (onError) onError(error)
+    else reportGitError(error, root, gitOperationLabel(action, t))
     return false
   } finally {
     if (open(root)) {

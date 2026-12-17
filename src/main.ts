@@ -545,6 +545,7 @@ function render() {
       importedPreferences = null
       importedGitPreferences = undefined
       importedActions = undefined
+      importedActionsRevision = ''
       importedDocument = undefined
       resetRequested = false
       const { notify } = await import('./shared/notice')
@@ -645,6 +646,7 @@ function closeConfigurationDialog() {
   importedPreferences = null
   importedDocument = undefined
   importedActions = undefined
+  importedActionsRevision = ''
   resetRequested = false
   render()
   root.querySelector<HTMLElement>(dialogOrigin)?.focus({ preventScroll: true })
@@ -654,17 +656,16 @@ async function stageImport(read: () => Promise<unknown | null>) {
   transferBusy = true
   render()
   try {
-    const { mergeImportedPreferences, importGitPreferences, importActions } =
-      await import('./lib/config-transfer')
     configurationRenderer = (await import('./configuration-dialog')).configurationDialog
     const value = await read()
     if (value !== null) {
+      const { prepareConfigurationImport } = await import('./configuration-import')
+      const staged = await prepareConfigurationImport(value, preferences, info.platform, native)
       importedDocument = value
-      importedPreferences = mergeImportedPreferences(value, preferences)
-      importedActions = importActions(value)
-      if (importedActions?.platform === info.platform && native)
-        importedActionsRevision = (await api.exportActions()).revision
-      importedGitPreferences = importGitPreferences(value)
+      importedPreferences = staged.preferences
+      importedActions = staged.actions
+      importedActionsRevision = staged.actionsRevision
+      importedGitPreferences = staged.gitPreferences
     }
   } catch (error) {
     recordCapturedError(error, 'configuration-import', t('配置导入失败'))
@@ -680,7 +681,12 @@ async function exportSettings() {
   transferBusy = true
   render()
   try {
-    const { exportDocument } = await import('./lib/config-transfer')
+    const [{ exportDocument }, actionApi] = await Promise.all([
+      import('./lib/config-transfer'),
+      import('./lib/action-environment-api'),
+    ])
+    const actions = native ? await actionApi.exportActions() : undefined
+    const actionEnvironments = native ? await actionApi.exportActionEnvironments() : undefined
     await pendingSave.catch(() => {})
     await api.flushPreferences()
     if (
@@ -690,9 +696,14 @@ async function exportSettings() {
           root.querySelector<HTMLInputElement>('[name=exportGit]')?.checked && native
             ? await api.exportGitPreferences()
             : undefined,
-          native
-            ? { platform: info.platform, actions: (await api.exportActions()).actions }
+          actions
+            ? {
+                platform: info.platform,
+                actions: actions.actions,
+                showOutput: actions.showOutput,
+              }
             : undefined,
+          actionEnvironments,
         ),
         t('导出配置'),
       )

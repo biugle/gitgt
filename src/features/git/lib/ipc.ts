@@ -268,8 +268,24 @@ export type GitTagSyncPreview = {
   changes: GitTagSyncChange[]
   omitted: GitTagSyncChange[]
 }
-export type GitAction = { id: string; name: string; command: string }
-export type GitActions = { revision: string; actions: GitAction[] }
+export type GitActionTitleColor = 'default' | 'accent' | 'success' | 'warning' | 'danger'
+export type GitAction = {
+  id: string
+  name: string
+  command: string
+  titleColor?: GitActionTitleColor
+}
+export type GitActions = { revision: string; actions: GitAction[]; showOutput: boolean }
+export type GitActionEnvironmentVariable = { name: string; value: string }
+export type GitActionEnvironmentScope = {
+  revision: string
+  variables: GitActionEnvironmentVariable[]
+}
+export type GitActionEnvironments = {
+  project: GitActionEnvironmentScope
+  global: GitActionEnvironmentScope
+}
+export type GitActionEnvironmentScopeName = 'project' | 'global'
 export type GitCleanupKind = 'stashes' | 'tags' | 'branches'
 export type GitCleanupPreview = {
   kind: GitCleanupKind
@@ -761,8 +777,22 @@ export const api = {
   gitRepositoryRefs: (root: string, requestId: string) =>
     invoke<GitRepositoryRefs>('git_repository_refs', { root, requestId }),
   gitActions: () => invoke<GitActions>('git_actions'),
-  gitSaveActions: (actions: GitAction[], revision: string) =>
-    invoke<GitActions>('git_save_actions', { actions, revision }),
+  gitSaveActions: (actions: GitAction[], showOutput: boolean, revision: string) =>
+    invoke<GitActions>('git_save_actions', { actions, showOutput, revision }),
+  gitActionEnvironments: (root: string) =>
+    invoke<GitActionEnvironments>('git_action_environments', { root }),
+  gitSaveActionEnvironmentVariables: (
+    root: string,
+    scope: GitActionEnvironmentScopeName,
+    variables: GitActionEnvironmentVariable[],
+    revision: string,
+  ) =>
+    invoke<GitActionEnvironments>('git_save_action_environment_variables', {
+      root,
+      scope,
+      variables,
+      revision,
+    }),
   gitTagPage: (
     root: string,
     requestId: string,

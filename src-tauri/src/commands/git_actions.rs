@@ -4,20 +4,77 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::path::{Path, PathBuf};
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::{Path, PathBuf},
+};
 use tauri::Manager;
 
 static LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GitAction {
     pub id: String,
     pub name: String,
     pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_color: Option<String>,
 }
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GitActions {
     pub revision: String,
     pub actions: Vec<GitAction>,
+    pub show_output: bool,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredGitActions {
+    #[serde(default)]
+    show_output: bool,
+    actions: Vec<GitAction>,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitActionEnvironmentVariable {
+    pub name: String,
+    pub value: String,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitActionEnvironmentScope {
+    pub revision: String,
+    pub variables: Vec<GitActionEnvironmentVariable>,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitActionEnvironments {
+    pub project: GitActionEnvironmentScope,
+    pub global: GitActionEnvironmentScope,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitActionEnvironmentProject {
+    pub project_key: String,
+    pub variables: Vec<GitActionEnvironmentVariable>,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitActionEnvironmentTransfer {
+    pub global: Vec<GitActionEnvironmentVariable>,
+    pub projects: Vec<GitActionEnvironmentProject>,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitActionEnvironmentProjectRevision {
+    pub project_key: String,
+    pub revision: String,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitActionEnvironmentRevisions {
+    pub global_revision: String,
+    pub projects: Vec<GitActionEnvironmentProjectRevision>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +83,11 @@ struct Limits {
     name_bytes: usize,
     command_bytes: usize,
     config_bytes: u64,
+    environment_variables: usize,
+    environment_projects: usize,
+    environment_name_bytes: usize,
+    environment_value_bytes: usize,
+    environment_config_bytes: u64,
 }
 #[derive(Deserialize)]
 struct Preset {
@@ -64,6 +126,142 @@ fn path(app: &tauri::AppHandle) -> AppResult<PathBuf> {
         .map_err(|error| AppError::new(error.to_string()))?
         .join("git-actions.json"))
 }
+fn global_environment_path(app: &tauri::AppHandle) -> AppResult<PathBuf> {
+    Ok(app
+        .path()
+        .app_config_dir()
+        .map_err(|error| AppError::new(error.to_string()))?
+        .join("git-action-environment-global.json"))
+}
+fn project_environment_identity(root: &Path) -> AppResult<(String, PathBuf, PathBuf)> {
+    let canonical = paths::canon(root).map_err(|error| AppError::io(root, error))?;
+    let worktrees = super::git_repositories::worktree_list(&canonical.to_string_lossy())?;
+    let main_root = worktrees
+        .iter()
+        .find(|worktree| worktree.is_main)
+        .map(|worktree| PathBuf::from(&worktree.path))
+        .unwrap_or_else(|| canonical.clone());
+    let main_root = if main_root.is_absolute() {
+        main_root
+    } else {
+        canonical.join(main_root)
+    };
+    let main_root = paths::canon(&main_root).unwrap_or(main_root);
+    let name = main_root.file_name().unwrap_or_default().to_string_lossy();
+    if name.is_empty() {
+        return Err(AppError::c("git.actionEnvironmentInvalid"));
+    }
+    let digest = Sha256::digest(name.to_lowercase().as_bytes());
+    Ok((format!("name-{digest:x}"), canonical, main_root))
+}
+fn valid_project_environment_key(key: &str) -> bool {
+    let digest = key.strip_prefix("name-").unwrap_or(key);
+    digest.len() == 64
+        && digest
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+fn project_environment_path_for_key(app: &tauri::AppHandle, key: &str) -> AppResult<PathBuf> {
+    if !valid_project_environment_key(key) {
+        return Err(AppError::c("git.actionEnvironmentInvalid"));
+    }
+    Ok(app
+        .path()
+        .app_config_dir()
+        .map_err(|error| AppError::new(error.to_string()))?
+        .join(format!("git-action-environment-{key}.json")))
+}
+fn project_environment_path(app: &tauri::AppHandle, root: &Path) -> AppResult<PathBuf> {
+    let (key, canonical_root, main_root) = project_environment_identity(root)?;
+    let path = project_environment_path_for_key(app, &key)?;
+    if environment_file_exists(&path)? {
+        return Ok(path);
+    }
+
+    // Keep earlier path-keyed local files readable, preferring the main worktree for linked worktrees.
+    let mut legacy_keys = HashSet::new();
+    for candidate in [main_root, canonical_root] {
+        let Ok(canonical) = paths::canon(&candidate) else {
+            continue;
+        };
+        let digest = format!(
+            "{:x}",
+            Sha256::digest(canonical.to_string_lossy().as_bytes())
+        );
+        if !legacy_keys.insert(digest.clone()) {
+            continue;
+        }
+        let legacy_path = project_environment_path_for_key(app, &digest)?;
+        if environment_file_exists(&legacy_path)? {
+            return Ok(legacy_path);
+        }
+    }
+    Ok(path)
+}
+fn environment_file_exists(path: &Path) -> AppResult<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(AppError::io(path, error)),
+    }
+}
+fn project_environment_files(app: &tauri::AppHandle) -> AppResult<Vec<(String, PathBuf)>> {
+    const PREFIX: &str = "git-action-environment-";
+    const SUFFIX: &str = ".json";
+    let directory = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| AppError::new(error.to_string()))?;
+    let entries = match std::fs::read_dir(&directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(error) => return Err(AppError::io(&directory, error)),
+    };
+    let mut files = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| AppError::io(&directory, error))?;
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let Some(key) = name
+            .strip_prefix(PREFIX)
+            .and_then(|name| name.strip_suffix(SUFFIX))
+        else {
+            continue;
+        };
+        if valid_project_environment_key(key) {
+            files.push((key.to_owned(), entry.path()));
+            if files.len() > defaults().limits.environment_projects {
+                return Err(AppError::c("git.actionEnvironmentLimit"));
+            }
+        }
+    }
+    files.sort_by(|left, right| left.0.cmp(&right.0));
+    Ok(files)
+}
+fn read_config_bytes(path: &Path, limit: u64) -> AppResult<Vec<u8>> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => Err(AppError::c("fs.symlinkUnsupported")),
+        Ok(meta) if !meta.is_file() => Err(AppError::c("git.invalidQuery")),
+        Ok(meta) if meta.len() > limit => Err(AppError::c("git.outputLimit")),
+        Ok(_) => {
+            use std::io::Read;
+            let mut bytes = Vec::new();
+            std::fs::File::open(path)?
+                .take(limit + 1)
+                .read_to_end(&mut bytes)?;
+            if bytes.len() as u64 > limit {
+                return Err(AppError::c("git.outputLimit"));
+            }
+            Ok(bytes)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(error) => Err(AppError::io(path, error)),
+    }
+}
+fn revision(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
 fn validate(actions: &[GitAction]) -> AppResult<()> {
     let limits = &defaults().limits;
     let mut ids = std::collections::HashSet::new();
@@ -87,45 +285,50 @@ fn validate(actions: &[GitAction]) -> AppResult<()> {
         if action.name.len() > limits.name_bytes || action.command.len() > limits.command_bytes {
             return Err(AppError::c("git.outputLimit"));
         }
+        if action.title_color.as_deref().is_some_and(|color| {
+            !matches!(
+                color,
+                "default" | "accent" | "success" | "warning" | "danger"
+            )
+        }) {
+            return Err(AppError::c("git.invalidQuery"));
+        }
     }
     Ok(())
 }
 fn read(path: &Path) -> AppResult<GitActions> {
-    let bytes = match std::fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => {
-            return Err(AppError::c("fs.symlinkUnsupported"))
-        }
-        Ok(meta) if !meta.is_file() => return Err(AppError::c("git.invalidQuery")),
-        Ok(meta) if meta.len() > defaults().limits.config_bytes => {
-            return Err(AppError::c("git.outputLimit"))
-        }
-        Ok(_) => {
-            use std::io::Read;
-            let mut bytes = Vec::new();
-            std::fs::File::open(path)?
-                .take(defaults().limits.config_bytes + 1)
-                .read_to_end(&mut bytes)?;
-            if bytes.len() as u64 > defaults().limits.config_bytes {
-                return Err(AppError::c("git.outputLimit"));
-            }
-            bytes
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => vec![],
-        Err(error) => return Err(AppError::io(path, error)),
-    };
-    let mut actions: Vec<GitAction> = if bytes.is_empty() {
-        defaults()
-            .defaults
-            .iter()
-            .map(|preset| GitAction {
-                id: preset.id.clone(),
-                name: preset.name.clone(),
-                command: preset_command(preset, if cfg!(windows) { "windows" } else { "macos" })
+    let bytes = read_config_bytes(path, defaults().limits.config_bytes)?;
+    let (mut actions, show_output) = if bytes.is_empty() {
+        (
+            defaults()
+                .defaults
+                .iter()
+                .map(|preset| GitAction {
+                    id: preset.id.clone(),
+                    name: preset.name.clone(),
+                    command: preset_command(
+                        preset,
+                        if cfg!(windows) { "windows" } else { "macos" },
+                    )
                     .into(),
-            })
-            .collect()
+                    title_color: None,
+                })
+                .collect(),
+            false,
+        )
     } else {
-        serde_json::from_slice(&bytes).map_err(|error| AppError::new(error.to_string()))?
+        let stored: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|error| AppError::new(error.to_string()))?;
+        if stored.is_array() {
+            (
+                serde_json::from_value(stored).map_err(|error| AppError::new(error.to_string()))?,
+                false,
+            )
+        } else {
+            let config: StoredGitActions =
+                serde_json::from_value(stored).map_err(|error| AppError::new(error.to_string()))?;
+            (config.actions, config.show_output)
+        }
     };
     for action in &mut actions {
         if let Some(preset) = defaults()
@@ -143,21 +346,164 @@ fn read(path: &Path) -> AppResult<GitActions> {
     }
     validate(&actions)?;
     Ok(GitActions {
-        revision: format!("{:x}", Sha256::digest(&bytes)),
+        revision: revision(&bytes),
         actions,
+        show_output,
     })
 }
-fn save(path: &Path, actions: &[GitAction], revision: &str) -> AppResult<GitActions> {
+fn save(
+    path: &Path,
+    actions: &[GitAction],
+    show_output: bool,
+    revision: &str,
+) -> AppResult<GitActions> {
     validate(actions)?;
     if read(path)?.revision != revision {
         return Err(AppError::c("git.graphChanged"));
     }
-    let bytes = serde_json::to_vec(actions).map_err(|error| AppError::new(error.to_string()))?;
+    let bytes = serde_json::to_vec(&serde_json::json!({
+        "actions": actions,
+        "showOutput": show_output,
+    }))
+    .map_err(|error| AppError::new(error.to_string()))?;
     if bytes.len() as u64 > defaults().limits.config_bytes {
         return Err(AppError::c("git.outputLimit"));
     }
     paths::write_atomic(path, &bytes)?;
     read(path)
+}
+fn validate_environment_variables(variables: &[GitActionEnvironmentVariable]) -> AppResult<()> {
+    let limits = &defaults().limits;
+    if variables.len() > limits.environment_variables {
+        return Err(AppError::c("git.actionEnvironmentLimit"));
+    }
+    let mut names = HashSet::new();
+    for variable in variables {
+        let mut chars = variable.name.bytes();
+        let valid_start = chars
+            .next()
+            .is_some_and(|byte| byte.is_ascii_alphabetic() || byte == b'_');
+        if !valid_start
+            || !chars.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+            || variable.name.len() > limits.environment_name_bytes
+            || variable.value.len() > limits.environment_value_bytes
+            || variable.value.contains('\0')
+            || variable.name.eq_ignore_ascii_case("GITGT_TASK_SCRIPT")
+            || !names.insert(variable.name.to_ascii_lowercase())
+        {
+            return Err(AppError::c("git.actionEnvironmentInvalid"));
+        }
+    }
+    Ok(())
+}
+fn read_environment(path: &Path) -> AppResult<GitActionEnvironmentScope> {
+    let bytes = read_config_bytes(path, defaults().limits.environment_config_bytes)?;
+    let variables: Vec<GitActionEnvironmentVariable> = if bytes.is_empty() {
+        vec![]
+    } else {
+        serde_json::from_slice(&bytes).map_err(|_| AppError::c("git.actionEnvironmentInvalid"))?
+    };
+    validate_environment_variables(&variables)?;
+    Ok(GitActionEnvironmentScope {
+        revision: revision(&bytes),
+        variables,
+    })
+}
+fn validate_scope_pair(
+    project: &[GitActionEnvironmentVariable],
+    global: &[GitActionEnvironmentVariable],
+) -> AppResult<()> {
+    for project_variable in project {
+        if global.iter().any(|global_variable| {
+            global_variable
+                .name
+                .eq_ignore_ascii_case(&project_variable.name)
+                && global_variable.name != project_variable.name
+        }) {
+            return Err(AppError::c("git.actionEnvironmentInvalid"));
+        }
+    }
+    Ok(())
+}
+fn validate_environment_transfer(transfer: &GitActionEnvironmentTransfer) -> AppResult<()> {
+    validate_environment_variables(&transfer.global)?;
+    if transfer.projects.len() > defaults().limits.environment_projects {
+        return Err(AppError::c("git.actionEnvironmentLimit"));
+    }
+    let mut project_keys = HashSet::new();
+    for project in &transfer.projects {
+        if !valid_project_environment_key(&project.project_key)
+            || !project_keys.insert(project.project_key.as_str())
+        {
+            return Err(AppError::c("git.actionEnvironmentInvalid"));
+        }
+        validate_environment_variables(&project.variables)?;
+        validate_scope_pair(&project.variables, &transfer.global)?;
+    }
+    Ok(())
+}
+fn validate_environment_revisions(revisions: &GitActionEnvironmentRevisions) -> AppResult<()> {
+    if revisions.global_revision.len() != 64
+        || !revisions
+            .global_revision
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        || revisions.projects.len() > defaults().limits.environment_projects
+    {
+        return Err(AppError::c("git.actionEnvironmentInvalid"));
+    }
+    let mut project_keys = HashSet::new();
+    for project in &revisions.projects {
+        if !valid_project_environment_key(&project.project_key)
+            || project.revision.len() != 64
+            || !project
+                .revision
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+            || !project_keys.insert(project.project_key.as_str())
+        {
+            return Err(AppError::c("git.actionEnvironmentInvalid"));
+        }
+    }
+    Ok(())
+}
+fn read_environments(app: &tauri::AppHandle, root: &Path) -> AppResult<GitActionEnvironments> {
+    let global = read_environment(&global_environment_path(app)?)?;
+    let project = read_environment(&project_environment_path(app, root)?)?;
+    validate_scope_pair(&project.variables, &global.variables)?;
+    Ok(GitActionEnvironments { project, global })
+}
+fn save_environment(
+    path: &Path,
+    variables: &[GitActionEnvironmentVariable],
+    expected_revision: &str,
+) -> AppResult<()> {
+    validate_environment_variables(variables)?;
+    if read_environment(path)?.revision != expected_revision {
+        return Err(AppError::c("git.actionEnvironmentChanged"));
+    }
+    let bytes =
+        serde_json::to_vec(variables).map_err(|_| AppError::c("git.actionEnvironmentInvalid"))?;
+    if bytes.len() as u64 > defaults().limits.environment_config_bytes {
+        return Err(AppError::c("git.actionEnvironmentLimit"));
+    }
+    paths::write_atomic(path, &bytes)?;
+    Ok(())
+}
+pub fn effective_environment(
+    app: &tauri::AppHandle,
+    root: &Path,
+) -> AppResult<BTreeMap<String, String>> {
+    let _lock = LOCK.lock();
+    let environments = read_environments(app, root)?;
+    let mut merged = BTreeMap::new();
+    for variable in environments.global.variables {
+        merged.insert(variable.name, variable.value);
+    }
+    for variable in environments.project.variables {
+        merged.insert(variable.name, variable.value);
+    }
+    Ok(merged)
 }
 #[tauri::command(async)]
 pub fn git_actions(app: tauri::AppHandle) -> AppResult<GitActions> {
@@ -168,10 +514,207 @@ pub fn git_actions(app: tauri::AppHandle) -> AppResult<GitActions> {
 pub fn git_save_actions(
     app: tauri::AppHandle,
     actions: Vec<GitAction>,
+    show_output: bool,
     revision: String,
 ) -> AppResult<GitActions> {
     let _lock = LOCK.lock();
-    save(&path(&app)?, &actions, &revision)
+    save(&path(&app)?, &actions, show_output, &revision)
+}
+#[tauri::command(async)]
+pub fn git_action_environments(
+    app: tauri::AppHandle,
+    window: tauri::Window,
+    state: tauri::State<'_, crate::state::AppState>,
+    root: String,
+) -> AppResult<GitActionEnvironments> {
+    let root_path = state.authorize_window(window.label(), &root)?;
+    super::git::require_work_repo(&root_path.to_string_lossy())?;
+    let _lock = LOCK.lock();
+    read_environments(&app, &root_path)
+}
+#[tauri::command(async)]
+pub fn git_action_environments_export(
+    app: tauri::AppHandle,
+) -> AppResult<GitActionEnvironmentTransfer> {
+    let _lock = LOCK.lock();
+    let global = read_environment(&global_environment_path(&app)?)?;
+    let mut transfer = GitActionEnvironmentTransfer {
+        global: global.variables,
+        projects: Vec::new(),
+    };
+    for (project_key, path) in project_environment_files(&app)? {
+        let environment = read_environment(&path)?;
+        validate_scope_pair(&environment.variables, &transfer.global)?;
+        transfer.projects.push(GitActionEnvironmentProject {
+            project_key,
+            variables: environment.variables,
+        });
+        if serde_json::to_vec(&transfer)
+            .map_err(|_| AppError::c("git.actionEnvironmentInvalid"))?
+            .len() as u64
+            > crate::preferences::max_bytes()
+        {
+            return Err(AppError::c("git.actionEnvironmentLimit"));
+        }
+    }
+    if serde_json::to_vec(&transfer)
+        .map_err(|_| AppError::c("git.actionEnvironmentInvalid"))?
+        .len() as u64
+        > crate::preferences::max_bytes()
+    {
+        return Err(AppError::c("git.actionEnvironmentLimit"));
+    }
+    Ok(transfer)
+}
+#[tauri::command(async)]
+pub fn git_action_environment_revisions(
+    app: tauri::AppHandle,
+    project_keys: Vec<String>,
+) -> AppResult<GitActionEnvironmentRevisions> {
+    if project_keys.len() > defaults().limits.environment_projects {
+        return Err(AppError::c("git.actionEnvironmentLimit"));
+    }
+    let mut seen = HashSet::new();
+    if project_keys
+        .iter()
+        .any(|key| !valid_project_environment_key(key) || !seen.insert(key.as_str()))
+    {
+        return Err(AppError::c("git.actionEnvironmentInvalid"));
+    }
+    let _lock = LOCK.lock();
+    let global_revision = read_environment(&global_environment_path(&app)?)?.revision;
+    let projects = project_keys
+        .iter()
+        .map(|project_key| {
+            Ok(GitActionEnvironmentProjectRevision {
+                project_key: project_key.clone(),
+                revision: read_environment(&project_environment_path_for_key(&app, project_key)?)?
+                    .revision,
+            })
+        })
+        .collect::<AppResult<Vec<_>>>()?;
+    Ok(GitActionEnvironmentRevisions {
+        global_revision,
+        projects,
+    })
+}
+#[tauri::command(async)]
+pub fn git_import_action_environments(
+    app: tauri::AppHandle,
+    transfer: GitActionEnvironmentTransfer,
+    revisions: GitActionEnvironmentRevisions,
+) -> AppResult<GitActionEnvironmentRevisions> {
+    validate_environment_transfer(&transfer)?;
+    validate_environment_revisions(&revisions)?;
+    let expected_projects: BTreeMap<_, _> = revisions
+        .projects
+        .iter()
+        .map(|project| (project.project_key.as_str(), project.revision.as_str()))
+        .collect();
+    if expected_projects.len() != transfer.projects.len()
+        || transfer
+            .projects
+            .iter()
+            .any(|project| !expected_projects.contains_key(project.project_key.as_str()))
+    {
+        return Err(AppError::c("git.actionEnvironmentInvalid"));
+    }
+
+    let _lock = LOCK.lock();
+    let global_path = global_environment_path(&app)?;
+    let current_global = read_environment(&global_path)?;
+    if current_global.revision != revisions.global_revision {
+        return Err(AppError::c("git.actionEnvironmentChanged"));
+    }
+    let mut all_projects = BTreeMap::new();
+    for (project_key, path) in project_environment_files(&app)? {
+        all_projects.insert(project_key, read_environment(&path)?.variables);
+    }
+    for project in &transfer.projects {
+        let path = project_environment_path_for_key(&app, &project.project_key)?;
+        let current = read_environment(&path)?;
+        if Some(current.revision.as_str())
+            != expected_projects.get(project.project_key.as_str()).copied()
+        {
+            return Err(AppError::c("git.actionEnvironmentChanged"));
+        }
+        all_projects.insert(project.project_key.clone(), project.variables.clone());
+    }
+    if all_projects.len() > defaults().limits.environment_projects {
+        return Err(AppError::c("git.actionEnvironmentLimit"));
+    }
+    for variables in all_projects.values() {
+        validate_scope_pair(variables, &transfer.global)?;
+    }
+
+    save_environment(&global_path, &transfer.global, &revisions.global_revision)?;
+    for project in &transfer.projects {
+        let revision = expected_projects
+            .get(project.project_key.as_str())
+            .copied()
+            .ok_or_else(|| AppError::c("git.actionEnvironmentInvalid"))?;
+        save_environment(
+            &project_environment_path_for_key(&app, &project.project_key)?,
+            &project.variables,
+            revision,
+        )?;
+    }
+    let global_revision = read_environment(&global_path)?.revision;
+    let projects = transfer
+        .projects
+        .iter()
+        .map(|project| {
+            Ok(GitActionEnvironmentProjectRevision {
+                project_key: project.project_key.clone(),
+                revision: read_environment(&project_environment_path_for_key(
+                    &app,
+                    &project.project_key,
+                )?)?
+                .revision,
+            })
+        })
+        .collect::<AppResult<Vec<_>>>()?;
+    Ok(GitActionEnvironmentRevisions {
+        global_revision,
+        projects,
+    })
+}
+#[tauri::command(async)]
+pub fn git_save_action_environment_variables(
+    app: tauri::AppHandle,
+    window: tauri::Window,
+    state: tauri::State<'_, crate::state::AppState>,
+    root: String,
+    scope: String,
+    variables: Vec<GitActionEnvironmentVariable>,
+    revision: String,
+) -> AppResult<GitActionEnvironments> {
+    let root_path = state.authorize_window(window.label(), &root)?;
+    super::git::require_work_repo(&root_path.to_string_lossy())?;
+    if !matches!(scope.as_str(), "project" | "global") {
+        return Err(AppError::c("git.actionEnvironmentInvalid"));
+    }
+    validate_environment_variables(&variables)?;
+    let _lock = LOCK.lock();
+    let current = read_environments(&app, &root_path)?;
+    let (path, expected_revision) = if scope == "project" {
+        let path = project_environment_path(&app, &root_path)?;
+        (path, current.project.revision)
+    } else {
+        let path = global_environment_path(&app)?;
+        (path, current.global.revision)
+    };
+    if expected_revision != revision {
+        return Err(AppError::c("git.actionEnvironmentChanged"));
+    }
+    let (project, global) = if scope == "project" {
+        (&variables[..], &current.global.variables[..])
+    } else {
+        (&current.project.variables[..], &variables[..])
+    };
+    validate_scope_pair(project, global)?;
+    save_environment(&path, &variables, &revision)?;
+    read_environments(&app, &root_path)
 }
 #[cfg(test)]
 mod tests {
@@ -192,7 +735,7 @@ mod tests {
         let mut config = read(&file).unwrap();
         config.actions[0].name = "My reset".into();
         config.actions[0].command = "echo user script".into();
-        save(&file, &config.actions, &config.revision).unwrap();
+        save(&file, &config.actions, config.show_output, &config.revision).unwrap();
         let saved = read(&file).unwrap();
         assert_eq!(saved.actions[0].name, "My reset");
         assert_eq!(saved.actions[0].command, "echo user script");
@@ -212,16 +755,19 @@ mod tests {
                 id: "legacy-generated-id".into(),
                 name: preset.name.clone(),
                 command: legacy.clone(),
+                title_color: None,
             },
             GitAction {
                 id: "custom-generated-id".into(),
                 name: "My tags".into(),
                 command: legacy.clone(),
+                title_color: None,
             },
             GitAction {
                 id: preset.id.clone(),
                 name: preset.name.clone(),
                 command: format!("{legacy}echo customized\r\n"),
+                title_color: None,
             },
         ];
         std::fs::write(&file, serde_json::to_vec(&actions).unwrap()).unwrap();
@@ -244,12 +790,13 @@ mod tests {
         assert_eq!(config.actions.len(), 3);
         config.actions[0].name = "My action".into();
         config.actions[0].command = "echo first\necho second\n".into();
-        let saved = save(&file, &config.actions, &config.revision).unwrap();
+        let saved = save(&file, &config.actions, true, &config.revision).unwrap();
+        assert!(saved.show_output);
         assert_eq!(saved.actions[0].command, "echo first\necho second\n");
-        assert!(save(&file, &config.actions, &config.revision).is_err());
+        assert!(save(&file, &config.actions, true, &config.revision).is_err());
         config.actions[0].command = "x".repeat(defaults().limits.command_bytes + 1);
-        assert!(save(&file, &config.actions, &saved.revision).is_err());
-        assert!(save(&file, &[], &saved.revision)
+        assert!(save(&file, &config.actions, true, &saved.revision).is_err());
+        assert!(save(&file, &[], false, &saved.revision)
             .unwrap()
             .actions
             .is_empty());

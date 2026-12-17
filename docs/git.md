@@ -356,9 +356,44 @@ root/home/symlink/linked-worktree and traversal protections. Submodules use nest
 an embedded-tree glyph; Worktree retains its distinct dashed-folder identity.
 
 Actions run stored scripts in the active project with no parameters or separate cwd. Their editor has
-no execution history. The three presets select OS-native syntax; tag synchronization fetches/prunes
-against origin without deleting all tags before a failed fetch. Actions confirm once and show only failure
-output. Clone waits for cancellable ls-remote verification of the current URL before enabling destination
+no execution history and preserves the saved array order in both the editor and action menu; users can
+move actions up or down before saving. Both action-menu entrypoints reload the latest saved list when
+opened, so separately mounted views show the same order. The three presets select OS-native syntax; tag
+synchronization fetches/prunes against origin without deleting all tags before a failed fetch. Actions
+confirm once. The editor's `Show run output` switch defaults off: off keeps silent execution and shows
+output only on failure; on streams task output and the final state in a standalone result dialog, while
+the editor stays open until the user closes it. Both external Actions menus confirm and execute through
+the same runner without opening the editor. Every completed run also shows a short top title notice:
+green for success, red for failure and yellow for a user-stopped run. The switch controls only the result
+dialog, not these notices. Changing the switch saves it immediately without changing the run-button
+label. It is included in Actions import/export across platforms; only scripts themselves are restricted
+to same-platform import. Legacy action arrays default it to off. The output header places a copy icon
+before the execution state; it copies the visible log, and the log text itself can be selected and
+copied.
+Each action may select a semantic title color (default,
+accent, success, warning or danger); the editor list and both action menus use that same color. The
+selection is included in same-platform Actions export/import, with older files defaulting to the
+inherited text color.
+
+The Actions editor opens environment variables from its lower-left bordered settings control. Global values are
+stored in local application configuration; each project uses a hashed local file, so values are not
+written into repositories. Configuration export includes global and project values. The project key is
+a SHA-256 of the case-folded directory name of the main worktree. Linked worktrees share that key, and
+same-named projects share values. Imported project records remain stored when no matching project is
+currently open; a later project with that name can use them. Absolute paths are not exported. The two
+scopes can contain the same variable name. At execution, the native runner merges global values first and project values
+second, so the project value overrides a global value with the same name. The merged variables are
+passed to the saved script as ordinary process environment variables. Scope files use revision checks; if a value
+changes elsewhere while the editor is open, reloading adopts the latest saved values and discards only
+the dialog's unsaved edits. Missing variables are not injected; scripts
+that require a value use their platform's required-variable syntax, such as `os.environ["NAME"]` in
+Python, `${NAME:?}` in sh, or an `if not defined NAME` check in CMD. Each scope is limited to 64
+variables, 128 UTF-8 bytes per name, 8192 bytes per value and 1 MiB per config file. Names follow
+portable environment-variable identifier syntax and are unique case-insensitively within each scope.
+Cross-scope duplicates are allowed only with identical casing for cross-platform consistency; names
+cannot override the Windows task-script variable.
+
+Clone waits for cancellable ls-remote verification of the current URL before enabling destination
 selection/Clone; valid sources propose the configured base plus repository name and stale results cannot
 authorize a different source. Pull keeps its source on one row and the branch footer provides Fetch sync.
 
