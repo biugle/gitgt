@@ -1336,3 +1336,58 @@ credentials were configured. The bundle was relaunched from
 `src-tauri/target/development/release/bundle/macos/GitGT Dev.app` (PID 98890). File-list path line
 height follows the selected UI font with a 1px optical lift; semantic theme colors are preserved.
 The app is ready for visual acceptance.
+
+## Graph polish geometry and restart follow-up — 2026-12-16
+
+Fetched `origin/main` at `cbec3cf9`; it is already an ancestor of
+`delivery/gitgt-graph-polish` (`3be7cd7`), so no rebase replay was needed. No remote branch was
+updated. The local branch remains separate from its stale `origin/delivery/gitgt-graph-polish`
+tracking ref.
+
+Reviewed the final [aligned-shoulders fixture](git-graph-review/aligned-shoulders.html) and SVG.
+The geometry regression now covers safe isolated lane compaction with straight center spans and
+short rounded shoulders, while preserving curves where nearby paths, node crossings, fan-out, or
+incoming corridors make the straight route unsafe. It checks both date directions, 22/28/36px row
+heights, lane order and spacing, adjacent joins, page boundaries, and avoidance. The detail request
+regression also confirms that a SHA can load its details before the graph snapshot arrives, then
+refresh its reference labels when the snapshot is available.
+
+The complete sequential `rtk proxy corepack pnpm verify` passed after that detail-loading fix:
+575 frontend tests, 50 script tests, and 247 Rust tests passed; five environment-dependent Rust
+acceptance cases were ignored. Desktop and website builds and configured budgets passed. The macOS
+Dev bundle was rebuilt at 8.97 MiB and its ad-hoc signature verified. GitGT Dev was restarted from
+`src-tauri/target/development/release/bundle/macos/GitGT Dev.app` and confirmed open on the local
+`delivery/gitgt-graph-polish` history page. This is a macOS source-Dev launch and graph smoke check;
+Windows GUI and installed-package acceptance were not run.
+
+The macOS interaction smoke searched for a known SHA: one click selected it while keeping the query,
+and a double-click cleared the query and selected the same commit in full history. A read-only look at
+an already-open multi-branch history showed continuous colored lanes through a real merge; GitGT Dev
+was then returned to the delivery branch. This did not manually traverse every Git dialog.
+
+The same Rust gate covers the worktree safety contract: deletion and stale-registration cleanup
+refuse an open view or logical tab from any window, a removal reservation blocks new views/tabs until
+the Git operation finishes, and force cannot bypass main, locked, stale or open-worktree checks.
+
+## Real-history fan-in straightness follow-up — 2026-12-17
+
+The `03ea4999` and `50a0cd18` real-history viewports were revisited against the aligned-shoulders
+HTML/SVG fixture. Safe fan-in paths now use a shared 0.5 CSS px shoulder, leaving a longer straight
+middle segment and more even-looking spacing. Existing lane order, parent arrivals and obstacle
+clearance rules are unchanged; paths still curve when a straight route would cross another lane or
+node.
+
+`gitGraphGeometry.test.ts` passed 19/19. After rebasing against the fetched `origin/main` at
+`cbec3cf`, the complete sequential `rtk proxy pnpm verify` passed: Prettier, i18n (5 catalogs,
+8 languages, 1,171 source entries), TypeScript, 109 frontend suites / 577 tests, 50 script tests,
+runtime contracts, Rust format/check, and 241 of 247 Rust tests; 6 Rust tests were ignored.
+Desktop and website builds and budgets passed. Desktop initial JS/CSS gzip measured 39,901 /
+39,936 bytes and total JS/CSS 468,409 / 524,288 bytes; website JS/CSS gzip measured 45,356 /
+49,152 bytes and screenshots 484,630 / 1,048,576 bytes. The separate `pnpm check:unused` gate
+also passed with no findings.
+
+The macOS Dev bundle was rebuilt at 8.97 MiB and passed `codesign --verify --deep --strict`.
+Notarization was skipped because Apple signing credentials are not configured. GitGT Dev was
+restarted and visually checked at both exact commits in the `ds-web` full-history viewport; the
+straightened fan-in segments and lane spacing are visible in both. The app is left open on
+`50a0cd18` (viewport 30400–30600) for acceptance.

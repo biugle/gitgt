@@ -117,10 +117,13 @@ Worktree creation defaults the worktree name to `<repository-name>_<yyyyMMddHHmm
 The worktree selector reads Git's current registered worktrees, including ones created externally.
 Existing entries can be reopened; deletion from the list requires confirmation. Confirming closes any
 open project tabs for that worktree, cancels its pending Git reads, then removes its tab, recent and
-Git-view preference records after Git succeeds. Main, locked and stale worktrees remain protected.
-Normal deletion keeps Git's dirty-worktree check; Force delete is a separate confirmed operation and
-passes `--force` only for that choice. Never manually recursively delete a user directory as a
-replacement for `git worktree remove`.
+Git-view preference records after Git succeeds. The native boundary checks both active Git grants and
+logical tabs across every window; a worktree still open anywhere is refused with instructions to close
+its tabs. While removal or stale-registration cleanup is running, new grants and tabs for that path are
+refused. Main, locked and stale worktrees return their specific recovery action. Force delete is a
+separate confirmed operation, passes `--force` only for that choice, and does not bypass those guards.
+Stale registrations use Repair & clean up from the parent repository. Never manually recursively delete
+a user directory as a replacement for `git worktree remove`.
 
 ## History and data lifetime
 
