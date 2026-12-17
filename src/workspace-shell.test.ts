@@ -107,6 +107,7 @@ beforeEach(() => {
       }
     }
     if (command === 'git_close_repository' || command === 'git_cancel_clone') return
+    if (command === 'append_error_log') return
     if (command === 'project_open_directory' || command === 'git_open_terminal') return
     throw new Error(`Unexpected native call ${command}`)
   })
@@ -282,8 +283,13 @@ describe('repository shell interactions', () => {
       expect(shell.state.tabs).toEqual([])
       expect(navigate).not.toHaveBeenCalled()
       expect(saves).toEqual([])
+      const openCalls = boundary.call.mock.calls.filter(
+        ([command]) => command === 'git_open_repository',
+      ).length
       await shell.open(repo('/start'))
-      expect(boundary.call).toHaveBeenCalledTimes(2)
+      expect(
+        boundary.call.mock.calls.filter(([command]) => command === 'git_open_repository'),
+      ).toHaveLength(openCalls + 1)
       expect(shell.activeRoot).toBe('/start')
     },
   )

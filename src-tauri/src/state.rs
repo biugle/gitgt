@@ -24,6 +24,15 @@ pub(crate) fn begin_git_write() -> AppResult<MutexGuard<'static, ()>> {
     }
     Ok(guard)
 }
+
+fn canonical_path_or_original(path: &Path) -> PathBuf {
+    paths::canon(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn is_within(path: &Path, root: &Path) -> bool {
+    path.starts_with(root) || canonical_path_or_original(path).starts_with(root)
+}
+
 #[derive(Default)]
 struct RootGrants {
     owners: HashMap<String, HashSet<PathBuf>>,
@@ -39,6 +48,7 @@ pub struct AppState {
     pub quick_look: Arc<crate::commands::git_quick_look::Viewer>,
     grants: Mutex<RootGrants>,
     logical_tabs: Mutex<HashMap<String, HashSet<PathBuf>>>,
+    removing_worktrees: Mutex<HashSet<PathBuf>>,
     config_files: Mutex<HashSet<PathBuf>>,
     external_files: Mutex<VecDeque<PathBuf>>,
     pub tasks: Mutex<HashMap<String, Arc<crate::commands::tasks::TaskProcess>>>,
@@ -87,6 +97,13 @@ impl AppState {
         {
             return Err(AppError::c("git.invalidQuery"));
         }
+        let removing = self.removing_worktrees.lock();
+        if roots.iter().any(|root| {
+            let root = Path::new(root);
+            removing.iter().any(|path| is_within(root, path))
+        }) {
+            return Err(AppError::c("git.worktreeRemovalInProgress"));
+        }
         self.logical_tabs
             .lock()
             .insert(owner.to_owned(), roots.iter().map(PathBuf::from).collect());
@@ -121,6 +138,10 @@ impl AppState {
         if !canonical.is_dir() {
             return Err(AppError::c("fs.notAFolder"));
         }
+        let removing = self.removing_worktrees.lock();
+        if removing.iter().any(|root| canonical.starts_with(root)) {
+            return Err(AppError::c("git.worktreeRemovalInProgress"));
+        }
         let mut grants = self.grants.lock();
         let roots = grants.owners.entry(owner.to_owned()).or_default();
         if roots.len() >= 128 && !roots.contains(&canonical) {
@@ -132,7 +153,39 @@ impl AppState {
             .values()
             .filter(|roots| roots.contains(&canonical))
             .count();
+        drop(grants);
+        drop(removing);
         Ok((canonical, count, newly))
+    }
+
+    /// Reserve a worktree path after confirming no window still owns or lists it.
+    /// New native grants and logical tabs for this tree are rejected until the guard is dropped.
+    pub(crate) fn reserve_worktree_removal(&self, path: &Path) -> AppResult<WorktreeRemoval<'_>> {
+        let root = canonical_path_or_original(path);
+        let mut removing = self.removing_worktrees.lock();
+        if removing.contains(&root) {
+            return Err(AppError::c("git.worktreeRemovalInProgress"));
+        }
+
+        let has_open_view = self
+            .grants
+            .lock()
+            .owners
+            .values()
+            .flat_map(|roots| roots.iter())
+            .any(|open| is_within(open, &root));
+        let has_open_tab = self
+            .logical_tabs
+            .lock()
+            .values()
+            .flat_map(|roots| roots.iter())
+            .any(|open| is_within(open, &root));
+        if has_open_view || has_open_tab {
+            return Err(AppError::c("git.worktreeStillOpen"));
+        }
+
+        removing.insert(root.clone());
+        Ok(WorktreeRemoval { state: self, root })
     }
     pub fn authorize(&self, root: &str) -> AppResult<PathBuf> {
         if root.is_empty() {
@@ -267,6 +320,17 @@ impl AppState {
     }
     pub fn kill_all_tasks(&self) {
         self.stop_tasks(None, None);
+    }
+}
+
+pub(crate) struct WorktreeRemoval<'a> {
+    state: &'a AppState,
+    root: PathBuf,
+}
+
+impl Drop for WorktreeRemoval<'_> {
+    fn drop(&mut self) {
+        self.state.removing_worktrees.lock().remove(&self.root);
     }
 }
 

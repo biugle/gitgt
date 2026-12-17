@@ -285,6 +285,15 @@ export const fr: Record<string, string> = {
     'Impossible de lancer Git. Vérifiez qu’il est installé et fonctionne sur cet ordinateur.',
   'error.git.worktreeCheckFailed':
     'Impossible de vérifier la copie de travail. Vérifiez le propriétaire et les droits du dossier, ainsi que la configuration Git.',
+  'error.git.worktreeMain': 'Le worktree principal ne peut pas être supprimé.',
+  'error.git.worktreeLocked':
+    'Ce worktree est verrouillé. Déverrouillez-le avant de le supprimer ou de le réparer.',
+  'error.git.worktreeStale':
+    'L’entrée de ce worktree est obsolète. Utilisez « Réparer et nettoyer l’entrée » depuis le dépôt parent pour la supprimer.',
+  'error.git.worktreeStillOpen':
+    'Fermez ce worktree dans toutes les fenêtres ouvertes, puis réessayez.',
+  'error.git.worktreeRemovalInProgress':
+    'Ce worktree est en cours de suppression. Attendez la fin de l’opération avant de le rouvrir.',
   'error.git.notRepo': 'Ce dossier n’est pas un dépôt Git',
   'error.git.actionTimedOut':
     'L’action a dépassé la limite de {seconds} secondes et a été arrêtée.',

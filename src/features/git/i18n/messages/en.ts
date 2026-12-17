@@ -278,6 +278,13 @@ export const en: Record<string, string> = {
     'Cannot run Git. Check that Git is installed and works on this computer.',
   'error.git.worktreeCheckFailed':
     'Cannot verify the working tree. Check folder ownership, permissions and Git configuration.',
+  'error.git.worktreeMain': 'The main worktree cannot be removed.',
+  'error.git.worktreeLocked': 'This worktree is locked. Unlock it before removing or repairing it.',
+  'error.git.worktreeStale':
+    'This worktree registration is stale. Use Repair & clean up from the parent repository to remove it.',
+  'error.git.worktreeStillOpen': 'Close this worktree in every open window, then try again.',
+  'error.git.worktreeRemovalInProgress':
+    'This worktree is being removed. Wait for the operation to finish, then open it again.',
   'error.git.notRepo': 'This folder is not a Git repository',
   'error.git.actionTimedOut': 'The Action exceeded the {seconds}-second limit and was stopped.',
   'error.git.notTracked': 'Cannot restore {path}: the file is no longer in the index.',

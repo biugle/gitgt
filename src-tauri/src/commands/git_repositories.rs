@@ -611,18 +611,22 @@ fn common_git_directory(root: &Path) -> AppResult<PathBuf> {
     })?)
 }
 fn validate_worktree_directory(root: &Path, target: &Path, expected_head: &str) -> AppResult<()> {
-    if let Ok(metadata) = std::fs::symlink_metadata(target) {
-        if metadata.file_type().is_symlink()
-            || !metadata.is_dir()
-            || common_git_directory(root)? != common_git_directory(target)?
-        {
-            return Err(AppError::c("git.graphChanged"));
+    let metadata = std::fs::symlink_metadata(target).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            AppError::c("git.worktreeStale")
+        } else {
+            AppError::io(target, error)
         }
-        let (ok, head) =
-            git::run_text_with_timeout(&target.to_string_lossy(), &["rev-parse", "HEAD"])?;
-        if !ok || head.trim() != expected_head {
-            return Err(AppError::c("git.graphChanged"));
-        }
+    })?;
+    if metadata.file_type().is_symlink()
+        || !metadata.is_dir()
+        || common_git_directory(root)? != common_git_directory(target)?
+    {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    let (ok, head) = git::run_text_with_timeout(&target.to_string_lossy(), &["rev-parse", "HEAD"])?;
+    if !ok || head.trim() != expected_head {
+        return Err(AppError::c("git.graphChanged"));
     }
     Ok(())
 }
@@ -639,24 +643,26 @@ pub fn git_worktree_maintain(
 ) -> AppResult<Vec<GitWorktree>> {
     let _write = state.begin_git_write()?;
     let root = state.authorize(&root)?;
+    maintain_worktree(&state, &root, &path)
+}
+fn maintain_worktree(state: &AppState, root: &Path, path: &str) -> AppResult<Vec<GitWorktree>> {
     let name = root.to_string_lossy();
     let list = worktree_list(&name)?;
     let item = list
         .iter()
         .find(|item| item.path == path)
         .ok_or_else(|| AppError::c("git.graphChanged"))?;
-    if item.is_main || item.locked {
-        return Err(AppError::c("git.graphChanged"));
+    if item.is_main {
+        return Err(AppError::c("git.worktreeMain"));
     }
-    let open = state.tab_roots();
-    if list
+    if item.locked {
+        return Err(AppError::c("git.worktreeLocked"));
+    }
+    let _prunable_worktrees = list
         .iter()
-        .any(|item| item.prunable && open.iter().any(|root| root == Path::new(&item.path)))
-    {
-        return Err(AppError::new(
-            "Close tabs for stale worktrees before cleaning their registration",
-        ));
-    }
+        .filter(|item| item.prunable)
+        .map(|item| state.reserve_worktree_removal(Path::new(&item.path)))
+        .collect::<AppResult<Vec<_>>>()?;
     if Path::new(&path).is_dir() {
         bounded(
             &name,
@@ -842,9 +848,19 @@ pub(super) fn remove_worktree(
                 == canonical
         })
         .ok_or_else(|| AppError::c("git.graphChanged"))?;
-    if item.is_main || item.locked || item.head != expected_head {
+    if item.is_main {
+        return Err(AppError::c("git.worktreeMain"));
+    }
+    if item.locked {
+        return Err(AppError::c("git.worktreeLocked"));
+    }
+    if item.head != expected_head {
         return Err(AppError::c("git.graphChanged"));
     }
+    if item.prunable {
+        return Err(AppError::c("git.worktreeStale"));
+    }
+    let _removal = state.reserve_worktree_removal(&canonical)?;
     validate_worktree_directory(&root, requested, &expected_head)?;
     let mut args = strings(&["worktree", "remove"]);
     if force {
@@ -1220,8 +1236,8 @@ mod tests {
         assert!(!destination.exists());
     }
     #[test]
-    fn explicit_force_worktree_removal_allows_open_tabs_but_preserves_main_locked_and_stale_guards()
-    {
+    fn explicit_force_worktree_removal_refuses_open_tabs_and_preserves_main_locked_and_stale_guards(
+    ) {
         let repo = super::super::git_test_repo::TestRepo::new();
         repo.write("tracked.txt", "baseline\n");
         let head = repo.commit("baseline");
@@ -1261,15 +1277,36 @@ mod tests {
             .git_reads
             .lock()
             .insert("linked-read".into(), read.clone());
+        let error =
+            remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, true).unwrap_err();
+        assert_eq!(error.code, "git.worktreeStillOpen");
+        assert!(linked.exists());
+        assert!(!read.cancel.load(std::sync::atomic::Ordering::Relaxed));
+
+        state.sync_tabs("test", &[]).unwrap();
+        let canonical = std::fs::canonicalize(&linked).unwrap();
+        state.unregister_root("test", &canonical.to_string_lossy());
+        assert!(read.cancel.load(std::sync::atomic::Ordering::Relaxed));
+        let removal_read = std::sync::Arc::new(super::super::git_graph::GitReadJob {
+            owner: "other-window".into(),
+            root: canonical.to_string_lossy().into_owned(),
+            cancel: std::sync::atomic::AtomicBool::new(false),
+        });
+        state
+            .git_reads
+            .lock()
+            .insert("removed-worktree-read".into(), removal_read.clone());
         remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, true).unwrap();
         assert!(!linked.exists());
         assert_eq!(worktree_list(repo.path()).unwrap().len(), 1);
         assert!(state.open_roots().is_empty());
         assert!(state.tab_roots().is_empty());
-        assert!(read.cancel.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(removal_read
+            .cancel
+            .load(std::sync::atomic::Ordering::Relaxed));
     }
     #[test]
-    fn ordinary_worktree_removal_clears_an_open_project_tab_and_grant() {
+    fn ordinary_worktree_removal_refuses_an_open_project_tab_until_it_is_closed() {
         let repo = super::super::git_test_repo::TestRepo::new();
         repo.write("tracked.txt", "baseline\n");
         let head = repo.commit("baseline");
@@ -1281,11 +1318,106 @@ mod tests {
             .sync_tabs("test", &[linked.to_string_lossy().into_owned()])
             .unwrap();
 
+        assert_eq!(
+            remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, false)
+                .unwrap_err()
+                .code,
+            "git.worktreeStillOpen"
+        );
+        assert!(linked.exists());
+        state.sync_tabs("test", &[]).unwrap();
+        let canonical = std::fs::canonicalize(&linked).unwrap();
+        state.unregister_root("test", &canonical.to_string_lossy());
         remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, false).unwrap();
 
         assert!(!linked.exists());
         assert!(state.open_roots().is_empty());
         assert!(state.tab_roots().is_empty());
+    }
+    #[test]
+    fn removal_reservation_blocks_new_views_and_logical_tabs_until_released() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("tracked.txt", "baseline\n");
+        repo.commit("baseline");
+        let linked = repo.root.join("linked");
+        repo.git(&["worktree", "add", "-b", "linked", linked.to_str().unwrap()]);
+        let state = AppState::default();
+        let removal = state.reserve_worktree_removal(&linked).unwrap();
+
+        assert_eq!(
+            state
+                .register_root("racing-window", &linked)
+                .unwrap_err()
+                .code,
+            "git.worktreeRemovalInProgress"
+        );
+        let nested = linked.join("nested");
+        assert_eq!(
+            state
+                .sync_tabs("racing-window", &[nested.to_string_lossy().into_owned()])
+                .unwrap_err()
+                .code,
+            "git.worktreeRemovalInProgress"
+        );
+
+        drop(removal);
+        state.register_root("racing-window", &linked).unwrap();
+        state
+            .sync_tabs("racing-window", &[linked.to_string_lossy().into_owned()])
+            .unwrap();
+        let canonical = std::fs::canonicalize(&linked).unwrap();
+        state.sync_tabs("racing-window", &[]).unwrap();
+        state.unregister_root("racing-window", &canonical.to_string_lossy());
+    }
+    #[test]
+    fn stale_worktree_removal_requires_repair_and_cleanup() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("tracked.txt", "baseline\n");
+        let head = repo.commit("baseline");
+        let linked = repo.root.join("stale");
+        repo.git(&["worktree", "add", "-b", "stale", linked.to_str().unwrap()]);
+        std::fs::remove_dir_all(&linked).unwrap();
+
+        let error = remove_worktree(
+            &AppState::default(),
+            &repo.root,
+            linked.to_str().unwrap(),
+            &head,
+            true,
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "git.worktreeStale");
+        assert!(worktree_list(repo.path())
+            .unwrap()
+            .iter()
+            .any(|item| item.prunable));
+    }
+    #[test]
+    fn stale_worktree_cleanup_refuses_open_tabs_until_they_are_closed() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("tracked.txt", "baseline\n");
+        repo.commit("baseline");
+        let linked = repo.root.join("stale");
+        repo.git(&["worktree", "add", "-b", "stale", linked.to_str().unwrap()]);
+        std::fs::remove_dir_all(&linked).unwrap();
+        let state = AppState::default();
+        state
+            .sync_tabs("other-window", &[linked.to_string_lossy().into_owned()])
+            .unwrap();
+
+        let error = maintain_worktree(&state, &repo.root, linked.to_str().unwrap())
+            .err()
+            .unwrap();
+        assert_eq!(error.code, "git.worktreeStillOpen");
+        assert!(worktree_list(repo.path())
+            .unwrap()
+            .iter()
+            .any(|item| item.prunable));
+
+        state.sync_tabs("other-window", &[]).unwrap();
+        let remaining = maintain_worktree(&state, &repo.root, linked.to_str().unwrap()).unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert!(!remaining.iter().any(|item| item.prunable));
     }
     #[test]
     fn worktree_destination_creates_default_parent_without_entering_git_storage() {

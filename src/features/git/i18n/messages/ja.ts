@@ -278,6 +278,15 @@ export const ja: Record<string, string> = {
     'Git を実行できません。Git がインストールされ、正常に動作するか確認してください。',
   'error.git.worktreeCheckFailed':
     '作業ツリーを確認できません。フォルダーの所有者、アクセス権、Git の設定を確認してください。',
+  'error.git.worktreeMain': 'メインのワークツリーは削除できません。',
+  'error.git.worktreeLocked':
+    'このワークツリーはロックされています。削除または修復する前にロックを解除してください。',
+  'error.git.worktreeStale':
+    'このワークツリーの登録情報は古くなっています。親リポジトリの「登録を修復・クリーンアップ」を使って古い登録を削除してください。',
+  'error.git.worktreeStillOpen':
+    'すべての開いているウィンドウでこのワークツリーを閉じてから再試行してください。',
+  'error.git.worktreeRemovalInProgress':
+    'このワークツリーを削除中です。処理が終わってから再度開いてください。',
   'error.git.notRepo': 'このフォルダーは Git リポジトリではありません',
   'error.git.actionTimedOut': 'Actions スクリプトは {seconds} 秒の上限を超えたため終了しました。',
   'error.git.notTracked': '{path} を復元できません：ファイルがインデックスにありません。',
