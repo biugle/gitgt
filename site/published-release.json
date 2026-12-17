@@ -1,30 +1,30 @@
 {
-  "version": "0.1.14",
+  "version": "0.1.15",
   "local": false,
-  "date": "2026-12-16T14:08:34.628Z",
-  "notes": "## Git\n\n- Show interactive-rebase commits newest-first, preserve Git's replay order, and align move/squash/drop\n  actions with visible squash groups. Generate an editable, cross-platform squash message in a stable\n  SourceTree-compatible plain-text format. Open message editing on double-click and label plan\n  restoration Reset in every locale.\n\n- feat(rebase): improve newest-first plan editing (cfda038)\n",
+  "date": "2026-12-17T10:12:33.901Z",
+  "notes": "- Actions now preserve a custom order, support per-action title colors, and include project and global environment variables. Project values override global values when scripts run.\n- Configuration import/export includes Actions scripts and environment values. Environment values can be restored across platforms; scripts remain limited to matching operating systems. Project settings are shared by linked worktrees and projects with the same directory name, including projects added after an import.\n- The output switch opens a compact live result dialog when enabled. External Actions menus run directly after confirmation, while running from the editor keeps it open. Every completed run also shows a short green success, red failure, or yellow stopped notice in the top message area, regardless of the output switch.\n- The result dialog remains open until explicitly closed after execution finishes. Its log can be copied with one click or selected and copied as text. The output switch is saved immediately and included in cross-platform configuration import/export.\n\n- feat: improve Git Actions workflow (578d928)\n",
   "notesByLanguage": {
-    "en": "## Git\n\n- Show interactive-rebase commits newest-first, preserve Git's replay order, and align move/squash/drop\n  actions with visible squash groups. Generate an editable, cross-platform squash message in a stable\n  SourceTree-compatible plain-text format. Open message editing on double-click and label plan\n  restoration Reset in every locale.\n\n- feat(rebase): improve newest-first plan editing (cfda038)\n",
-    "zh": "## Git\n\n- 交互式变基列表固定按最新到最旧显示，Git 重放顺序不变；移动、压缩和删除操作与可见的压缩组一致。压缩生成可编辑、跨平台兼容的固定纯文本说明。双击提交行或压缩组即可编辑说明，方案恢复入口统一标为 Reset。\n"
+    "en": "- Actions now preserve a custom order, support per-action title colors, and include project and global environment variables. Project values override global values when scripts run.\n- Configuration import/export includes Actions scripts and environment values. Environment values can be restored across platforms; scripts remain limited to matching operating systems. Project settings are shared by linked worktrees and projects with the same directory name, including projects added after an import.\n- The output switch opens a compact live result dialog when enabled. External Actions menus run directly after confirmation, while running from the editor keeps it open. Every completed run also shows a short green success, red failure, or yellow stopped notice in the top message area, regardless of the output switch.\n- The result dialog remains open until explicitly closed after execution finishes. Its log can be copied with one click or selected and copied as text. The output switch is saved immediately and included in cross-platform configuration import/export.\n\n- feat: improve Git Actions workflow (578d928)\n",
+    "zh": "- Actions 列表支持自定义排序和标题颜色，并新增项目级、全局环境变量；执行脚本时项目变量优先于全局变量。\n- 配置导入/导出包含 Actions 脚本与环境变量。环境变量可跨平台恢复，脚本仍按操作系统匹配导入。项目变量由主项目 worktree 和同名项目共享，导入时项目不存在也会保留。\n- 开启运行结果后，在独立小弹窗中实时显示输出。外部 Actions 下拉菜单确认后直接执行，编辑器内运行时保留编辑弹窗。每次执行结束都会在左上角消息区显示简短状态：成功绿色、失败红色、停止黄色，与运行结果开关无关。\n- 结果弹窗在任务结束后可明确关闭；日志支持一键复制和选中复制。运行结果开关即时保存，并随配置跨平台导入/导出。\n"
   },
   "assets": [
     {
-      "name": "GitGT_0.1.14_universal.dmg",
+      "name": "GitGT_0.1.15_universal.dmg",
       "platform": "macos",
       "format": "DMG",
       "architecture": "Universal",
-      "size": 10764292,
-      "sha256": "599071ac5dd65c496d282172ea5649e31ba90d950253caba8c74d3f560a34ecf",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.14/GitGT_0.1.14_universal.dmg"
+      "size": 10867685,
+      "sha256": "5113b2fd162f501660bff3846b916d1563bee4fbcf3c212b6b240ed704c56f09",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.15/GitGT_0.1.15_universal.dmg"
     },
     {
-      "name": "GitGT_0.1.14_x64-setup.exe",
+      "name": "GitGT_0.1.15_x64-setup.exe",
       "platform": "windows",
       "format": "EXE",
       "architecture": "x64",
-      "size": 4483006,
-      "sha256": "3230da7b721084884974b828291340484ed0dda71828a5de36e9ac8da5162eb8",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.14/GitGT_0.1.14_x64-setup.exe"
+      "size": 4517696,
+      "sha256": "28b8c45bbf8232ea237b83b047010b5ed514026a00ea6c442d862a302d098755",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.15/GitGT_0.1.15_x64-setup.exe"
     }
   ],
   "repository": "biugle/gitgt"

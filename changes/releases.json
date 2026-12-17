@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.15",
+    "sha": "578d9287f8574022a6af695427fcae2410cd63c7",
+    "date": "2026-12-17T09:50:58.317Z",
+    "notes": "- Actions now preserve a custom order, support per-action title colors, and include project and global environment variables. Project values override global values when scripts run.\n- Configuration import/export includes Actions scripts and environment values. Environment values can be restored across platforms; scripts remain limited to matching operating systems. Project settings are shared by linked worktrees and projects with the same directory name, including projects added after an import.\n- The output switch opens a compact live result dialog when enabled. External Actions menus run directly after confirmation, while running from the editor keeps it open. Every completed run also shows a short green success, red failure, or yellow stopped notice in the top message area, regardless of the output switch.\n- The result dialog remains open until explicitly closed after execution finishes. Its log can be copied with one click or selected and copied as text. The output switch is saved immediately and included in cross-platform configuration import/export.\n\n- feat: improve Git Actions workflow (578d928)",
+    "notesByLanguage": {
+      "en": "- Actions now preserve a custom order, support per-action title colors, and include project and global environment variables. Project values override global values when scripts run.\n- Configuration import/export includes Actions scripts and environment values. Environment values can be restored across platforms; scripts remain limited to matching operating systems. Project settings are shared by linked worktrees and projects with the same directory name, including projects added after an import.\n- The output switch opens a compact live result dialog when enabled. External Actions menus run directly after confirmation, while running from the editor keeps it open. Every completed run also shows a short green success, red failure, or yellow stopped notice in the top message area, regardless of the output switch.\n- The result dialog remains open until explicitly closed after execution finishes. Its log can be copied with one click or selected and copied as text. The output switch is saved immediately and included in cross-platform configuration import/export.\n\n- feat: improve Git Actions workflow (578d928)",
+      "zh": "- Actions 列表支持自定义排序和标题颜色，并新增项目级、全局环境变量；执行脚本时项目变量优先于全局变量。\n- 配置导入/导出包含 Actions 脚本与环境变量。环境变量可跨平台恢复，脚本仍按操作系统匹配导入。项目变量由主项目 worktree 和同名项目共享，导入时项目不存在也会保留。\n- 开启运行结果后，在独立小弹窗中实时显示输出。外部 Actions 下拉菜单确认后直接执行，编辑器内运行时保留编辑弹窗。每次执行结束都会在左上角消息区显示简短状态：成功绿色、失败红色、停止黄色，与运行结果开关无关。\n- 结果弹窗在任务结束后可明确关闭；日志支持一键复制和选中复制。运行结果开关即时保存，并随配置跨平台导入/导出。"
+    }
+  },
+  {
     "version": "0.1.14",
     "sha": "cfda038a90ed5731deb8ffafd47cd56da83a336e",
     "date": "2026-12-16T13:39:29.457Z",
