@@ -24,6 +24,17 @@ pub fn canon(path: &Path) -> std::io::Result<PathBuf> {
     dunce::canonicalize(path)
 }
 
+/// Compare repository paths by filesystem identity where they exist, and by equivalent path
+/// components when a worktree is stale or has already been removed.
+pub fn same_path(left: &Path, right: &Path) -> bool {
+    if left.as_os_str().is_empty() || right.as_os_str().is_empty() {
+        return false;
+    }
+    let left = canon(left).unwrap_or_else(|_| left.to_path_buf());
+    let right = canon(right).unwrap_or_else(|_| right.to_path_buf());
+    is_inside(&left, &right) && is_inside(&right, &left)
+}
+
 /// Per-component comparison: case-insensitive on Windows, strict elsewhere.
 #[cfg(not(windows))]
 fn same_component(a: Component<'_>, b: Component<'_>) -> bool {
@@ -224,6 +235,8 @@ mod tests {
         assert_eq!(rel_in(root, Path::new("/a/bc/d.ts")), None);
         assert!(is_inside(root, Path::new("/a/b/c")));
         assert!(!is_inside(root, Path::new("/a/bc")));
+        assert!(same_path(root, Path::new("/a/b")));
+        assert!(!same_path(root, Path::new("/a/bc")));
     }
 
     #[cfg(windows)]
@@ -231,6 +244,7 @@ mod tests {
     fn windows_verbatim_prefixes_are_equivalent() {
         let root = Path::new(r"c:\a\b");
         let verbatim = Path::new(r"\\?\C:\a\b\file.ts");
+        assert!(same_path(root, Path::new(r"\\?\C:\a\b")));
         assert!(is_inside(root, verbatim));
         assert_eq!(rel_in(root, verbatim), Some("file.ts".into()));
         assert!(is_inside(

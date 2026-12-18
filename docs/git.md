@@ -134,6 +134,12 @@ separate confirmed operation, passes `--force` only for that choice, and does no
 Stale registrations use Repair & clean up from the parent repository. Never manually recursively delete
 a user directory as a replacement for `git worktree remove`.
 
+Repository paths compare by canonical filesystem identity when they exist and by equivalent native
+path components otherwise. This includes Windows drive-case and verbatim-prefix spellings, so closing
+or removing a worktree releases the same grants, logical tabs, tasks and pending reads that were
+registered when it opened. Git's explicit refusal to use a bare repository is reported as “not a
+working repository”; Git's `safe.bareRepository` setting is never overridden.
+
 ## History and data lifetime
 
 Explicit toolbar/menu Refresh invalidates the active preview even when Git's porcelain status and

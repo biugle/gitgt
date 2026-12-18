@@ -650,7 +650,7 @@ fn maintain_worktree(state: &AppState, root: &Path, path: &str) -> AppResult<Vec
     let list = worktree_list(&name)?;
     let item = list
         .iter()
-        .find(|item| item.path == path)
+        .find(|item| paths::same_path(Path::new(&item.path), Path::new(path)))
         .ok_or_else(|| AppError::c("git.graphChanged"))?;
     if item.is_main {
         return Err(AppError::c("git.worktreeMain"));
@@ -843,10 +843,7 @@ pub(super) fn remove_worktree(
     let list = worktree_list(&root_string)?;
     let item = list
         .iter()
-        .find(|item| {
-            paths::canon(Path::new(&item.path)).unwrap_or_else(|_| PathBuf::from(&item.path))
-                == canonical
-        })
+        .find(|item| paths::same_path(Path::new(&item.path), &canonical))
         .ok_or_else(|| AppError::c("git.graphChanged"))?;
     if item.is_main {
         return Err(AppError::c("git.worktreeMain"));

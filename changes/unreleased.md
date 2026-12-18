@@ -20,3 +20,4 @@
 - Preserve literal ampersands in macOS Dock project names, wait for native menu translation catalogs, and provide clearer errors when Git cannot verify a working repository.
 - Record explicit local tag deletion attempts in command history without storing transaction input.
 - Refuse worktree removal and stale-registration cleanup while any window still has the worktree open; force deletion cannot bypass main, locked, stale or open-worktree guards.
+- Compare worktree paths by canonical identity and equivalent Windows path spellings so close/removal releases the registered view and pending Git reads. Report Git's explicit safe-bare-repository refusal as not a working tree without changing the user's Git safety setting.

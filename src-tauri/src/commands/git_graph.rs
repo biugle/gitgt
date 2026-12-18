@@ -4,6 +4,7 @@ use super::git::git_cmd;
 use super::git_command_history::StreamCommand;
 use crate::{
     error::{AppError, AppResult},
+    paths,
     state::AppState,
 };
 use parking_lot::Mutex;
@@ -12,6 +13,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     io::{BufRead, BufReader, Cursor, Read, Write},
+    path::Path,
     process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -84,7 +86,9 @@ pub struct GitReadJob {
 }
 pub fn cancel_matching(state: &AppState, owner: &str, root: Option<&str>) {
     for job in state.git_reads.lock().values() {
-        if job.owner == owner && root.is_none_or(|root| job.root == root) {
+        if job.owner == owner
+            && root.is_none_or(|root| paths::same_path(Path::new(&job.root), Path::new(root)))
+        {
             job.cancel.store(true, Ordering::Relaxed);
         }
     }

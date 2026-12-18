@@ -29,8 +29,14 @@ fn canonical_path_or_original(path: &Path) -> PathBuf {
     paths::canon(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+fn same_path(left: &Path, right: &Path) -> bool {
+    paths::same_path(left, right)
+}
+
 fn is_within(path: &Path, root: &Path) -> bool {
-    path.starts_with(root) || canonical_path_or_original(path).starts_with(root)
+    let path = canonical_path_or_original(path);
+    let root = canonical_path_or_original(root);
+    paths::is_inside(&root, &path)
 }
 
 #[derive(Default)]
@@ -75,12 +81,12 @@ impl AppState {
     }
     pub fn forget_repository(&self, root: &Path) {
         for job in self.git_reads.lock().values() {
-            if Path::new(&job.root) == root {
+            if same_path(Path::new(&job.root), root) {
                 job.cancel.store(true, Ordering::Relaxed);
             }
         }
         for roots in self.logical_tabs.lock().values_mut() {
-            roots.remove(root);
+            roots.retain(|open| !same_path(open, root));
         }
         let owners: Vec<_> = self.grants.lock().owners.keys().cloned().collect();
         for owner in owners {
@@ -139,7 +145,7 @@ impl AppState {
             return Err(AppError::c("fs.notAFolder"));
         }
         let removing = self.removing_worktrees.lock();
-        if removing.iter().any(|root| canonical.starts_with(root)) {
+        if removing.iter().any(|root| is_within(&canonical, root)) {
             return Err(AppError::c("git.worktreeRemovalInProgress"));
         }
         let mut grants = self.grants.lock();
@@ -163,7 +169,7 @@ impl AppState {
     pub(crate) fn reserve_worktree_removal(&self, path: &Path) -> AppResult<WorktreeRemoval<'_>> {
         let root = canonical_path_or_original(path);
         let mut removing = self.removing_worktrees.lock();
-        if removing.contains(&root) {
+        if removing.iter().any(|active| same_path(active, &root)) {
             return Err(AppError::c("git.worktreeRemovalInProgress"));
         }
 
@@ -261,25 +267,33 @@ impl AppState {
         roots
     }
     pub fn unregister_root(&self, owner: &str, root: &str) -> RootRelease {
-        let path = PathBuf::from(root);
+        let requested = Path::new(root);
+        let path = canonical_path_or_original(requested);
         let mut grants = self.grants.lock();
-        let owned = grants
-            .owners
-            .get_mut(owner)
-            .is_some_and(|roots| roots.remove(&path));
-        if !owned {
+        let registered_path = grants.owners.get_mut(owner).and_then(|roots| {
+            let registered = roots
+                .iter()
+                .find(|candidate| same_path(candidate, &path))?
+                .clone();
+            roots.remove(&registered).then_some(registered)
+        });
+        let Some(path) = registered_path else {
             return RootRelease::NotOwned;
-        }
+        };
         grants.owners.retain(|_, roots| !roots.is_empty());
-        let remaining = grants.owners.values().any(|roots| roots.contains(&path));
+        let remaining = grants
+            .owners
+            .values()
+            .any(|roots| roots.iter().any(|candidate| same_path(candidate, &path)));
         drop(grants);
-        crate::commands::git_graph::cancel_matching(self, owner, Some(root));
+        let normalized_root = path.to_string_lossy();
+        crate::commands::git_graph::cancel_matching(self, owner, Some(&normalized_root));
         self.kill_root_tasks(owner, &path);
         if remaining {
             RootRelease::StillHeld
         } else {
-            crate::commands::git_config::clear_root(root);
-            crate::commands::blame::clear_root(root);
+            crate::commands::git_config::clear_root(&normalized_root);
+            crate::commands::blame::clear_root(&normalized_root);
             RootRelease::Last
         }
     }
@@ -302,7 +316,7 @@ impl AppState {
             .iter()
             .filter(|(_, task)| {
                 owner.is_none_or(|owner| task.owner == owner)
-                    && root.is_none_or(|root| task.root == root)
+                    && root.is_none_or(|root| same_path(Path::new(&task.root), root))
             })
             .map(|(id, _)| id.clone())
             .collect();

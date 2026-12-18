@@ -1200,6 +1200,12 @@ mod preview_memory_tests {
             (
                 false,
                 "",
+                "fatal: cannot use bare repository 'PRIVATE' (safe.bareRepository is 'explicit')",
+                "git.notRepo",
+            ),
+            (
+                false,
+                "",
                 "xcrun: error: unable to load libxcrun: PRIVATE",
                 "git.unavailable",
             ),
@@ -2484,7 +2490,9 @@ fn worktree_probe(ok: bool, stdout: &[u8], stderr: &str) -> AppResult<()> {
         };
     }
     let diagnostic = stderr.trim_start();
-    if diagnostic.starts_with("fatal: not a git repository") {
+    if diagnostic.starts_with("fatal: not a git repository")
+        || diagnostic.starts_with("fatal: cannot use bare repository ")
+    {
         Err(AppError::c("git.notRepo"))
     } else if diagnostic.starts_with("xcrun: error:") {
         // The macOS launcher itself can start even when it cannot load the Git toolchain.

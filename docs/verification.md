@@ -10,6 +10,41 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-18 Windows source Dev and simulated Git acceptance
+
+Verified the fetched `origin/delivery/gitgt-graph-polish` checkout at `a4c72acb` on Windows 11 Pro
+(build 26200), Intel Core i5-13500H, 16 GiB RAM, Node 24.22.3, pnpm 10.20.0, Git 2.44.0 and Rust
+1.95.0. The checkout remained detached; no branch was created and no change was committed or pushed
+to the real remote. RTK was unavailable, so the explicitly allowed direct-command fallback was used.
+
+The sequential source checks passed: `pnpm check` (i18n: 5 catalogs / 8 languages / 1,262 entries;
+TypeScript; 114 frontend test files / 616 tests; 50 script tests; runtime contracts), `pnpm check:rust`,
+and `pnpm test:rust` (235 passed, 5 environment-dependent history cases skipped). `pnpm build:assets`
+passed with desktop initial JS/CSS gzip at 40,766 / 40,960 bytes and total JS/CSS at 499,600 / 524,288
+bytes. `pnpm site:build` passed with website JS/CSS gzip at 45,605 / 49,152 bytes and screenshots at
+484,630 / 1,048,576 bytes. `pnpm verify` was not run as one command; its constituent checks above
+were run in sequence. Rust emitted an existing `unused_mut` warning; test compilation also emitted
+unused-import and dead-code warnings.
+
+Built and launched the source Dev app with the Windows x64 Visual Studio Build Tools environment. On
+a disposable local fixture and its temporary bare remote, manually exercised Fetch, Pull, file diff,
+stage, stash/unstash, commit, branch creation and push, tag creation, plus GUI worktree creation/open
+and branch-occupied status. Closing the worktree tab left its Git worktree registered as designed.
+The path-alias close/removal and safe-bare-repository failure regressions that motivated this run
+passed in Rust tests and focused rechecks. All Git writes and the test push were confined to the
+disposable fixture.
+
+The synthetic history fixture had about 1,534 commits and 111 refs. Git CLI medians were 99.7 ms for
+status, 85.7 ms for refs and 103.6 ms for the first 60 history entries. Vite became ready in about
+1,104 ms. The Dev process tree contained GitGT and six WebView2 processes; over 30 seconds idle,
+combined working set changed from about 619.4 to 620.0 MiB, private bytes from 311.2 to 311.7 MiB,
+and CPU increased by about 1.5 seconds. These samples do not measure frame time, long-term leaks or
+production-package startup. No Mac parity is inferred.
+
+This was source-level plus targeted Windows interaction acceptance, not a manual walkthrough of
+every dialog/action. Installer signing, installation, two-version upgrade and external authenticated
+remotes were not tested. The five skipped Rust cases require external real-history fixtures.
+
 ### 2026-12-18 Rebased graph branch verification and macOS Dev restart
 
 Rebased `delivery/gitgt-graph-polish` onto the fetched `origin/main` at `d4a70dac`. A final fetch
