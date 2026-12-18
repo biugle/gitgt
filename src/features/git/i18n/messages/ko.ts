@@ -271,6 +271,7 @@ export const ko: Record<string, string> = {
   'error.git.sequencerRunning':
     '체리픽 또는 리버트를 일괄 실행 중입니다. 먼저 완료하거나 중단하세요',
   'error.git.notRepo': '현재 폴더는 Git 저장소가 아닙니다',
+  'error.git.actionTimedOut': 'Actions 스크립트가 {seconds}초 제한을 초과해 종료되었습니다.',
   'error.git.notTracked': '{path}을(를) 복원할 수 없습니다. 파일이 더 이상 인덱스에 없습니다.',
   'error.git.noCommitToUndo': '현재 브랜치에 되돌릴 커밋이 없습니다',
   'error.git.noCommitToReset': '현재 브랜치에는 재설정할 커밋이 없습니다',
@@ -578,7 +579,54 @@ export const ko: Record<string, string> = {
   'git.stash.delete': '스태시 삭제',
   'git.actions.title': 'Actions',
   'git.actions.showOutput': '실행 결과 표시',
+  'git.actions.advanced': '고급 설정',
+  'git.actions.trigger.use': '트리거 사용',
+  'git.actions.trigger.helpTitle': '트리거 규칙',
+  'git.actions.trigger.help':
+    '프로젝트, 조건, 브랜치 조합은 하나의 Action에만 설정할 수 있습니다. 여러 항목은 조합으로 계산되며 하나라도 중복되면 저장하거나 실행할 수 없습니다. 일치하는 로컬 브랜치에서 성공한 PUSH, PULL, FETCH만 트리거됩니다. 예약 Fetch와 Action 스크립트 안의 Git 명령은 트리거되지 않습니다. 자동 실행은 Git이 유휴 상태가 될 때까지 기다리고, 꺼져 있으면 확인 팝업을 표시합니다. 프로젝트와 worktree는 설정을 공유합니다.',
+  'git.actions.trigger.conditions': '트리거 조건',
+  'git.actions.trigger.projects': '트리거 프로젝트',
+  'git.actions.trigger.branches': '트리거 브랜치',
+  'git.actions.trigger.branchPlaceholder': '여러 브랜치는 ;로 구분',
+  'git.actions.trigger.promptSeconds': '알림 시간',
+  'git.actions.trigger.seconds': '초',
+  'git.actions.trigger.auto': '자동 트리거',
+  'git.actions.trigger.outputShown': '표시',
+  'git.actions.trigger.outputHidden': '표시 안 함',
+  'git.actions.trigger.autoHint': '자동 실행',
+  'git.actions.trigger.manualHint': '팝업 표시',
+  'git.actions.trigger.requiresTrigger': '트리거를 켜면 사용할 수 있음',
+  'git.actions.trigger.selectConditions': '조건 선택',
+  'git.actions.trigger.noConditions': '사용 가능한 조건 없음',
+  'git.actions.trigger.selectProjects': '프로젝트 선택',
+  'git.actions.trigger.noProjects': '사용 가능한 프로젝트 없음',
+  'git.actions.trigger.unknownProject': '알 수 없는 프로젝트',
+  'git.actions.trigger.incomplete':
+    '조건, 프로젝트, 브랜치를 하나 이상 선택하고 개수와 알림 시간을 제한 내로 유지하세요.',
+  'git.actions.configTooLarge':
+    'Actions 설정은 {count}바이트이며 한도는 {max}바이트입니다. 스크립트 텍스트나 트리거 선택을 줄이세요.',
+  'git.actions.trigger.branchCount': '브랜치 {count}개 선택 (최대 {max}개)',
+  'git.actions.trigger.tooManyBranches':
+    '브랜치는 최대 {max}개까지 선택할 수 있습니다 (현재 {count}개).',
+  'git.actions.trigger.tooManyCombinations':
+    '이 트리거에는 {count}개 조합이 있으며 한도는 {max}개입니다. 조건, 프로젝트 또는 브랜치를 줄이세요.',
+  'git.actions.trigger.invalidBranches':
+    '유효한 Git 브랜치 이름을 입력하세요 (각각 최대 {max}바이트). 여러 이름은 ;로 구분합니다.',
+  'git.actions.trigger.conflict':
+    '같은 프로젝트, 조건, 브랜치에는 하나의 트리거만 설정할 수 있습니다.',
+  'git.actions.trigger.promptTitle': '작업 트리거',
+  'git.actions.trigger.prompt':
+    '{branch} 브랜치의 {condition} 성공했습니다. “{name}” 스크립트를 실행할까요?',
+  'git.actions.trigger.promptExpires': '시간이 지나면 자동으로 닫힘',
+  'git.actions.trigger.cancel': '취소',
+  'git.actions.trigger.run': '실행',
+  'git.actions.trigger.queueFull':
+    '트리거 대기열이 가득 차 이 스크립트는 대기열에 추가되지 않았습니다.',
+  'git.actions.trigger.resultQueueFull':
+    '결과 대기열이 가득 찼습니다. 작업은 실행되지만 결과 창은 대기열에 추가되지 않았습니다.',
   'git.actions.edit': 'Actions 편집',
+  'git.actions.saveBlocked':
+    '저장할 수 없습니다. 각 Action의 이름, 스크립트, 트리거 설정을 확인하세요. 활성화된 트리거에는 조건, 프로젝트, 브랜치가 필요하며 조합이 다른 Action과 중복되면 안 됩니다.',
   'git.actions.name': '이름',
   'git.actions.titleColor': '제목 색상',
   'git.actions.titleColorDefault': '기본값',
@@ -596,6 +644,10 @@ export const ko: Record<string, string> = {
   'git.actions.resultSuccess': '성공적으로 완료됨',
   'git.actions.resultFailed': '실패',
   'git.actions.resultStopped': '중지됨',
+  'git.actions.resultTimedOut': '{seconds}초 제한을 초과해 종료됨: {name}',
+  'git.actions.timeoutOutput': 'Actions 스크립트가 {seconds}초 제한을 초과해 종료되었습니다.',
+  'git.actions.runBusy': '다른 Git 작업이 실행 중입니다. 완료된 후 다시 시도하세요.',
+  'git.actions.runningTooltip': 'Action 실행 중: {name}',
   'git.actions.resultEmpty': '(출력 없음)',
   'git.actions.environmentVariables': '환경 변수',
   'git.actions.environmentProject': '현재 프로젝트',

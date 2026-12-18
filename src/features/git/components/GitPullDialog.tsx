@@ -195,7 +195,15 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
               title={t('git.refreshTip')}
               onClick={() =>
                 void (async () => {
-                  await branchMutation(root, 'fetch', () => api.gitFetch(root))
+                  await branchMutation(
+                    root,
+                    'fetch',
+                    () => api.gitFetch(root),
+                    false,
+                    true,
+                    undefined,
+                    { condition: 'FETCH' },
+                  )
                   if (alive.current) await load()
                 })()
               }

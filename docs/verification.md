@@ -10,6 +10,29 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-18 Actions and input-focus follow-up
+
+`rtk proxy pnpm verify` passed: formatting, i18n (eight languages / 1,229 source entries), TypeScript,
+111 frontend test files / 538 tests, 47 script tests, runtime contracts, Rust format/check, and 240
+Rust tests (234 passed, six environment-dependent tests ignored). Desktop initial JS/CSS gzip measured
+40,408 / 40,960 bytes and total runtime 484,477 / 524,288 bytes; website JS/CSS gzip measured
+45,071 / 49,152 bytes and screenshots 484,630 / 1,048,576 bytes. Regression coverage confirms
+Actions appears only in the workspace toolbar, remains there while switching between files and history,
+and is absent from the history graph toolbar. Input and textarea caret behavior is covered. No UI or
+target-OS acceptance was included in this source gate.
+
+### 2026-12-17 Actions trigger multi-select and branch menu follow-up
+
+`rtk proxy corepack pnpm verify` passed: formatting, i18n (eight languages / 1,222 source entries),
+TypeScript, 111 frontend test files / 536 tests, script tests and runtime contracts, Rust
+format/check/tests (234 passed, six environment-dependent tests ignored), and desktop/website builds
+and budgets. Desktop JS/CSS gzip measured 40,095 / 40,960 bytes and total runtime 481,565 / 524,288
+bytes; website JS/CSS gzip measured 45,071 / 49,152 bytes and screenshots 484,630 / 1,048,576
+bytes. Seven focused suites passed 41 tests for trigger matching, overflow, project multi-select,
+branch menus, trigger prompts and configuration import. The 9.06 MiB macOS Dev app was rebuilt with
+ad-hoc signing; notarization was skipped because Apple signing credentials are unavailable. The Dev
+app restarted and restored the open repository. Desktop interaction acceptance remains with the user.
+
 ### 2026-12-16 v0.1.14 release source gate
 
 `pnpm release:prepare 0.1.14` validated the English and Chinese summaries and synchronized the

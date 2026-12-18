@@ -719,6 +719,8 @@ it('keeps branch deletion in its own context-menu section and protects the curre
   applyLocale('en')
   const initial = useGit.getState()
   useGit.setState({ busy: null })
+  const pullBranch = vi.spyOn(useGit.getState(), 'pullBranch').mockResolvedValue(true)
+  const fetchBranch = vi.spyOn(useGit.getState(), 'fetchBranch').mockResolvedValue(true)
   const page: GitBranchPage = {
     current: 'main',
     detached: false,
@@ -802,19 +804,33 @@ it('keeps branch deletion in its own context-menu section and protects the curre
     const actions = [...menu.querySelectorAll<HTMLButtonElement>('button')]
     expect(actions.map((button) => button.textContent)).toEqual([
       t('git.graph.jump'),
+      t('git.pull'),
       t('git.checkoutBranch'),
       t('git.checkoutAs'),
       t('git.copyBranchName'),
       t('git.renameBranch'),
       t('git.mergeBranch'),
       t('git.rebaseBranch'),
-      t('git.fetchBranch'),
       t('git.deleteBranch'),
     ])
     expect(menu.textContent).not.toContain(t('git.clearBranches'))
+    expect(menu.textContent).not.toContain(t('git.fetchBranch'))
     expect(actions.at(-1)?.className).toContain('text-danger')
     expect(actions.at(-1)?.previousElementSibling?.className).toContain('bg-line-soft')
-    await act(async () => actions.at(-1)!.click())
+    await act(async () => actions.find((button) => button.textContent === t('git.pull'))!.click())
+    expect(pullBranch).toHaveBeenCalledWith('/branch-context-test', {
+      name: 'feature',
+      kind: 'local',
+    })
+    await act(async () =>
+      feature.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, clientX: 30, clientY: 30 }),
+      ),
+    )
+    const localDeleteMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
+    await act(async () =>
+      [...localDeleteMenu.querySelectorAll<HTMLButtonElement>('button')].at(-1)!.click(),
+    )
     const localDeleteDialog = document.querySelector<HTMLElement>(
       `[role="dialog"][aria-label="${t('git.deleteBranch')}"]`,
     )!
@@ -859,8 +875,28 @@ it('keeps branch deletion in its own context-menu section and protects the curre
       )
     })
     const remoteMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
+    const remoteActions = [...remoteMenu.querySelectorAll<HTMLButtonElement>('button')]
+    expect(remoteActions.map((button) => button.textContent)).toContain(t('git.fetchBranch'))
+    expect(remoteActions.map((button) => button.textContent)).not.toContain(t('git.pull'))
     await act(async () =>
-      [...remoteMenu.querySelectorAll<HTMLButtonElement>('button')].at(-1)!.click(),
+      remoteActions.find((button) => button.textContent === t('git.fetchBranch'))!.click(),
+    )
+    expect(fetchBranch).toHaveBeenCalledWith('/branch-context-test', {
+      name: 'origin/feature',
+      kind: 'remote',
+    })
+    await act(async () => {
+      const remote = host
+        .querySelector<HTMLElement>('[title="origin/feature"]')!
+        .closest('.grid.h-7')!
+      remote.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+      remote.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, clientX: 30, clientY: 30 }),
+      )
+    })
+    const remoteDeleteMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
+    await act(async () =>
+      [...remoteDeleteMenu.querySelectorAll<HTMLButtonElement>('button')].at(-1)!.click(),
     )
     const remoteTargetChoice = await vi.waitFor(() => {
       const input = document.querySelector<HTMLInputElement>(

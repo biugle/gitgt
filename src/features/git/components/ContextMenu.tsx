@@ -16,6 +16,7 @@ export type MenuItem =
       checked?: boolean
       checkOnly?: boolean
       icon?: IconName
+      iconTone?: 'accent' | 'success' | 'warning' | 'danger'
       /** Keep the menu mounted after clicking, for checklists that hide several entries in a row. */
       keepOpen?: boolean
       onClick: () => void
@@ -276,12 +277,14 @@ export function ContextMenu({
               }
               const highlighted = Boolean(item.checked && !item.checkOnly)
               const tone = item.danger ? 'danger' : item.tone
-              const toneClass = {
+              const toneClasses = {
                 accent: 'text-accent',
                 success: 'text-success',
                 warning: 'text-warning',
                 danger: 'text-danger',
-              }[tone ?? 'accent']
+              }
+              const toneClass = toneClasses[tone ?? 'accent']
+              const iconToneClass = item.iconTone ? toneClasses[item.iconTone] : ''
               const selectionClass = tone === 'danger' ? 'bg-danger/10' : 'bg-row-selected'
               return (
                 <button
@@ -310,7 +313,9 @@ export function ContextMenu({
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    {item.icon ? <Icon name={item.icon} size={14} className="shrink-0" /> : null}
+                    {item.icon ? (
+                      <Icon name={item.icon} size={14} className={`shrink-0 ${iconToneClass}`} />
+                    ) : null}
                     <span className="min-w-0">
                       <span className="block truncate" title={item.label}>
                         {item.label}

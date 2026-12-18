@@ -20,11 +20,13 @@ import { presentDialog } from './shared/dialog'
 import { enhanceSelects } from './shared/lazy-select'
 import { installErrorReporting } from './shell-errors'
 import { recordCapturedError } from './lib/error-log-api'
+import { installInputFocus } from './shared/input-focus'
 
 import type { UpdateState } from './shell-updates'
 installErrorReporting()
 const root = document.querySelector<HTMLDivElement>('#app')!
 const lifecycle = new AbortController()
+installInputFocus(document, lifecycle.signal)
 const loadTooltips = (event: Event) => {
   document.removeEventListener('pointerover', loadTooltips)
   document.removeEventListener('focusin', loadTooltips)
@@ -681,7 +683,7 @@ async function exportSettings() {
   transferBusy = true
   render()
   try {
-    const [{ exportDocument }, actionApi] = await Promise.all([
+    const [{ exportDocument, PORTABLE_ACTIONS_ADVANCED_VERSION }, actionApi] = await Promise.all([
       import('./lib/config-transfer'),
       import('./lib/action-environment-api'),
     ])
@@ -701,6 +703,7 @@ async function exportSettings() {
                 platform: info.platform,
                 actions: actions.actions,
                 showOutput: actions.showOutput,
+                advancedSettingsVersion: PORTABLE_ACTIONS_ADVANCED_VERSION,
               }
             : undefined,
           actionEnvironments,

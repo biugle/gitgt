@@ -22,8 +22,14 @@ import { t } from '../i18n'
 import defaults from '../lib/gitPreferenceDefaults.json'
 import { forgetGitGraph, jumpToGitCommit } from '../lib/gitGraphState'
 import { logGitError, reportGitError } from '../lib/gitErrors'
+import { dispatchGitActionOperation, type GitActionOperation } from '../lib/gitActionTriggers'
 import type { GitLineSelection } from '../lib/gitLineSelection'
 type GitPullSelection = Omit<Parameters<typeof api.gitPullSelection>[1], 'identity'>
+function fetchedBranchName(target: GitBranchTarget): string {
+  return target.kind === 'local'
+    ? target.name
+    : target.name.split('/').slice(1).join('/') || target.name
+}
 const readEpochs = new Map<string, object>()
 function readEpoch(root: string) {
   const epoch = readEpochs.get(root) ?? {}
@@ -68,11 +74,19 @@ export async function branchMutation(
   bumpGraph = false,
   refreshStatus = true,
   onError?: (error: unknown) => void,
+  trigger?: Pick<GitActionOperation, 'condition'> & Partial<Pick<GitActionOperation, 'branches'>>,
 ): Promise<boolean> {
   const git = useGit.getState()
   if (git.busy) return false
   const graphEpoch = useTabs.getState().diffEpoch[root] ?? 0
   const previousStatus = git.statuses[root]
+  const triggerBranches = [
+    ...new Set(
+      (trigger?.branches ?? (previousStatus?.branch ? [previousStatus.branch] : [])).filter(
+        (branch) => branch.trim(),
+      ),
+    ),
+  ]
   const previousBranches = git.branches[root]
   let completed = false
   let headToLocate = ''
@@ -114,6 +128,13 @@ export async function branchMutation(
     }
     branchMutationsInProgress.delete(root)
     git.setBusy(null)
+    if (completed && trigger && triggerBranches.length)
+      dispatchGitActionOperation({
+        id: crypto.randomUUID(),
+        root,
+        condition: trigger.condition,
+        branches: triggerBranches,
+      })
     if (headToLocate && open(root))
       jumpToGitCommit(root, headToLocate, true, undefined, { fresh: true })
   }
@@ -167,6 +188,7 @@ type State = {
   statuses: Record<string, GitStatus>
   loading: Record<string, boolean>
   busy: string | null
+  actionExecution: { id: string; name: string; root: string } | null
   indexPending: Record<string, number>
   lastRefresh: number
   branches: Record<string, GitBranches>
@@ -241,6 +263,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   statuses: {},
   loading: {},
   busy: null,
+  actionExecution: null,
   indexPending: {},
   lastRefresh: 0,
   branches: {},
@@ -726,7 +749,17 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
     await branchMutation(root, 'conflict-reset', () => api.gitConflictReset(root, rel), true)
   },
   pull: async (root) => {
-    await branchMutation(root, 'pull', () => api.gitPull(root, commitIdentity(root)), true)
+    await branchMutation(
+      root,
+      'pull',
+      () => api.gitPull(root, commitIdentity(root)),
+      true,
+      true,
+      undefined,
+      {
+        condition: 'PULL',
+      },
+    )
   },
   pullSelection: (root, request) =>
     branchMutation(
@@ -734,9 +767,14 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       'pull',
       () => api.gitPullSelection(root, { ...request, identity: commitIdentity(root) }),
       true,
+      true,
+      undefined,
+      { condition: 'PULL', branches: [request.localBranch] },
     ),
   push: async (root) => {
-    await branchMutation(root, 'push', () => api.gitPush(root))
+    await branchMutation(root, 'push', () => api.gitPush(root), false, true, undefined, {
+      condition: 'PUSH',
+    })
   },
   fetch: async (root, quiet = false) => {
     if (quiet) {
@@ -752,13 +790,33 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
         // Keep background fetch failures out of the UI while retaining the software failure.
         logGitError(error, root, t('git.fetchBranch'))
       }
-    } else await branchMutation(root, 'fetch', () => api.gitFetch(root), true, false)
+    } else
+      await branchMutation(root, 'fetch', () => api.gitFetch(root), true, false, undefined, {
+        condition: 'FETCH',
+      })
   },
-  forcePush: (root) => branchMutation(root, 'force-push', () => api.gitForcePush(root)),
+  forcePush: (root) =>
+    branchMutation(root, 'force-push', () => api.gitForcePush(root), false, true, undefined, {
+      condition: 'PUSH',
+    }),
   fetchBranch: (root, target) =>
-    branchMutation(root, 'fetch-branch', () => api.gitFetchBranch(root, target)),
+    branchMutation(
+      root,
+      'fetch-branch',
+      () => api.gitFetchBranch(root, target),
+      false,
+      true,
+      undefined,
+      {
+        condition: 'FETCH',
+        branches: [fetchedBranchName(target)],
+      },
+    ),
   pullBranch: (root, target) =>
-    branchMutation(root, 'pull', () => api.gitPullBranch(root, target), true),
+    branchMutation(root, 'pull', () => api.gitPullBranch(root, target), true, true, undefined, {
+      condition: 'PULL',
+      branches: [target.name],
+    }),
   renameBranch: (root, target, name) =>
     branchMutation(root, 'rename', () => api.gitRenameBranch(root, target, name)),
   deleteBranch: (root, target, remote, force) =>

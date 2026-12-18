@@ -63,7 +63,7 @@ export function Toggle({
       type="button"
       role={role}
       aria-label={ariaLabel}
-      className={`cursor-pointer relative h-[18px] w-[32px] rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={`relative h-[18px] w-[32px] shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
         value ? 'bg-accent' : 'bg-active'
       }`}
       aria-pressed={role ? undefined : value}

@@ -24,6 +24,8 @@ pub struct RepositoryInfo {
     pub root: String,
     pub name: String,
     pub is_worktree: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_root: Option<String>,
 }
 fn worktree_timestamp_from_millis(unix_millis: u128) -> String {
     let unix_seconds = (unix_millis / 1_000) as i64;
@@ -78,6 +80,15 @@ fn repository_info(path: &Path) -> AppResult<RepositoryInfo> {
             let rows: Vec<_> = text.lines().collect();
             ok && rows.len() == 2 && rows[0] != rows[1]
         });
+    let parent_root = if is_worktree {
+        Some(
+            main_worktree_path(&canonical)?
+                .to_string_lossy()
+                .into_owned(),
+        )
+    } else {
+        None
+    };
     Ok(RepositoryInfo {
         root: canonical.to_string_lossy().into_owned(),
         name: canonical
@@ -86,6 +97,7 @@ fn repository_info(path: &Path) -> AppResult<RepositoryInfo> {
             .to_string_lossy()
             .into_owned(),
         is_worktree,
+        parent_root,
     })
 }
 #[tauri::command(async)]
@@ -570,6 +582,20 @@ pub(crate) fn worktree_list(root: &str) -> AppResult<Vec<GitWorktree>> {
         return Err(AppError::c("git.outputLimit"));
     }
     Ok(list)
+}
+pub(crate) fn main_worktree_path(root: &Path) -> AppResult<PathBuf> {
+    let canonical = paths::canon(root).map_err(|error| AppError::io(root, error))?;
+    let worktree = worktree_list(&canonical.to_string_lossy())?
+        .into_iter()
+        .find(|worktree| worktree.is_main)
+        .ok_or_else(|| AppError::c("git.actionEnvironmentInvalid"))?;
+    let path = PathBuf::from(worktree.path);
+    let path = if path.is_absolute() {
+        path
+    } else {
+        canonical.join(path)
+    };
+    Ok(paths::canon(&path).unwrap_or(path))
 }
 fn common_git_directory(root: &Path) -> AppResult<PathBuf> {
     let (ok, directory) =

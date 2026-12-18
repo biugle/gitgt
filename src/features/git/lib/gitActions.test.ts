@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from './ipc'
-import { branchMutation } from '../store/git'
+import { branchMutation, useGit } from '../store/git'
 import { useTaskStore, type TaskExecution } from '../store/tasks'
 import { useUi } from '../store/ui'
 import { runGitAction } from './gitActions'
 
-vi.mock('../store/git', () => ({ branchMutation: vi.fn() }))
+vi.mock('../store/git', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../store/git')>()),
+  branchMutation: vi.fn(),
+}))
 
 const action = { id: 'deploy', name: 'Deploy service', command: 'npm run deploy' }
 const execution = (status: TaskExecution['status']): TaskExecution => ({
@@ -22,6 +25,7 @@ const execution = (status: TaskExecution['status']): TaskExecution => ({
 })
 
 beforeEach(() => {
+  useGit.setState({ busy: null, actionExecution: null })
   vi.spyOn(api, 'gitStatus').mockResolvedValue({ isRepo: true } as never)
   useTaskStore.setState({
     executions: { execution: execution('success') },
@@ -42,6 +46,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  useGit.setState({ busy: null, actionExecution: null })
   useTaskStore.setState({ executions: {} })
   useUi.setState({ gitFailure: null, notice: null })
 })

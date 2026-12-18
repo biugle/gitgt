@@ -741,27 +741,35 @@ export function GitFilesPage({ root }: { root: string }) {
     const pushResult: { value: Awaited<ReturnType<typeof api.gitPushSelection>> | null } = {
       value: null,
     }
-    const ok = await branchMutation(root, 'push', async () => {
-      pushResult.value = await api.gitPushSelection(root, {
-        remote: remote.name,
-        expectedUrl: remote.url,
-        branches: [
-          {
-            local: branch,
-            remote: branch,
-            sha: local.sha,
-            remoteSha:
-              snapshot.refs.find(
-                (ref) => ref.kind === 'remote' && ref.name === `${remote.name}/${branch}`,
-              )?.sha ?? null,
-            track: true,
-          },
-        ],
-        tags: false,
-        tagSnapshot: snapshot.tagSnapshot,
-        force,
-      })
-    })
+    const ok = await branchMutation(
+      root,
+      'push',
+      async () => {
+        pushResult.value = await api.gitPushSelection(root, {
+          remote: remote.name,
+          expectedUrl: remote.url,
+          branches: [
+            {
+              local: branch,
+              remote: branch,
+              sha: local.sha,
+              remoteSha:
+                snapshot.refs.find(
+                  (ref) => ref.kind === 'remote' && ref.name === `${remote.name}/${branch}`,
+                )?.sha ?? null,
+              track: true,
+            },
+          ],
+          tags: false,
+          tagSnapshot: snapshot.tagSnapshot,
+          force,
+        })
+      },
+      false,
+      true,
+      undefined,
+      { condition: 'PUSH', branches: [branch] },
+    )
     const result = pushResult.value
     if (!ok || !result) return
     if (result.trackingError)

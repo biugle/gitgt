@@ -309,12 +309,44 @@ it('the workspace sidebar shows only local branches and routes bottom/all-branch
   expect(sidebar.textContent).toContain('feature/local')
   expect(sidebar.textContent).not.toContain('origin/main')
   expect(sidebar.querySelector('input')).toBeNull()
-  const remote = [...sidebar.querySelectorAll('button')].find(
+  const allBranches = [...sidebar.querySelectorAll('button')].find(
     (b) => b.textContent === 'All branches',
   )!
-  await act(async () => remote.click())
+  await act(async () => allBranches.click())
   expect(host.querySelector('[role="dialog"]')?.textContent).toContain('origin/main')
   expect(host.querySelector('[role="dialog"]')?.textContent).toContain('feature/local')
+
+  const localBranch = host.querySelector<HTMLButtonElement>(
+    '[data-branch-ref="local:feature/local"]',
+  )!
+  await act(async () =>
+    localBranch.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, clientX: 50, clientY: 50 }),
+    ),
+  )
+  const localMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
+  const localActions = [...localMenu.querySelectorAll<HTMLButtonElement>('button')].map(
+    (button) => button.textContent,
+  )
+  expect(localActions).toContain('Pull')
+  expect(localActions).not.toContain('Fetch')
+
+  const remoteBranch = host.querySelector<HTMLButtonElement>(
+    '[data-branch-ref="remote:origin/main"]',
+  )!
+  await act(async () => {
+    remoteBranch.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    remoteBranch.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, clientX: 50, clientY: 50 }),
+    )
+  })
+  const remoteMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
+  const remoteActions = [...remoteMenu.querySelectorAll<HTMLButtonElement>('button')].map(
+    (button) => button.textContent,
+  )
+  expect(remoteActions).toContain('Fetch')
+  expect(remoteActions).not.toContain('Pull')
+
   const trigger = host.querySelector<HTMLButtonElement>('[aria-label="Worktree"]')!
   await act(async () => trigger.click())
   expect(worktree).toHaveBeenCalledWith(trigger)

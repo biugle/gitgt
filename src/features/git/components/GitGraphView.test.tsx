@@ -163,6 +163,7 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
   const renderer = createRoot(host)
   try {
     await act(async () => renderer.render(<GitGraphView root={root} />))
+    expect(host.querySelector(`button[aria-label="${t('git.actions.title')}"]`)).toBeNull()
     await act(async () =>
       vi.waitFor(() =>
         expect(api.gitGraphPage).toHaveBeenCalledWith(

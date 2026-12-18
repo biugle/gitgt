@@ -59,12 +59,12 @@ export function branchContextMenuItems<T extends BranchMenuTarget>({
   const current = Boolean(branch.current)
   return [
     { label: labels.jump, onClick: () => onJump(branch) },
-    ...(showPull
+    ...(showPull && branch.kind === 'local'
       ? [
           {
             label: labels.pull ?? labels.fetch,
             tone: 'accent' as const,
-            disabled: busy || branch.kind !== 'local' || !branch.upstream,
+            disabled: busy || !branch.upstream,
             onClick: () => onPull?.(branch),
           },
         ]
@@ -98,11 +98,11 @@ export function branchContextMenuItems<T extends BranchMenuTarget>({
       disabled: busy || current,
       onClick: () => onRebase(branch),
     },
-    ...(showFetch
+    ...(showFetch && branch.kind === 'remote'
       ? [
           {
             label: labels.fetch,
-            disabled: busy || branch.kind !== 'remote',
+            disabled: busy,
             onClick: () => onFetch(branch),
           },
         ]

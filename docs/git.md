@@ -165,7 +165,11 @@ Open remote, reveal in file manager and launch terminal use explicit platform ad
 
 Directory scan stops at depth four, 10,000 visited directories or 1000 repositories; it does not follow directory symlinks and skips `.git`, `node_modules`, `target`, `dist` and `.cache`. Clone has bounded output, a 180-second deadline and cancellation; failed partial destinations remain for the user to inspect or remove rather than being silently deleted.
 
-Configured Git Actions retain an explicit script runner with output/exit/cancel events. The backend only runs a matching stored action. The editor task system and arbitrary user-supplied shell IPC are excluded; cancellation reaps its process group.
+Configured Git Actions retain an explicit script runner with output/exit/cancel events. The backend only runs a matching stored action. One Action runs at a time across the app; the script process tree is stopped after 300 seconds and the run is reported as failed. The editor task system and arbitrary user-supplied shell IPC are excluded; cancellation reaps its process group.
+
+Git Actions scripts, ordering, colors and trigger rules are one application-wide configuration; a project or worktree does not get a separate copy. Global environment variables are application-wide. Project environment variables and trigger project selections use the main worktree's case-insensitive directory-name key, so the main project and every linked worktree resolve to the same values. Repository discovery and open results carry the main worktree path for linked worktrees, including worktrees opened from a folder picker or scan. The in-app project rename changes only its display label and does not change this key or any Actions configuration. Project values override same-named global values when an action runs. Same-named main worktree directories intentionally share project values, and imported values remain available before that project is opened.
+
+Manual trigger prompts are nonmodal and do not install backdrop or outside-click dismissal. Their timeout defaults to 10 seconds and can be configured from 1 to 99 seconds. Clicking elsewhere leaves the prompt available while normal workspace controls remain usable; only its timeout or the explicit Run and Cancel buttons remove it. The popup's placement observer and listeners are disposed with the active Git view.
 
 ## Per-project command history
 
@@ -357,23 +361,48 @@ an embedded-tree glyph; Worktree retains its distinct dashed-folder identity.
 
 Actions run stored scripts in the active project with no parameters or separate cwd. Their editor has
 no execution history and preserves the saved array order in both the editor and action menu; users can
-move actions up or down before saving. Both action-menu entrypoints reload the latest saved list when
-opened, so separately mounted views show the same order. The three presets select OS-native syntax; tag
+move actions up or down before saving. The main Actions menu reloads the latest saved list when opened, so it always reflects the saved order. The three presets select OS-native syntax; tag
 synchronization fetches/prunes against origin without deleting all tags before a failed fetch. Actions
 confirm once. The editor's `Show run output` switch defaults off: off keeps silent execution and shows
 output only on failure; on streams task output and the final state in a standalone result dialog, while
-the editor stays open until the user closes it. Both external Actions menus confirm and execute through
-the same runner without opening the editor. Every completed run also shows a short top title notice:
+the editor stays open until the user closes it. The main Actions menu confirms and executes through
+the shared runner without opening the editor. Every completed run also shows a short top title notice:
 green for success, red for failure and yellow for a user-stopped run. The switch controls only the result
 dialog, not these notices. Changing the switch saves it immediately without changing the run-button
-label. It is included in Actions import/export across platforms; only scripts themselves are restricted
+label. While a script runs, the main Actions button and the editor Run control show loading and block another run. A script is stopped with a failed result after 300 seconds, even when run silently. The main Actions menu and editor Runs use the shared result queue. It is included in Actions import/export across platforms; only scripts themselves are restricted
 to same-platform import. Legacy action arrays default it to off. The output header places a copy icon
 before the execution state; it copies the visible log, and the log text itself can be selected and
 copied.
 Each action may select a semantic title color (default,
-accent, success, warning or danger); the editor list and both action menus use that same color. The
+accent, success, warning or danger); the editor list and the main Actions menu uses that same color. The
 selection is included in same-platform Actions export/import, with older files defaulting to the
 inherited text color.
+
+Action advanced settings start collapsed unless the Action has an enabled trigger. The focusable help
+tip beside the trigger label explains combination uniqueness and trigger scope. An enabled trigger
+matches successful explicit `PUSH`, `PULL` or `FETCH` operations by selected known project and local
+branch. Events and projects use multi-select controls; branches are entered manually as
+semicolon-separated names, with surrounding whitespace trimmed on blur (`\;` represents a literal
+semicolon). The event list has three choices;
+project and branch selections each allow up to 256 values, with at most 8,192 event/project/branch
+combinations per Action. The project picker disables additional unchecked options at its cap, keeps its
+summary on one line and exposes the complete selection in its tooltip. The branch field shows the
+selected count and a specific warning when the branch or combination cap is exceeded. An Actions
+document is limited to 65,536 UTF-8 bytes; save and run stay disabled with a size message when scripts
+or trigger settings exceed it, and import rejects oversized documents. Each enabled
+project/event/branch combination can belong to only one Action, enforced by both the editor and native
+save/import validation. Scheduled background fetches and Git commands run inside an Action script do
+not dispatch triggers. Project matching uses the same case-folded main-worktree directory identity as
+Action environment variables, so linked worktrees share trigger configuration. Manual matches enter a
+bounded FIFO prompt queue; each nonmodal prompt starts its configured timeout (10 seconds by default)
+when it becomes visible. Clicking outside leaves it open; Cancel or timeout closes it without running,
+while Run closes it and starts the Action. Automatic matches run
+serially after Git becomes idle, with a bounded queue of 16. Result dialogs also use a bounded FIFO of
+16; when it is full, a warning appears while the Action still runs. An Action's optional output setting
+overrides the global switch; setting it to the current global value restores inheritance. The switch
+row shows only its current enabled/disabled state, without a separate reset button. Trigger prompts
+stay anchored to the Actions toolbar button with a directional arrow and are clamped to the viewport.
+Trigger settings and per-Action output overrides are included in Action import/export across platforms.
 
 The Actions editor opens environment variables from its lower-left bordered settings control. Global values are
 stored in local application configuration; each project uses a hashed local file, so values are not

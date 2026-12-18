@@ -4,7 +4,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -86,6 +86,7 @@ struct TaskExitEvent {
     id: String,
     code: Option<i32>,
     success: bool,
+    timed_out: bool,
 }
 
 // Preserve UTF-8 characters split between pipe reads; only genuinely invalid bytes are replaced.
@@ -339,14 +340,22 @@ pub fn task_run(
         ));
     }
     std::thread::spawn(move || {
-        let status = loop {
+        let started_at = Instant::now();
+        let (status, timed_out) = loop {
             let result = task.child.lock().try_wait();
             match result {
-                Ok(Some(status)) => break Some(status),
+                Ok(Some(status)) => break (Some(status), false),
+                Ok(None)
+                    if started_at.elapsed()
+                        >= Duration::from_secs(super::git_actions::action_timeout_seconds()) =>
+                {
+                    task.stop();
+                    break (task.child.lock().try_wait().ok().flatten(), true);
+                }
                 Ok(None) => std::thread::sleep(Duration::from_millis(25)),
                 Err(_) => {
                     task.stop();
-                    break None;
+                    break (None, false);
                 }
             }
         };
@@ -355,17 +364,28 @@ pub fn task_run(
         for reader in readers {
             let _ = reader.join();
         }
-        let code = status.as_ref().and_then(std::process::ExitStatus::code);
-        let success = status.map(|value| value.success()).unwrap_or(false);
+        let code = if timed_out {
+            Some(124)
+        } else {
+            status.as_ref().and_then(std::process::ExitStatus::code)
+        };
+        let success = !timed_out && status.map(|value| value.success()).unwrap_or(false);
         if let Some(log) = command_log.take() {
             let stdout = stdout_capture.lock().clone();
             let stderr = stderr_capture.lock().clone();
-            let result = (!success).then(|| {
-                code.map_or_else(
-                    || "Action was stopped or its result could not be read".to_owned(),
-                    |code| format!("Action exited with code {code}"),
-                )
-            });
+            let result = if timed_out {
+                Some(format!(
+                    "Action timed out after {} seconds",
+                    super::git_actions::action_timeout_seconds()
+                ))
+            } else {
+                (!success).then(|| {
+                    code.map_or_else(
+                        || "Action was stopped or its result could not be read".to_owned(),
+                        |code| format!("Action exited with code {code}"),
+                    )
+                })
+            };
             log.finish(success, code, &stdout, &stderr, result.as_deref());
         }
         app.state::<AppState>().tasks.lock().remove(&id);
@@ -373,7 +393,12 @@ pub fn task_run(
         let _ = app.emit_to(
             owner.as_str(),
             "task:exit",
-            TaskExitEvent { id, code, success },
+            TaskExitEvent {
+                id,
+                code,
+                success,
+                timed_out,
+            },
         );
     });
     Ok(())

@@ -453,30 +453,41 @@ export function GitRepositoryDialog({
       )
         return
       setRunning(true)
-      const ok = await branchMutation(root, 'push', async () => {
-        const result = await api.gitPushSelection(root, {
-          remote,
-          expectedUrl: snapshot.remotes.find((item) => item.name === remote)?.url ?? '',
-          branches: selection.map((ref) => ({
-            local: ref.name,
-            remote: drafts[ref.name].remote.trim(),
-            sha: ref.sha,
-            remoteSha:
-              snapshot.refs.find(
-                (other) =>
-                  other.kind === 'remote' &&
-                  other.name === `${remote}/${drafts[ref.name].remote.trim()}`,
-              )?.sha ?? null,
-            track: drafts[ref.name].track,
-          })),
-          tags,
-          force,
-          tagSnapshot: snapshot.tagSnapshot,
-        })
-        if (result.trackingError)
-          reportGitError(result.trackingError, root, t('git.repo.trackingFailed'))
-        else if (result.output.trim()) useUi.getState().toast(result.output, 'success')
-      })
+      const ok = await branchMutation(
+        root,
+        'push',
+        async () => {
+          const result = await api.gitPushSelection(root, {
+            remote,
+            expectedUrl: snapshot.remotes.find((item) => item.name === remote)?.url ?? '',
+            branches: selection.map((ref) => ({
+              local: ref.name,
+              remote: drafts[ref.name].remote.trim(),
+              sha: ref.sha,
+              remoteSha:
+                snapshot.refs.find(
+                  (other) =>
+                    other.kind === 'remote' &&
+                    other.name === `${remote}/${drafts[ref.name].remote.trim()}`,
+                )?.sha ?? null,
+              track: drafts[ref.name].track,
+            })),
+            tags,
+            force,
+            tagSnapshot: snapshot.tagSnapshot,
+          })
+          if (result.trackingError)
+            reportGitError(result.trackingError, root, t('git.repo.trackingFailed'))
+          else if (result.output.trim()) useUi.getState().toast(result.output, 'success')
+        },
+        false,
+        true,
+        undefined,
+        {
+          condition: 'PUSH',
+          branches: selection.map((ref) => ref.name),
+        },
+      )
       setRunning(false)
       onChanged()
       if (ok) onClose()
@@ -1091,8 +1102,11 @@ export function GitRepositoryDialog({
                     merge: t('git.mergeBranch'),
                     rebase: t('git.rebaseBranch'),
                     fetch: t('git.fetchBranch'),
+                    pull: t('git.pull'),
                     delete: t('git.deleteBranch'),
                   },
+                  showFetch: true,
+                  showPull: true,
                   onJump: (branch) => void locate(branch),
                   onCheckout: (branch) => void switchBranch(branch),
                   onCheckoutAs: (branch) => openBranchWorkflow('checkoutAs', branch),
@@ -1102,6 +1116,11 @@ export function GitRepositoryDialog({
                   onRebase: (branch) => openBranchWorkflow('rebase', branch),
                   onFetch: (branch) =>
                     void useGit.getState().fetchBranch(root, {
+                      name: branch.name,
+                      kind: branch.kind,
+                    }),
+                  onPull: (branch) =>
+                    void useGit.getState().pullBranch(root, {
                       name: branch.name,
                       kind: branch.kind,
                     }),

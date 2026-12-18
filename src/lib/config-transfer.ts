@@ -7,15 +7,28 @@ import { normalizePreferences, type Preferences } from './settings'
 import { readLimitedJson } from '../shared/http'
 import { normalizeWorkspace, WORKSPACE_LIMITS } from './workspace'
 import actionDefaults from '../features/git/lib/gitActionDefaults.json'
-import type { GitActionTitleColor } from '../features/git/lib/ipc'
+import type { GitActionTitleColor, GitActionTriggerConfig } from '../features/git/lib/ipc'
+import {
+  gitActionConfigByteLength,
+  findGitActionTriggerConflicts,
+  normalizeGitActionTrigger,
+} from '../features/git/lib/gitActionTriggers'
 
 export type PortableAction = {
   id: string
   name: string
   command: string
   titleColor?: GitActionTitleColor
+  showOutput?: boolean
+  trigger?: GitActionTriggerConfig
 }
-export type PortableActions = { platform: string; actions: PortableAction[]; showOutput?: boolean }
+export const PORTABLE_ACTIONS_ADVANCED_VERSION = 1
+export type PortableActions = {
+  platform: string
+  actions: PortableAction[]
+  showOutput?: boolean
+  advancedSettingsVersion?: number
+}
 export type PortableActionEnvironmentVariable = { name: string; value: string }
 export type PortableActionEnvironmentProject = {
   projectKey: string
@@ -107,18 +120,22 @@ export function importActions(value: unknown): PortableActions | undefined {
   if (!value || typeof value !== 'object' || !('actions' in value)) return undefined
   const raw = (value as { actions: unknown }).actions
   if (!raw || typeof raw !== 'object') throw new Error('Invalid Actions')
-  const { platform, actions, showOutput } = raw as PortableActions
+  const { platform, actions, showOutput, advancedSettingsVersion } = raw as PortableActions
   if (
     typeof platform !== 'string' ||
     !['macos', 'windows', 'linux'].includes(platform) ||
     !Array.isArray(actions) ||
-    (showOutput !== undefined && typeof showOutput !== 'boolean')
+    (showOutput !== undefined && typeof showOutput !== 'boolean') ||
+    (advancedSettingsVersion !== undefined &&
+      advancedSettingsVersion !== PORTABLE_ACTIONS_ADVANCED_VERSION)
   )
     throw new Error('Invalid Actions platform')
   const limits = actionDefaults.limits,
     ids = new Set<string>()
   if (actions.length > limits.actions) throw new Error('Too many Actions')
+  const normalizedActions: PortableActions['actions'] = []
   for (const action of actions) {
+    const trigger = normalizeGitActionTrigger(action?.trigger)
     if (
       !action ||
       typeof action.id !== 'string' ||
@@ -131,21 +148,30 @@ export function importActions(value: unknown): PortableActions | undefined {
       !action.command.trim() ||
       action.command.includes('\0') ||
       new TextEncoder().encode(action.command).length > limits.commandBytes ||
+      (action.showOutput !== undefined && typeof action.showOutput !== 'boolean') ||
       (action.titleColor !== undefined &&
         !['default', 'accent', 'success', 'warning', 'danger'].includes(action.titleColor))
     )
       throw new Error('Invalid Action')
     ids.add(action.id)
+    normalizedActions.push({
+      id: action.id,
+      name: action.name,
+      command: action.command,
+      ...(action.titleColor ? { titleColor: action.titleColor } : {}),
+      ...(action.showOutput !== undefined ? { showOutput: action.showOutput } : {}),
+      ...(trigger ? { trigger } : {}),
+    })
   }
+  if (findGitActionTriggerConflicts(normalizedActions).size)
+    throw new Error('Conflicting Action triggers')
+  if (gitActionConfigByteLength(normalizedActions, showOutput ?? false) > limits.configBytes)
+    throw new Error('Actions configuration is too large')
   return {
     platform,
-    actions: actions.map(({ id, name, command, titleColor }) => ({
-      id,
-      name,
-      command,
-      ...(titleColor ? { titleColor } : {}),
-    })),
+    actions: normalizedActions,
     ...(showOutput !== undefined ? { showOutput } : {}),
+    ...(advancedSettingsVersion !== undefined ? { advancedSettingsVersion } : {}),
   }
 }
 

@@ -26,7 +26,6 @@ import {
   type GitGraphPage,
   type GitGraphRef,
   type GitFile,
-  type GitActions,
 } from '../lib/ipc'
 import { useT, currentLocale } from '../i18n'
 import { useGit } from '../store/git'
@@ -66,15 +65,12 @@ import {
   type GraphLayoutRow,
 } from '../lib/gitGraphLayout'
 import { gitLaneColor, gitLaneKeys, readGitLaneForegrounds } from '../lib/gitGraphColors'
-import { confirmAndRunGitAction, gitActionMenuTone } from '../lib/gitActions'
 import { copyText } from '../lib/clipboard'
 import { logGitError, reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
 import { GitGraphFiles } from './GitGraphFiles'
 import { useSettings } from '../store/settings'
 import { GitRepositoryDialog } from './GitRepositoryDialog'
-import { GitActionsDialog } from './GitActionsDialog'
-import { GitActionResultDialog } from './GitActionResultDialog'
 import { GitTagsDialog } from './GitTagsDialog'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import { GitCommitHistory } from './GitCommitHistory'
@@ -372,13 +368,7 @@ export function GitGraphView({
   const [repositoryDialog, setRepositoryDialog] = useState<'push' | 'branches' | null>(null)
   const [workflowDialog, setWorkflowDialog] = useState<GitDialog | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [actions, setActions] = useState<GitActions | null>(null),
-    [actionsMenu, setActionsMenu] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(
-      null,
-    ),
-    [actionsDialog, setActionsDialog] = useState<{ initial?: string } | null>(null),
-    [actionOutputId, setActionOutputId] = useState<string | null>(null),
-    [tagsDialog, setTagsDialog] = useState<{ browse: boolean; target?: string } | null>(null)
+  const [tagsDialog, setTagsDialog] = useState<{ browse: boolean; target?: string } | null>(null)
   const [fileMode, setFileMode] = useState<'list' | 'tree'>(saved?.fileMode ?? 'list')
   const [toolsMenu, setToolsMenu] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(
     null,
@@ -1967,26 +1957,6 @@ export function GitGraphView({
           ))}
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <button
-              type="button"
-              className="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded px-2 text-xs text-muted hover:bg-hover hover:text-fg"
-              aria-label={t('git.actions.title')}
-              onClick={(event) => {
-                const anchor = event.currentTarget
-                const rect = anchor.getBoundingClientRect()
-                void api
-                  .gitActions()
-                  .then((config) => {
-                    setActions(config)
-                    setActionsMenu({ x: rect.left, y: rect.bottom + 4, anchor })
-                  })
-                  .catch((error) => reportGitError(error, root))
-              }}
-            >
-              <Icon name="play" size={13} />
-              {t('git.actions.title')}
-              <Icon name="chevron-down" size={10} />
-            </button>
-            <button
               className={iconButton}
               aria-label={t('git.tags.title')}
               data-tip={t('git.tags.title')}
@@ -2942,39 +2912,6 @@ export function GitGraphView({
       ) : null}
       {menu ? (
         <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />
-      ) : null}
-      {actionsMenu && actions ? (
-        <ContextMenu
-          {...actionsMenu}
-          items={[
-            ...actions.actions.map((action) => ({
-              label: action.name,
-              tone: gitActionMenuTone(action.titleColor),
-              disabled: Boolean(busy),
-              onClick: () =>
-                void confirmAndRunGitAction(root, action, actions.showOutput, setActionOutputId),
-            })),
-            { type: 'separator' },
-            { label: t('git.actions.edit'), onClick: () => setActionsDialog({}) },
-          ]}
-          onClose={() => setActionsMenu(null)}
-        />
-      ) : null}
-      {actionsDialog && actions ? (
-        <GitActionsDialog
-          root={root}
-          config={actions}
-          {...actionsDialog}
-          onSaved={setActions}
-          onOutputStarted={setActionOutputId}
-          onClose={() => setActionsDialog(null)}
-        />
-      ) : null}
-      {actionOutputId ? (
-        <GitActionResultDialog
-          executionId={actionOutputId}
-          onClose={() => setActionOutputId(null)}
-        />
       ) : null}
       {tagsDialog && metadata ? (
         <GitTagsDialog

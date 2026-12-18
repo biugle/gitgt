@@ -9,6 +9,7 @@ import { useWorkspace } from './store/workspace'
 import { useUi } from './store/ui'
 import { useSettings } from './store/settings'
 import { useTabs } from './store/tabs'
+import { t } from './i18n'
 vi.mock('./components/GitTagsDialog', () => ({
   GitTagsDialog: ({ browse }: { browse: boolean }) => (
     <div data-tags-mode={browse ? 'browse' : 'manage'} />
@@ -71,15 +72,19 @@ it('switches from files to history for a repository-scoped commit location reque
       <GitWorkspace root={root} name="Demo" onWorktree={() => {}} onSettings={() => {}} />,
     ),
   )
+  const actionsSelector = `button[aria-label="${t('git.actions.title')}"]`
+  expect(host.querySelectorAll(actionsSelector)).toHaveLength(1)
   await act(async () =>
     window.dispatchEvent(new CustomEvent('gitgt:git-action', { detail: 'files' })),
   )
+  expect(host.querySelectorAll(actionsSelector)).toHaveLength(1)
   expect(host.querySelector('[data-git-files-view="true"]')).not.toBeNull()
   await act(async () =>
     window.dispatchEvent(
       new CustomEvent('git:graph-jump', { detail: { root, sha: 'b'.repeat(40), fresh: true } }),
     ),
   )
+  expect(host.querySelectorAll(actionsSelector)).toHaveLength(1)
   expect(host.querySelector('[data-git-files-view="true"]')).toBeNull()
   expect(host.querySelector('[data-git-graph-view="true"]')).not.toBeNull()
 })

@@ -499,6 +499,21 @@ export class WorkspaceShell {
       this.disposeGit = module.mountGitWorkspace(host, {
         root: repo.root,
         name: repo.name,
+        projectRoot: repo.parentRoot ?? repo.root,
+        actionProjects: knownRepositories(this.state)
+          // A linked worktree without its main root must not appear as a separate Action project.
+          .filter((project) => !project.isWorktree || Boolean(project.parentRoot))
+          .map((project) => {
+            const projectRoot = project.parentRoot ?? project.root
+            const rootName = projectRoot
+              .replace(/[\\/]+$/, '')
+              .split(/[\\/]/)
+              .at(-1)
+            return {
+              root: projectRoot,
+              name: project.parentRoot ? rootName || project.name : project.name,
+            }
+          }),
         isWorktree: repo.isWorktree,
         locale: this.options.locale(),
         onWorktree: (anchor) => void this.worktrees(repo, anchor?.getBoundingClientRect()),
@@ -547,7 +562,7 @@ export class WorkspaceShell {
           ? candidate.groupId
           : 'default',
         isWorktree: info.isWorktree,
-        parentRoot: candidate.parentRoot || info.parentRoot,
+        parentRoot: info.isWorktree ? info.parentRoot || candidate.parentRoot : undefined,
         pinned: existing?.pinned ?? candidate.pinned,
       }
       this.state = rememberRepository(this.state, repo)

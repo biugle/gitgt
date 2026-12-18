@@ -3,7 +3,14 @@ import { gitOperationLabel } from './lib/gitOperationLabel'
 import { FileIconSprite } from './components/FileIcon'
 import { useSettings } from './store/settings'
 import { useTabs } from './store/tabs'
-import { confirmAndRunGitAction, gitActionMenuTone } from './lib/gitActions'
+import { confirmAndRunGitAction, gitActionMenuTone, runGitAction } from './lib/gitActions'
+import {
+  gitActionOperationEvent,
+  gitActionProjectKey,
+  matchingGitActionBranches,
+  type GitActionOperation,
+} from './lib/gitActionTriggers'
+import actionDefaults from './lib/gitActionDefaults.json'
 import { jumpToGitCommit, previewGitBranch } from './lib/gitGraphState'
 import { branchSidebarRows } from './lib/branchTree'
 import { patchRepositoryView } from './lib/repositoryView'
@@ -23,11 +30,13 @@ import {
   api,
   errorCode,
   type GitBranch,
+  type GitActionProjectOption,
   type GitStashEntry,
   type GitActions,
   type GitCleanupKind,
 } from './lib/ipc'
 import { useGit, branchMutation } from './store/git'
+import { useTaskStore } from './store/tasks'
 import { useUi } from './store/ui'
 import { useT, useLocale } from './i18n'
 import { copyText } from './lib/clipboard'
@@ -43,6 +52,10 @@ import { GitTagsDialog } from './components/GitTagsDialog'
 import { GitStashBrowser } from './components/GitStashBrowser'
 import { GitActionsDialog } from './components/GitActionsDialog'
 import { GitActionResultDialog } from './components/GitActionResultDialog'
+import {
+  GitActionTriggerPopover,
+  type GitActionTriggerPrompt,
+} from './components/GitActionTriggerPopover'
 import { GitRepairDialog } from './components/GitRepairDialog'
 import { GitCommandHistoryDialog } from './components/GitCommandHistoryDialog'
 import { GitShellDialogs } from './components/GitShellDialogs'
@@ -54,6 +67,8 @@ import { Splitter } from './components/Splitter'
 export type GitWorkspaceOptions = {
   root: string
   name: string
+  projectRoot?: string
+  actionProjects?: GitActionProjectOption[]
   isWorktree?: boolean
   locale?: string
   onWorktree: (anchor?: HTMLElement) => void
@@ -68,8 +83,19 @@ const GitFetchDialog = lazy(() => import('./components/GitFetchDialog'))
 const GitFlowDialog = lazy(() => import('./components/GitFlowDialog'))
 const GitLfsDialog = lazy(() => import('./components/GitLfsDialog'))
 const GitFileHistoryDialog = lazy(() => import('./components/GitFileHistoryDialog'))
+const emptyActionProjects: GitActionProjectOption[] = []
 const recentFetch = new Map<string, number>()
 const pageNavigation = new Map<string, 'files' | 'history'>()
+function withTriggerPromptDeadline(prompt: GitActionTriggerPrompt): GitActionTriggerPrompt {
+  return {
+    ...prompt,
+    deadline: Date.now() + (prompt.action.trigger?.promptTimeoutSeconds ?? 10) * 1000,
+  }
+}
+function activateFirstTriggerPrompt(prompts: GitActionTriggerPrompt[]): GitActionTriggerPrompt[] {
+  if (!prompts.length || prompts[0].deadline > 0) return prompts
+  return [withTriggerPromptDeadline(prompts[0]), ...prompts.slice(1)]
+}
 async function fetchRepositoryIfDue(root: string) {
   const git = useGit.getState(),
     preferences = git.projectPreferences[root] ?? git.preferences
@@ -104,6 +130,8 @@ export function forgetRepositoryNavigation(root: string) {
 export function GitWorkspace({
   root,
   name,
+  projectRoot = root,
+  actionProjects = emptyActionProjects,
   isWorktree = false,
   onWorktree,
   onSettings,
@@ -115,7 +143,8 @@ export function GitWorkspace({
   const t = useT(),
     [page, setPage] = useState<'files' | 'history'>(pageNavigation.get(root) ?? 'history'),
     status = useGit((s) => s.statuses[root]),
-    busy = useGit((s) => s.busy)
+    busy = useGit((s) => s.busy),
+    actionExecution = useGit((s) => s.actionExecution)
   const autoRefresh = useSettings((s) => s.gitAutoRefresh),
     refreshInterval = useSettings((s) => s.gitRefreshIntervalSeconds),
     branchTreeView = useSettings((s) => s.gitRepositoryViews[root]?.branchTree === true)
@@ -261,7 +290,232 @@ export function GitWorkspace({
   }
   const [actions, setActions] = useState<GitActions | null>(null),
     [actionDialog, setActionDialog] = useState<{ initial?: string; autoRun?: boolean } | null>(null)
-  const [actionOutputId, setActionOutputId] = useState<string | null>(null)
+  const [actionOutputIds, setActionOutputIds] = useState<string[]>([])
+  const actionOutputIdsRef = useRef<string[]>([])
+  const actionOutputOverflowWarned = useRef(false)
+  const actionOutputId = actionOutputIds[0] ?? null
+  const actionsRef = useRef<GitActions | null>(null)
+  const actionsLoad = useRef<Promise<GitActions> | null>(null)
+  const actionButtonRef = useRef<HTMLButtonElement>(null)
+  const actionTriggerAlive = useRef(true)
+  const processedTriggerOperations = useRef(new Set<string>())
+  const automaticTriggerIds = useRef(new Set<string>())
+  const automaticTriggerQueue = useRef(Promise.resolve())
+  const triggerIdleWaiters = useRef(new Set<() => void>())
+  const triggerPromptsRef = useRef<GitActionTriggerPrompt[]>([])
+  const [triggerPrompts, setTriggerPrompts] = useState<GitActionTriggerPrompt[]>([])
+  const updateActions = useCallback((config: GitActions) => {
+    actionsRef.current = config
+    if (actionTriggerAlive.current) setActions(config)
+  }, [])
+  const queueActionOutput = useCallback(
+    (executionId: string) => {
+      if (!actionTriggerAlive.current) return
+      const current = actionOutputIdsRef.current
+      if (current.includes(executionId)) return
+      if (current.length >= actionDefaults.limits.triggerQueue) {
+        if (!actionOutputOverflowWarned.current) {
+          actionOutputOverflowWarned.current = true
+          useUi.getState().toast(t('git.actions.trigger.resultQueueFull'), 'warning')
+        }
+        return
+      }
+      const next = [...current, executionId]
+      useTaskStore.getState().retainResult(executionId)
+      actionOutputIdsRef.current = next
+      setActionOutputIds(next)
+    },
+    [t],
+  )
+  const closeActionOutput = useCallback(() => {
+    const closed = actionOutputIdsRef.current[0]
+    const next = actionOutputIdsRef.current.slice(1)
+    if (closed) useTaskStore.getState().releaseResult(closed)
+    actionOutputIdsRef.current = next
+    if (next.length < actionDefaults.limits.triggerQueue) actionOutputOverflowWarned.current = false
+    setActionOutputIds(next)
+  }, [])
+  useEffect(
+    () => () => {
+      for (const executionId of actionOutputIdsRef.current)
+        useTaskStore.getState().releaseResult(executionId)
+      actionOutputIdsRef.current = []
+    },
+    [],
+  )
+  const loadActions = useCallback(
+    (refresh = false) => {
+      if (!refresh && actionsRef.current) return Promise.resolve(actionsRef.current)
+      if (actionsLoad.current) return actionsLoad.current
+      const request = api
+        .gitActions()
+        .then((config) => {
+          updateActions(config)
+          return config
+        })
+        .finally(() => {
+          if (actionsLoad.current === request) actionsLoad.current = null
+        })
+      actionsLoad.current = request
+      return request
+    },
+    [updateActions],
+  )
+  const waitForGitIdle = useCallback(() => {
+    const idle = () => {
+      const current = useGit.getState()
+      return !current.busy && !current.actionExecution && !current.isIndexPending(root)
+    }
+    if (idle() || !actionTriggerAlive.current) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      let done = false
+      let unsubscribe = () => {}
+      const finish = () => {
+        if (done) return
+        done = true
+        unsubscribe()
+        triggerIdleWaiters.current.delete(finish)
+        resolve()
+      }
+      triggerIdleWaiters.current.add(finish)
+      unsubscribe = useGit.subscribe(() => {
+        if (idle() || !actionTriggerAlive.current) finish()
+      })
+      if (idle() || !actionTriggerAlive.current) finish()
+    })
+  }, [root])
+  const queueTriggeredAction = useCallback(
+    (prompt: GitActionTriggerPrompt) => {
+      const queued = automaticTriggerIds.current
+      if (queued.has(prompt.id)) return
+      if (queued.size >= actionDefaults.limits.triggerQueue) {
+        useUi.getState().toast(t('git.actions.trigger.queueFull'), 'warning')
+        return
+      }
+      queued.add(prompt.id)
+      automaticTriggerQueue.current = automaticTriggerQueue.current
+        .catch(() => {})
+        .then(async () => {
+          await waitForGitIdle()
+          if (!actionTriggerAlive.current) return
+          await runGitAction(
+            root,
+            prompt.action,
+            (executionId) => {
+              if (prompt.showOutput && actionTriggerAlive.current) queueActionOutput(executionId)
+            },
+            prompt.showOutput,
+          )
+        })
+        .catch((error) => reportGitError(error, root, prompt.action.name))
+        .finally(() => queued.delete(prompt.id))
+    },
+    [queueActionOutput, root, t, waitForGitIdle],
+  )
+  const enqueueTriggerPrompt = useCallback(
+    (prompt: GitActionTriggerPrompt) => {
+      const now = Date.now()
+      let current = triggerPromptsRef.current.filter(
+        (item) => item.deadline === 0 || item.deadline > now,
+      )
+      while (current[0]?.deadline && current[0].deadline <= now) current = current.slice(1)
+      current = activateFirstTriggerPrompt(current)
+      if (current.some((item) => item.id === prompt.id)) {
+        triggerPromptsRef.current = current
+        setTriggerPrompts(current)
+        return
+      }
+      if (current.length >= actionDefaults.limits.triggerQueue) {
+        triggerPromptsRef.current = current
+        setTriggerPrompts(current)
+        useUi.getState().toast(t('git.actions.trigger.queueFull'), 'warning')
+        return
+      }
+      const next = activateFirstTriggerPrompt([
+        ...current,
+        current.length ? { ...prompt, deadline: 0 } : withTriggerPromptDeadline(prompt),
+      ])
+      triggerPromptsRef.current = next
+      setTriggerPrompts(next)
+    },
+    [t],
+  )
+  const removeTriggerPrompt = useCallback((id: string) => {
+    const now = Date.now()
+    let next = triggerPromptsRef.current.filter(
+      (prompt) => prompt.id !== id && (prompt.deadline === 0 || prompt.deadline > now),
+    )
+    while (next[0]?.deadline && next[0].deadline <= now) next = next.slice(1)
+    next = activateFirstTriggerPrompt(next)
+    triggerPromptsRef.current = next
+    setTriggerPrompts(next)
+  }, [])
+  useEffect(() => {
+    actionTriggerAlive.current = true
+    void loadActions().catch(() => {})
+    const refreshActions = () => void loadActions(true).catch(() => {})
+    window.addEventListener('gitgt:actions-changed', refreshActions)
+    return () => {
+      actionTriggerAlive.current = false
+      window.removeEventListener('gitgt:actions-changed', refreshActions)
+      for (const finish of [...triggerIdleWaiters.current]) finish()
+    }
+  }, [loadActions])
+  useEffect(() => {
+    const handleOperation = (event: Event) => {
+      const operation = (event as CustomEvent<GitActionOperation>).detail
+      if (!operation || operation.root !== root || !operation.id) return
+      const processed = processedTriggerOperations.current
+      if (processed.has(operation.id)) return
+      if (processed.size >= 128) {
+        const oldest = processed.values().next().value
+        if (oldest) processed.delete(oldest)
+      }
+      processed.add(operation.id)
+      void (async () => {
+        const [config, projectKey] = await Promise.all([
+          api.gitActions(),
+          gitActionProjectKey(projectRoot),
+        ])
+        if (!actionTriggerAlive.current) return
+        updateActions(config)
+        for (const action of config.actions) {
+          const matchedBranches = matchingGitActionBranches(action, projectKey, operation)
+          if (!matchedBranches.length || !action.trigger?.enabled) continue
+          const prompt: GitActionTriggerPrompt = {
+            id: `${operation.id}:${action.id}`,
+            action,
+            condition: operation.condition,
+            branches: matchedBranches,
+            showOutput: action.showOutput ?? config.showOutput,
+            deadline: 0,
+          }
+          if (action.trigger.autoRun) queueTriggeredAction(prompt)
+          else enqueueTriggerPrompt(prompt)
+        }
+      })().catch((error) => reportGitError(error, root, t('git.actions.title')))
+    }
+    window.addEventListener(gitActionOperationEvent, handleOperation)
+    return () => window.removeEventListener(gitActionOperationEvent, handleOperation)
+  }, [enqueueTriggerPrompt, projectRoot, queueTriggeredAction, root, t, updateActions])
+  useEffect(() => {
+    if (!triggerPrompts.length) return
+    const active = triggerPrompts[0]
+    if (!active?.deadline) return
+    let timeout: number
+    const expire = () => {
+      const current = triggerPromptsRef.current[0]
+      if (current?.id !== active.id) return
+      const remaining = current.deadline - Date.now()
+      if (remaining > 0) {
+        timeout = window.setTimeout(expire, remaining)
+        return
+      }
+      removeTriggerPrompt(active.id)
+    }
+    timeout = window.setTimeout(expire, Math.max(0, active.deadline - Date.now()))
+    return () => window.clearTimeout(timeout)
+  }, [removeTriggerPrompt, triggerPrompts])
   const [actionMenu, setActionMenu] = useState<{
       x: number
       y: number
@@ -771,8 +1025,8 @@ export function GitWorkspace({
         pull: t('git.graph.pullLabel'),
         delete: t('git.deleteBranch'),
       },
-      showFetch: !fromSidebar,
-      showPull: fromSidebar,
+      showFetch: true,
+      showPull: true,
       onJump: (target) => void focusBranch(target),
       onCheckout: (target) => void checkout(target, fromSidebar),
       onCheckoutAs: (target) =>
@@ -1101,23 +1355,39 @@ export function GitWorkspace({
           ))}
         <div className="git-toolbar-extra ml-auto flex shrink-0 items-center gap-1 pl-6">
           <button
+            ref={actionButtonRef}
             type="button"
-            className="git-toolbar-action cursor-pointer"
-            aria-label={t('git.actions.title')}
-            data-tip={t('git.actions.title')}
+            className="git-toolbar-action cursor-pointer disabled:cursor-not-allowed"
+            disabled={Boolean(actionExecution)}
+            aria-busy={Boolean(actionExecution)}
+            aria-label={
+              actionExecution
+                ? t('git.actions.runningTooltip', { name: actionExecution.name })
+                : t('git.actions.title')
+            }
+            data-tip={
+              actionExecution
+                ? t('git.actions.runningTooltip', { name: actionExecution.name })
+                : t('git.actions.title')
+            }
+            title={
+              actionExecution
+                ? t('git.actions.runningTooltip', { name: actionExecution.name })
+                : t('git.actions.title')
+            }
             onClick={(event) => {
               const anchor = event.currentTarget
               const rect = anchor.getBoundingClientRect()
-              void api
-                .gitActions()
-                .then((config) => {
-                  setActions(config)
-                  setActionMenu({ x: rect.left, y: rect.bottom + 4, anchor })
-                })
+              void loadActions(true)
+                .then(() => setActionMenu({ x: rect.left, y: rect.bottom + 4, anchor }))
                 .catch((error) => reportGitError(error, root))
             }}
           >
-            <Icon name="play" size={20} />
+            <Icon
+              name={actionExecution ? 'spinner' : 'play'}
+              size={20}
+              className={`text-accent ${actionExecution ? 'animate-spin' : ''}`}
+            />
             <span>{t('git.actions.title')}</span>
           </button>
           {[
@@ -1410,7 +1680,7 @@ export function GitWorkspace({
           type="button"
           aria-label={t('git.commandHistory.title')}
           data-tip={t('git.commandHistory.title')}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover hover:text-fg"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-accent hover:bg-hover hover:text-accent"
           onClick={() => setCommandHistory(true)}
         >
           <Icon name="terminal-panel" size={12} />
@@ -1426,7 +1696,7 @@ export function GitWorkspace({
           }}
         >
           <Icon name="git" size={12} />
-          <span className="truncate">{status?.branch ?? name}</span>
+          <span className="truncate text-fg">{status?.branch ?? name}</span>
           <Icon name="chevron-down" size={10} />
         </button>{' '}
         <button
@@ -1462,7 +1732,7 @@ export function GitWorkspace({
             data-project-path
             aria-label={root}
             data-tip={root}
-            className="min-w-0 max-w-[41vw] shrink cursor-pointer select-text truncate text-right text-xs text-muted hover:text-fg"
+            className="min-w-0 max-w-[41vw] shrink cursor-pointer select-text truncate text-right text-xs text-fg"
             title={root}
             onClick={onOpenRepositoryList}
           >
@@ -1602,6 +1872,19 @@ export function GitWorkspace({
           onClose={() => setResetMenu(null)}
         />
       ) : null}
+      {triggerPrompts[0] ? (
+        <GitActionTriggerPopover
+          prompt={triggerPrompts[0]}
+          anchor={actionButtonRef.current}
+          onCancel={() => removeTriggerPrompt(triggerPrompts[0].id)}
+          onRun={() => {
+            const prompt = triggerPromptsRef.current[0]
+            if (!prompt) return
+            removeTriggerPrompt(prompt.id)
+            if (Date.now() < prompt.deadline) queueTriggeredAction(prompt)
+          }}
+        />
+      ) : null}
       {actionMenu && actions ? (
         <ContextMenu
           {...actionMenu}
@@ -1609,12 +1892,18 @@ export function GitWorkspace({
             ...actions.actions.map((action) => ({
               label: action.name,
               tone: gitActionMenuTone(action.titleColor),
-              disabled: Boolean(busy),
+              disabled: Boolean(busy || actionExecution),
               onClick: () =>
-                void confirmAndRunGitAction(root, action, actions.showOutput, setActionOutputId),
+                void confirmAndRunGitAction(root, action, actions.showOutput, queueActionOutput),
             })),
             { type: 'separator' },
-            { label: t('git.actions.edit'), onClick: () => setActionDialog({}) },
+            {
+              label: t('git.actions.edit'),
+              icon: 'edit',
+              iconTone: 'accent',
+              disabled: Boolean(actionExecution),
+              onClick: () => setActionDialog({}),
+            },
           ]}
           onClose={() => setActionMenu(null)}
         />
@@ -1622,18 +1911,17 @@ export function GitWorkspace({
       {actionDialog && actions ? (
         <GitActionsDialog
           root={root}
+          projectRoot={projectRoot}
+          projects={actionProjects}
           config={actions}
           {...actionDialog}
-          onSaved={setActions}
-          onOutputStarted={setActionOutputId}
+          onSaved={updateActions}
+          onOutputStarted={queueActionOutput}
           onClose={() => setActionDialog(null)}
         />
       ) : null}
       {actionOutputId ? (
-        <GitActionResultDialog
-          executionId={actionOutputId}
-          onClose={() => setActionOutputId(null)}
-        />
+        <GitActionResultDialog executionId={actionOutputId} onClose={closeActionOutput} />
       ) : null}
       {pullDialog ? <GitPullDialog root={root} onClose={() => setPullDialog(false)} /> : null}
       {fetchDialog ? (

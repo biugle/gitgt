@@ -128,7 +128,8 @@ retain their focused target when settings redraw after a change. The workspace m
 trigger as a nonmodal popover and closes on dismissal without blocking unrelated controls.
 
 On a repository page, the title bar shows the active project tab name as a compact project-list
-trigger capped at 20vw/180px. The Git workspace footer exposes its path as a second trigger to the same searchable
+trigger capped at 20vw/180px. The project name, current branch name and footer path use the palette
+foreground color; the footer command-history icon uses the palette accent. The Git workspace footer exposes its path as a second trigger to the same searchable
 list and caps its width at 41vw; the application status bar does not repeat the path. Both truncate long values and expose their full text through the shared
 tooltip layer while leaving the operation status line room. Long top status messages truncate inside
 their flex slot and retain the complete text in the hover tooltip. Directory scanning places its
@@ -178,7 +179,24 @@ switch. The result dialog ignores backdrop and Escape dismissal and can be close
 execution finishes. Changing the switch saves it immediately and does not change the run-button label.
 The setting travels with Actions import/export across platforms; scripts remain same-platform imports.
 The output header places an accessible copy icon before the execution state; the log body supports
-text selection and uses a text cursor.
+text selection and uses a text cursor. While an Action runs, the main Actions menu and the
+editor Run control show a loading state and block another run. The native runner stops the script's
+process tree after 300 seconds and reports the timeout as a failure.
+Per-action advanced settings start collapsed unless that Action has an enabled trigger. Keep the
+trigger controls in five compact rows: enable and uppercase event multiselect; project multiselect;
+local branch text input with semicolon-separated names (trim whitespace on blur); per-action output;
+then automatic/manual execution with prompt duration on the manual row. Size the fixed-width duration field for three digits
+and allow values from 1 to 99 seconds. Keep shared control heights and switch dimensions fixed across
+value changes, align selection counts to the right edge, and scroll the editor's content
+column instead of compressing its fields. Bound event and project selections, truncate picker summaries
+with the complete selection in the shared tooltip, show the branch count and an actionable warning when
+branch or combination limits are exceeded, and block save/run when the 64-KiB Actions document limit is
+reached. The prompt is a small nonmodal popover anchored to the Actions toolbar button, with a direction
+arrow, explicit Run and Cancel actions, no backdrop or outside-click dismissal, and a timeout that begins
+when the prompt becomes visible. Clicking elsewhere leaves it open; only timeout, Run or Cancel removes
+it. Cancelled or timed-out prompts do not run their script. Keep multiple pending prompts ordered and
+dispose their timer, popup observer and listeners when the workspace leaves. Keep visible result dialogs
+in a bounded FIFO; warn on overflow while allowing the script to finish.
 Its lower-left bordered settings control opens the local environment-variable editor with Current
 project and Global scopes; same-named variables are allowed across scopes and project values take
 precedence when actions run. The environment help stays beside the dialog title as a keyboard-focusable
@@ -423,8 +441,9 @@ symbol. Project and group strips keep their existing double-click empty-space be
 the same contextual action on right-click; actual tab, group and button targets keep their own menus.
 
 Typed input/textarea values use the primary theme foreground and medium weight independently of
-secondary parent labels and native placeholder text. Commit message
-textareas have fixed dimensions and no native resize handle. Existing Push-after-commit targets remain
+secondary parent labels and native placeholder text. On focus, populated fields place the caret at the
+end; while a field stays focused, later pointer clicks and selections keep their native position.
+Commit message textareas have fixed dimensions and no native resize handle. Existing Push-after-commit targets remain
 semibold/accent, or danger for one-shot force push. A missing first-push target name uses the accent
 color and its parenthetical “created on push” annotation uses warning yellow on the same row.
 In the Push dialog, Force push keeps the normal button fill and adds a solid 2px danger border; the

@@ -281,6 +281,8 @@ export const fr: Record<string, string> = {
   'error.git.sequencerRunning':
     'Un cherry-pick ou une inversion par lot est en cours ; terminez ou abandonnez l’opération',
   'error.git.notRepo': 'Ce dossier n’est pas un dépôt Git',
+  'error.git.actionTimedOut':
+    'L’action a dépassé la limite de {seconds} secondes et a été arrêtée.',
   'error.git.notTracked':
     'Impossible de restaurer {path} : le fichier ne figure plus dans l’index.',
   'error.git.noCommitToUndo': 'La branche actuelle n’a aucun commit à annuler',
@@ -601,7 +603,54 @@ export const fr: Record<string, string> = {
   'git.stash.delete': 'Supprimer le stash',
   'git.actions.title': 'Actions',
   'git.actions.showOutput': "Afficher le résultat de l'exécution",
+  'git.actions.advanced': 'Paramètres avancés',
+  'git.actions.trigger.use': 'Utiliser un déclencheur',
+  'git.actions.trigger.helpTitle': 'Règles du déclencheur',
+  'git.actions.trigger.help':
+    'Chaque combinaison de projet, condition et branche ne peut appartenir qu’à une seule action. Les sélections multiples créent des combinaisons ; tout chevauchement bloque l’enregistrement et l’exécution. Seules les opérations PUSH, PULL et FETCH réussies sur une branche locale correspondante déclenchent une action. Les fetchs planifiés et les commandes Git dans les scripts Action sont ignorés. L’exécution automatique attend que Git soit inactif ; sinon une confirmation s’affiche. Projets et worktrees partagent ces réglages.',
+  'git.actions.trigger.conditions': 'Conditions du déclencheur',
+  'git.actions.trigger.projects': 'Projets du déclencheur',
+  'git.actions.trigger.branches': 'Branches du déclencheur',
+  'git.actions.trigger.branchPlaceholder': 'Séparez les branches avec ;',
+  'git.actions.trigger.promptSeconds': 'Durée de l’invite',
+  'git.actions.trigger.seconds': 's',
+  'git.actions.trigger.auto': 'Exécution automatique',
+  'git.actions.trigger.outputShown': 'Afficher',
+  'git.actions.trigger.outputHidden': 'Ne pas afficher',
+  'git.actions.trigger.autoHint': 'Exécution automatique',
+  'git.actions.trigger.manualHint': 'Afficher une invite',
+  'git.actions.trigger.requiresTrigger': 'Disponible lorsque le déclencheur est activé',
+  'git.actions.trigger.selectConditions': 'Sélectionner des conditions',
+  'git.actions.trigger.noConditions': 'Aucune condition disponible',
+  'git.actions.trigger.selectProjects': 'Sélectionner des projets',
+  'git.actions.trigger.noProjects': 'Aucun projet disponible',
+  'git.actions.trigger.unknownProject': 'Projet inconnu',
+  'git.actions.trigger.incomplete':
+    'Choisissez au moins une condition, un projet et une branche, et respectez les limites de quantité et de durée.',
+  'git.actions.configTooLarge':
+    'La configuration Actions utilise {count} octets ; la limite est de {max}. Réduisez le texte des scripts ou les sélections de déclencheurs.',
+  'git.actions.trigger.branchCount': '{count} branches sélectionnées (maximum {max})',
+  'git.actions.trigger.tooManyBranches':
+    'Sélectionnez au plus {max} branches ({count} sélectionnées).',
+  'git.actions.trigger.tooManyCombinations':
+    'Ce déclencheur couvre {count} combinaisons ; le maximum est de {max}. Réduisez les conditions, projets ou branches.',
+  'git.actions.trigger.invalidBranches':
+    'Saisissez des noms de branches Git valides (maximum {max} octets chacun), séparés par ;.',
+  'git.actions.trigger.conflict':
+    'Une seule action peut utiliser la même combinaison de projet, condition et branche.',
+  'git.actions.trigger.promptTitle': 'Déclencheur d’action',
+  'git.actions.trigger.prompt':
+    '{condition} a réussi pour la branche {branch}. Exécuter le script « {name} » ?',
+  'git.actions.trigger.promptExpires': 'L’invite se ferme automatiquement après le délai',
+  'git.actions.trigger.cancel': 'Annuler',
+  'git.actions.trigger.run': 'Exécuter',
+  'git.actions.trigger.queueFull':
+    'La file des déclencheurs est pleine. Ce script n’a pas été ajouté.',
+  'git.actions.trigger.resultQueueFull':
+    'La file des résultats est pleine. Cette action sera exécutée, mais sa fenêtre de résultat n’a pas été ajoutée.',
   'git.actions.edit': 'Modifier les actions',
+  'git.actions.saveBlocked':
+    'Enregistrement impossible : vérifiez le nom, le script et le déclencheur de chaque action. Un déclencheur activé requiert une condition, un projet et une branche, et ses combinaisons ne peuvent pas chevaucher celles d’une autre action.',
   'git.actions.name': 'Nom',
   'git.actions.titleColor': 'Couleur du titre',
   'git.actions.titleColorDefault': 'Par défaut',
@@ -619,6 +668,11 @@ export const fr: Record<string, string> = {
   'git.actions.resultSuccess': 'Terminé avec succès',
   'git.actions.resultFailed': 'Échec',
   'git.actions.resultStopped': 'Arrêté',
+  'git.actions.resultTimedOut': 'Arrêt après {seconds} secondes : {name}',
+  'git.actions.timeoutOutput':
+    'L’action a dépassé la limite de {seconds} secondes et a été arrêtée.',
+  'git.actions.runBusy': 'Une autre opération Git est en cours. Réessayez une fois terminée.',
+  'git.actions.runningTooltip': 'Action en cours : {name}',
   'git.actions.resultEmpty': '(Aucune sortie)',
   'git.actions.environmentVariables': 'Variables d’environnement',
   'git.actions.environmentProject': 'Projet actuel',

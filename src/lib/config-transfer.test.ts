@@ -92,6 +92,20 @@ it('rejects malformed, unsupported and oversized imports without applying them',
       .customFont,
   ).toBe('')
 })
+it('rejects Actions whose combined scripts exceed the native storage limit', () => {
+  expect(() =>
+    importActions({
+      actions: {
+        platform: 'macos',
+        actions: Array.from({ length: 8 }, (_, index) => ({
+          id: `action-${index}`,
+          name: `Action ${index}`,
+          command: 'x'.repeat(8192),
+        })),
+      },
+    }),
+  ).toThrow('Actions configuration is too large')
+})
 it('accepts only explicit credential-free HTTPS imports', () => {
   expect(settingsUrl('https://example.org/settings.json')).toBe('https://example.org/settings.json')
   for (const url of [

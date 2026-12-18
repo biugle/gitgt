@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { api, type TaskDefinition } from '../lib/ipc'
 import { recordCapturedError } from '../../../lib/error-log-api'
+import actionDefaults from '../lib/gitActionDefaults.json'
+const MAX_RETAINED_COMPLETED_EXECUTIONS = 16
 export type TaskExecution = {
   id: string
   root: string
@@ -10,7 +12,7 @@ export type TaskExecution = {
   command: string
   cwd: string
   output: string
-  status: 'starting' | 'running' | 'success' | 'failed' | 'stopped'
+  status: 'starting' | 'running' | 'success' | 'failed' | 'stopped' | 'timeout'
   code: number | null
   reaped?: boolean
 }
@@ -24,8 +26,13 @@ async function ensureEvents() {
       listen<{ id: string; data: string }>('task:data', ({ payload }) =>
         useTaskStore.getState().append(payload.id, payload.data),
       ),
-      listen<{ id: string; code: number | null; success: boolean }>('task:exit', ({ payload }) =>
-        useTaskStore.getState().finish(payload.id, payload.code, payload.success),
+      listen<{
+        id: string
+        code: number | null
+        success: boolean
+        timedOut?: boolean
+      }>('task:exit', ({ payload }) =>
+        useTaskStore.getState().finish(payload.id, payload.code, payload.success, payload.timedOut),
       ),
     ])
     const failed = results.find((result) => result.status === 'rejected')
@@ -53,23 +60,54 @@ export function disposeTaskEvents() {
   for (const stop of unlisten) stop()
   unlisten = []
   setup = null
-  useTaskStore.setState({ executions: {} })
+  useTaskStore.setState({ executions: {}, retainedExecutionIds: new Set() })
 }
 export const useTaskStore = create<{
   executions: Record<string, TaskExecution>
+  retainedExecutionIds: Set<string>
   run: (root: string, task: TaskDefinition) => Promise<string>
   stop: (id: string) => Promise<void>
+  retainResult: (id: string) => void
+  releaseResult: (id: string) => void
   append: (id: string, text: string) => void
-  finish: (id: string, code: number | null, success: boolean) => void
+  finish: (id: string, code: number | null, success: boolean, timedOut?: boolean) => void
 }>((set, get) => ({
   executions: {},
+  retainedExecutionIds: new Set(),
+  retainResult: (id) =>
+    set((state) => {
+      if (
+        !state.executions[id] ||
+        state.retainedExecutionIds.has(id) ||
+        state.retainedExecutionIds.size >= actionDefaults.limits.triggerQueue
+      )
+        return {}
+      return { retainedExecutionIds: new Set(state.retainedExecutionIds).add(id) }
+    }),
+  releaseResult: (id) =>
+    set((state) => {
+      if (!state.retainedExecutionIds.has(id)) return {}
+      const retainedExecutionIds = new Set(state.retainedExecutionIds)
+      retainedExecutionIds.delete(id)
+      return { retainedExecutionIds }
+    }),
   run: async (root, task) => {
     releaseWhenIdle = false
     const id = crypto.randomUUID()
     set((state) => ({
       executions: {
         ...Object.fromEntries(
-          Object.entries(state.executions).filter(([, item]) => item.reaped === false),
+          (() => {
+            const entries = Object.entries(state.executions)
+            const recentCompleted = entries
+              .filter(([, item]) => item.reaped !== false)
+              .slice(-MAX_RETAINED_COMPLETED_EXECUTIONS)
+            const retainedResults = entries.filter(
+              ([id, item]) => state.retainedExecutionIds.has(id) && item.reaped !== false,
+            )
+            const active = entries.filter(([, item]) => item.reaped === false)
+            return new Map([...recentCompleted, ...retainedResults, ...active])
+          })(),
         ),
         [id]: {
           id,
@@ -118,7 +156,7 @@ export const useTaskStore = create<{
           }
         : {}
     }),
-  finish: (id, code, success) => {
+  finish: (id, code, success, timedOut = false) => {
     set((state) => {
       const current = state.executions[id]
       return current
@@ -128,7 +166,13 @@ export const useTaskStore = create<{
               [id]: {
                 ...current,
                 code,
-                status: success ? 'success' : code === null ? 'stopped' : 'failed',
+                status: timedOut
+                  ? 'timeout'
+                  : success
+                    ? 'success'
+                    : code === null
+                      ? 'stopped'
+                      : 'failed',
                 reaped: true,
               },
             },

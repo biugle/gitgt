@@ -5,7 +5,11 @@ import {
   importActions,
 } from './lib/action-environment-api'
 import { DEFAULT_PREFERENCES, type Preferences } from './lib/settings'
-import { mergeImportedPreferences, type PortableActions } from './lib/config-transfer'
+import {
+  mergeImportedPreferences,
+  PORTABLE_ACTIONS_ADVANCED_VERSION,
+  type PortableActions,
+} from './lib/config-transfer'
 import type { Workspace } from './lib/workspace'
 /** Loaded only for a confirmed transfer; persistence stays atomic per owning file. */
 export async function applyConfiguration(host: {
@@ -32,13 +36,29 @@ export async function applyConfiguration(host: {
   if (host.git) await api.importGitPreferences(host.git)
   const skipped = Boolean(host.actions && host.actions.platform !== host.platform)
   if (host.actions && host.native) {
-    const current =
-      skipped && host.actions.showOutput !== undefined ? await exportActions() : undefined
+    const incoming = host.actions
+    const current = skipped ? await exportActions() : undefined
     if (!skipped || current) {
-      const actions = current?.actions ?? host.actions.actions
-      const showOutput = host.actions.showOutput ?? current?.showOutput ?? false
+      const importedById = new Map(incoming.actions.map((action) => [action.id, action]))
+      const importsAdvancedSettings =
+        incoming.advancedSettingsVersion === PORTABLE_ACTIONS_ADVANCED_VERSION
+      const actions = current
+        ? current.actions.map((action) => {
+            const imported = importedById.get(action.id)
+            if (!imported) return action
+            return importsAdvancedSettings
+              ? { ...action, showOutput: imported.showOutput, trigger: imported.trigger }
+              : {
+                  ...action,
+                  ...(imported.showOutput !== undefined ? { showOutput: imported.showOutput } : {}),
+                  ...(imported.trigger ? { trigger: imported.trigger } : {}),
+                }
+          })
+        : incoming.actions
+      const showOutput = incoming.showOutput ?? current?.showOutput ?? false
       const revision = current?.revision ?? host.revision
       host.actionsSaved((await importActions(actions, showOutput, revision)).revision)
+      window.dispatchEvent(new CustomEvent('gitgt:actions-changed'))
     }
   }
   await applyStagedActionEnvironmentImport(host.document, host.native && !host.reset)

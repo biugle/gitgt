@@ -68,6 +68,9 @@ export default function GitFetchDialog({ root, onClose }: { root: string; onClos
           expectedUrl: data.remotes.find((item) => item.name === remote)?.url ?? '',
         }),
       true,
+      true,
+      undefined,
+      { condition: 'FETCH' },
     )
     void useGit.getState().loadProjectPreferences(root, true)
     if (success && alive.current) onClose()

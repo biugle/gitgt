@@ -1,5 +1,6 @@
 import { nativeCall as invoke } from '../../../lib/api'
 import { hasMessage, t } from '../i18n'
+import { normalizeGitActions } from './gitActionTriggers'
 export type GitFile = { originalPath?: string | null; path: string; status: string }
 
 export type GitFileHistoryEntry = GitGraphCommit & {
@@ -269,11 +270,24 @@ export type GitTagSyncPreview = {
   omitted: GitTagSyncChange[]
 }
 export type GitActionTitleColor = 'default' | 'accent' | 'success' | 'warning' | 'danger'
+export type GitActionTriggerCondition = 'PUSH' | 'PULL' | 'FETCH'
+export type GitActionTriggerConfig = {
+  enabled: boolean
+  conditions: GitActionTriggerCondition[]
+  projects: string[]
+  branches: string[]
+  promptTimeoutSeconds: number
+  autoRun: boolean
+}
+export type GitActionProjectOption = { root: string; name: string }
 export type GitAction = {
   id: string
   name: string
   command: string
   titleColor?: GitActionTitleColor
+  /** An unset value inherits the global Actions output preference. */
+  showOutput?: boolean
+  trigger?: GitActionTriggerConfig
 }
 export type GitActions = { revision: string; actions: GitAction[]; showOutput: boolean }
 export type GitActionEnvironmentVariable = { name: string; value: string }
@@ -776,9 +790,11 @@ export const api = {
     }),
   gitRepositoryRefs: (root: string, requestId: string) =>
     invoke<GitRepositoryRefs>('git_repository_refs', { root, requestId }),
-  gitActions: () => invoke<GitActions>('git_actions'),
-  gitSaveActions: (actions: GitAction[], showOutput: boolean, revision: string) =>
-    invoke<GitActions>('git_save_actions', { actions, showOutput, revision }),
+  gitActions: async () => normalizeGitActions(await invoke<GitActions>('git_actions')),
+  gitSaveActions: async (actions: GitAction[], showOutput: boolean, revision: string) =>
+    normalizeGitActions(
+      await invoke<GitActions>('git_save_actions', { actions, showOutput, revision }),
+    ),
   gitActionEnvironments: (root: string) =>
     invoke<GitActionEnvironments>('git_action_environments', { root }),
   gitSaveActionEnvironmentVariables: (

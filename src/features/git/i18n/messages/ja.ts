@@ -275,6 +275,7 @@ export const ja: Record<string, string> = {
   'error.git.sequencerRunning':
     'チェリーピックまたはリバートを一括実行中です。先に完了または中止してください',
   'error.git.notRepo': 'このフォルダーは Git リポジトリではありません',
+  'error.git.actionTimedOut': 'Actions スクリプトは {seconds} 秒の上限を超えたため終了しました。',
   'error.git.notTracked': '{path} を復元できません：ファイルがインデックスにありません。',
   'error.git.noCommitToUndo': '現在のブランチには取り消せるコミットがありません',
   'error.git.noCommitToReset': '現在のブランチにはリセット先のコミットがありません',
@@ -583,7 +584,54 @@ export const ja: Record<string, string> = {
   'git.stash.delete': 'スタッシュを削除',
   'git.actions.title': 'Actions',
   'git.actions.showOutput': '実行結果を表示',
+  'git.actions.advanced': '詳細設定',
+  'git.actions.trigger.use': 'トリガーを使用',
+  'git.actions.trigger.helpTitle': 'トリガールール',
+  'git.actions.trigger.help':
+    'プロジェクト・条件・ブランチの組み合わせは、1つの Action にのみ設定できます。複数選択は組み合わせとして扱われ、重複が1つでもあると保存・実行できません。対象のローカルブランチで成功した PUSH・PULL・FETCH のみがトリガーになります。定期 Fetch と Action スクリプト内の Git コマンドは対象外です。自動実行は Git がアイドルになるまで待機し、オフの場合は確認を表示します。プロジェクトと worktree は設定を共有します。',
+  'git.actions.trigger.conditions': 'トリガー条件',
+  'git.actions.trigger.projects': '対象プロジェクト',
+  'git.actions.trigger.branches': '対象ブランチ',
+  'git.actions.trigger.branchPlaceholder': '複数のブランチは ; で区切る',
+  'git.actions.trigger.promptSeconds': '通知時間',
+  'git.actions.trigger.seconds': '秒',
+  'git.actions.trigger.auto': '自動実行',
+  'git.actions.trigger.outputShown': '表示',
+  'git.actions.trigger.outputHidden': '非表示',
+  'git.actions.trigger.autoHint': '自動実行',
+  'git.actions.trigger.manualHint': '確認を表示',
+  'git.actions.trigger.requiresTrigger': 'トリガーを有効にすると使用できます',
+  'git.actions.trigger.selectConditions': '条件を選択',
+  'git.actions.trigger.noConditions': '選択できる条件がありません',
+  'git.actions.trigger.selectProjects': 'プロジェクトを選択',
+  'git.actions.trigger.noProjects': '選択できるプロジェクトがありません',
+  'git.actions.trigger.unknownProject': '不明なプロジェクト',
+  'git.actions.trigger.incomplete':
+    '条件、プロジェクト、ブランチをそれぞれ1つ以上選択し、件数と通知時間を上限以内にしてください。',
+  'git.actions.configTooLarge':
+    'Actions 設定は {count} バイトで、上限は {max} バイトです。スクリプトやトリガーの選択を減らしてください。',
+  'git.actions.trigger.branchCount': '{count} 個のブランチを選択（上限 {max}）',
+  'git.actions.trigger.tooManyBranches':
+    'ブランチは最大 {max} 個まで選択できます（現在 {count} 個）。',
+  'git.actions.trigger.tooManyCombinations':
+    'このトリガーは {count} 通りの組み合わせになり、上限は {max} です。条件、プロジェクト、ブランチを減らしてください。',
+  'git.actions.trigger.invalidBranches':
+    '有効な Git ブランチ名を入力してください（各 {max} バイトまで）。複数は ; で区切ります。',
+  'git.actions.trigger.conflict':
+    '同じプロジェクト、条件、ブランチには1つのトリガーだけ設定できます。',
+  'git.actions.trigger.promptTitle': 'アクショントリガー',
+  'git.actions.trigger.prompt':
+    '{branch} への {condition} が成功しました。「{name}」を実行しますか？',
+  'git.actions.trigger.promptExpires': '時間が経つと自動で閉じます',
+  'git.actions.trigger.cancel': 'キャンセル',
+  'git.actions.trigger.run': '実行',
+  'git.actions.trigger.queueFull':
+    'トリガーキューがいっぱいです。このスクリプトは追加されませんでした。',
+  'git.actions.trigger.resultQueueFull':
+    '実行結果キューがいっぱいです。アクションは実行されますが、結果ウィンドウは追加されませんでした。',
   'git.actions.edit': 'Actions を編集',
+  'git.actions.saveBlocked':
+    '保存できません。各 Action の名前、スクリプト、トリガー設定を確認してください。有効なトリガーには条件・プロジェクト・ブランチが必要で、組み合わせを他の Action と重複させることはできません。',
   'git.actions.name': '名前',
   'git.actions.titleColor': 'タイトルの色',
   'git.actions.titleColorDefault': 'デフォルト',
@@ -601,6 +649,10 @@ export const ja: Record<string, string> = {
   'git.actions.resultSuccess': '正常に完了しました',
   'git.actions.resultFailed': '失敗',
   'git.actions.resultStopped': '停止しました',
+  'git.actions.resultTimedOut': '{seconds} 秒でタイムアウトし、終了しました: {name}',
+  'git.actions.timeoutOutput': 'Actions スクリプトは {seconds} 秒の上限を超えたため終了しました。',
+  'git.actions.runBusy': '別の Git 操作が実行中です。終了後にもう一度お試しください。',
+  'git.actions.runningTooltip': 'Action を実行中: {name}',
   'git.actions.resultEmpty': '（出力なし）',
   'git.actions.environmentVariables': '環境変数',
   'git.actions.environmentProject': '現在のプロジェクト',

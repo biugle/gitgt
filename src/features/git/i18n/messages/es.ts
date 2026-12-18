@@ -277,6 +277,7 @@ export const es: Record<string, string> = {
   'error.git.sequencerRunning':
     'Hay un cherry-pick o revert por lotes en curso; termínalo o abortalo primero',
   'error.git.notRepo': 'Esta carpeta no es un repositorio Git',
+  'error.git.actionTimedOut': 'La acción superó el límite de {seconds} segundos y se detuvo.',
   'error.git.notTracked': 'No se puede restaurar {path}: el archivo ya no está en el índice.',
   'error.git.noCommitToUndo': 'La rama actual no tiene ningún commit que deshacer',
   'error.git.noCommitToReset': 'La rama actual no tiene ningún commit al que restablecer',
@@ -592,7 +593,53 @@ export const es: Record<string, string> = {
   'git.stash.delete': 'Eliminar stash',
   'git.actions.title': 'Actions',
   'git.actions.showOutput': 'Mostrar resultado de ejecución',
+  'git.actions.advanced': 'Configuración avanzada',
+  'git.actions.trigger.use': 'Usar activador',
+  'git.actions.trigger.helpTitle': 'Reglas del activador',
+  'git.actions.trigger.help':
+    'Cada combinación de proyecto, condición y rama solo puede pertenecer a una acción. Las selecciones múltiples se expanden en combinaciones; cualquier coincidencia impide guardar y ejecutar. Solo activan las operaciones PUSH, PULL y FETCH exitosas en ramas locales coincidentes; las descargas programadas y los comandos Git dentro de Actions no activan el disparador. La ejecución automática espera a que Git quede inactivo; si está desactivada, aparece una confirmación. Los proyectos y worktrees comparten esta configuración.',
+  'git.actions.trigger.conditions': 'Condiciones del activador',
+  'git.actions.trigger.projects': 'Proyectos del activador',
+  'git.actions.trigger.branches': 'Ramas del activador',
+  'git.actions.trigger.branchPlaceholder': 'Separa las ramas con ;',
+  'git.actions.trigger.promptSeconds': 'Duración del aviso',
+  'git.actions.trigger.seconds': 's',
+  'git.actions.trigger.auto': 'Ejecución automática',
+  'git.actions.trigger.outputShown': 'Mostrar',
+  'git.actions.trigger.outputHidden': 'No mostrar',
+  'git.actions.trigger.autoHint': 'Ejecución automática',
+  'git.actions.trigger.manualHint': 'Mostrar aviso',
+  'git.actions.trigger.requiresTrigger': 'Disponible al activar el activador',
+  'git.actions.trigger.selectConditions': 'Seleccionar condiciones',
+  'git.actions.trigger.noConditions': 'No hay condiciones disponibles',
+  'git.actions.trigger.selectProjects': 'Seleccionar proyectos',
+  'git.actions.trigger.noProjects': 'No hay proyectos disponibles',
+  'git.actions.trigger.unknownProject': 'Proyecto desconocido',
+  'git.actions.trigger.incomplete':
+    'Elige al menos una condición, proyecto y rama, y mantén las cantidades y la duración dentro de los límites.',
+  'git.actions.configTooLarge':
+    'La configuración de Actions ocupa {count} bytes; el límite es {max}. Reduce el texto de los scripts o las selecciones de activadores.',
+  'git.actions.trigger.branchCount': '{count} ramas seleccionadas (máximo {max})',
+  'git.actions.trigger.tooManyBranches':
+    'Selecciona como máximo {max} ramas ({count} seleccionadas).',
+  'git.actions.trigger.tooManyCombinations':
+    'Este activador incluye {count} combinaciones; el máximo es {max}. Reduce las condiciones, los proyectos o las ramas.',
+  'git.actions.trigger.invalidBranches':
+    'Introduce nombres de ramas Git válidos (máximo {max} bytes cada uno), separados con ;.',
+  'git.actions.trigger.conflict':
+    'Solo puede haber un activador para la misma combinación de proyecto, condición y rama.',
+  'git.actions.trigger.promptTitle': 'Activador de acción',
+  'git.actions.trigger.prompt':
+    '{condition} se completó correctamente para {branch}. ¿Ejecutar el script «{name}»?',
+  'git.actions.trigger.promptExpires': 'Se cierra automáticamente al terminar el tiempo',
+  'git.actions.trigger.cancel': 'Cancelar',
+  'git.actions.trigger.run': 'Ejecutar',
+  'git.actions.trigger.queueFull': 'La cola de activadores está llena. No se añadió este script.',
+  'git.actions.trigger.resultQueueFull':
+    'La cola de resultados está llena. La acción se ejecutará, pero no se añadió su ventana de resultados.',
   'git.actions.edit': 'Editar Actions',
+  'git.actions.saveBlocked':
+    'No se puede guardar: revisa el nombre, el script y el activador de cada acción. Un activador habilitado requiere condición, proyecto y rama, y sus combinaciones no pueden repetirse en otra acción.',
   'git.actions.name': 'Nombre',
   'git.actions.titleColor': 'Color del título',
   'git.actions.titleColorDefault': 'Predeterminado',
@@ -610,6 +657,10 @@ export const es: Record<string, string> = {
   'git.actions.resultSuccess': 'Finalizado correctamente',
   'git.actions.resultFailed': 'Error',
   'git.actions.resultStopped': 'Detenido',
+  'git.actions.resultTimedOut': 'Se detuvo al superar {seconds} segundos: {name}',
+  'git.actions.timeoutOutput': 'La acción superó el límite de {seconds} segundos y se detuvo.',
+  'git.actions.runBusy': 'Hay otra operación de Git en curso. Inténtalo cuando termine.',
+  'git.actions.runningTooltip': 'Acción en curso: {name}',
   'git.actions.resultEmpty': '(Sin salida)',
   'git.actions.environmentVariables': 'Variables de entorno',
   'git.actions.environmentProject': 'Proyecto actual',

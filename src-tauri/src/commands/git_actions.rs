@@ -19,6 +19,32 @@ pub struct GitAction {
     pub command: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_output: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger: Option<GitActionTrigger>,
+}
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GitActionTrigger {
+    pub enabled: bool,
+    pub conditions: Vec<String>,
+    pub projects: Vec<String>,
+    pub branches: Vec<String>,
+    pub prompt_timeout_seconds: u16,
+    pub auto_run: bool,
+}
+impl Default for GitActionTrigger {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            conditions: Vec::new(),
+            projects: Vec::new(),
+            branches: Vec::new(),
+            prompt_timeout_seconds: 10,
+            auto_run: false,
+        }
+    }
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -88,6 +114,12 @@ struct Limits {
     environment_name_bytes: usize,
     environment_value_bytes: usize,
     environment_config_bytes: u64,
+    trigger_branches: usize,
+    trigger_branch_bytes: usize,
+    trigger_combinations: usize,
+    trigger_prompt_seconds_min: u16,
+    trigger_prompt_seconds_max: u16,
+    action_timeout_seconds: u64,
 }
 #[derive(Deserialize)]
 struct Preset {
@@ -99,8 +131,10 @@ struct Preset {
     legacy: std::collections::BTreeMap<String, Vec<String>>,
 }
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Defaults {
     limits: Limits,
+    trigger_conditions: Vec<String>,
     defaults: Vec<Preset>,
 }
 fn defaults() -> &'static Defaults {
@@ -111,6 +145,9 @@ fn defaults() -> &'static Defaults {
         ))
         .expect("bundled Git action defaults")
     })
+}
+pub(super) fn action_timeout_seconds() -> u64 {
+    defaults().limits.action_timeout_seconds
 }
 fn preset_command<'a>(preset: &'a Preset, platform: &str) -> &'a str {
     match platform {
@@ -135,18 +172,7 @@ fn global_environment_path(app: &tauri::AppHandle) -> AppResult<PathBuf> {
 }
 fn project_environment_identity(root: &Path) -> AppResult<(String, PathBuf, PathBuf)> {
     let canonical = paths::canon(root).map_err(|error| AppError::io(root, error))?;
-    let worktrees = super::git_repositories::worktree_list(&canonical.to_string_lossy())?;
-    let main_root = worktrees
-        .iter()
-        .find(|worktree| worktree.is_main)
-        .map(|worktree| PathBuf::from(&worktree.path))
-        .unwrap_or_else(|| canonical.clone());
-    let main_root = if main_root.is_absolute() {
-        main_root
-    } else {
-        canonical.join(main_root)
-    };
-    let main_root = paths::canon(&main_root).unwrap_or(main_root);
+    let main_root = super::git_repositories::main_worktree_path(&canonical)?;
     let name = main_root.file_name().unwrap_or_default().to_string_lossy();
     if name.is_empty() {
         return Err(AppError::c("git.actionEnvironmentInvalid"));
@@ -265,6 +291,7 @@ fn revision(bytes: &[u8]) -> String {
 fn validate(actions: &[GitAction]) -> AppResult<()> {
     let limits = &defaults().limits;
     let mut ids = std::collections::HashSet::new();
+    let mut trigger_combinations = HashSet::new();
     if actions.len() > limits.actions {
         return Err(AppError::c("git.outputLimit"));
     }
@@ -293,8 +320,82 @@ fn validate(actions: &[GitAction]) -> AppResult<()> {
         }) {
             return Err(AppError::c("git.invalidQuery"));
         }
+        if let Some(trigger) = &action.trigger {
+            if trigger.conditions.len() > defaults().trigger_conditions.len()
+                || trigger.projects.len() > limits.environment_projects
+                || trigger.branches.len() > limits.trigger_branches
+                || trigger.prompt_timeout_seconds < limits.trigger_prompt_seconds_min
+                || trigger.prompt_timeout_seconds > limits.trigger_prompt_seconds_max
+            {
+                return Err(AppError::c("git.invalidQuery"));
+            }
+            let mut conditions = HashSet::new();
+            if trigger.conditions.iter().any(|condition| {
+                !defaults()
+                    .trigger_conditions
+                    .iter()
+                    .any(|allowed| allowed == condition)
+                    || !conditions.insert(condition.as_str())
+            }) {
+                return Err(AppError::c("git.invalidQuery"));
+            }
+            let mut projects = HashSet::new();
+            if trigger.projects.iter().any(|project| {
+                !project.starts_with("name-")
+                    || !valid_project_environment_key(project)
+                    || !projects.insert(project.as_str())
+            }) {
+                return Err(AppError::c("git.invalidQuery"));
+            }
+            let mut branches = HashSet::new();
+            if trigger.branches.iter().any(|branch| {
+                !valid_trigger_branch(branch, limits.trigger_branch_bytes)
+                    || !branches.insert(branch.as_str())
+            }) {
+                return Err(AppError::c("git.invalidQuery"));
+            }
+            let combinations = trigger
+                .conditions
+                .len()
+                .saturating_mul(trigger.projects.len())
+                .saturating_mul(trigger.branches.len());
+            if combinations > limits.trigger_combinations
+                || (trigger.enabled
+                    && (trigger.conditions.is_empty()
+                        || trigger.projects.is_empty()
+                        || trigger.branches.is_empty()))
+            {
+                return Err(AppError::c("git.invalidQuery"));
+            }
+            if trigger.enabled {
+                for project in &trigger.projects {
+                    for condition in &trigger.conditions {
+                        for branch in &trigger.branches {
+                            if !trigger_combinations.insert((
+                                project.as_str(),
+                                condition.as_str(),
+                                branch.as_str(),
+                            )) {
+                                return Err(AppError::c("git.invalidQuery"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     Ok(())
+}
+fn valid_trigger_branch(branch: &str, max_bytes: usize) -> bool {
+    !branch.is_empty()
+        && branch.len() <= max_bytes
+        && branch.trim() == branch
+        && !branch
+            .chars()
+            .any(|character| character.is_control() || character == ' ')
+        && !branch
+            .chars()
+            .any(|character| "~^:?*[\\".contains(character))
 }
 fn read(path: &Path) -> AppResult<GitActions> {
     let bytes = read_config_bytes(path, defaults().limits.config_bytes)?;
@@ -312,6 +413,8 @@ fn read(path: &Path) -> AppResult<GitActions> {
                     )
                     .into(),
                     title_color: None,
+                    show_output: None,
+                    trigger: None,
                 })
                 .collect(),
             false,
@@ -756,18 +859,24 @@ mod tests {
                 name: preset.name.clone(),
                 command: legacy.clone(),
                 title_color: None,
+                show_output: None,
+                trigger: None,
             },
             GitAction {
                 id: "custom-generated-id".into(),
                 name: "My tags".into(),
                 command: legacy.clone(),
                 title_color: None,
+                show_output: None,
+                trigger: None,
             },
             GitAction {
                 id: preset.id.clone(),
                 name: preset.name.clone(),
                 command: format!("{legacy}echo customized\r\n"),
                 title_color: None,
+                show_output: None,
+                trigger: None,
             },
         ];
         std::fs::write(&file, serde_json::to_vec(&actions).unwrap()).unwrap();

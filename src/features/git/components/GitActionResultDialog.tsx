@@ -5,6 +5,7 @@ import { useTaskStore } from '../store/tasks'
 import { blockEscapeDismissal } from './dialogBackdrop'
 import { Icon } from './Icon'
 import { settingsButton } from './SettingsControls'
+import actionDefaults from '../lib/gitActionDefaults.json'
 
 export function GitActionResultDialog({
   executionId,
@@ -38,17 +39,24 @@ export function GitActionResultDialog({
       ? t('git.actions.resultRunning')
       : status === 'success'
         ? t('git.actions.resultSuccess')
-        : status === 'failed'
-          ? `${t('git.actions.resultFailed')}${execution?.code === null || execution?.code === undefined ? '' : ` (${execution.code})`}`
-          : t('git.actions.resultStopped')
+        : status === 'timeout'
+          ? t('git.actions.resultTimedOut', {
+              seconds: actionDefaults.limits.actionTimeoutSeconds,
+              name: execution?.label ?? '',
+            })
+          : status === 'failed'
+            ? `${t('git.actions.resultFailed')}${execution?.code === null || execution?.code === undefined ? '' : ` (${execution.code})`}`
+            : t('git.actions.resultStopped')
   const statusClass =
     status === 'success'
       ? 'text-success'
       : status === 'failed'
         ? 'text-danger'
-        : status === 'stopped'
-          ? 'text-warning'
-          : 'text-accent'
+        : status === 'timeout'
+          ? 'text-danger'
+          : status === 'stopped'
+            ? 'text-warning'
+            : 'text-accent'
 
   return (
     <div

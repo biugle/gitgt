@@ -355,6 +355,7 @@
     padding: 3px 6px;
     overflow: hidden;
     border-radius: var(--r-control);
+    color: var(--c-fg);
     text-align: left;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -722,4 +723,12 @@
   [role='treeitem'] {
     cursor: pointer;
   }
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not(
+    [type='file']
+  ),
+textarea,
+select {
+  color: var(--c-fg);
 }
