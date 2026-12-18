@@ -90,6 +90,8 @@ export async function branchMutation(
   const previousBranches = git.branches[root]
   let completed = false
   let headToLocate = ''
+  let currentStatusForTrigger: GitStatus | undefined
+  let currentBranchesForTrigger: GitBranches | undefined
   git.setBusy(action)
   branchMutationsInProgress.add(root)
   try {
@@ -110,6 +112,8 @@ export async function branchMutation(
       await Promise.allSettled(refreshes)
       const currentStatus = useGit.getState().statuses[root]
       const currentBranches = useGit.getState().branches[root]
+      currentStatusForTrigger = currentStatus
+      currentBranchesForTrigger = currentBranches
       const headChanged = Boolean(
         currentStatus?.isRepo &&
         currentStatus.head &&
@@ -128,12 +132,28 @@ export async function branchMutation(
     }
     branchMutationsInProgress.delete(root)
     git.setBusy(null)
-    if (completed && trigger && triggerBranches.length)
+    const completedCherryPick = Boolean(
+      currentStatusForTrigger?.isRepo && !currentStatusForTrigger.operation,
+    )
+    const dispatchedBranches =
+      trigger?.condition === 'CHECKOUT'
+        ? currentBranchesForTrigger &&
+          !currentBranchesForTrigger.detached &&
+          currentBranchesForTrigger.current
+          ? [currentBranchesForTrigger.current]
+          : []
+        : triggerBranches
+    if (
+      completed &&
+      trigger &&
+      dispatchedBranches.length &&
+      (trigger.condition !== 'CHERRY_PICK' || completedCherryPick)
+    )
       dispatchGitActionOperation({
         id: crypto.randomUUID(),
         root,
         condition: trigger.condition,
-        branches: triggerBranches,
+        branches: dispatchedBranches,
       })
     if (headToLocate && open(root))
       jumpToGitCommit(root, headToLocate, true, undefined, { fresh: true })
@@ -234,7 +254,11 @@ type State = {
   popStash: (root: string, sha?: string) => Promise<boolean>
   clearStash: (root: string) => Promise<boolean>
   resetAll: (root: string) => Promise<void>
-  continueOperation: (root: string, message: string) => Promise<boolean>
+  continueOperation: (
+    root: string,
+    message: string,
+    options?: { bypassHooks?: boolean },
+  ) => Promise<boolean>
   abortOperation: (root: string, options?: { skipConfirmation?: boolean }) => Promise<boolean>
   skipOperation: (root: string) => Promise<boolean>
   resetConflict: (root: string, rel: string) => Promise<void>
@@ -651,8 +675,10 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
     })
     return success
   },
-  commit: async (root, message, options) =>
-    branchMutation(
+  commit: async (root, message, options) => {
+    const condition: GitActionOperation['condition'] =
+      get().statuses[root]?.operation?.kind === 'cherry-pick' ? 'CHERRY_PICK' : 'COMMIT'
+    return branchMutation(
       root,
       'commit',
       async () => {
@@ -667,7 +693,11 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
             .toast(t('git.historySaveFailed', { error: errorText(result.historyError) }), 'warning')
       },
       true,
-    ),
+      true,
+      undefined,
+      { condition },
+    )
+  },
   undoLastCommit: async (root) => {
     if (
       !(await useUi.getState().confirm({
@@ -695,33 +725,58 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       'stash',
       () => api.gitStash(root, message, commitIdentity(root), keepIndex),
       true,
+      true,
+      undefined,
+      { condition: 'STASH' },
     ),
   popStash: (root, sha) =>
     branchMutation(root, 'pop-stash', () => api.gitStashPop(root, sha), true),
   clearStash: (root) => branchMutation(root, 'clear-stash', () => api.gitClearStash(root)),
   resetAll: async (root) => {
+    const viewGeneration = useWorkspace.getState().viewGeneration
+    const isActiveRepository = () => {
+      const workspace = useWorkspace.getState()
+      return (
+        workspace.activeRootId === root &&
+        workspace.viewGeneration === viewGeneration &&
+        workspace.roots.some((item) => item.id === root && item.isGitRepo)
+      )
+    }
+    if (!isActiveRepository()) return
     try {
       const preview = await api.gitReturnPreview(root, null)
-      if (
-        !(await useUi.getState().confirm({
-          title: t('git.resetAll'),
-          message: t('git.graph.resetPrimaryConfirm', { branch: preview.branch }),
-          danger: true,
-        }))
-      )
-        return
+      // Switching away and back creates a new view generation; stale previews
+      // must not reopen destructive confirmation in that later view.
+      if (!isActiveRepository()) return
+      const confirmed = await useUi.getState().confirm({
+        title: t('git.resetAll'),
+        message: t('git.graph.resetPrimaryConfirm', { branch: preview.branch }),
+        danger: true,
+      })
+      if (!confirmed || !isActiveRepository()) return
       await branchMutation(root, 'reset-all', () => api.gitResetReturn(root, preview, true), true)
     } catch (error) {
-      reportGitError(error, root, t('git.resetAll'))
+      if (isActiveRepository()) reportGitError(error, root, t('git.resetAll'))
     }
   },
-  continueOperation: (root, message) =>
-    branchMutation(
+  continueOperation: (root, message, options) => {
+    const cherryPick = get().statuses[root]?.operation?.kind === 'cherry-pick'
+    return branchMutation(
       root,
       'continue',
-      () => api.gitContinue(root, message.trim() ? message : null, commitIdentity(root)),
+      () =>
+        api.gitContinue(
+          root,
+          message.trim() ? message : null,
+          commitIdentity(root),
+          options?.bypassHooks ?? true,
+        ),
       true,
-    ),
+      true,
+      undefined,
+      cherryPick ? { condition: 'CHERRY_PICK' } : undefined,
+    )
+  },
   abortOperation: async (root, options) => {
     if (
       !options?.skipConfirmation &&

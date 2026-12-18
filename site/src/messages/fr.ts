@@ -98,7 +98,7 @@ export const catalog: Record<Key, string> = {
     'Deux rangées d’onglets pour réorganiser, changer de groupe ou ouvrir une fenêtre séparée.',
   暂存与历史: 'Modifications et historique',
   暂存历史说明:
-    'Examinez, indexez et validez les changements. L’historique conserve l’ordre Git par date et les vrais liens entre parents, avec des voies stables et de courtes courbes de Bézier cubiques dont deux points de contrôle adoucissent les bifurcations et fusions ; trois densités et le suivi des renommages sont disponibles.',
+    'Examinez, indexez et validez les changements. L’historique conserve l’ordre Git par date et les vrais liens entre parents dans des voies stables : les longs segments restent droits, les virages de bifurcation et de fusion restent courts et alignés, et les courbes d’évitement sont conservées lorsque l’espace manque. Trois densités et le suivi des renommages sont disponibles.',
   并行工作区: 'Worktrees parallèles',
   并行工作区说明:
     'Conserver les arbres de travail parallèles. Git-flow et Git LFS installé séparément se chargent à la demande.',

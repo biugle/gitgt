@@ -17,6 +17,7 @@ import {
   gitActionConfigByteLength,
   findGitActionTriggerConflicts,
   formatGitActionTriggerBranches,
+  gitActionTriggerConditionMessageKey,
   gitActionProjectKey,
   gitActionTriggerSelectionCounts,
   isValidGitActionTrigger,
@@ -777,7 +778,10 @@ function GitActionAdvancedSettings({
                 label={t('git.actions.trigger.conditions')}
                 value={trigger.conditions}
                 options={(defaults.triggerConditions as GitActionTriggerCondition[]).map(
-                  (condition) => ({ id: condition, label: condition }),
+                  (condition) => ({
+                    id: condition,
+                    label: t(gitActionTriggerConditionMessageKey(condition)),
+                  }),
                 )}
                 onPick={(conditions) =>
                   updateTrigger({ conditions: conditions as GitActionTriggerCondition[] })

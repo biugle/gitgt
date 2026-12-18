@@ -46,7 +46,7 @@ that notice.
 
 ## Staging and commits
 
-File status has staged and unstaged collections, list/tree layouts, selected-file diff and commit editor. Each action runs against the active repository directory. Git state is reloaded after staging, unstaging, discarding, resolving and committing; UI state does not substitute for actual index status. Amend, author override, sign-off and bypass-hook options retain the migrated native contracts. When after-commit Push is enabled, the commit action adds a bold `(Push)` marker using the button's contrasting foreground color. Selecting Amend shows a warning-colored dashed border; selecting Bypass commit hooks shows a danger-colored dashed border. When both are selected, the left half of the border is warning-colored and the right half is danger-colored. These markers apply only while the action will create a commit, not while it continues an active Git operation.
+File status has staged and unstaged collections, list/tree layouts, selected-file diff and commit editor. Each action runs against the active repository directory. Git state is reloaded after staging, unstaging, discarding, resolving and committing; UI state does not substitute for actual index status. Amend, author override, sign-off and bypass-hook options retain the migrated native contracts. Amend automatically bypasses project hooks for its one Git invocation because it rewrites an existing commit; ordinary new commits run configured hooks unless the user explicitly selects Bypass commit hooks. When after-commit Push is enabled, the commit action adds a bold `(Push)` marker using the button's contrasting foreground color. Selecting Amend shows a warning-colored dashed border; selecting Bypass commit hooks shows a danger-colored dashed border. When both are selected, the left half of the border is warning-colored and the right half is danger-colored. These markers apply only while the action will create a commit, not while it continues an active Git operation.
 
 Ordinary nonempty commits do not ask for an extra confirmation. An empty or whitespace-only message keeps the Commit action enabled and requires a confirmation; only the confirmed native request passes Git's `--allow-empty-message` option. Continuing an active Git operation still requires its operation message. Existing Amend and Force push confirmations remain in effect.
 
@@ -98,17 +98,26 @@ when it resolves to the exact validated ref, keeping Git's generated merge summa
 tag or another ref makes that name ambiguous, it uses the canonical ref to preserve the selected
 target. Raw command transcripts and Git output are not display-normalized. Other refspecs, tracking
 refs and IPC values keep their full machine form.
-Neither Merge nor Rebase skips repository hooks. A hook failure or conflict leaves Git's operation
-state intact; the dialog yields back to the workspace so the user can resolve, continue or abort.
+Operations that rewrite or integrate existing commits skip project hooks by default. This covers
+interactive rebase actions (edit, reword, squash and replay), history-graph Merge/Rebase/Revert/
+Cherry-pick, branch Merge/Pull, Git-flow finish and continuing a pending commit-producing Git
+operation. Each Git invocation receives a temporary empty `core.hooksPath`; it does not change
+repository, global or system configuration. Ordinary new commits and unrelated Git operations keep
+the configured hook behavior. When an already-running or externally started operation fails a
+blocking hook, Git Trace2 identifies it, and no conflicts remain, the shared error dialog also offers
+**Bypass hooks and continue** immediately before Return. That recovery action preserves the pending
+commit message and uses the same temporary per-command override. It stays hidden when conflicts
+remain, no operation is active, the hook failure is not recognized as blocking, or the process
+already routes Trace2 elsewhere.
 Stash remains unavailable while an operation is active because a partially merged index and its
 operation metadata cannot be safely treated as an ordinary worktree snapshot. Completing or aborting
 the operation restores the usual Stash action. Merge is local and never implies Push.
 
 Git subprocesses normalize color and path quoting only for that invocation, disable optional index
-locks, and keep editor prompts non-interactive. They preserve the configured credential helper and
-repository hooks. Do not hard-code a helper name or silently bypass hooks to work around a missing
-hook dependency in the GUI process environment; report the hook's actual failure and leave recovery
-available.
+locks, and keep editor prompts non-interactive. They preserve the configured credential helper and,
+unless a history-operation policy applies, repository hooks. Do not hard-code a helper name or bypass
+hooks on an ordinary new commit to work around a missing hook dependency in the GUI process
+environment; report the hook's actual failure and leave recovery available.
 
 ## Worktrees
 
@@ -196,7 +205,7 @@ software failure's operation, repository, exit code and sanitized error message,
 the command or output. Failures in the history feature itself (such as loading or clearing its store)
 are application errors and may be recorded there.
 
-When a failed command leaves an active operation and status has no unresolved conflicts, the error dialog offers a red Return and abort action after Close and Copy. Clicking this explicit recovery action directly invokes the native operation-specific `--abort` without a second confirmation; error details close only when abort succeeds. The action is hidden if no operation is active or conflicts still need resolution. Empty cherry-pick recovery remains Abort; Skip is a separate sequencer action. Other Abort entry points retain their confirmation.
+When a failed command leaves an active operation and status has no unresolved conflicts, the error dialog offers a red Return and abort action after Close and Copy. For a Trace2-confirmed blocking hook failure, it also offers **Bypass hooks and continue** immediately before Return. That explicit action uses the operation-specific continuation and a temporary empty hooks path for that command only; the pending message and repository/global hook configuration are preserved. It is hidden unless the failure is a recognized blocking hook error and a conflict-free operation is still active. Clicking Return directly invokes the native operation-specific `--abort` without a second confirmation; error details close only when abort succeeds. Empty cherry-pick recovery remains Abort; Skip is a separate sequencer action. Other Abort entry points retain their confirmation.
 
 ## Branch navigation and anchored menus
 
@@ -393,10 +402,13 @@ inherited text color.
 
 Action advanced settings start collapsed unless the Action has an enabled trigger. The question-mark
 help tip beside the trigger label explains combination uniqueness and trigger scope; duplicate
-field-level warnings are omitted. An enabled trigger matches successful explicit `PUSH`, `PULL` or
-`FETCH` operations by selected known project and local branch. Events and projects use multi-select
+field-level warnings are omitted. An enabled trigger matches successful explicit `PUSH`, `PULL`,
+`FETCH`, `COMMIT`, `CHECKOUT`, `STASH`, `CHERRY_PICK` or `ADD_TAG` operations by selected known
+project and local branch. A commit that completes an in-progress cherry-pick is reported as
+`CHERRY_PICK`; cherry-pick triggers wait until a conflict is resolved and the operation completes.
+Checkout matches the resulting local branch, so detached checkouts do not match. Events and projects use multi-select
 controls; branches are entered manually as semicolon-separated names (`\;` represents a literal
-semicolon). The event list has three choices; project and branch selections each allow up to 256
+semicolon). Each Action can select at most three events; project and branch selections each allow up to 256
 values, with at most 8,192 event/project/branch combinations per Action. The project picker disables
 additional unchecked options at its cap, keeps its summary on one line and exposes the complete
 selection in its tooltip. Branch labels are `Conditions`, `Projects` and `Branches` without the repeated
@@ -730,6 +742,10 @@ capped at 8 MiB. At most eight copies remain on disk per application session. Ca
 its copy; application exit cleans retained copies. Git is unchanged and external apps stay user-owned.
 Paths/app selections stay native argument data. Config Edit uses the OS default text editor.
 Reset All is one confirmed workflow: end unfinished Git operations, reset tracked changes, remove ordinary untracked files, and remain on the current local branch. Merge/pick/revert/am use quit so post-conflict edits do not block cleanup and successfully completed commits remain; rebase discards confirmed edits before aborting back to its original branch. Detached HEAD returns to the most recently checked-out local branch; an in-progress rebase uses its original branch. No master/main preference applies to Reset All. It uses a streaming confirmation fingerprint and rechecks HEAD/target/content before writes. The target must not be checked out in another worktree. Ignored files and nested repositories remain protected. Sidebar stash context menus share SHA-validated Apply/Delete with the browser; Delete confirms, Apply retains the entry.
+
+Reset All preview and confirmation belong to the active Git view; switching projects invalidates the
+pending request before it can show a stale confirmation or begin the reset. Git errors returned for an
+inactive repository remain in the error log but do not replace the active repository's error surface.
 
 Local file actions (Open with, Quick Look and Reveal in folder) are disabled until a current filesystem check succeeds, including historical views. Missing local files keep File history and path copying available. These menu reads are cancellable and spawn no Git process; native actions recheck existence and repository boundaries before opening.
 

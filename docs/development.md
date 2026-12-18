@@ -21,6 +21,8 @@ rtk proxy pnpm verify     # 完整源码检查，顺序执行
 
 `pnpm app:dev` 自动使用开发身份；优化后的开发包使用 `pnpm app:build:dev`。两者可以同时运行，单实例范围和前端存储相互独立。实际选中的 Git 仓库和系统 Git 配置仍然共享，不会复制身份或绕过 Git 锁；开发测试应使用独立仓库。
 
+本地启动或重启验收前，先清理上次生成的 `dist/`、`site-dist/` 和 `src-tauri/target/**/bundle/`，包括旧 `.app` 与安装包；再按本轮代码重新构建。保留源码、用户数据和 Rust 编译缓存，不清空整个 `target/`。
+
 ## 构建与产物
 
 ```sh

@@ -9,6 +9,7 @@
     "environmentNameBytes": 128,
     "environmentValueBytes": 8192,
     "environmentConfigBytes": 1048576,
+    "triggerConditionsPerAction": 3,
     "triggerBranches": 256,
     "triggerBranchBytes": 1024,
     "triggerCombinations": 8192,
@@ -17,7 +18,16 @@
     "triggerQueue": 16,
     "actionTimeoutSeconds": 300
   },
-  "triggerConditions": ["PUSH", "PULL", "FETCH"],
+  "triggerConditions": [
+    "PUSH",
+    "PULL",
+    "FETCH",
+    "COMMIT",
+    "CHECKOUT",
+    "STASH",
+    "CHERRY_PICK",
+    "ADD_TAG"
+  ],
   "defaults": [
     {
       "id": "reset-previous",

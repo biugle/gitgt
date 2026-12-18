@@ -263,6 +263,9 @@ function GitDialogForm({
                 source: target,
               }),
             true,
+            true,
+            undefined,
+            { condition: 'CHECKOUT' },
           )
         )
           onClose()

@@ -169,6 +169,155 @@ fn capped<R: Read>(mut pipe: R, cap: usize) -> std::io::Result<Vec<u8>> {
     std::io::copy(&mut pipe, &mut std::io::sink())?;
     Ok(data)
 }
+
+const TRACE2_LINE_BYTES: usize = 64 * 1024;
+const TRACE2_PENDING_HOOKS: usize = 64;
+
+#[derive(Deserialize)]
+struct Trace2Event {
+    event: String,
+    sid: String,
+    #[serde(default)]
+    child_id: Option<u64>,
+    #[serde(default)]
+    child_class: Option<String>,
+    #[serde(default)]
+    hook_name: Option<String>,
+    #[serde(default)]
+    argv: Vec<String>,
+    #[serde(default)]
+    code: Option<i64>,
+    #[serde(default)]
+    file: Option<String>,
+    #[serde(default)]
+    time: Option<String>,
+}
+
+#[derive(Default)]
+pub(super) struct TraceStderr {
+    pub(super) output: Vec<u8>,
+    pub(super) failed_hook: bool,
+}
+
+fn blocking_hook(name: &str, argv: &[String]) -> bool {
+    match name {
+        "pre-commit" | "prepare-commit-msg" | "commit-msg" | "pre-merge-commit"
+        | "applypatch-msg" | "pre-applypatch" => true,
+        // Only the prepared phase can veto a ref transaction. Failures from the committed or
+        // aborted notification phases are ignored by Git and must not enable the bypass action.
+        "reference-transaction" => argv.get(1).is_some_and(|phase| phase == "prepared"),
+        _ => false,
+    }
+}
+
+fn trace_event(line: &[u8]) -> Option<Trace2Event> {
+    let event = serde_json::from_slice::<Trace2Event>(line).ok()?;
+    (!event.sid.is_empty() && event.file.is_some() && event.time.is_some()).then_some(event)
+}
+
+/// Remove Git Trace2 diagnostics from the user-visible stderr while retaining a bounded copy of
+/// hook output and the fact that a blocking hook rejected the command.
+pub(super) fn capture_stderr_with_hooks<R: Read>(
+    mut pipe: R,
+    cap: usize,
+) -> std::io::Result<TraceStderr> {
+    let mut output = Vec::with_capacity(cap.min(16 * 1024));
+    let mut line = Vec::with_capacity(1024);
+    let mut oversized_line = false;
+    let mut buffer = [0; 8192];
+    let mut hooks = HashMap::<(String, u64), ()>::new();
+    let mut failed_hook = false;
+
+    let consume_line = |line: &[u8],
+                        oversized: bool,
+                        output: &mut Vec<u8>,
+                        hooks: &mut HashMap<(String, u64), ()>,
+                        failed_hook: &mut bool| {
+        let trace = if oversized && line.starts_with(b"{\"event\":") {
+            // Large Trace2 argv records are irrelevant here; discard them without allocating the
+            // rest of the line, while keeping parsing limited to small hook lifecycle events.
+            true
+        } else {
+            trace_event(line).is_some_and(|event| {
+                match event.event.as_str() {
+                    "child_start"
+                        if event.child_class.as_deref() == Some("hook")
+                            && event
+                                .hook_name
+                                .as_deref()
+                                .is_some_and(|name| blocking_hook(name, &event.argv)) =>
+                    {
+                        if let Some(child_id) = event.child_id {
+                            let key = (event.sid, child_id);
+                            if hooks.contains_key(&key) || hooks.len() < TRACE2_PENDING_HOOKS {
+                                hooks.insert(key, ());
+                            }
+                        }
+                    }
+                    "child_exit" => {
+                        if let Some(child_id) = event.child_id {
+                            if hooks.remove(&(event.sid, child_id)).is_some()
+                                && event.code != Some(0)
+                            {
+                                *failed_hook = true;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                true
+            })
+        };
+        if !trace {
+            let remaining = cap.saturating_sub(output.len());
+            if remaining > 0 {
+                let count = line.len().min(remaining);
+                output.extend_from_slice(&line[..count]);
+                if count == line.len() && output.len() < cap {
+                    output.push(b'\n');
+                }
+            }
+        }
+    };
+
+    loop {
+        let count = pipe.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        for byte in &buffer[..count] {
+            if *byte == b'\n' {
+                consume_line(
+                    &line,
+                    oversized_line,
+                    &mut output,
+                    &mut hooks,
+                    &mut failed_hook,
+                );
+                line.clear();
+                oversized_line = false;
+            } else if line.len() < TRACE2_LINE_BYTES {
+                line.push(*byte);
+            } else {
+                oversized_line = true;
+            }
+        }
+    }
+    if !line.is_empty() {
+        consume_line(
+            &line,
+            oversized_line,
+            &mut output,
+            &mut hooks,
+            &mut failed_hook,
+        );
+    }
+    Ok(TraceStderr {
+        output,
+        failed_hook,
+    })
+}
+
 pub(super) struct CaptureReader {
     inner: std::process::ChildStdout,
     captured: Arc<Mutex<Vec<u8>>>,
@@ -235,6 +384,22 @@ pub(super) fn stream<'a, T: Send + 'static>(
     enough: Arc<AtomicBool>,
     reader: impl FnOnce(CaptureReader) -> std::io::Result<T> + Send + 'static,
 ) -> AppResult<T> {
+    stream_inner(
+        command, root, args, cancel, input, seconds, enough, false, reader,
+    )
+}
+
+fn stream_inner<'a, T: Send + 'static>(
+    command: impl Into<StreamCommand<'a>>,
+    root: &str,
+    args: &[String],
+    cancel: Option<&AtomicBool>,
+    input: Option<&[u8]>,
+    seconds: u64,
+    enough: Arc<AtomicBool>,
+    capture_hook_trace: bool,
+    reader: impl FnOnce(CaptureReader) -> std::io::Result<T> + Send + 'static,
+) -> AppResult<T> {
     let (command, mut command_log) = command.into().start(root);
     if let Err(error) = super::git_transport::prepare(command, root, args, cancel) {
         if let Some(log) = command_log.take() {
@@ -270,7 +435,16 @@ pub(super) fn stream<'a, T: Send + 'static>(
             captured: reader_capture,
         })
     });
-    let err = std::thread::spawn(move || capped(stderr, limits().stderr_bytes));
+    let err = std::thread::spawn(move || {
+        if capture_hook_trace {
+            capture_stderr_with_hooks(stderr, limits().stderr_bytes)
+        } else {
+            capped(stderr, limits().stderr_bytes).map(|output| TraceStderr {
+                output,
+                failed_hook: false,
+            })
+        }
+    });
     let writer = input.map(|input| {
         let input = input.to_vec();
         let pipe = child.stdin.take();
@@ -324,7 +498,7 @@ pub(super) fn stream<'a, T: Send + 'static>(
     if let Some(code) = stopped {
         if let Some(log) = command_log.take() {
             let stdout_capture = captured_stdout.lock().clone();
-            log.finish(false, None, &stdout_capture, &error, Some(code));
+            log.finish(false, None, &stdout_capture, &error.output, Some(code));
         }
         return Err(AppError::c(code));
     }
@@ -353,17 +527,21 @@ pub(super) fn stream<'a, T: Send + 'static>(
             status.success(),
             status.code(),
             &stdout_capture,
-            &error,
+            &error.output,
             detail.as_deref(),
         );
     }
     if !status.success() && !enough.load(Ordering::Relaxed) {
-        return Err(AppError::git(
+        let mut git_error = AppError::git(
             root,
             args,
             status.code(),
-            String::from_utf8_lossy(&error).trim(),
-        ));
+            String::from_utf8_lossy(&error.output).trim(),
+        );
+        if error.failed_hook {
+            git_error.params.insert("failedHook", "true".to_owned());
+        }
+        return Err(git_error);
     }
     Ok(output)
 }
@@ -383,6 +561,30 @@ pub(super) fn run_mutation_timeout(
         None,
         seconds,
         Arc::new(AtomicBool::new(false)),
+        |stdout| capped(stdout, limits().mutation_log_bytes),
+    )
+}
+/// Capture the Git-reported hook identity for operations that may stop in a continuable state.
+/// A caller-owned Trace2 target is left untouched and therefore disables this extra capture.
+pub(super) fn run_mutation_timeout_with_hook_detection(
+    command: &mut Command,
+    root: &str,
+    args: &[String],
+    seconds: u64,
+) -> AppResult<Vec<u8>> {
+    if std::env::var_os("GIT_TRACE2_EVENT").is_some() {
+        return run_mutation_timeout(command, root, args, None, seconds);
+    }
+    command.env("GIT_TRACE2_EVENT", "2");
+    stream_inner(
+        command,
+        root,
+        args,
+        None,
+        None,
+        seconds,
+        Arc::new(AtomicBool::new(false)),
+        true,
         |stdout| capped(stdout, limits().mutation_log_bytes),
     )
 }
@@ -2009,6 +2211,48 @@ pub fn git_graph_blame(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn trace2_hook_detection_is_bounded_and_keeps_hook_output() {
+        let input = concat!(
+            "{\"event\":\"child_start\",\"sid\":\"session\",\"time\":\"now\",\"file\":\"run-command.c\",\"child_id\":7,\"child_class\":\"hook\",\"hook_name\":\"commit-msg\"}\n",
+            "CUSTOM_HOOK_FAILURE\n",
+            "{\"event\":\"child_exit\",\"sid\":\"session\",\"time\":\"now\",\"file\":\"run-command.c\",\"child_id\":7,\"code\":1}\n",
+        );
+        let captured = capture_stderr_with_hooks(Cursor::new(input.as_bytes()), 128).unwrap();
+        assert!(captured.failed_hook);
+        assert_eq!(captured.output, b"CUSTOM_HOOK_FAILURE\n");
+    }
+    #[test]
+    fn ignored_post_commit_hook_failure_does_not_offer_continue_bypass() {
+        let input = concat!(
+            "{\"event\":\"child_start\",\"sid\":\"session\",\"time\":\"now\",\"file\":\"run-command.c\",\"child_id\":3,\"child_class\":\"hook\",\"hook_name\":\"post-commit\"}\n",
+            "POST_HOOK_OUTPUT\n",
+            "{\"event\":\"child_exit\",\"sid\":\"session\",\"time\":\"now\",\"file\":\"run-command.c\",\"child_id\":3,\"code\":1}\n",
+        );
+        let captured = capture_stderr_with_hooks(Cursor::new(input.as_bytes()), 128).unwrap();
+        assert!(!captured.failed_hook);
+        assert_eq!(captured.output, b"POST_HOOK_OUTPUT\n");
+    }
+    #[test]
+    fn reference_transaction_only_blocks_on_prepared_phase() {
+        let prepared = concat!(
+            "{\"event\":\"child_start\",\"sid\":\"session\",\"time\":\"now\",\"file\":\"run-command.c\",\"child_id\":4,\"child_class\":\"hook\",\"hook_name\":\"reference-transaction\",\"argv\":[\"hooks/reference-transaction\",\"prepared\"]}\n",
+            "CUSTOM_HOOK_FAILURE\n",
+            "{\"event\":\"child_exit\",\"sid\":\"session\",\"time\":\"now\",\"file\":\"run-command.c\",\"child_id\":4,\"code\":1}\n",
+        );
+        let committed = concat!(
+            "{\"event\":\"child_start\",\"sid\":\"session\",\"time\":\"now\",\"file\":\"run-command.c\",\"child_id\":5,\"child_class\":\"hook\",\"hook_name\":\"reference-transaction\",\"argv\":[\"hooks/reference-transaction\",\"committed\"]}\n",
+            "NOT_A_BLOCKING_HOOK_FAILURE\n",
+            "{\"event\":\"child_exit\",\"sid\":\"session\",\"time\":\"now\",\"file\":\"run-command.c\",\"child_id\":5,\"code\":1}\n",
+        );
+        let captured = capture_stderr_with_hooks(Cursor::new(prepared.as_bytes()), 128).unwrap();
+        assert!(captured.failed_hook);
+        assert_eq!(captured.output, b"CUSTOM_HOOK_FAILURE\n");
+
+        let captured = capture_stderr_with_hooks(Cursor::new(committed.as_bytes()), 128).unwrap();
+        assert!(!captured.failed_hook);
+        assert_eq!(captured.output, b"NOT_A_BLOCKING_HOOK_FAILURE\n");
+    }
     #[test]
     fn graph_parent_budget_keeps_a_complete_prefix_and_reports_omitted_edges() {
         let limit = limits().graph.max_parents_per_commit;

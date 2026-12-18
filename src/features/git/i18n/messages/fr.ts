@@ -383,6 +383,7 @@ export const fr: Record<string, string> = {
   'git.stash.keepIndex': 'Conserver les modifications indexées',
   'git.error.title': 'Échec de l’opération Git',
   'git.error.copy': 'Copier les détails de l’erreur',
+  'git.error.bypassHooksContinue': 'Ignorer les hooks et continuer',
   'git.error.returnOperation': 'Revenir et abandonner l’opération',
   'git.error.command': 'Commande',
   'git.error.exit': 'Code de sortie',
@@ -450,6 +451,8 @@ export const fr: Record<string, string> = {
   'error.git.rebasePlanChanged': 'La branche ou la plage du rebase a changé. Rechargez le plan.',
   'error.git.rebaseRangeLimit':
     'La plage du rebase est trop grande. Choisissez un commit plus récent.',
+  'error.git.hookBypassUnavailable':
+    'Impossible de préparer un répertoire temporaire de hooks vide pour cette opération.',
   'error.git.lockChanged': 'Le verrou est actif ou a changé. Relancez le diagnostic.',
   'error.git.credentialHelperMissing':
     'Configurez un gestionnaire d’identifiants Git sécurisé avant d’enregistrer.',
@@ -621,8 +624,16 @@ export const fr: Record<string, string> = {
   'git.actions.trigger.use': 'Utiliser un déclencheur',
   'git.actions.trigger.helpTitle': 'Règles du déclencheur',
   'git.actions.trigger.help':
-    'Chaque combinaison de projet, condition et branche ne peut appartenir qu’à une seule action. Les sélections multiples créent des combinaisons ; tout chevauchement bloque l’enregistrement et l’exécution. Seules les opérations PUSH, PULL et FETCH réussies sur une branche locale correspondante déclenchent une action. Les fetchs planifiés et les commandes Git dans les scripts Action sont ignorés. L’exécution automatique attend que Git soit inactif ; sinon une confirmation s’affiche. Projets et worktrees partagent ces réglages.',
+    'Sélectionnez jusqu’à 3 types d’événement. Chaque combinaison projet, événement et branche ne peut appartenir qu’à une seule action ; tout chevauchement bloque l’enregistrement et l’exécution. Les opérations explicites Push, Pull, Fetch, Commit, Checkout, création de Stash, Cherry-pick terminé et ajout de tag déclenchent une action après réussite sur une branche locale correspondante. Checkout utilise la branche locale obtenue ; un Cherry-pick en conflit déclenche l’action une fois terminé. Les fetchs planifiés et les commandes Git dans les scripts Action sont ignorés. L’exécution automatique attend que Git soit inactif ; sinon une confirmation s’affiche. Projets et worktrees partagent ces réglages.',
   'git.actions.trigger.conditions': 'Conditions',
+  'git.actions.trigger.condition.push': 'Push',
+  'git.actions.trigger.condition.pull': 'Pull',
+  'git.actions.trigger.condition.fetch': 'Fetch',
+  'git.actions.trigger.condition.commit': 'Commit',
+  'git.actions.trigger.condition.checkout': 'Changer de branche',
+  'git.actions.trigger.condition.stash': 'Créer un stash',
+  'git.actions.trigger.condition.cherryPick': 'Cherry-pick',
+  'git.actions.trigger.condition.addTag': 'Ajouter un tag',
   'git.actions.trigger.projects': 'Projets',
   'git.actions.trigger.branches': 'Branches',
   'git.actions.trigger.branchPlaceholder': 'Séparez les branches avec ;',

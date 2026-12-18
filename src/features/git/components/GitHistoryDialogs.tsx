@@ -467,6 +467,14 @@ export function GitHistoryDialogs({
       dialog.action !== 'tag' &&
       !(dialog.action === 'branch' && !checkout) &&
       !(dialog.action === 'reset' && mode !== 'hard')
+    const trigger =
+      dialog.action === 'cherry-pick'
+        ? { condition: 'CHERRY_PICK' as const }
+        : dialog.action === 'checkout' ||
+            dialog.action === 'checkout-as' ||
+            (dialog.action === 'branch' && checkout)
+          ? { condition: 'CHECKOUT' as const }
+          : undefined
     const ok = await branchMutation(
       dialog.root,
       dialog.action,
@@ -493,6 +501,9 @@ export function GitHistoryDialogs({
               identity: commitIdentity(dialog.root),
             }),
       worktree,
+      true,
+      undefined,
+      trigger,
     )
     if (!closeEarly) setRunning(false)
     onChanged()

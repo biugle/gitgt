@@ -657,6 +657,9 @@ describe('Git file status workflow', () => {
     await act(async () => amend.click())
     expect(pushMarker()?.textContent).toBe(`(${t('git.push')})`)
     expect(submit.classList.contains('git-button-amend')).toBe(true)
+    expect(submit.classList.contains('git-button-bypass')).toBe(true)
+    expect(bypass.checked).toBe(true)
+    expect(bypass.disabled).toBe(true)
 
     await act(async () => bypass.click())
     expect(submit.classList.contains('git-button-amend')).toBe(true)
@@ -670,6 +673,10 @@ describe('Git file status workflow', () => {
     await act(async () => amend.click())
     expect(pushMarker()).toBeNull()
     expect(submit.classList.contains('git-button-amend')).toBe(false)
+    expect(submit.classList.contains('git-button-bypass')).toBe(false)
+    expect(bypass.checked).toBe(false)
+
+    await act(async () => bypass.click())
     expect(submit.classList.contains('git-button-bypass')).toBe(true)
 
     await act(async () => push.click())

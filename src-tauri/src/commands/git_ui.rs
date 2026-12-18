@@ -1,4 +1,7 @@
-use super::git::{read_status, run_text_with_timeout, run_with_timeout, NET_TIMEOUT};
+use super::git::{
+    read_status, run_text_with_timeout, run_with_timeout, run_with_timeout_and_hook_detection,
+    HookPolicy, NET_TIMEOUT,
+};
 use crate::{
     error::{AppError, AppResult},
     state::AppState,
@@ -213,7 +216,7 @@ pub(super) fn pull_branch(
         args.push("--no-ff".into());
     }
     args.extend([remote.to_owned(), branch.to_owned()]);
-    run(root, args)
+    run_with_hook_detection(root, args)
 }
 fn pull_selection(root: &Path, request: &PullSelection) -> AppResult<String> {
     let text = root.to_string_lossy();
@@ -697,6 +700,15 @@ fn run(root: &str, args: Vec<String>) -> AppResult<String> {
         return Err(AppError::new(text.trim().to_owned()));
     }
     Ok(text.trim().to_owned())
+}
+fn run_with_hook_detection(root: &str, args: Vec<String>) -> AppResult<String> {
+    let refs: Vec<_> = args.iter().map(String::as_str).collect();
+    run_with_timeout_and_hook_detection(
+        root,
+        &refs,
+        NET_TIMEOUT,
+        HookPolicy::SkipForHistoryOperation,
+    )
 }
 
 #[tauri::command(async)]
@@ -1298,7 +1310,7 @@ fn integrate_branch_with_overrides(
         }
     }
     args.extend(["--".into(), merge_target]);
-    run(&root_str, args)
+    run_with_hook_detection(&root_str, args)
 }
 fn integrate_branch_dialog(
     root: &Path,
@@ -1736,7 +1748,7 @@ mod selection_tests {
     }
     #[cfg(unix)]
     #[test]
-    fn merge_runs_commit_hooks_and_keeps_failed_operations_recoverable() {
+    fn merge_bypasses_project_hooks_and_completes_without_persisting_override() {
         use std::os::unix::fs::PermissionsExt;
         let repo = TestRepo::new();
         repo.write("base", "base");
@@ -1758,7 +1770,7 @@ mod selection_tests {
         .unwrap();
         std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        assert!(integrate_branch_dialog(
+        integrate_branch_dialog(
             &repo.root,
             &BranchTarget {
                 name: "incoming".into(),
@@ -1770,16 +1782,19 @@ mod selection_tests {
                 log: true,
             },
         )
-        .is_err());
-        assert!(marker.is_file());
-        assert!(repo.root.join(".git/MERGE_HEAD").is_file());
+        .unwrap();
+        assert!(!marker.exists());
+        assert!(!repo.root.join(".git/MERGE_HEAD").exists());
+        assert!(super::super::git::read_status(&repo.root)
+            .unwrap()
+            .operation
+            .is_none());
+        assert!(repo
+            .git(&["log", "-1", "--format=%s"])
+            .contains("Merge branch"));
         assert_eq!(
-            super::super::git::read_status(&repo.root)
-                .unwrap()
-                .operation
-                .unwrap()
-                .kind,
-            "merge"
+            repo.git(&["config", "--get", "core.hooksPath"]).trim(),
+            ".git/no-hooks"
         );
     }
     #[test]
@@ -1856,8 +1871,11 @@ mod selection_tests {
             "git.graphChanged"
         );
     }
+    #[cfg(unix)]
     #[test]
     fn pull_uses_git_pull_for_ahead_and_behind_rebase() {
+        use std::os::unix::fs::PermissionsExt;
+
         let remote = super::super::git_test_repo::TestRepo::new();
         remote.write("base", "shared");
         remote.commit("base");
@@ -1879,6 +1897,20 @@ mod selection_tests {
             ["1", "1"]
         );
         assert_ne!(local_commit, remote_commit);
+
+        let hooks = local.root.join(".git/no-hooks");
+        std::fs::create_dir_all(&hooks).unwrap();
+        let hook = "#!/bin/sh\nprintf x >> .git/no-hooks/hook-count\nexit 1\n";
+        for name in [
+            "pre-rebase",
+            "pre-commit",
+            "prepare-commit-msg",
+            "commit-msg",
+        ] {
+            let path = hooks.join(name);
+            std::fs::write(&path, hook).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
 
         pull_branch(
             local.path(),
@@ -1902,6 +1934,11 @@ mod selection_tests {
                 .split_whitespace()
                 .collect::<Vec<_>>(),
             ["1", "0"]
+        );
+        assert!(!local.root.join(".git/no-hooks/hook-count").exists());
+        assert_eq!(
+            local.git(&["config", "--get", "core.hooksPath"]).trim(),
+            ".git/no-hooks"
         );
         assert_eq!(
             local.git(&["log", "-1", "--format=%s"]).trim(),

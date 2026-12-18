@@ -11,6 +11,7 @@ const restart = vi.fn()
 let automaticDownload = false
 let checkOnLaunch = false
 let lastUpdateCheckAt = Date.now()
+let updatesReady = true
 type Progress =
   | { event: 'Started'; data: { contentLength: number } }
   | { event: 'Progress'; data: { chunkLength: number } }
@@ -24,6 +25,7 @@ beforeEach(async () => {
   automaticDownload = false
   checkOnLaunch = false
   lastUpdateCheckAt = Date.now()
+  updatesReady = true
   localStorage.clear()
   location.hash = ''
   document.body.innerHTML = '<div id="app"></div>'
@@ -40,7 +42,7 @@ beforeEach(async () => {
         platform: 'macos',
         architecture: 'aarch64',
         debug: false,
-        updatesReady: true,
+        updatesReady,
       }),
       loadPreferences: async () => ({
         ...DEFAULT_PREFERENCES,
@@ -65,9 +67,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function boot() {
+async function launch() {
   dispose = (await import('./main')).disposeApplication
   await vi.waitFor(() => expect(document.querySelector('h1')?.textContent).toContain(config.name))
+}
+async function boot() {
+  await launch()
   document.querySelector<HTMLButtonElement>('[data-shell-settings]')!.click()
   await vi.waitFor(() =>
     expect(document.querySelector('[data-section="appearance"]')).not.toBeNull(),
@@ -109,7 +114,6 @@ it('switches available update notes by interface language without checking or do
   check.mockResolvedValue(update)
   await boot()
   about()
-  clickUpdate()
   await available()
   expect(document.querySelector('.release-notes')?.textContent).toContain('中文更新日志')
   for (const locale of ['zh-TW', 'en', 'fr']) {
@@ -129,12 +133,13 @@ it('switches available update notes by interface language without checking or do
   expect(update.download).not.toHaveBeenCalled()
 })
 
-it('downloads a found update after a manual check when automatic download is enabled', async () => {
+it('downloads the update from the settings prompt after its automatic check', async () => {
   const update = nextUpdate()
+  automaticDownload = false
   check.mockResolvedValue(update)
-  automaticDownload = true
   await boot()
   about()
+  await available()
   clickUpdate()
   await vi.waitFor(() => expect(update.download).toHaveBeenCalledOnce())
   await vi.waitFor(() =>
@@ -149,22 +154,63 @@ it('checks on launch and downloads automatically while leaving installation manu
   const update = nextUpdate()
   check.mockResolvedValue(update)
   checkOnLaunch = true
-  lastUpdateCheckAt = 0
+  lastUpdateCheckAt = Date.now()
   automaticDownload = true
-  await boot()
+  await launch()
   await vi.waitFor(() => expect(check).toHaveBeenCalledOnce())
   await vi.waitFor(() => expect(update.download).toHaveBeenCalledOnce())
   expect(update.install).not.toHaveBeenCalled()
 })
 
-it('only checks on request and shows the available release notes as text without installing', async () => {
+it('keeps the active repository view mounted while the launch check completes', async () => {
+  let finishCheck!: (value: ReturnType<typeof nextUpdate>) => void
+  check.mockImplementation(() => new Promise((resolve) => (finishCheck = resolve)))
+  checkOnLaunch = true
+  let renders = 0
+  const onRendered = () => renders++
+  window.addEventListener('gitgt:rendered', onRendered)
+  try {
+    await launch()
+    await vi.waitFor(() => expect(finishCheck).toBeTypeOf('function'))
+    location.hash = '#/repository'
+    await vi.waitFor(() => expect(document.querySelector('#git-host')).not.toBeNull())
+    const gitHost = document.querySelector('#git-host')
+    const rendersBeforeCheckCompletes = renders
+    finishCheck(nextUpdate())
+    await vi.waitFor(() => expect(document.querySelector('.update-dot')).not.toBeNull())
+    expect(check).toHaveBeenCalledOnce()
+    expect(document.querySelector('#git-host')).toBe(gitHost)
+    expect(renders).toBe(rendersBeforeCheckCompletes)
+  } finally {
+    window.removeEventListener('gitgt:rendered', onRendered)
+  }
+})
+
+it('checks automatically when Settings opens without replacing its form', async () => {
+  check.mockResolvedValue(nextUpdate())
+  await launch()
+  expect(check).not.toHaveBeenCalled()
+  document.querySelector<HTMLButtonElement>('[data-shell-settings]')!.click()
+  const language = document.querySelector('[data-language]')
+  await vi.waitFor(() => expect(check).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(document.querySelector('.update-dot')).not.toBeNull())
+  expect(document.querySelector('[data-language]')).toBe(language)
+})
+
+it('does not query an updater that is unavailable for this runtime', async () => {
+  updatesReady = false
+  checkOnLaunch = true
+  check.mockResolvedValue(null)
+  await boot()
+  expect(check).not.toHaveBeenCalled()
+})
+
+it('automatically checks on settings entry and safely shows notes without installing', async () => {
   const update = { ...nextUpdate('<img src="x" onerror="run()">'), date: '2026-12-03T05:04:05Z' }
   check.mockResolvedValue(update)
   await boot()
+  await vi.waitFor(() => expect(check).toHaveBeenCalledOnce())
   about()
-  expect(check).not.toHaveBeenCalled()
-  expect(document.querySelector('.release-notes')).toBeNull()
-  clickUpdate()
   await available()
   expect(check).toHaveBeenCalledWith({ timeout: 15_000 })
   expect(document.querySelector('.release-notes')?.textContent).toContain(update.body)
@@ -182,7 +228,6 @@ it('retains Chinese notes with a body-only updater response', async () => {
   check.mockResolvedValue(nextUpdate(bilingualReleaseBody({ en: 'English body', zh: '中文正文' })))
   await boot()
   about()
-  clickUpdate()
   await available()
   expect(document.querySelector('.release-notes')?.textContent).toContain('中文正文')
   expect(document.querySelector('.release-notes')?.textContent).not.toContain('English body')
@@ -220,11 +265,10 @@ it('does not restart after updater failure and releases the old update before re
   const update = nextUpdate()
   update.download.mockRejectedValueOnce(new Error('verification failed'))
   check.mockResolvedValueOnce(update).mockResolvedValueOnce(null)
+  automaticDownload = true
   await boot()
   about()
-  clickUpdate()
-  await available()
-  clickUpdate()
+  await vi.waitFor(() => expect(update.download).toHaveBeenCalledOnce())
   await vi.waitFor(() =>
     expect(document.querySelector('main')?.textContent).toContain(translate('zh-CN', '更新失败')),
   )
@@ -294,7 +338,6 @@ it.each(['.statusbar-left', '.about-update-controls'])(
     await boot()
     document.querySelector<HTMLButtonElement>('[data-theme-choice="dark"]')!.click()
     about()
-    clickUpdate()
     await available()
     clickUpdate()
     await vi.waitFor(() =>
@@ -328,7 +371,6 @@ it('blocks installation and restart when pending settings could not be saved', a
     ),
   )
   about()
-  clickUpdate()
   await available()
   clickUpdate()
   await vi.waitFor(() =>

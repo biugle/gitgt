@@ -143,3 +143,92 @@ it('offers Return only when an operation is active without unresolved conflicts'
     vi.unstubAllGlobals()
   }
 })
+
+it('offers hook bypass before Return only for a continuable hook failure', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  applyLocale('en')
+  const initialUi = useUi.getState()
+  const initialGit = useGit.getState()
+  const root = '/error-dialog-hook-test'
+  const activeStatus: GitStatus = {
+    isRepo: true,
+    branch: 'topic',
+    head: 'abc123',
+    ahead: 0,
+    behind: 0,
+    staged: [],
+    changes: [],
+    untracked: [],
+    conflicts: [],
+    operation: { kind: 'rebase', label: 'Rebase', canSkip: false },
+    pendingMessage: 'edited commit message',
+    error: null,
+  }
+  const conflictedStatus: GitStatus = {
+    ...activeStatus,
+    conflicts: [{ path: 'conflict.ts', status: 'UU' }],
+  }
+  const continueOperation = vi.fn(async () => true)
+  useGit.setState({ statuses: { [root]: conflictedStatus }, continueOperation })
+  useUi.getState().showGitFailure({
+    startedAt: 1765300000000,
+    message: 'custom commit hook rejected this commit',
+    root,
+    operation: 'Interactive rebase',
+    command: 'git rebase -i --rebase-merges main',
+    exitCode: '1',
+    truncated: false,
+    hookFailure: true,
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () => renderer.render(<GitErrorDialog />))
+    const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!
+    const bypassLabel = t('git.error.bypassHooksContinue')
+    const returnLabel = t('git.error.returnOperation')
+    expect(dialog.querySelector(`button[aria-label="${bypassLabel}"]`)).toBeNull()
+    expect(dialog.querySelector(`button[aria-label="${returnLabel}"]`)).toBeNull()
+
+    await act(async () => useGit.setState({ statuses: { [root]: activeStatus } }))
+    const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('button')]
+    const bypassButton = dialog.querySelector<HTMLButtonElement>(
+      `button[aria-label="${bypassLabel}"]`,
+    )!
+    const returnButton = dialog.querySelector<HTMLButtonElement>(
+      `button[aria-label="${returnLabel}"]`,
+    )!
+    expect(buttons.indexOf(bypassButton)).toBeLessThan(buttons.indexOf(returnButton))
+
+    await act(async () => {
+      bypassButton.click()
+      await Promise.resolve()
+    })
+    expect(continueOperation).toHaveBeenCalledWith(root, 'edited commit message', {
+      bypassHooks: true,
+    })
+    expect(useUi.getState().gitFailure).toBeNull()
+
+    await act(async () => {
+      useGit.setState({ statuses: { [root]: { ...activeStatus, operation: null } } })
+      useUi.getState().showGitFailure({
+        startedAt: 1765300000000,
+        message: 'hook failure',
+        root,
+        operation: 'Rebase',
+        command: 'git rebase --continue',
+        exitCode: '1',
+        truncated: false,
+        hookFailure: true,
+      })
+    })
+    expect(host.querySelector(`button[aria-label="${bypassLabel}"]`)).toBeNull()
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useUi.setState(initialUi, true)
+    useGit.setState(initialGit, true)
+    vi.unstubAllGlobals()
+  }
+})

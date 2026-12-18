@@ -256,6 +256,15 @@ fn run(root: &Path, args: &[&str]) -> AppResult<()> {
     }
     Ok(())
 }
+fn run_commit_operation(root: &Path, args: &[&str]) -> AppResult<()> {
+    super::git::run_with_timeout_and_hook_detection(
+        &root.to_string_lossy(),
+        args,
+        std::time::Duration::from_secs(120),
+        super::git::HookPolicy::SkipForHistoryOperation,
+    )?;
+    Ok(())
+}
 pub(super) fn start(root: &Path, kind: &str, name: &str) -> AppResult<()> {
     clean(root)?;
     let state = info(root, None)?;
@@ -365,7 +374,7 @@ pub(super) fn finish(
     for target in targets {
         if !merged(root, &pending.sha, target)? {
             run(root, &["checkout", target])?;
-            run(
+            run_commit_operation(
                 root,
                 &[
                     "merge",
@@ -526,6 +535,44 @@ mod tests {
         .unwrap();
         assert!(tip(&repo.root, "hotfix/fix").is_ok());
         assert!(info(&repo.root, None).unwrap().pending.is_none());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn release_finish_bypasses_hooks_for_both_integration_commits() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("base", "base\n");
+        repo.commit("Base");
+        initialize(&repo.root, config()).unwrap();
+        start(&repo.root, "release", "2.0").unwrap();
+        repo.write("release", "ready\n");
+        let release = repo.commit("Release");
+
+        let hooks = repo.root.join(".git/no-hooks");
+        std::fs::create_dir_all(&hooks).unwrap();
+        let hook = hooks.join("hook-count");
+        let script = "#!/bin/sh\nprintf x >> .git/no-hooks/hook-count\nexit 1\n";
+        for name in ["pre-merge-commit", "commit-msg"] {
+            let path = hooks.join(name);
+            std::fs::write(&path, script).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+
+        finish(&repo.root, "release/2.0", "release", None, false).unwrap();
+
+        assert!(!hook.exists());
+        assert!(info(&repo.root, None).unwrap().pending.is_none());
+        assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "develop");
+        for target in ["main", "develop"] {
+            assert!(repo
+                .git(&["merge-base", "--is-ancestor", &release, target])
+                .is_empty());
+        }
+        assert_eq!(
+            repo.git(&["config", "--get", "core.hooksPath"]).trim(),
+            ".git/no-hooks"
+        );
     }
     #[test]
     fn keeps_a_pending_flow_after_conflicts_and_resumes_after_git_resolution() {

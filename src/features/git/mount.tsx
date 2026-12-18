@@ -34,7 +34,11 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
     if (navigation) gitGraphNavigation.set(options.root, navigation)
     if (gitGraphNavigation.size > 128)
       gitGraphNavigation.delete(gitGraphNavigation.keys().next().value!)
-    useWorkspace.setState({ roots: [], activeRootId: null })
+    useWorkspace.setState((state) => ({
+      roots: [],
+      activeRootId: null,
+      viewGeneration: state.viewGeneration + 1,
+    }))
     useTabs.setState({ tabs: [], diffEpoch: {} })
     useUi.getState().clearTransient()
     disposeTaskEvents()
@@ -45,10 +49,11 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
     delete host.dataset.gitSuspended
     const current = ++generation
     const active = () => !disposed && !suspended && current === generation
-    useWorkspace.setState({
+    useWorkspace.setState((state) => ({
       roots: [{ id: options.root, name: options.name, isGitRepo: true }],
       activeRootId: options.root,
-    })
+      viewGeneration: state.viewGeneration + 1,
+    }))
     useTabs.setState({
       tabs: [{ id: `graph:${options.root}`, root: options.root, kind: 'git-graph' }],
     })

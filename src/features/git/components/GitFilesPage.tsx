@@ -804,7 +804,7 @@ export function GitFilesPage({ root }: { root: string }) {
       ? await git.continueOperation(root, message)
       : await git.commit(root, message, {
           amend,
-          skipHooks,
+          skipHooks: skipHooks || amend,
           signOff,
           sign,
           allowEmptyMessage: emptyMessage,
@@ -1308,11 +1308,13 @@ export function GitFilesPage({ root }: { root: string }) {
               {t('git.amendOption')}
             </span>
           </label>
-          <label className="flex h-8 min-w-0 cursor-pointer items-center gap-2 text-xs">
+          <label
+            className={`flex h-8 min-w-0 items-center gap-2 text-xs ${locked || operation || amend ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+          >
             <Checkbox
-              checked={skipHooks}
+              checked={amend || skipHooks}
               label={t('git.skipHooksOption')}
-              disabled={locked || Boolean(operation)}
+              disabled={locked || Boolean(operation) || amend}
               onChange={setSkipHooks}
             />
             <span className="truncate" title={t('git.skipHooksOption')}>
@@ -1343,7 +1345,7 @@ export function GitFilesPage({ root }: { root: string }) {
           ) : null}
           <button
             type="submit"
-            className={`ml-auto flex min-h-8 items-center justify-center gap-1 rounded px-5 text-xs font-semibold text-accent-fg disabled:cursor-not-allowed disabled:opacity-40 ${forcePush && push ? 'git-button-danger' : 'git-button-primary'} ${amend && !operation ? 'git-button-amend' : ''} ${skipHooks && !operation ? 'git-button-bypass' : ''}`}
+            className={`ml-auto flex min-h-8 items-center justify-center gap-1 rounded px-5 text-xs font-semibold text-accent-fg disabled:cursor-not-allowed disabled:opacity-40 ${forcePush && push ? 'git-button-danger' : 'git-button-primary'} ${amend && !operation ? 'git-button-amend' : ''} ${(skipHooks || amend) && !operation ? 'git-button-bypass' : ''}`}
             disabled={!canCommit}
             title={status?.conflicts.length ? t('git.commitBlockedConflicts') : undefined}
           >
@@ -1377,8 +1379,8 @@ export function GitFilesPage({ root }: { root: string }) {
             },
             {
               label: t('git.skipHooksOption'),
-              checked: skipHooks,
-              disabled: locked || Boolean(operation),
+              checked: skipHooks || amend,
+              disabled: locked || Boolean(operation) || amend,
               onClick: () => setSkipHooks((value) => !value),
             },
             {

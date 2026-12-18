@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { api, type GitAction, type GitActions } from '../lib/ipc'
-import { gitActionProjectKey } from '../lib/gitActionTriggers'
+import { gitActionProjectKey, gitActionTriggerConditionMessageKey } from '../lib/gitActionTriggers'
 import { applyLocale, t } from '../i18n'
 import { useGit } from '../store/git'
 import { useUi } from '../store/ui'
@@ -121,13 +121,23 @@ it('expands saved trigger settings and keeps manual output and branch controls c
     )!
     await act(async () => conditionPicker.click())
     const conditionMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
-    for (const condition of ['PULL', 'FETCH']) {
+    for (const condition of ['PULL', 'FETCH'] as const) {
       await act(async () =>
         [...conditionMenu.querySelectorAll<HTMLButtonElement>('button')]
-          .find((button) => button.textContent?.trim() === condition)!
+          .find(
+            (button) =>
+              button.textContent?.trim() === t(gitActionTriggerConditionMessageKey(condition)),
+          )!
           .click(),
       )
     }
+    expect(conditionPicker.textContent).toContain(t('git.actions.trigger.condition.push'))
+    expect(conditionPicker.textContent).toContain(t('git.actions.trigger.condition.pull'))
+    expect(conditionPicker.textContent).toContain(t('git.actions.trigger.condition.fetch'))
+    const fourthCondition = [...conditionMenu.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.trim() === t('git.actions.trigger.condition.commit'),
+    )!
+    expect(fourthCondition.disabled).toBe(true)
 
     const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
     nativeSetter?.call(branchInput, 'release/1; main')
@@ -209,7 +219,7 @@ it('defaults a new trigger to PUSH when advanced settings are opened', async () 
     const conditions = host.querySelector<HTMLButtonElement>(
       `button[aria-label="${t('git.actions.trigger.conditions')}"]`,
     )!
-    expect(conditions.textContent).toContain('PUSH')
+    expect(conditions.textContent).toContain(t('git.actions.trigger.condition.push'))
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

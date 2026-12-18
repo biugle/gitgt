@@ -305,11 +305,35 @@ fn run_bytes_with_deadline_cancel(
     stdout_limit: Option<usize>,
     cancel: Option<&AtomicBool>,
 ) -> AppResult<(bool, Vec<u8>, String)> {
+    let (ok, stdout, stderr, _) = run_bytes_with_deadline_inner(
+        root,
+        args,
+        timeout,
+        timeout_code,
+        stdout_limit,
+        cancel,
+        false,
+    )?;
+    Ok((ok, stdout, stderr))
+}
+fn run_bytes_with_deadline_inner(
+    root: &str,
+    args: &[&str],
+    timeout: Duration,
+    timeout_code: &'static str,
+    stdout_limit: Option<usize>,
+    cancel: Option<&AtomicBool>,
+    trace_hooks: bool,
+) -> AppResult<(bool, Vec<u8>, String, bool)> {
     if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
         return Err(AppError::c("git.readCancelled"));
     }
+    let trace_hooks = trace_hooks && std::env::var_os("GIT_TRACE2_EVENT").is_none();
     let mut command = git_cmd(root);
     command.args(args);
+    if trace_hooks {
+        command.env("GIT_TRACE2_EVENT", "2");
+    }
     let mut command_log = super::git_command_history::start_command(root, &command);
     if let Err(error) = super::git_transport::prepare(
         &mut command,
@@ -357,10 +381,17 @@ fn run_bytes_with_deadline_cancel(
         }
     });
     let stderr_reader = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        (&mut stderr_pipe).take(64 * 1024).read_to_end(&mut bytes)?;
-        std::io::copy(&mut stderr_pipe, &mut std::io::sink())?;
-        Ok::<_, std::io::Error>(bytes)
+        if trace_hooks {
+            super::git_graph::capture_stderr_with_hooks(stderr_pipe, 64 * 1024)
+        } else {
+            let mut bytes = Vec::new();
+            (&mut stderr_pipe).take(64 * 1024).read_to_end(&mut bytes)?;
+            std::io::copy(&mut stderr_pipe, &mut std::io::sink())?;
+            Ok(super::git_graph::TraceStderr {
+                output: bytes,
+                failed_hook: false,
+            })
+        }
     });
 
     let deadline = Instant::now() + timeout;
@@ -389,7 +420,7 @@ fn run_bytes_with_deadline_cancel(
                         timeout_code
                     };
                     if let Some(log) = command_log.take() {
-                        log.finish(false, None, &stdout, &stderr, Some(code));
+                        log.finish(false, None, &stdout, &stderr.output, Some(code));
                     }
                     return Err(AppError::c(code));
                 }
@@ -423,7 +454,7 @@ fn run_bytes_with_deadline_cancel(
             status.success(),
             status.code(),
             &stdout,
-            &stderr,
+            &stderr.output,
             (!status.success())
                 .then(|| format!("Git exited with code {:?}", status.code()))
                 .as_deref(),
@@ -432,8 +463,52 @@ fn run_bytes_with_deadline_cancel(
     Ok((
         status.success(),
         stdout,
-        String::from_utf8_lossy(&stderr).to_string(),
+        String::from_utf8_lossy(&stderr.output).to_string(),
+        stderr.failed_hook,
     ))
+}
+
+pub(super) fn run_with_timeout_and_hook_detection(
+    root: &str,
+    args: &[&str],
+    timeout: Duration,
+    hook_policy: HookPolicy,
+) -> AppResult<String> {
+    let hook_bypass = if hook_policy == HookPolicy::SkipForHistoryOperation {
+        Some(OneShotHooksBypass::new()?)
+    } else {
+        None
+    };
+    let mut owned = Vec::with_capacity(args.len() + usize::from(hook_bypass.is_some()) * 2);
+    if let Some(hook_bypass) = &hook_bypass {
+        hook_bypass.prepend_to(&mut owned);
+    }
+    owned.extend(args.iter().map(|arg| (*arg).to_owned()));
+    let refs: Vec<_> = owned.iter().map(String::as_str).collect();
+    let (ok, stdout, stderr, failed_hook) = run_bytes_with_deadline_inner(
+        root,
+        &refs,
+        timeout,
+        "git.timeout",
+        Some(super::git_graph::limits().mutation_log_bytes),
+        None,
+        true,
+    )?;
+    let mut text = String::from_utf8_lossy(&stdout).to_string();
+    if !ok && !stderr.is_empty() {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(&stderr);
+    }
+    if !ok {
+        let mut error = AppError::new(text.trim().to_owned());
+        if failed_hook {
+            error.params.insert("failedHook", "true".to_owned());
+        }
+        return Err(error);
+    }
+    Ok(text.trim().to_owned())
 }
 
 /// Read-only git commands share a short deadline so a stuck repo never pins the UI in loading.
@@ -2083,6 +2158,7 @@ pub(super) fn commit_with_options(
 
     // git_cmd() sends stdin to /dev/null by default, but commit -F - reads the message from stdin:
     // this must be a pipe, otherwise git sees EOF and wrongly reports "empty commit message".
+    let hook_bypass = options.amend.then(OneShotHooksBypass::new).transpose()?;
     let mut command = git_cmd(&root_str);
     if let Some(identity) = &options.identity {
         super::git_ui::validate_identity(identity)?;
@@ -2104,6 +2180,9 @@ pub(super) fn commit_with_options(
             ]);
         }
     }
+    if let Some(hook_bypass) = &hook_bypass {
+        command.args(hook_bypass.arguments());
+    }
     command.args([
         "commit",
         "-F",
@@ -2120,7 +2199,7 @@ pub(super) fn commit_with_options(
     if empty_message {
         command.arg("--allow-empty-message");
     }
-    if options.skip_hooks {
+    if options.skip_hooks && !options.amend {
         command.arg("--no-verify");
     }
     if options.sign_off {
@@ -3452,23 +3531,91 @@ pub fn git_unmerged(state: State<'_, AppState>, root: String, rel: String) -> Ap
     Ok(ok && !stdout.is_empty())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum HookPolicy {
+    Preserve,
+    SkipForHistoryOperation,
+}
+
 /// Continue the operation in progress. When message is non-empty it is written back into git's
 /// message file first, so what the user edited becomes the final commit message.
-#[tauri::command(async)]
-pub fn git_continue(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    root: String,
-    message: Option<String>,
+struct EmptyHooksDirectory(PathBuf);
+
+impl EmptyHooksDirectory {
+    fn create(path: &Path) -> std::io::Result<()> {
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.create(path)
+    }
+
+    fn new() -> AppResult<Self> {
+        let temp = std::env::temp_dir();
+        for attempt in 0..8 {
+            let path = temp.join(format!(
+                "gitgt-empty-hooks-{}-{attempt}",
+                uuid::Uuid::new_v4()
+            ));
+            match Self::create(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(AppError::io(&path, error)),
+            }
+        }
+        Err(AppError::c("git.hookBypassUnavailable"))
+    }
+}
+
+impl Drop for EmptyHooksDirectory {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir(&self.0);
+    }
+}
+
+/// A per-command empty hooks path. Its directory exists only while that Git process runs.
+pub(super) struct OneShotHooksBypass {
+    _directory: EmptyHooksDirectory,
+    config: String,
+}
+
+impl OneShotHooksBypass {
+    pub(super) fn new() -> AppResult<Self> {
+        let directory = EmptyHooksDirectory::new()?;
+        let path = directory.0.to_string_lossy().replace('\\', "/");
+        Ok(Self {
+            _directory: directory,
+            config: format!("core.hooksPath={path}"),
+        })
+    }
+
+    pub(super) fn arguments(&self) -> [String; 2] {
+        ["-c".into(), self.config.clone()]
+    }
+
+    pub(super) fn prepend_to(&self, args: &mut Vec<String>) {
+        args.splice(0..0, self.arguments());
+    }
+}
+
+fn continue_git_operation(
+    root_path: &Path,
+    message: Option<&str>,
     identity: Option<super::git_ui::GitIdentity>,
-) -> AppResult<super::git_history::CommitResult> {
-    let _write = crate::state::begin_git_write()?;
-    let root_path = state.authorize(&root)?;
+    hook_policy: HookPolicy,
+) -> AppResult<String> {
     let root_str = root_path.to_string_lossy().to_string();
     let paths = repo_paths(&root_str)?.ok_or_else(|| AppError::c("git.notRepo"))?;
     let op = detect_operation(&paths.gitdir).ok_or_else(|| AppError::c("git.noOperation"))?;
+    let hook_bypass = if hook_policy == HookPolicy::SkipForHistoryOperation {
+        Some(OneShotHooksBypass::new()?)
+    } else {
+        None
+    };
 
-    if let Some(text) = message.as_ref().filter(|m| !m.trim().is_empty()) {
+    if let Some(text) = message.filter(|text| !text.trim().is_empty()) {
         write_pending_message(&paths.gitdir, &op.kind, text.trim());
     }
 
@@ -3497,15 +3644,46 @@ pub fn git_continue(
             format!("user.email={}", identity.email),
         ]);
     }
+    if let Some(hook_bypass) = &hook_bypass {
+        hook_bypass.prepend_to(&mut owned);
+    }
     owned.extend(args.into_iter().map(str::to_owned));
     let mut command = git_cmd(&root_str);
     if op.kind == "rebase" {
         super::git_graph_actions::configure_rebase_editor(&mut command, &paths.gitdir)?;
     }
     command.args(&owned);
-    let result = super::git_graph::run_mutation_timeout(&mut command, &root_str, &owned, None, 120);
+    let result = super::git_graph::run_mutation_timeout_with_hook_detection(
+        &mut command,
+        &root_str,
+        &owned,
+        120,
+    );
     super::git_graph_actions::cleanup_rebase_plan(&paths.gitdir);
-    let text = String::from_utf8_lossy(&result?).into_owned();
+    Ok(String::from_utf8_lossy(&result?).into_owned())
+}
+
+#[tauri::command(async)]
+pub fn git_continue(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    root: String,
+    message: Option<String>,
+    identity: Option<super::git_ui::GitIdentity>,
+    skip_hooks: Option<bool>,
+) -> AppResult<super::git_history::CommitResult> {
+    let _write = crate::state::begin_git_write()?;
+    let root_path = state.authorize(&root)?;
+    let text = continue_git_operation(
+        &root_path,
+        message.as_deref(),
+        identity,
+        if skip_hooks.unwrap_or(true) {
+            HookPolicy::SkipForHistoryOperation
+        } else {
+            HookPolicy::Preserve
+        },
+    )?;
     Ok(super::git_history::committed(
         &app,
         &root_path,
@@ -3812,10 +3990,10 @@ mod tests {
             .is_empty());
     }
     use super::{
-        apply_discard_change, discard_changes, discard_changes_with, discard_paths, git_cmd,
-        local_repo_paths, push_current, read_branches, read_status, read_status_cancel, repo_paths,
-        reset_all, run_text, stash_count, stash_pop, stash_push, truncate_patch, undo_commit,
-        AtomicBool,
+        apply_discard_change, continue_git_operation, discard_changes, discard_changes_with,
+        discard_paths, git_cmd, local_repo_paths, push_current, read_branches, read_status,
+        read_status_cancel, repo_paths, reset_all, run_text, run_with_timeout_and_hook_detection,
+        stash_count, stash_pop, stash_push, truncate_patch, undo_commit, AtomicBool, HookPolicy,
     };
     #[cfg(unix)]
     use super::{run_bytes_with_deadline_cancel, Duration, Instant};
@@ -4307,6 +4485,7 @@ mod tests {
         let hook = hooks.join("pre-commit");
         std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
         std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        repo.git(&["config", "core.hooksPath", ".git/no-hooks"]);
         repo.write("a", "changed");
         repo.git(&["add", "a"]);
         assert!(super::commit_with_options(&repo.root, "blocked", &Default::default()).is_err());
@@ -4315,6 +4494,240 @@ mod tests {
             ..Default::default()
         };
         super::commit_with_options(&repo.root, "allowed", &options).unwrap();
+    }
+    #[cfg(unix)]
+    #[test]
+    fn amend_skips_project_hooks_while_new_commits_still_run_them() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repo = TestRepo::new();
+        repo.write("a", "base\n");
+        repo.commit_with("base");
+        let old_head = repo.git(&["rev-parse", "HEAD"]);
+
+        let hooks = repo.root.join(".git/no-hooks");
+        std::fs::create_dir_all(&hooks).unwrap();
+        let hook = "#!/bin/sh\nprintf x >> .git/no-hooks/hook-count\nexit 1\n";
+        for name in [
+            "pre-commit",
+            "prepare-commit-msg",
+            "commit-msg",
+            "post-commit",
+        ] {
+            let path = hooks.join(name);
+            std::fs::write(&path, hook).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        repo.git(&["config", "core.hooksPath", ".git/no-hooks"]);
+
+        repo.write("a", "new content\n");
+        repo.git(&["add", "a"]);
+        assert!(super::commit_with_options(&repo.root, "ordinary", &Default::default()).is_err());
+        assert_eq!(repo.read(".git/no-hooks/hook-count").len(), 1);
+
+        let options = super::super::git_ui::GitCommitOptions {
+            amend: true,
+            ..Default::default()
+        };
+        super::commit_with_options(&repo.root, "amended message", &options).unwrap();
+
+        assert_ne!(repo.git(&["rev-parse", "HEAD"]), old_head);
+        assert_eq!(
+            repo.git(&["log", "-1", "--format=%s"]).trim(),
+            "amended message"
+        );
+        assert_eq!(repo.read(".git/no-hooks/hook-count").len(), 1);
+        assert_eq!(
+            repo.git(&["config", "--get", "core.hooksPath"]).trim(),
+            ".git/no-hooks"
+        );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn merge_hook_failure_can_be_bypassed_once_without_changing_hook_config() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repo = TestRepo::new();
+        repo.write("base", "base\n");
+        repo.commit_with("base");
+        repo.git(&["switch", "-c", "topic"]);
+        repo.write("topic", "topic\n");
+        repo.commit_with("topic");
+        repo.git(&["switch", "main"]);
+        repo.write("main", "main\n");
+        repo.commit_with("main");
+
+        let hooks = repo.root.join(".git/no-hooks");
+        std::fs::create_dir_all(&hooks).unwrap();
+        let hook = hooks.join("commit-msg");
+        std::fs::write(
+            &hook,
+            "#!/bin/sh\necho CUSTOM_HOOK_FAILURE >&2\nprintf x >> .git/no-hooks/hook-count\nexit 1\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        repo.git(&["config", "core.hooksPath", ".git/no-hooks"]);
+
+        let (merged, output) = run_with_timeout_and_hook_detection(
+            repo.path(),
+            &["merge", "--no-ff", "--no-edit", "topic"],
+            Duration::from_secs(30),
+            HookPolicy::Preserve,
+        )
+        .map(|output| (true, output))
+        .unwrap_or_else(|error| {
+            assert_eq!(
+                error.params.get("failedHook").map(String::as_str),
+                Some("true")
+            );
+            (
+                false,
+                error.params.get("message").cloned().unwrap_or_default(),
+            )
+        });
+        assert!(!merged);
+        assert!(output.contains("CUSTOM_HOOK_FAILURE"));
+        assert!(!output.contains("\"event\""));
+        assert_eq!(repo.read(".git/no-hooks/hook-count").len(), 1);
+        assert_eq!(
+            read_status(&repo.root).unwrap().operation.unwrap().kind,
+            "merge"
+        );
+
+        let hook_error =
+            continue_git_operation(&repo.root, None, None, HookPolicy::Preserve).unwrap_err();
+        assert_eq!(
+            hook_error.params.get("failedHook").map(String::as_str),
+            Some("true")
+        );
+        assert!(hook_error
+            .params
+            .get("message")
+            .is_some_and(|message| message.contains("CUSTOM_HOOK_FAILURE")));
+        assert_eq!(repo.read(".git/no-hooks/hook-count").len(), 2);
+
+        continue_git_operation(
+            &repo.root,
+            Some("Edited merge message"),
+            None,
+            HookPolicy::SkipForHistoryOperation,
+        )
+        .unwrap();
+        assert!(read_status(&repo.root).unwrap().operation.is_none());
+        assert_eq!(
+            repo.git(&["log", "-1", "--format=%s"]).trim(),
+            "Edited merge message"
+        );
+        assert_eq!(repo.read(".git/no-hooks/hook-count").len(), 2);
+        assert_eq!(
+            repo.git(&["config", "--get", "core.hooksPath"]).trim(),
+            ".git/no-hooks"
+        );
+
+        repo.write("after", "after\n");
+        repo.git(&["add", "after"]);
+        assert!(
+            super::commit_with_options(&repo.root, "normal commit", &Default::default()).is_err()
+        );
+        assert_eq!(repo.read(".git/no-hooks/hook-count").len(), 3);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn interactive_rebase_hook_failure_remains_continueable_with_its_pending_message() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repo = TestRepo::new();
+        repo.write("base", "base\n");
+        repo.commit_with("base");
+        repo.git(&["switch", "-c", "topic"]);
+        repo.write("topic", "topic\n");
+        repo.commit_with("topic");
+        repo.git(&["switch", "main"]);
+        repo.write("main", "main\n");
+        repo.commit_with("main");
+        repo.git(&["switch", "topic"]);
+
+        let hooks = repo.root.join(".git/no-hooks");
+        std::fs::create_dir_all(&hooks).unwrap();
+        let hook = hooks.join("commit-msg");
+        std::fs::write(
+            &hook,
+            "#!/bin/sh\necho CUSTOM_HOOK_FAILURE >&2\nprintf x >> .git/no-hooks/hook-count\nexit 1\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        repo.git(&["config", "core.hooksPath", ".git/no-hooks"]);
+        let editor = repo.root.join(".git/sequence-editor");
+        std::fs::write(
+            &editor,
+            "#!/bin/sh\nsed -e 's/^pick /reword /' \"$1\" > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let mut command = git_cmd(repo.path());
+        command
+            .env("GIT_SEQUENCE_EDITOR", &editor)
+            .env("GIT_EDITOR", "true")
+            .args([
+                "-c",
+                "rebase.abbreviateCommands=false",
+                "-c",
+                "core.abbrev=40",
+                "rebase",
+                "-i",
+                "--rebase-merges",
+                "main",
+            ]);
+        let args = vec![
+            "-c".into(),
+            "rebase.abbreviateCommands=false".into(),
+            "-c".into(),
+            "core.abbrev=40".into(),
+            "rebase".into(),
+            "-i".into(),
+            "--rebase-merges".into(),
+            "main".into(),
+        ];
+        let error = super::super::git_graph::run_mutation_timeout_with_hook_detection(
+            &mut command,
+            repo.path(),
+            &args,
+            30,
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.params.get("failedHook").map(String::as_str),
+            Some("true")
+        );
+        assert!(error
+            .params
+            .get("message")
+            .is_some_and(|message| message.contains("CUSTOM_HOOK_FAILURE")));
+        let status = read_status(&repo.root).unwrap();
+        assert_eq!(status.operation.as_ref().unwrap().kind, "rebase");
+        assert!(repo.root.join(".git/rebase-merge/done").exists());
+        assert_eq!(repo.read(".git/no-hooks/hook-count").len(), 1);
+        assert_eq!(status.pending_message, "topic");
+
+        continue_git_operation(
+            &repo.root,
+            Some(&status.pending_message),
+            None,
+            HookPolicy::SkipForHistoryOperation,
+        )
+        .unwrap();
+        assert!(read_status(&repo.root).unwrap().operation.is_none());
+        assert_eq!(repo.git(&["log", "-1", "--format=%s"]).trim(), "topic");
+        assert_eq!(repo.read(".git/no-hooks/hook-count").len(), 1);
+
+        repo.write("after", "after\n");
+        repo.git(&["add", "after"]);
+        assert!(
+            super::commit_with_options(&repo.root, "normal commit", &Default::default()).is_err()
+        );
+        assert_eq!(repo.read(".git/no-hooks/hook-count").len(), 2);
     }
     #[test]
     fn branch_delete_protects_current_and_requires_force_for_unmerged_commits() {

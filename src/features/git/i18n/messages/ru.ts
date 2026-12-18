@@ -374,6 +374,7 @@ export const ru: Record<string, string> = {
   'git.stash.keepIndex': 'Оставить изменения в индексе',
   'git.error.title': 'Операция Git не удалась',
   'git.error.copy': 'Копировать сведения об ошибке',
+  'git.error.bypassHooksContinue': 'Пропустить хуки и продолжить',
   'git.error.returnOperation': 'Прервать операцию и вернуться',
   'git.error.command': 'Команда',
   'git.error.exit': 'Код завершения',
@@ -439,6 +440,8 @@ export const ru: Record<string, string> = {
     'Ветка или диапазон перебазирования изменились. Загрузите план заново.',
   'error.git.rebaseRangeLimit':
     'Диапазон перебазирования слишком велик. Выберите более поздний коммит.',
+  'error.git.hookBypassUnavailable':
+    'Не удалось подготовить временную пустую папку хуков для этой операции.',
   'error.git.lockChanged': 'Блокировка активна или изменилась. Повторите диагностику.',
   'error.git.credentialHelperMissing':
     'Настройте безопасное хранилище учётных данных Git перед сохранением.',
@@ -609,8 +612,16 @@ export const ru: Record<string, string> = {
   'git.actions.trigger.use': 'Использовать триггер',
   'git.actions.trigger.helpTitle': 'Правила триггера',
   'git.actions.trigger.help':
-    'Каждая комбинация проекта, условия и ветки может принадлежать только одному Action. Множественный выбор образует комбинации; любое совпадение блокирует сохранение и запуск. Триггер срабатывает только после успешных PUSH, PULL и FETCH для подходящей локальной ветки. Плановый Fetch и команды Git внутри скриптов Action не запускают триггер. Автозапуск ждёт, пока Git станет неактивным; при его отключении появляется запрос подтверждения. Проекты и worktree используют общие настройки.',
+    'Можно выбрать не более 3 типов событий. Каждая комбинация проекта, события и ветки может принадлежать только одному Action; совпадение блокирует сохранение и запуск. Успешные явные операции Push, Pull, Fetch, Commit, Checkout, создание Stash, завершённый Cherry-pick и добавление тега запускают триггер для подходящей локальной ветки. Checkout учитывает итоговую локальную ветку; Cherry-pick с конфликтами запускает триггер после завершения. Плановый Fetch и команды Git внутри скриптов Action не запускают триггер. Автозапуск ждёт, пока Git станет неактивным; иначе появляется запрос подтверждения. Проекты и worktree используют общие настройки.',
   'git.actions.trigger.conditions': 'Условия',
+  'git.actions.trigger.condition.push': 'Отправка',
+  'git.actions.trigger.condition.pull': 'Получение',
+  'git.actions.trigger.condition.fetch': 'Fetch',
+  'git.actions.trigger.condition.commit': 'Коммит',
+  'git.actions.trigger.condition.checkout': 'Переключение ветки',
+  'git.actions.trigger.condition.stash': 'Создание Stash',
+  'git.actions.trigger.condition.cherryPick': 'Cherry-pick',
+  'git.actions.trigger.condition.addTag': 'Добавление тега',
   'git.actions.trigger.projects': 'Проекты',
   'git.actions.trigger.branches': 'Ветки',
   'git.actions.trigger.branchPlaceholder': 'Разделяйте ветки символом ;',

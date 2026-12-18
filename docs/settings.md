@@ -53,11 +53,14 @@ HTTPS import is user-triggered, credential-free, timed and bounded through the c
 native client uses the updater's existing Rust TLS stack; browser imports require the source's CORS
 permission. Configuration size is currently capped at `app.config.json → preferences.maxBytes` (128 KiB).
 
-“Hot updates” mean three distinct behaviors: settings/appearance apply immediately, Vite supplies dev HMR,
-and production updates use signed Tauri packages with an explicit restart. The launch check downloads an
-offered package automatically by default; the independent preference can disable that behavior, and
-manual checks retain their existing flow. A verified package still needs an explicit install action. No
-unsigned remote frontend code is downloaded or executed. Closing/restarting waits for pending settings writes.
+"Hot updates" mean three distinct behaviors: settings/appearance apply immediately, Vite supplies dev HMR,
+and production updates use signed Tauri packages with an explicit restart. When enabled, the app checks
+once on every launch without waiting for the network request, and entering the global Settings page also
+checks. Rapid Settings re-entry reuses the recent successful check for five minutes; a failed check does
+not start that cooldown. Either automatic check downloads an offered package only when the separate
+automatic-download preference is enabled. Manual checks keep their existing flow. A verified package
+still needs an explicit install action. No unsigned remote frontend code is downloaded or executed.
+Closing/restarting waits for pending settings writes.
 
 Uncaught window errors, unhandled promise rejections and history-graph rendering errors open a centred
 dialog with a localized timestamp, source-kind and repeat-count badges, copy, close and reload actions.

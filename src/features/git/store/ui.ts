@@ -26,6 +26,7 @@ type Failure = {
   command: string
   exitCode: string
   truncated: boolean
+  hookFailure?: boolean
 }
 type UiState = {
   activityView: string

@@ -270,7 +270,8 @@ export type GitTagSyncPreview = {
   omitted: GitTagSyncChange[]
 }
 export type GitActionTitleColor = 'default' | 'accent' | 'success' | 'warning' | 'danger'
-export type GitActionTriggerCondition = 'PUSH' | 'PULL' | 'FETCH'
+export type GitActionTriggerCondition =
+  'PUSH' | 'PULL' | 'FETCH' | 'COMMIT' | 'CHECKOUT' | 'STASH' | 'CHERRY_PICK' | 'ADD_TAG'
 export type GitActionTriggerConfig = {
   enabled: boolean
   conditions: GitActionTriggerCondition[]
@@ -1024,8 +1025,12 @@ export const api = {
   gitBranchCreate: (root: string, branch: string, checkout = true) =>
     invoke<string>('git_branch_create', { root, branch, checkout }),
   gitUnmerged: (root: string, rel: string) => invoke<boolean>('git_unmerged', { root, rel }),
-  gitContinue: (root: string, message: string | null, identity?: GitIdentity | null) =>
-    invoke<GitCommitResult>('git_continue', { root, message, identity }),
+  gitContinue: (
+    root: string,
+    message: string | null,
+    identity?: GitIdentity | null,
+    skipHooks = true,
+  ) => invoke<GitCommitResult>('git_continue', { root, message, identity, skipHooks }),
   gitAbort: (root: string) => invoke<string>('git_abort', { root }),
   gitSkip: (root: string) => invoke<string>('git_skip', { root }),
   gitConflictReset: (root: string, rel: string) =>

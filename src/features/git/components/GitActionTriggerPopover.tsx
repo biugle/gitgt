@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { positionPopup } from '../../../shared/popup'
 import { useT } from '../i18n'
 import type { GitAction, GitActionTriggerCondition } from '../lib/ipc'
+import { gitActionTriggerConditionMessageKey } from '../lib/gitActionTriggers'
 import { Icon } from './Icon'
 import { settingsButton } from './SettingsControls'
 
@@ -80,7 +81,7 @@ export function GitActionTriggerPopover({
 
   const branchLabel = prompt.branches.join(', ')
   const message = t('git.actions.trigger.prompt', {
-    condition: prompt.condition,
+    condition: t(gitActionTriggerConditionMessageKey(prompt.condition)),
     branch: branchLabel,
     name: prompt.action.name,
   })

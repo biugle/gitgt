@@ -680,6 +680,86 @@ it('keeps the worktree route under colored history paths in newest-first view', 
   expect(new Map(oldest.map((row) => [row.commit.sha, row.lane]))).toEqual(newestLanes)
 })
 
+it('keeps the future worktree node on lane zero when side branches also point to HEAD', () => {
+  const rows = layoutGitGraph(
+    [
+      commit('*', ['head']),
+      commit('side-a', ['head']),
+      commit('side-b', ['head']),
+      commit('side-c', ['head']),
+      commit('head', ['base']),
+      commit('base', []),
+    ],
+    false,
+    false,
+  )
+  const row = (sha: string) => rows.find((item) => item.commit.sha === sha)!
+  const paths = graphRowPaths(rows, false, 28)
+  const worktreePath = paths.find((path) => path.id === 'edge:*:0')!
+  const headArrival = paths.find((path) => path.id === 'incoming:head:0')!
+  const headIndex = rows.indexOf(row('head'))
+
+  expect(row('*').lane).toBe(0)
+  expect(row('head').lane).toBe(0)
+  expect(['side-a', 'side-b', 'side-c'].map((sha) => row(sha).lane)).toEqual([1, 2, 3])
+  expect(row('head').incomingEdges.map(({ from, to }) => [from, to])).toEqual([
+    [1, 0],
+    [2, 0],
+    [3, 0],
+  ])
+  expect(worktreePath).toMatchObject({
+    working: true,
+    startLane: 0,
+    endLane: 0,
+    toSha: 'head',
+    endY: headIndex * 28,
+  })
+  expect(worktreePath.d).toBe(`M ${graphLaneX(0)} 14 L ${graphLaneX(0)} ${headIndex * 28}`)
+  expect(worktreePath.endY).toBe(headArrival.startY)
+})
+
+it('keeps the worktree connector on the reserved HEAD lane when only a duplicate parent edge is visible', () => {
+  for (const headIndex of [undefined, 1, 3, 7]) {
+    const initialLanes =
+      headIndex === undefined
+        ? []
+        : Array.from({ length: 8 }, (_, index) => ({
+            sha: index === headIndex ? 'head' : `seed-${index}`,
+            colorLane: index,
+          }))
+    const state = layoutGitGraphWithState(
+      [
+        commit('*', ['head']),
+        commit('side-tip', ['side-parent']),
+        commit('child-of-head', ['head']),
+      ],
+      false,
+      false,
+      headIndex !== undefined,
+      initialLanes,
+    )
+    const rows = state.rows
+    const workingRow = rows.find((row) => row.commit.sha === '*')!
+    const childRow = rows.find((row) => row.commit.sha === 'child-of-head')!
+    const childHeadEdge = childRow.edges.find((edge) => edge.fromNode && edge.toSha === 'head')!
+    const workingPath = graphRowPaths(rows, false, 28).find((path) => path.id === 'edge:*:0')!
+    const childIndex = rows.indexOf(childRow)
+
+    expect(rows.some((row) => row.commit.sha === 'head')).toBe(false)
+    expect(state.lanes.findIndex((path) => path?.sha === 'head')).toBe(0)
+    expect(childHeadEdge.to).toBeGreaterThan(0)
+    expect(workingRow.edges[0].to).toBe(0)
+    expect(workingPath).toMatchObject({
+      working: true,
+      startLane: 0,
+      endLane: 0,
+      toSha: 'head',
+      endY: (childIndex + 1) * 28,
+    })
+    expect(workingPath.d).toBe(`M ${graphLaneX(0)} 14 L ${graphLaneX(0)} ${(childIndex + 1) * 28}`)
+  }
+})
+
 it('uses the matched parent lane color over the working underlay until HEAD', () => {
   const rows = layoutGitGraph(
     [
@@ -874,6 +954,51 @@ it('places the future worktree tip on lane zero and moves the remote uat lane to
     toSha: 'checked-out-master',
   })
   expect(layoutGitGraph([commit('page', ['parent'])], false, false, true)[0].incoming).toBe(true)
+})
+
+it('keeps a future worktree tip in lane zero when its HEAD starts in a seeded lane', () => {
+  for (const headIndex of [1, 3, 7, 31, GRAPH_MAX_LANES - 1]) {
+    const headAndTips = Array.from(
+      { length: GRAPH_MAX_LANES - 1 },
+      (_, index) => `remote-tip-${index}`,
+    )
+    headAndTips.splice(headIndex, 0, 'head')
+    const initialLanes = headAndTips.map((sha, colorLane) => ({ sha, colorLane }))
+    const commits = [
+      commit('*', ['head']),
+      ...headAndTips.map((sha) =>
+        sha === 'head' ? commit('head', ['main-base']) : commit(sha, [`${sha}-parent`]),
+      ),
+      ...headAndTips.filter((sha) => sha !== 'head').map((sha) => commit(`${sha}-parent`, [])),
+      commit('main-base', []),
+    ]
+    const state = layoutGitGraphWithState(commits, false, false, true, initialLanes)
+    const lane = (sha: string) => state.rows.find((row) => row.commit.sha === sha)?.lane
+    const paths = graphRowPaths(state.rows, false, 28)
+
+    expect(state.rows[0].commit.sha).toBe('*')
+    expect(lane('*')).toBe(0)
+    expect(lane('head')).toBe(0)
+    const worktreePath = paths.find((path) => path.id === 'edge:*:0')!
+    const headArrival = paths.find((path) => path.id === 'incoming:head:0')!
+
+    expect(state.rows.find((row) => row.commit.sha === 'head')?.incomingWorking).toBe(true)
+    expect(worktreePath).toMatchObject({
+      working: true,
+      startLane: 0,
+      endLane: 0,
+      toSha: 'head',
+    })
+    expect(worktreePath.endY).toBe(headArrival.startY)
+    expect(worktreePath.endLane).toBe(headArrival.startLane)
+    headAndTips
+      .filter((sha) => sha !== 'head')
+      .forEach((sha, index) => {
+        const row = state.rows.find((candidate) => candidate.commit.sha === sha)!
+        expect(row.lane).toBe(index + 1)
+        expect(row.colorLane).toBe(headAndTips.indexOf(sha))
+      })
+  }
 })
 
 it('keeps the future HEAD lane when unrelated tips exceed the lane budget', () => {

@@ -5,6 +5,7 @@ import {
   gitActionTriggerSelectionCounts,
   findGitActionTriggerConflicts,
   formatGitActionTriggerBranches,
+  gitActionTriggerConditionMessageKey,
   matchingGitActionBranches,
   normalizeGitActionTrigger,
   normalizeGitActions,
@@ -84,6 +85,43 @@ describe('Git Action triggers', () => {
     expect(
       matchingGitActionBranches(configured, projectA, { ...operation, condition: 'FETCH' }),
     ).toEqual([])
+  })
+
+  it('supports all trigger events, localizes their labels and caps each Action at three', () => {
+    const events = [
+      'PUSH',
+      'PULL',
+      'FETCH',
+      'COMMIT',
+      'CHECKOUT',
+      'STASH',
+      'CHERRY_PICK',
+      'ADD_TAG',
+    ] as const
+    for (const condition of events) {
+      const configured = action('event', projectA, 'main', condition)
+      expect(
+        matchingGitActionBranches(configured, projectA, {
+          id: `operation-${condition}`,
+          root: '/repo-a',
+          condition,
+          branches: ['main'],
+        }),
+      ).toEqual(['main'])
+    }
+    expect(gitActionTriggerConditionMessageKey('CHERRY_PICK')).toBe(
+      'git.actions.trigger.condition.cherryPick',
+    )
+    expect(gitActionTriggerConditionMessageKey('ADD_TAG')).toBe(
+      'git.actions.trigger.condition.addTag',
+    )
+
+    const trigger = action('many-events', projectA, 'main').trigger!
+    trigger.conditions = ['COMMIT', 'CHECKOUT', 'CHERRY_PICK']
+    expect(gitActionTriggerIssue(trigger)).toBeUndefined()
+    expect(gitActionTriggerSelectionCounts(trigger).maxConditions).toBe(3)
+    trigger.conditions.push('ADD_TAG')
+    expect(gitActionTriggerIssue(trigger)).toBe('conditionsLimit')
   })
 
   it('allows separate triggers unless project, condition and branch all overlap', () => {

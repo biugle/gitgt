@@ -139,7 +139,15 @@ export function GitRepositoryDialog({
     )
       return
     if (
-      await branchMutation(root, 'checkout', () => api.gitCheckout(root, ref.name, ref.kind), true)
+      await branchMutation(
+        root,
+        'checkout',
+        () => api.gitCheckout(root, ref.name, ref.kind),
+        true,
+        true,
+        undefined,
+        { condition: 'CHECKOUT' },
+      )
     ) {
       onChanged()
       onClose()
@@ -505,6 +513,9 @@ export function GitRepositoryDialog({
             checkout,
           }),
         checkout,
+        true,
+        undefined,
+        checkout ? { condition: 'CHECKOUT' } : undefined,
       )
       setRunning(false)
       onChanged()

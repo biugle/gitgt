@@ -10,6 +10,13 @@ export const gitActionOperationEvent = 'gitgt:git-operation-completed'
 export const defaultGitActionTriggerCondition = defaults
   .triggerConditions[0] as GitActionTriggerCondition
 
+export function gitActionTriggerConditionMessageKey(condition: GitActionTriggerCondition): string {
+  const name = condition
+    .toLowerCase()
+    .replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
+  return `git.actions.trigger.condition.${name}`
+}
+
 export function parseGitActionTriggerBranches(value: string): string[] {
   const branches: string[] = []
   let current = ''
@@ -116,7 +123,7 @@ export function gitActionTriggerSelectionCounts(value: GitActionTriggerConfig) {
     projects: value.projects.length,
     branches: value.branches.length,
     combinations: value.conditions.length * value.projects.length * value.branches.length,
-    maxConditions: defaults.triggerConditions.length,
+    maxConditions: defaults.limits.triggerConditionsPerAction,
     maxProjects: defaults.limits.environmentProjects,
     maxBranches: defaults.limits.triggerBranches,
     maxCombinations: defaults.limits.triggerCombinations,

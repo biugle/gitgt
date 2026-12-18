@@ -17,6 +17,7 @@ export function GitErrorDialog() {
   const close = useUi((s) => s.closeGitFailure)
   const status = useGit((s) => (failure?.root ? s.statuses[failure.root] : undefined))
   const busy = useGit((s) => s.busy)
+  const continueOperation = useGit((s) => s.continueOperation)
   const abortOperation = useGit((s) => s.abortOperation)
   useEffect(() => {
     if (!failure) return
@@ -32,6 +33,11 @@ export function GitErrorDialog() {
   const returnFromOperation = async () => {
     if (!failure.root || !canReturn) return
     if (await abortOperation(failure.root, { skipConfirmation: true })) close()
+  }
+  const bypassHooksAndContinue = async () => {
+    if (!failure.root || !canReturn) return
+    if (await continueOperation(failure.root, status?.pendingMessage ?? '', { bypassHooks: true }))
+      close()
   }
   const text = [
     `${formatTimestamp(failure.startedAt, locale)} · ${failure.operation || t('git.error.title')} · ${t('git.commandHistory.failure')}`,
@@ -117,6 +123,19 @@ export function GitErrorDialog() {
               {t('git.error.copy')}
             </span>
           </button>
+          {failure.hookFailure && canReturn ? (
+            <button
+              className={`${settingsButton} text-danger`}
+              disabled={Boolean(busy)}
+              onClick={() => void bypassHooksAndContinue()}
+              aria-label={t('git.error.bypassHooksContinue')}
+              title={t('git.error.bypassHooksContinue')}
+            >
+              <span className="min-w-0 truncate" title={t('git.error.bypassHooksContinue')}>
+                {t('git.error.bypassHooksContinue')}
+              </span>
+            </button>
+          ) : null}
           {canReturn ? (
             <button
               className={`${settingsButton} text-danger`}

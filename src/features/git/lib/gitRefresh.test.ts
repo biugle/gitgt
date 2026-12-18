@@ -685,6 +685,95 @@ it('uses one confirmed reset-and-return flow for Reset All and includes untracke
   expect(oldReset).not.toHaveBeenCalled()
 })
 
+it('cancels a Reset All preview after switching active tabs while both tabs stay open', async () => {
+  const other = `${root}/other`
+  useWorkspace.setState({
+    roots: [root, other].map((id) => ({ id, name: 'Demo', isGitRepo: true })),
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, indexPending: {} })
+  const preview = {
+    branch: 'main',
+    head: 'a'.repeat(40),
+    target: 'b'.repeat(40),
+    fingerprint: 'fresh',
+  }
+  const pendingPreview = deferred<typeof preview>()
+  vi.spyOn(api, 'gitReturnPreview').mockReturnValue(pendingPreview.promise)
+  const reset = vi.spyOn(api, 'gitResetReturn').mockResolvedValue('')
+  const confirm = vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+
+  const operation = useGit.getState().resetAll(root)
+  useWorkspace.getState().setActiveRoot(other)
+  pendingPreview.resolve(preview)
+  await operation
+
+  expect(confirm).not.toHaveBeenCalled()
+  expect(reset).not.toHaveBeenCalled()
+  useWorkspace.setState({ roots: [], activeRootId: null })
+})
+
+it('does not start Reset All after its confirmation resolves for an inactive tab', async () => {
+  const other = `${root}/other`
+  useWorkspace.setState({
+    roots: [root, other].map((id) => ({ id, name: 'Demo', isGitRepo: true })),
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, indexPending: {} })
+  const preview = {
+    branch: 'main',
+    head: 'a'.repeat(40),
+    target: 'b'.repeat(40),
+    fingerprint: 'fresh',
+  }
+  const pendingConfirmation = deferred<boolean>()
+  vi.spyOn(api, 'gitReturnPreview').mockResolvedValue(preview)
+  const reset = vi.spyOn(api, 'gitResetReturn').mockResolvedValue('')
+  const confirm = vi.spyOn(useUi.getState(), 'confirm').mockReturnValue(pendingConfirmation.promise)
+
+  const operation = useGit.getState().resetAll(root)
+  await Promise.resolve()
+  expect(confirm).toHaveBeenCalledOnce()
+  useWorkspace.getState().setActiveRoot(other)
+  pendingConfirmation.resolve(true)
+  await operation
+
+  expect(reset).not.toHaveBeenCalled()
+  useWorkspace.setState({ roots: [], activeRootId: null })
+})
+
+it('does not reuse a pending Reset All preview after switching away and reopening the same tab', async () => {
+  const other = `${root}/other`
+  useWorkspace.setState({
+    roots: [root, other].map((id) => ({ id, name: 'Demo', isGitRepo: true })),
+    activeRootId: root,
+  })
+  useGit.setState({ busy: null, indexPending: {} })
+  const pendingPreview = deferred<{
+    branch: string
+    head: string
+    target: string
+    fingerprint: string
+  }>()
+  vi.spyOn(api, 'gitReturnPreview').mockReturnValue(pendingPreview.promise)
+  const reset = vi.spyOn(api, 'gitResetReturn').mockResolvedValue('')
+  const confirm = vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+
+  const operation = useGit.getState().resetAll(root)
+  useWorkspace.getState().setActiveRoot(other)
+  useWorkspace.getState().setActiveRoot(root)
+  pendingPreview.resolve({
+    branch: 'main',
+    head: 'a'.repeat(40),
+    target: 'b'.repeat(40),
+    fingerprint: 'fresh',
+  })
+  await operation
+
+  expect(confirm).not.toHaveBeenCalled()
+  expect(reset).not.toHaveBeenCalled()
+})
+
 it('follows every current HEAD position change, including commits and detached switches', async () => {
   useWorkspace.setState({ roots: [{ id: root, name: 'Refresh', isGitRepo: true }] })
   useGit.setState({ refresh: actualRefresh })

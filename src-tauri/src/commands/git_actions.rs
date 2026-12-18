@@ -114,6 +114,7 @@ struct Limits {
     environment_name_bytes: usize,
     environment_value_bytes: usize,
     environment_config_bytes: u64,
+    trigger_conditions_per_action: usize,
     trigger_branches: usize,
     trigger_branch_bytes: usize,
     trigger_combinations: usize,
@@ -321,7 +322,7 @@ fn validate(actions: &[GitAction]) -> AppResult<()> {
             return Err(AppError::c("git.invalidQuery"));
         }
         if let Some(trigger) = &action.trigger {
-            if trigger.conditions.len() > defaults().trigger_conditions.len()
+            if trigger.conditions.len() > limits.trigger_conditions_per_action
                 || trigger.projects.len() > limits.environment_projects
                 || trigger.branches.len() > limits.trigger_branches
                 || trigger.prompt_timeout_seconds < limits.trigger_prompt_seconds_min
@@ -909,5 +910,33 @@ mod tests {
             .unwrap()
             .actions
             .is_empty());
+    }
+
+    #[test]
+    fn action_triggers_accept_the_new_events_and_keep_the_three_event_limit() {
+        let project = format!("name-{}", "a".repeat(64));
+        let mut action = GitAction {
+            id: "triggered".into(),
+            name: "Triggered".into(),
+            command: "echo triggered".into(),
+            title_color: None,
+            show_output: None,
+            trigger: Some(GitActionTrigger {
+                enabled: true,
+                conditions: vec!["COMMIT".into(), "CHECKOUT".into(), "STASH".into()],
+                projects: vec![project],
+                branches: vec!["main".into()],
+                prompt_timeout_seconds: 10,
+                auto_run: false,
+            }),
+        };
+        assert!(validate(&[action.clone()]).is_ok());
+        action
+            .trigger
+            .as_mut()
+            .unwrap()
+            .conditions
+            .push("CHERRY_PICK".into());
+        assert!(validate(&[action]).is_err());
     }
 }

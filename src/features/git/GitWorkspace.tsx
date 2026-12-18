@@ -1006,6 +1006,9 @@ export function GitWorkspace({
       'checkout',
       () => api.gitCheckout(root, branch.name, branch.kind),
       true,
+      true,
+      undefined,
+      { condition: 'CHECKOUT' },
     )
     if (changed && !fromSidebar) setBranchPicker(null)
   }

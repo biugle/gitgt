@@ -1,7 +1,10 @@
 //! History mutations use full commit IDs, a fresh HEAD guard and a small recovery reference.
 use super::{
     git,
-    git_graph::{bounded, hash_output, limits, read_job, run_mutation_timeout, strings, valid_sha},
+    git_graph::{
+        bounded, hash_output, limits, read_job, run_mutation_timeout,
+        run_mutation_timeout_with_hook_detection, strings, valid_sha,
+    },
 };
 use crate::{
     error::{AppError, AppResult},
@@ -492,6 +495,21 @@ pub fn git_history_action(
     let path = state.authorize(&root)?;
     execute_history_action(&path, request)
 }
+
+/// Run a history rewrite or integration with a one-command empty hooks path.
+/// Replaying committed changes must not let project hooks stop the operation halfway through.
+fn run_history_mutation(
+    command: &mut std::process::Command,
+    root: &str,
+    args: &mut Vec<String>,
+    seconds: u64,
+) -> AppResult<Vec<u8>> {
+    let hook_bypass = git::OneShotHooksBypass::new()?;
+    hook_bypass.prepend_to(args);
+    command.args(&*args);
+    run_mutation_timeout_with_hook_detection(command, root, args, seconds)
+}
+
 pub(super) fn execute_history_action(path: &Path, request: HistoryAction) -> AppResult<String> {
     let root = path.to_string_lossy();
     valid_sha(&request.sha)?;
@@ -640,15 +658,27 @@ pub(super) fn execute_history_action(path: &Path, request: HistoryAction) -> App
         _ => return Err(AppError::c("git.invalidQuery")),
     }
     let mut command = git::git_cmd(&root);
-    command.args(&args);
-    Ok(String::from_utf8_lossy(&run_mutation_timeout(
-        &mut command,
-        &root,
-        &args,
-        None,
-        limits().operation_timeout_seconds,
-    )?)
-    .into_owned())
+    let result = if matches!(
+        request.action.as_str(),
+        "merge" | "rebase" | "revert" | "cherry-pick"
+    ) {
+        run_history_mutation(
+            &mut command,
+            &root,
+            &mut args,
+            limits().operation_timeout_seconds,
+        )
+    } else {
+        command.args(&args);
+        run_mutation_timeout(
+            &mut command,
+            &root,
+            &args,
+            None,
+            limits().operation_timeout_seconds,
+        )
+    }?;
+    Ok(String::from_utf8_lossy(&result).into_owned())
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -806,14 +836,28 @@ fn command_quote(path: &Path) -> String {
     // Git executes editor commands through its POSIX shell on Windows as well.
     format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
 }
+
+fn should_abort_unstarted_rebase(gitdir: &Path, error: &AppError) -> bool {
+    !error.params.contains_key("failedHook")
+        && gitdir.join("rebase-merge").exists()
+        && std::fs::read_to_string(gitdir.join("rebase-merge/done"))
+            .unwrap_or_default()
+            .trim()
+            .is_empty()
+}
+
 #[tauri::command(async)]
 pub fn git_execute_rebase(
     state: State<'_, AppState>,
     root: String,
-    mut plan: RebasePlan,
+    plan: RebasePlan,
 ) -> AppResult<String> {
     let _write = crate::state::begin_git_write()?;
     let path = state.authorize(&root)?;
+    execute_rebase_plan(&path, plan)
+}
+
+fn execute_rebase_plan(path: &Path, mut plan: RebasePlan) -> AppResult<String> {
     let root = path.to_string_lossy().into_owned();
     clean(&path, &plan.head)?;
     if branch(&root)? != plan.branch
@@ -916,6 +960,20 @@ pub fn git_execute_rebase(
     output.flush()?;
     drop(output);
     let executable = command_quote(&std::env::current_exe()?);
+    let mut args = vec![
+        "-c".into(),
+        "rebase.abbreviateCommands=false".into(),
+        "-c".into(),
+        format!("core.abbrev={}", plan.head.len()),
+        "rebase".into(),
+        "-i".into(),
+        "--rebase-merges".into(),
+    ];
+    if plan.base.is_empty() {
+        args.push("--root".into());
+    } else {
+        args.push(plan.base.clone());
+    }
     let mut command = git::git_cmd(&root);
     command
         .env("GITGT_GIT_PLAN", &file)
@@ -927,20 +985,6 @@ pub fn git_execute_rebase(
             "GIT_EDITOR",
             format!("{executable} --gitgt-git-message-editor"),
         );
-    command.args([
-        "-c",
-        "rebase.abbreviateCommands=false",
-        "-c",
-        &format!("core.abbrev={}", plan.head.len()),
-        "rebase",
-        "-i",
-        "--rebase-merges",
-    ]);
-    if plan.base.is_empty() {
-        command.arg("--root");
-    } else {
-        command.arg(&plan.base);
-    }
     std::fs::write(
         Path::new(&plan.gitdir).join("gitgt-rebase-plan"),
         file.file_name()
@@ -948,26 +992,17 @@ pub fn git_execute_rebase(
             .to_string_lossy()
             .as_bytes(),
     )?;
-    let mut args = strings(&["rebase", "-i", "--rebase-merges"]);
-    if plan.base.is_empty() {
-        args.push("--root".into());
-    } else {
-        args.push(plan.base.clone());
-    }
-    // The command already has its arguments; the runner owns output, timeout and helper cleanup.
-    let result = run_mutation_timeout(
+    // The one-shot hook override, output, timeout and helper cleanup belong to this operation.
+    let result = run_history_mutation(
         &mut command,
         &root,
-        &args,
-        None,
+        &mut args,
         limits().operation_timeout_seconds,
     );
-    if result.is_err()
-        && Path::new(&plan.gitdir).join("rebase-merge").exists()
-        && std::fs::read_to_string(Path::new(&plan.gitdir).join("rebase-merge/done"))
-            .unwrap_or_default()
-            .trim()
-            .is_empty()
+    if result
+        .as_ref()
+        .err()
+        .is_some_and(|error| should_abort_unstarted_rebase(Path::new(&plan.gitdir), error))
     {
         let _ = bounded(&root, &strings(&["rebase", "--abort"]), 64 * 1024, None);
     }
@@ -1188,6 +1223,29 @@ fn apply_editor(file: &Path, target: &Path, mode: &str) -> AppResult<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn interactive_rebase_keeps_hook_blocked_state_for_explicit_recovery() {
+        let gitdir =
+            std::env::temp_dir().join(format!("gitgt-rebase-recovery-{}", uuid::Uuid::new_v4()));
+        let rebase = gitdir.join("rebase-merge");
+        std::fs::create_dir_all(&rebase).unwrap();
+        let done = rebase.join("done");
+        std::fs::write(&done, "").unwrap();
+
+        let ordinary_error = AppError::new("sequence editor failed");
+        assert!(should_abort_unstarted_rebase(&gitdir, &ordinary_error));
+
+        let mut hook_error = AppError::new("custom commit hook rejected this commit");
+        hook_error.params.insert("failedHook", "true".to_owned());
+        assert!(!should_abort_unstarted_rebase(&gitdir, &hook_error));
+
+        std::fs::write(&done, "reword abc123 message\n").unwrap();
+        assert!(!should_abort_unstarted_rebase(&gitdir, &ordinary_error));
+        std::fs::remove_dir_all(gitdir).unwrap();
+    }
+
     #[test]
     fn cherry_pick_source_footer_and_no_commit_follow_git_semantics() {
         let repo = super::super::git_test_repo::TestRepo::new();
@@ -1211,7 +1269,6 @@ mod tests {
         assert!(!repo.git(&["diff", "--cached", "--name-only"]).is_empty());
         assert!(super::cherry_pick_options(true, true).is_err());
     }
-    use super::*;
     #[test]
     fn history_checkout_discovers_remote_tips_and_creates_a_named_tracking_branch() {
         let repo = super::super::git_test_repo::TestRepo::new();
@@ -1428,6 +1485,66 @@ mod tests {
                 == 2
         );
     }
+    #[cfg(unix)]
+    #[test]
+    fn history_commit_actions_bypass_hooks_without_persisting_the_override() {
+        use std::os::unix::fs::PermissionsExt;
+
+        for action in ["merge", "rebase", "revert", "cherry-pick"] {
+            let repo = super::super::git_test_repo::TestRepo::new();
+            repo.write("base", "base\n");
+            repo.commit("base");
+            repo.git(&["switch", "-c", "topic"]);
+            repo.write("topic", "topic\n");
+            let topic = repo.commit("topic");
+            repo.git(&["switch", "main"]);
+            repo.write("main", "main\n");
+            let expected_head = repo.commit("main");
+
+            let hooks = repo.root.join(".git/no-hooks");
+            std::fs::create_dir_all(&hooks).unwrap();
+            let script = "#!/bin/sh\nprintf x >> .git/no-hooks/hook-count\nexit 1\n";
+            for name in [
+                "pre-rebase",
+                "pre-commit",
+                "prepare-commit-msg",
+                "commit-msg",
+                "pre-merge-commit",
+            ] {
+                let path = hooks.join(name);
+                std::fs::write(&path, script).unwrap();
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+            }
+
+            let result = execute_history_action(
+                &repo.root,
+                HistoryAction {
+                    action: action.into(),
+                    sha: if action == "revert" {
+                        expected_head.clone()
+                    } else {
+                        topic.clone()
+                    },
+                    expected_head: expected_head.clone(),
+                    name: None,
+                    mode: None,
+                    mainline: None,
+                    identity: None,
+                    checkout: None,
+                    source: None,
+                    no_commit: None,
+                    include_source: None,
+                },
+            );
+            assert!(result.is_ok(), "{action}: {result:?}");
+            assert!(git::read_status(&repo.root).unwrap().operation.is_none());
+            assert!(!repo.root.join(".git/no-hooks/hook-count").exists());
+            assert_eq!(
+                repo.git(&["config", "--get", "core.hooksPath"]).trim(),
+                ".git/no-hooks"
+            );
+        }
+    }
     #[test]
     fn todo_subjects_cannot_inject_commands_or_ignore_cross_segment_moves() {
         let entries = (1..=3)
@@ -1500,7 +1617,7 @@ mod tests {
     }
     #[test]
     fn subprocess_editor() {
-        // Invoked in a separate test process by Git; no process-wide environment mutation.
+        // Invoked by Git from a child test process; no process-wide environment mutation.
         let Some(mode) = std::env::var_os("GITGT_GIT_TEST_EDITOR") else {
             return;
         };
@@ -1563,6 +1680,19 @@ mod tests {
             order: entries.iter().map(|entry| entry.sha.clone()).collect(),
             entries,
         };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let hooks = gitdir.join("no-hooks");
+            std::fs::create_dir_all(&hooks).unwrap();
+            let hook = "#!/bin/sh\nprintf x >> .git/no-hooks/hook-count\nexit 1\n";
+            for name in ["pre-rebase", "pre-commit", "commit-msg", "post-rewrite"] {
+                let path = hooks.join(name);
+                std::fs::write(&path, hook).unwrap();
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+            }
+            repo.git(&["config", "core.hooksPath", ".git/no-hooks"]);
+        }
         let file = gitdir.join("plan.json");
         std::fs::write(&file, serde_json::to_vec(&plan).unwrap()).unwrap();
         let executable = command_quote(&std::env::current_exe().unwrap());
@@ -1571,24 +1701,30 @@ mod tests {
             ("message.sh", "--gitgt-git-message-editor"),
         ] {
             let script = gitdir.join(name);
-            std::fs::write(&script, format!("#!/bin/sh\nGITGT_GIT_TEST_TARGET=\"$1\" GITGT_GIT_TEST_EDITOR='{mode}' {executable} --exact commands::git_graph_actions::tests::subprocess_editor --nocapture\n")).unwrap();
+            let plan_arg = command_quote(&file);
+            std::fs::write(
+                &script,
+                format!("#!/bin/sh\nGITGT_GIT_TEST_TARGET=\"$1\" GITGT_GIT_PLAN={plan_arg} GITGT_GIT_TEST_EDITOR='{mode}' {executable} --exact commands::git_graph_actions::tests::subprocess_editor --nocapture\n"),
+            )
+            .unwrap();
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
             }
         }
-        let args = strings(&["rebase", "-i", "--rebase-merges", &base]);
+        let mut args = strings(&["-c", "rebase.abbreviateCommands=false", "-c"]);
+        args.push(format!("core.abbrev={}", plan.head.len()));
+        args.extend(strings(&["rebase", "-i", "--rebase-merges", &base]));
         let mut command = git::git_cmd(repo.path());
         command
-            .args(&args)
-            .env("GITGT_GIT_PLAN", file)
+            .env("GITGT_GIT_PLAN", &file)
             .env(
                 "GIT_SEQUENCE_EDITOR",
                 command_quote(&gitdir.join("sequence.sh")),
             )
             .env("GIT_EDITOR", command_quote(&gitdir.join("message.sh")));
-        run_mutation_timeout(&mut command, repo.path(), &args, None, 30).unwrap();
+        run_history_mutation(&mut command, repo.path(), &mut args, 30).unwrap();
         assert_eq!(
             repo.git(&["show", "-s", "--format=%P", "HEAD"])
                 .split_whitespace()
@@ -1600,6 +1736,14 @@ mod tests {
             .contains("feature renamed\n\nFull body preserved.\n\nSigned-off-by: Test User <test@example.invalid>"));
         assert!(repo.root.join("feature").exists());
         assert!(repo.root.join("main").exists());
+        #[cfg(unix)]
+        {
+            assert!(!repo.root.join(".git/no-hooks/hook-count").exists());
+            assert_eq!(
+                repo.git(&["config", "--get", "core.hooksPath"]).trim(),
+                ".git/no-hooks"
+            );
+        }
     }
     #[test]
     fn explicit_return_reset_clears_new_files_and_rechecks_preview() {

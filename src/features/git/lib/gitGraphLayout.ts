@@ -927,23 +927,25 @@ export function graphRowPathsByRow(
       const connection = row.edges.find((edge) => edge.fromNode)
       if (connection) {
         const baseline = row.commit.parents[0]
+        const headIndex = rows.findIndex(
+          (candidate, index) =>
+            index > rowIndex && candidate.commit.sha === baseline && !candidate.nodeOmitted,
+        )
         const parentRouteIndex = rows.findIndex(
           (candidate, index) =>
             index > rowIndex &&
             candidate.edges.some((edge) => edge.fromNode && edge.toSha === baseline),
         )
-        const headIndex = rows.findIndex(
-          (candidate, index) => index > rowIndex && candidate.commit.sha === baseline,
-        )
-        // The dirty worktree is displayed as a synthetic future row in lane 0.
-        // Its muted route follows the reserved HEAD ancestry until the first
-        // real parent edge to HEAD (or the HEAD row); ordinary paths carry it
-        // through the node without inventing a commit or parent edge.
+        // When the HEAD node is resident, keep the worktree route on its
+        // reserved lane until that exact node. A side branch can also have a
+        // parent edge to HEAD, but its lane must not pull the worktree marker
+        // over to that branch. If the node is outside this page, an exact
+        // visible parent edge is the only valid endpoint.
         const endY =
-          parentRouteIndex > rowIndex
-            ? (parentRouteIndex + 1) * rowHeight
-            : headIndex > rowIndex
-              ? headIndex * rowHeight
+          headIndex > rowIndex
+            ? headIndex * rowHeight
+            : parentRouteIndex > rowIndex
+              ? (parentRouteIndex + 1) * rowHeight
               : rows.length * rowHeight
         const endLane = connection.to
         pushGraphPathAndOverlays(
@@ -1336,17 +1338,18 @@ export function layoutGitGraphWithState(
     ]
   }
   const workingHeadSha = workingCommit?.parents[0]
-  if (!continuation && projection === 'rows' && workingHeadSha) {
+  if (projection === 'rows' && workingHeadSha) {
     const headLane = lanes.findIndex((path) => path?.sha === workingHeadSha)
     const trackedHead =
       headLane >= 0
         ? lanes[headLane]
         : { sha: workingHeadSha, colorLane: nextGraphColorLane(lanes) }
-    // Treat the uncommitted row as a future commit whose parent is HEAD: keep
-    // that parent path in lane zero and shift independent histories right while
-    // preserving their relative order and colors. The caller only supplies a
-    // working row when its query can reserve this lane; if HEAD is not loaded,
-    // the reserved path remains invisible until real history reaches it.
+    // Treat the uncommitted row as a future commit whose parent is HEAD. Even
+    // when a resumed page supplies seeded lanes, promote that exact HEAD path
+    // to lane zero and shift independent histories right without changing
+    // their relative order or colors. The caller only supplies a working row
+    // when its query can reserve this lane; if HEAD is not loaded, the reserved
+    // path remains invisible until real history reaches it.
     const headPath = trackedHead ? { ...trackedHead, reserved: true as const } : trackedHead
     lanes = [headPath, ...lanes.filter((_, index) => index !== headLane)]
     if (lanes.length > GRAPH_MAX_LANES) {
@@ -1555,13 +1558,6 @@ export function layoutGitGraphWithState(
 
   const displayWorkingParentSha = workingCommit.parents[0] ?? ''
   const headRow = rows.find((row) => row.commit.sha === displayWorkingParentSha)
-  const hasVisibleHeadPath = Boolean(
-    displayWorkingParentSha &&
-    history.some(
-      (commit) =>
-        commit.sha === displayWorkingParentSha || commit.parents.includes(displayWorkingParentSha),
-    ),
-  )
   let parentRoute: { edge: GraphEdge; rowIndex: number } | undefined
   if (!ascending && displayWorkingParentSha) {
     for (const [rowIndex, row] of rows.entries()) {
@@ -1581,26 +1577,21 @@ export function layoutGitGraphWithState(
     ? initialLanes.findIndex((path) => path?.sha === displayWorkingParentSha)
     : -1
   const visibleHeadLane = headRow && !headRow.nodeOmitted ? headRow.lane : -1
-  const routeLane =
-    parentRoute?.edge.to ??
-    (visibleHeadLane >= 0
-      ? visibleHeadLane
-      : trackedHeadLane >= 0
-        ? trackedHeadLane
-        : initialHeadLane)
+  // Keep the synthetic future commit on the exact reserved HEAD track. A
+  // visible child can also have a duplicate lane pointing at HEAD; that lane
+  // must not pull the worktree connector across unrelated paths.
+  const routeLane = visibleHeadLane >= 0 ? visibleHeadLane : trackedHeadLane
   const hasWorkingRoute =
     connectWorkingRoute &&
     !ascending &&
-    hasVisibleHeadPath &&
     Boolean(displayWorkingParentSha) &&
-    (parentRoute !== undefined ||
-      visibleHeadLane >= 0 ||
-      trackedHeadLane >= 0 ||
-      initialHeadLane >= 0)
-  const lane = routeLane >= 0 ? routeLane : 0
+    (visibleHeadLane >= 0 || (!headRow && parentRoute !== undefined && trackedHeadLane >= 0))
+  // The future worktree node is always the leftmost lane. Its connector has a
+  // separate target lane so a page-edge parent route can still reach its exact
+  // SHA without moving the `*` node off lane zero.
+  const lane = 0
   const colorLane =
     (visibleHeadLane >= 0 ? headRow?.colorLane : undefined) ??
-    parentRoute?.edge.colorLane ??
     (trackedHeadLane >= 0 ? lanes[trackedHeadLane]?.colorLane : undefined) ??
     (initialHeadLane >= 0 ? initialLanes[initialHeadLane]?.colorLane : undefined) ??
     0
@@ -1618,7 +1609,7 @@ export function layoutGitGraphWithState(
           ? [
               {
                 from: lane,
-                to: lane,
+                to: routeLane,
                 colorLane,
                 dashed: false,
                 toSha: displayWorkingParentSha,
@@ -1629,6 +1620,7 @@ export function layoutGitGraphWithState(
           : [],
         width: Math.max(
           lane + (hasWorkingRoute ? 1 : 0),
+          hasWorkingRoute ? routeLane + 1 : 0,
           headRow?.width ?? Math.max(1, ...rows.map((row) => row.width)),
         ),
       },

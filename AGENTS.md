@@ -59,6 +59,6 @@ extra scope or override product contracts.
   separate Git/IPC/UI paint/automation capture and host-load measurements, count the WebView2 process tree,
   use source Dev, and keep mutating Git performance tests in disposable repositories. Do not claim Mac parity
   or frame latency from click-call/screenshot timing alone.
-- Before every acceptance restart or commit/push, remove owned obsolete build/test output, accidental empty directories, unused scripts and redundant documents after checking their callers. Preserve user data, required sources/licenses, useful compiler caches and the current deliverable.
+- Before every local acceptance launch or restart, remove prior generated outputs such as `dist/`, `site-dist/` and native bundles/installers under `src-tauri/target/**/bundle/`, then build the current acceptance output. Preserve user data, source files, required licenses and useful compiler caches. Before commit/push, also remove owned obsolete test output and accidental empty directories; remove scripts or documents only after checking their callers and record value.
 - After adding a feature or changing a behavior contract, update [the project specification](docs/spec.md) and its owning domain document so a new developer or AI can read the current rules in one pass. Keep the overview current, concise and free of sensitive data.
 - Prefer `rg` and focused reads. Do not edit the supplied reference source checkouts as a side effect of GitGT work.

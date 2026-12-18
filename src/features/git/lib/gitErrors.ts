@@ -2,6 +2,7 @@ import { sanitizeGitText } from '../../../lib/redact'
 import { errorCode, errorText } from './ipc'
 import { budget } from './memoryBudget'
 import { useUi } from '../store/ui'
+import { useWorkspace } from '../store/workspace'
 import { recordErrorLog } from '../../../lib/error-log-api'
 
 function paramsOf(error: unknown) {
@@ -49,6 +50,8 @@ export function reportGitError(error: unknown, root = '', operation = '') {
   if (errorCode(error) === 'git.readCancelled') return
   const { clean, message, repository, exitCode, params } = detailsOf(error, root, operation)
   logGitError(error, root, operation)
+  const affectedRoot = root || params.root || ''
+  if (affectedRoot && useWorkspace.getState().activeRootId !== affectedRoot) return
   useUi.getState().showGitFailure({
     startedAt: Date.now(),
     message: message.slice(0, budget.gitErrorChars()),
@@ -57,5 +60,6 @@ export function reportGitError(error: unknown, root = '', operation = '') {
     command: clean(params.command ?? ''),
     exitCode,
     truncated: message.length > budget.gitErrorChars(),
+    hookFailure: params.failedHook === 'true',
   })
 }

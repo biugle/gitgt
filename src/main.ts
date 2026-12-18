@@ -77,6 +77,9 @@ let updateVersion = '',
   updateProgress = ''
 let updater: import('./shell-updates').ShellUpdates | undefined
 let updaterLoading: Promise<import('./shell-updates').ShellUpdates> | undefined
+let automaticUpdateCheck: Promise<void> | undefined
+let lastAutomaticUpdateCheckAt = Number.NEGATIVE_INFINITY
+const automaticUpdateCheckCooldownMs = 5 * 60 * 1000
 let configurationRenderer: typeof import('./configuration-dialog').configurationDialog | undefined
 let configurationUrl = ''
 let transferBusy = false
@@ -274,11 +277,13 @@ function syncDockRecentMenu(force = false) {
 
 let renderedRepository: string | null = null
 function navigate(next: Page) {
+  const enteringSettings = next === 'settings' && page !== 'settings'
   const sameRepository =
     page === 'repository' && next === page && renderedRepository === repositoryShell.activeRoot
   page = next
   location.hash = `/${next}${next === 'settings' ? '/' + settingsPage : ''}`
   if (!sameRepository) render()
+  if (enteringSettings) checkUpdatesAutomatically()
   document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
 }
 
@@ -373,6 +378,21 @@ function renderStatus() {
     settingsPage = 'about'
     navigate('settings')
   })
+}
+
+/** Refresh update chrome without replacing an active repository or editing form. */
+function renderUpdateState() {
+  if (page === 'settings' && settingsPage === 'about') {
+    render()
+    return
+  }
+  renderStatus()
+  const install = root.querySelector<HTMLButtonElement>('.statusbar [data-install-update]')
+  if (!install) return
+  install.hidden = updateState !== 'downloaded'
+  install.disabled = false
+  if (updateState === 'downloaded')
+    install.textContent = repositoryText(preferences.locale, '安装更新')
 }
 
 function browserFullscreenSupported(): boolean {
@@ -791,31 +811,64 @@ async function windowAction(action: Icon) {
 function updates() {
   return updater
     ? Promise.resolve(updater)
-    : (updaterLoading ??= import('./shell-updates').then(
-        ({ ShellUpdates }) =>
-          (updater = new ShellUpdates({
-            ready: () => info.updatesReady,
-            flush: () => pendingSave,
-            wait: () => repositoryShell.waitForIdle(),
-            changed: (state, version, progress) => {
-              updateState = state
-              updateVersion = version
-              updateProgress = progress
-              if (state === 'downloading') {
-                updater?.showProgress(root, t('正在下载', { progress }))
-              } else render()
-            },
-          })),
-      ))
+    : (updaterLoading ??= import('./shell-updates')
+        .then(
+          ({ ShellUpdates }) =>
+            (updater = new ShellUpdates({
+              ready: () => info.updatesReady,
+              flush: () => pendingSave,
+              wait: () => repositoryShell.waitForIdle(),
+              changed: (state, version, progress) => {
+                updateState = state
+                updateVersion = version
+                updateProgress = progress
+                if (state === 'downloading') {
+                  updater?.showProgress(root, t('正在下载', { progress }))
+                } else renderUpdateState()
+              },
+            })),
+        )
+        .catch((error) => {
+          updaterLoading = undefined
+          throw error
+        }))
 }
 async function checkUpdate() {
-  await (await updates()).check()
+  try {
+    await (await updates()).check()
+    if (updateState === 'error') lastAutomaticUpdateCheckAt = Number.NEGATIVE_INFINITY
+    else if (updateState !== 'idle' && updateState !== 'checking')
+      lastAutomaticUpdateCheckAt = Date.now()
+  } catch (error) {
+    if (lifecycle.signal.aborted) return
+    updateState = 'error'
+    lastAutomaticUpdateCheckAt = Number.NEGATIVE_INFINITY
+    recordCapturedError(error, 'update-check', 'Could not initialize the update checker.')
+    renderUpdateState()
+  }
 }
 /** An update check may fetch the package; installing always stays a user action. */
 async function checkAndMaybeDownloadUpdate() {
   await checkUpdate()
   if (updateState === 'available' && preferences.downloadUpdatesAutomatically)
     await downloadUpdate()
+}
+/** Check at launch and on settings entry without repeatedly polling on rapid page visits. */
+function checkUpdatesAutomatically() {
+  if (!info.updatesReady || lifecycle.signal.aborted) return
+  if (automaticUpdateCheck) return
+  if (Date.now() - lastAutomaticUpdateCheckAt < automaticUpdateCheckCooldownMs) return
+  automaticUpdateCheck = checkAndMaybeDownloadUpdate()
+    .catch((error) => {
+      if (lifecycle.signal.aborted) return
+      updateState = 'error'
+      lastAutomaticUpdateCheckAt = Number.NEGATIVE_INFINITY
+      recordCapturedError(error, 'update-check', 'Could not check for application updates.')
+      renderUpdateState()
+    })
+    .finally(() => {
+      automaticUpdateCheck = undefined
+    })
 }
 async function downloadUpdate() {
   await (await updates()).download()
@@ -862,11 +915,13 @@ window.addEventListener(
   'hashchange',
   () => {
     const route = routeFromHash(location.hash)
+    const enteringSettings = route.page === 'settings' && page !== 'settings'
     if (route.page !== page || route.section !== settingsPage) {
       page = route.page
       settingsPage = route.section
       render()
     }
+    if (enteringSettings) checkUpdatesAutomatically()
   },
   { signal: lifecycle.signal },
 )
@@ -919,6 +974,8 @@ async function start() {
     void import('./configuration-runtime').then(({ installConfigurationRuntime }) => {
       if (!lifecycle.signal.aborted) installConfigurationRuntime(lifecycle.signal, root, patch)
     })
+  if (page === 'settings' || (info.updatesReady && preferences.checkUpdatesOnLaunch))
+    checkUpdatesAutomatically()
   const initialRepository = windowQuery.get('repository')
   if (groupTabs[0]) {
     await repositoryShell.open(groupTabs[0])
@@ -927,14 +984,6 @@ async function start() {
   } else if (native && !secondaryWindow) {
     const lastUsed = lastUsedOpenRepository(repositoryShell.state)
     if (lastUsed) await repositoryShell.open(lastUsed)
-  }
-  if (
-    info.updatesReady &&
-    preferences.checkUpdatesOnLaunch &&
-    Date.now() - preferences.lastUpdateCheckAt > 24 * 60 * 60 * 1000
-  ) {
-    await patch({ lastUpdateCheckAt: Date.now() })
-    void checkAndMaybeDownloadUpdate()
   }
   applicationReady = true
   syncDockRecentMenu(true)

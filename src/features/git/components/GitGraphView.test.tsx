@@ -1225,6 +1225,131 @@ it('keeps history position after detached checkout and omits the return-branch b
     vi.unstubAllGlobals()
   }
 })
+it('keeps a dirty worktree future row first and its seeded HEAD path on lane zero', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+
+  const root = '/dirty-worktree-seeded-head-lane'
+  const head = 'f'.repeat(40)
+  const sideHeads = Array.from({ length: 63 }, (_, index) => String(index + 10).padStart(40, '0'))
+  const commits = [
+    {
+      sha: head,
+      parents: ['head-base'],
+      subject: 'current HEAD',
+      author: 'Demo',
+      email: 'demo@example.invalid',
+      time: 100,
+    },
+    ...sideHeads.map((sha, index) => ({
+      sha,
+      parents: [],
+      subject: `side-${index}`,
+      author: 'Demo',
+      email: 'demo@example.invalid',
+      time: 99 - index,
+    })),
+  ]
+  const page: GitGraphPage = {
+    commits,
+    layoutSeed: [...sideHeads, head].map((sha, index) => ({
+      sha: `seed-tip-${index}`,
+      parents: [sha],
+    })),
+    refs: [{ name: 'origin/uat', kind: 'remote', sha: sideHeads[0] }],
+    head,
+    branch: 'main',
+    baseline: head,
+    snapshot: 'dirty-seeded-head',
+    offset: 0,
+    hasMore: false,
+    branches: ['main'],
+    sources: ['origin'],
+    total: commits.length,
+  }
+  gitGraphNavigation.delete(root)
+  gitGraphJumpTargets.delete(root)
+  gitGraphJumpRefs.delete(root)
+  gitGraphFollowTargets.delete(root)
+  useWorkspace.setState({
+    roots: [{ id: root, name: 'Dirty history', isGitRepo: true }],
+    activeRootId: root,
+  })
+  useGit.setState({
+    busy: null,
+    statuses: {
+      [root]: {
+        isRepo: true,
+        branch: 'main',
+        head,
+        ahead: 0,
+        behind: 0,
+        staged: [],
+        changes: [{ path: 'worktree.txt', status: ' M' }],
+        untracked: [],
+        conflicts: [],
+        operation: null,
+        pendingMessage: '',
+        error: null,
+      },
+    },
+    identities: {},
+  })
+  useSettings.setState({ graphDensity: 'default' })
+  const read = vi.spyOn(api, 'gitGraphPage').mockResolvedValue(page)
+  vi.spyOn(api, 'gitGraphLocate').mockResolvedValue(page)
+  vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => {
+    const commit = commits.find((item) => item.sha === sha) ?? commits[0]
+    return { ...commit, body: '', authorTime: commit.time, labels: [], labelsTruncated: false }
+  })
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  try {
+    await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
+    await act(async () => vi.waitFor(() => expect(read).toHaveResolved()))
+    const futureRowLabel = [...host.querySelectorAll<HTMLElement>('span')].find(
+      (span) => span.textContent === t('git.graph.working'),
+    )!
+    const futureNode = host.querySelector<SVGCircleElement>('circle[data-git-sha="*"]')!
+    const headNode = host.querySelector<SVGCircleElement>(`circle[data-git-sha="${head}"]`)!
+    const firstSideNode = host.querySelector<SVGCircleElement>(
+      `circle[data-git-sha="${sideHeads[0]}"]`,
+    )!
+
+    expect(futureRowLabel.parentElement?.nextElementSibling?.querySelector('[role="row"]')).toBe(
+      host.querySelector('[role="row"][aria-selected]'),
+    )
+    expect(futureNode.dataset.gitLane).toBe('0')
+    expect(headNode.dataset.gitLane).toBe('0')
+    expect(headNode.dataset.gitColorLane).toBe('63')
+    expect(firstSideNode.dataset.gitLane).toBe('1')
+    expect(firstSideNode.dataset.gitColorLane).toBe('0')
+    expect(host.querySelector('[data-git-graph-path="edge:*:0"]')).not.toBeNull()
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    gitGraphNavigation.delete(root)
+    gitGraphJumpTargets.delete(root)
+    gitGraphJumpRefs.delete(root)
+    gitGraphFollowTargets.delete(root)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('keeps the selected Worktree commit located across both date orders of a paged history', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
@@ -2411,7 +2536,7 @@ it('copies only rendered graph labels and shows every reference for the selected
         expect(api.gitGraphDetail).toHaveBeenCalledWith(root, expect.any(String), commit.sha, true),
       ),
     )
-    expect(host.querySelector('p.mt-1.text-fg')).not.toBeNull()
+    expect(host.querySelector('p.mt-1.text-fg-emphasis')).not.toBeNull()
     const detailLabels = host.querySelector<HTMLElement>('[data-graph-labels]')!
     const referenceTags = [...detailLabels.querySelectorAll<HTMLElement>('[data-graph-label-kind]')]
     expect(referenceTags.map((label) => label.textContent)).toEqual(

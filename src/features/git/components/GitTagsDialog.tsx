@@ -292,6 +292,9 @@ export function GitTagsDialog({
             )
         },
         true,
+        true,
+        undefined,
+        { condition: 'ADD_TAG' },
       )
       if (ok) {
         changed()

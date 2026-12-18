@@ -50,7 +50,7 @@ requests that refresh; unchanged refs use one fallback so tag-only Fetch changes
 
 ## Shell resources
 
-- Official window/updater bridges load on demand. Updates register only when configured for releases; the automatic-check preference defaults on for configured releases and checks run at most once per startup/day, never on an interval.
+- Official window/updater bridges load on demand. Updates register only when configured for releases; the automatic-check preference defaults on. A check runs asynchronously on each enabled launch and when the global Settings page opens, with a five-minute in-memory cooldown for rapid re-entry and no interval or polling timer. Update state refreshes the footer and About page without rebuilding the active repository view or settings form.
 - Update checks have a 15-second deadline; explicit downloads override it with five minutes. Download
   feedback coalesces repeated values and throttles intermediate changes to 100 ms, preserving completion.
   Disposal releases the updater resource and ignores late feedback without introducing a polling timer.
