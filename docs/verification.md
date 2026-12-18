@@ -10,6 +10,23 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-18 Rebased graph branch verification and macOS Dev restart
+
+Rebased `delivery/gitgt-graph-polish` onto the fetched `origin/main` at `d4a70dac`. A final fetch
+before push confirmed that `origin/main` had not advanced. The complete sequential
+`rtk proxy corepack pnpm verify` passed: formatting, i18n (5 catalogs / 8 languages / 1,245 source
+entries), TypeScript, 114 frontend suites / 594 tests, script and runtime/workflow checks, Rust
+format/check/tests, and desktop and website builds and budgets. Desktop initial JS/CSS gzip measured
+40,404 / 40,960 bytes and total JS/CSS 495,086 / 524,288 bytes; website JS/CSS gzip measured
+45,356 / 49,152 bytes and screenshots 484,630 / 1,048,576 bytes.
+
+`rtk proxy corepack pnpm app:build:dev -- --bundles app` built the 9.08-MiB macOS Dev bundle.
+`codesign --verify --deep --strict --verbose=2` passed. Notarization was skipped because Apple
+signing credentials are not configured. GitGT Dev was launched from
+`src-tauri/target/development/release/bundle/macos/GitGT Dev.app` and its process was confirmed
+running; the installed production app remained open. Manual interaction acceptance is left to the
+user.
+
 ### 2026-12-18 v0.1.16 release preflight
 
 `rtk proxy corepack pnpm check:ai` passed: six project skills passed consistency checks. Knip first
