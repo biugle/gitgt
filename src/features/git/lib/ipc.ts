@@ -291,7 +291,7 @@ export type GitAction = {
 }
 export type GitActions = { revision: string; actions: GitAction[]; showOutput: boolean }
 export type GitActionEnvironmentVariable = { name: string; value: string }
-export type GitActionEnvironmentScope = {
+type GitActionEnvironmentScope = {
   revision: string
   variables: GitActionEnvironmentVariable[]
 }

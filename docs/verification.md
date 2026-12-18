@@ -10,6 +10,18 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-18 v0.1.16 release preflight
+
+`rtk proxy corepack pnpm check:ai` passed: six project skills passed consistency checks. Knip first
+reported four exported TypeScript aliases that had only internal callers; removing their unnecessary
+`export` modifiers preserved the IPC and transfer object shapes, and the repeated report was clean.
+`rtk proxy corepack pnpm verify` passed: formatting, i18n (eight languages / 1,229 source entries),
+TypeScript, 111 frontend test files / 538 tests, 47 script tests, runtime/workflow contracts, Rust
+format/check, and 240 Rust tests (234 passed, six environment-dependent tests ignored). Desktop initial
+JS/CSS gzip measured 40,416 / 40,960 bytes and total runtime 484,564 / 524,288 bytes; website JS/CSS
+gzip measured 45,071 / 49,152 bytes and screenshots 484,630 / 1,048,576 bytes. UI review was skipped
+at the user's request; target OS packaging and installation remain CI/OS checks.
+
 ### 2026-12-18 Actions and input-focus follow-up
 
 `rtk proxy pnpm verify` passed: formatting, i18n (eight languages / 1,229 source entries), TypeScript,

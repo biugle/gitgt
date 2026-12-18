@@ -29,8 +29,8 @@ export type PortableActions = {
   showOutput?: boolean
   advancedSettingsVersion?: number
 }
-export type PortableActionEnvironmentVariable = { name: string; value: string }
-export type PortableActionEnvironmentProject = {
+type PortableActionEnvironmentVariable = { name: string; value: string }
+type PortableActionEnvironmentProject = {
   projectKey: string
   variables: PortableActionEnvironmentVariable[]
 }
@@ -38,7 +38,7 @@ export type PortableActionEnvironments = {
   global: PortableActionEnvironmentVariable[]
   projects: PortableActionEnvironmentProject[]
 }
-export type PortableActionEnvironmentProjectRevision = { projectKey: string; revision: string }
+type PortableActionEnvironmentProjectRevision = { projectKey: string; revision: string }
 export type PortableActionEnvironmentRevisions = {
   globalRevision: string
   projects: PortableActionEnvironmentProjectRevision[]
