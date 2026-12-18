@@ -1,30 +1,30 @@
 {
-  "version": "0.1.15",
+  "version": "0.1.16",
   "local": false,
-  "date": "2026-12-17T10:12:33.901Z",
-  "notes": "- Actions now preserve a custom order, support per-action title colors, and include project and global environment variables. Project values override global values when scripts run.\n- Configuration import/export includes Actions scripts and environment values. Environment values can be restored across platforms; scripts remain limited to matching operating systems. Project settings are shared by linked worktrees and projects with the same directory name, including projects added after an import.\n- The output switch opens a compact live result dialog when enabled. External Actions menus run directly after confirmation, while running from the editor keeps it open. Every completed run also shows a short green success, red failure, or yellow stopped notice in the top message area, regardless of the output switch.\n- The result dialog remains open until explicitly closed after execution finishes. Its log can be copied with one click or selected and copied as text. The output switch is saved immediately and included in cross-platform configuration import/export.\n\n- feat: improve Git Actions workflow (578d928)\n",
+  "date": "2026-12-18T03:18:32.154Z",
+  "notes": "- Git Actions add event/project multi-select and semicolon-separated branch matching for `PUSH`, `PULL` and `FETCH` triggers; branch-name whitespace is trimmed on blur. Selections are bounded with actionable overflow feedback; manual prompts or serialized automatic runs and per-Action output overrides are supported. Enabled triggers expand advanced settings by default, and a help tip explains uniqueness and trigger scope. Manual prompt duration defaults to 10 seconds, accepts 1–99 seconds, and the field fits three digits. Actions and project environment settings are shared by a main project and its worktrees; renaming a project in GitGT changes only its label. The Actions dropdown appears only in the main workspace toolbar, including in history. Trigger prompts stay anchored to the Actions button and remain open on outside clicks until timeout or an explicit button, advanced settings scroll without compressing fields, and the output toggle no longer has a separate reset button. Branch context menus now offer Pull for local branches and Fetch for remote branches.\n- Repository project, branch and path labels use the theme foreground color, and the footer command-history icon uses the theme accent.\n- Actions show loading during every run and prevent duplicate execution from the toolbar or editor; scripts are stopped and reported as failed after 300 seconds. All input and textarea values use the primary theme foreground, and focusing populated text places the caret at the end while later clicks in the focused field keep their native placement.\n\n- chore(release): prepare v0.1.16 (d4a70da)\n- feat(git): add smart action triggers and input UX refinements (cd1b811)\n",
   "notesByLanguage": {
-    "en": "- Actions now preserve a custom order, support per-action title colors, and include project and global environment variables. Project values override global values when scripts run.\n- Configuration import/export includes Actions scripts and environment values. Environment values can be restored across platforms; scripts remain limited to matching operating systems. Project settings are shared by linked worktrees and projects with the same directory name, including projects added after an import.\n- The output switch opens a compact live result dialog when enabled. External Actions menus run directly after confirmation, while running from the editor keeps it open. Every completed run also shows a short green success, red failure, or yellow stopped notice in the top message area, regardless of the output switch.\n- The result dialog remains open until explicitly closed after execution finishes. Its log can be copied with one click or selected and copied as text. The output switch is saved immediately and included in cross-platform configuration import/export.\n\n- feat: improve Git Actions workflow (578d928)\n",
-    "zh": "- Actions 列表支持自定义排序和标题颜色，并新增项目级、全局环境变量；执行脚本时项目变量优先于全局变量。\n- 配置导入/导出包含 Actions 脚本与环境变量。环境变量可跨平台恢复，脚本仍按操作系统匹配导入。项目变量由主项目 worktree 和同名项目共享，导入时项目不存在也会保留。\n- 开启运行结果后，在独立小弹窗中实时显示输出。外部 Actions 下拉菜单确认后直接执行，编辑器内运行时保留编辑弹窗。每次执行结束都会在左上角消息区显示简短状态：成功绿色、失败红色、停止黄色，与运行结果开关无关。\n- 结果弹窗在任务结束后可明确关闭；日志支持一键复制和选中复制。运行结果开关即时保存，并随配置跨平台导入/导出。\n"
+    "en": "- Git Actions add event/project multi-select and semicolon-separated branch matching for `PUSH`, `PULL` and `FETCH` triggers; branch-name whitespace is trimmed on blur. Selections are bounded with actionable overflow feedback; manual prompts or serialized automatic runs and per-Action output overrides are supported. Enabled triggers expand advanced settings by default, and a help tip explains uniqueness and trigger scope. Manual prompt duration defaults to 10 seconds, accepts 1–99 seconds, and the field fits three digits. Actions and project environment settings are shared by a main project and its worktrees; renaming a project in GitGT changes only its label. The Actions dropdown appears only in the main workspace toolbar, including in history. Trigger prompts stay anchored to the Actions button and remain open on outside clicks until timeout or an explicit button, advanced settings scroll without compressing fields, and the output toggle no longer has a separate reset button. Branch context menus now offer Pull for local branches and Fetch for remote branches.\n- Repository project, branch and path labels use the theme foreground color, and the footer command-history icon uses the theme accent.\n- Actions show loading during every run and prevent duplicate execution from the toolbar or editor; scripts are stopped and reported as failed after 300 seconds. All input and textarea values use the primary theme foreground, and focusing populated text places the caret at the end while later clicks in the focused field keep their native placement.\n\n- chore(release): prepare v0.1.16 (d4a70da)\n- feat(git): add smart action triggers and input UX refinements (cd1b811)\n",
+    "zh": "- Git Actions 支持多选 `PUSH`、`PULL`、`FETCH` 事件和项目，并可用分号输入多个分支；离开输入框时自动去除每个分支项首尾空格。选择数量和组合数有明确上限与超限提示，支持手动确认或串行自动执行，并可为单个 Action 覆盖全局运行结果设置；相关设置随 Actions 导入/导出。启用触发器的 Action 默认展开高级配置，问号提示说明唯一性和触发范围。手动触发提示时长默认 10 秒，支持 1–99 秒，输入框可完整容纳三位数字。主项目和 worktree 共用 Actions 与项目环境变量；在 GitGT 内重命名项目只会改显示名。Actions 下拉入口统一保留在主功能区，历史页不再重复展示。触发提示锚定 Actions 按钮，点击其他区域不会关闭，只有超时或点击按钮才关闭；高级设置改为内容区滚动且控件尺寸固定；移除运行结果开关旁的独立恢复按钮。分支右键菜单按类型显示操作：本地分支提供 Pull，远端分支提供 Fetch。\n- 项目标题、当前分支和底栏路径名称使用主题前景色，底栏命令历史图标使用主题强调色。\n- Actions 运行期间，主功能区 Actions 按钮和编辑弹窗都显示 loading 并阻止重复运行；脚本超过 300 秒会自动终止并作为失败提示。所有输入框和 textarea 内容使用主题正文色；获得焦点时已有文本的光标默认移到末尾，保持焦点后的鼠标点击仍可按原生方式定位。\n"
   },
   "assets": [
     {
-      "name": "GitGT_0.1.15_universal.dmg",
+      "name": "GitGT_0.1.16_universal.dmg",
       "platform": "macos",
       "format": "DMG",
       "architecture": "Universal",
-      "size": 10867685,
-      "sha256": "5113b2fd162f501660bff3846b916d1563bee4fbcf3c212b6b240ed704c56f09",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.15/GitGT_0.1.15_universal.dmg"
+      "size": 10893563,
+      "sha256": "a291a8570e00b9503e14704defc1488d4b4a656c7ff288b94636d78684de4a8f",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.16/GitGT_0.1.16_universal.dmg"
     },
     {
-      "name": "GitGT_0.1.15_x64-setup.exe",
+      "name": "GitGT_0.1.16_x64-setup.exe",
       "platform": "windows",
       "format": "EXE",
       "architecture": "x64",
-      "size": 4517696,
-      "sha256": "28b8c45bbf8232ea237b83b047010b5ed514026a00ea6c442d862a302d098755",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.15/GitGT_0.1.15_x64-setup.exe"
+      "size": 4541353,
+      "sha256": "eb7ba7171b98aa57ee008cb6f02dcef8a6b583ac1d2ad050c381e7ea0108f788",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.16/GitGT_0.1.16_x64-setup.exe"
     }
   ],
   "repository": "biugle/gitgt"
