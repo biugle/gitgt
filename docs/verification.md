@@ -27,6 +27,63 @@ signing credentials are not configured. GitGT Dev was launched from
 running; the installed production app remained open. Manual interaction acceptance is left to the
 user.
 
+### 2026-12-18 SourceTree ordering and lane comparison follow-up
+
+Compared the same clean `/Users/bexhe/WorkSpace/ds-web` repository in SourceTree and GitGT Dev,
+read-only. With All Branches and remote branches visible, SourceTree's original `Ancestor Order`
+starts with `4c92aa5fda`, labelled `origin/uat`, on lane 0; the checked-out local `master` is on a
+separate lane. Temporarily switching SourceTree to `Date Order` produced the same first 20 commit
+SHAs as GitGT's existing `--date-order` query. The original `Ancestor Order` preference was restored
+after the comparison. Its first 20 SHAs match `git log --all --topo-order`; `Date Order` matches
+`git log --all --date-order`.
+
+At the visible `94278359` merge, both apps keep the first-parent uat path on lane 0 and route the
+master parent on the next lane. The comparison supports the adopted rules: the query's first real
+commit determines lane 0; refs label their commit rather than allocate lanes; each real parent edge
+is preserved; and inactive lanes are reused without changing another active path's relative order.
+This records observed UI behavior, not SourceTree's unpublished internal routing implementation.
+
+The focused `GitGraphView` and `gitGraphLayout` suites passed 59/59. Prettier, both TypeScript
+projects, and `git diff --check` passed. The optimized 9.08-MiB macOS Dev app rebuilt successfully;
+`codesign --verify --deep --strict` passed. Notarization was skipped because Apple signing credentials
+are not configured. Its frontend resource totals were 40,407 / 81,920 bytes initial JS/CSS gzip and
+495,419 / 524,288 bytes total JS/CSS. GitGT Dev is running from
+`src-tauri/target/development/release/bundle/macos/GitGT Dev.app` on the same `ds-web` checkout,
+with `origin/uat` commit `4c92aa5f` selected at the top of History. SourceTree is restored to
+`Ancestor Order`. The reference worktree is clean, so this run did not visually exercise a dirty
+working-tree marker; that route is covered by the focused layout/component regressions. No commit or
+push was made.
+
+### 2026-12-18 New history defaults and working-tree lane follow-up
+
+History with no saved sort preference now opens newest-first, including fresh projects and worktrees.
+A saved oldest-first choice remains in effect. Focused `GitGraphView` and `gitGraphLayout` suites
+passed 79/79, covering the default and saved-order cases along with the working-tree lane behavior.
+The complete `rtk proxy pnpm verify` gate passed: 114 frontend test files / 602 tests, 50 script tests,
+runtime/workflow checks, Rust checks and tests, plus desktop and website builds and budgets.
+
+The 9.08-MiB macOS Dev bundle was rebuilt with `rtk proxy corepack pnpm app:build:dev -- --bundles
+app`; `codesign --verify --deep --strict --verbose=2` passed. Notarization was skipped because Apple
+signing credentials are not configured. GitGT Dev was restarted from
+`src-tauri/target/development/release/bundle/macos/GitGT Dev.app` and confirmed running. The installed
+production app remained open. No commit or push was made; manual UI acceptance remains with the user.
+
+### 2026-12-18 Light-emphasis colors, Actions alignment and dropdown focus
+
+The shared light-emphasis tone is derived from the active theme's foreground and muted colors at
+74% / 26%; primary emphasis remains the foreground and the theme accent is unchanged. Actions project
+and branch controls now share an intrinsic-width localized label column, with the branch count inside
+its full-width input. Shared scrollable menu rows inset keyboard focus outlines. The repository menu
+already used an inset outline; enhanced select popups keep focus on the padded trigger and mark the
+active row, so no matching clipped border was found there.
+
+The focused `GitActionsDialog` and `ContextMenu` suites passed 9/9. Prettier and `git diff --check`
+passed. `rtk proxy corepack pnpm app:build:dev -- --bundles app` rebuilt the 9.08-MiB macOS Dev app;
+the `codesign --verify --deep --strict --verbose=2` check passed. Notarization was skipped because
+Apple signing credentials are not configured. GitGT Dev was restarted from
+`src-tauri/target/development/release/bundle/macos/GitGT Dev.app` and confirmed running; production
+GitGT remained running. No commit or push was made. Manual UI acceptance remains with the user.
+
 ### 2026-12-18 v0.1.16 release preflight
 
 `rtk proxy corepack pnpm check:ai` passed: six project skills passed consistency checks. Knip first
@@ -541,9 +598,9 @@ The first 1000 commit SHAs matched the GitGT All query with remote branches and 
 sequence differences). Passing those real commits and parent SHAs through the graph layout produced
 1001 rows including the leading `*`, kept the working marker and HEAD on lane 0, validated 1054 parent
 edges, and kept all 23,683 row-local path segments within one 28 CSS px row; 234 segments were real
-lane-change curves. The actual SourceTree view was visually inspected at the leading working-tree row
-and a dense merge viewport within this range. This was a complete row-order/topology check with visual
-viewport samples, not a pixel comparison of every row. The native
+lane-change curves. SourceTree was visually compared at a dense merge viewport; the working-row lane
+measurement is from GitGT's layout output, not an observed SourceTree dirty-view placement. This was a
+complete row-order/topology check with visual viewport samples, not a pixel comparison of every row. The native
 command-history regression verifies the configured shared 99-entry cap. Rebase UI regression covers
 the stacked current/base layout and full-name tooltip targets. Five large-history cases and OpenPGP
 acceptance remain outside the ordinary gate. The 0.1.5 acceptance

@@ -61,6 +61,7 @@ import {
   graphColumnWidthForLanes,
   layoutGitGraphWithState,
   shouldConnectWorkingTreeRoute,
+  shouldReserveWorkingTreeLane,
   type GraphLaneSlots,
   type GraphLayoutRow,
 } from '../lib/gitGraphLayout'
@@ -283,7 +284,7 @@ export function GitGraphView({
   const [measuredWidths, setMeasuredWidths] = useState<number[] | null>(null)
   const [branch, setBranch] = useState(saved?.branch ?? remembered.branch ?? ''),
     [suspended, setSuspended] = useState(false)
-  const [ascending, setAscending] = useState(saved?.ascending ?? remembered.ascending ?? true),
+  const [ascending, setAscending] = useState(saved?.ascending ?? remembered.ascending ?? false),
     [search, setSearch] = useState(saved?.search ?? '')
   const signature = JSON.stringify([
     root,
@@ -406,7 +407,7 @@ export function GitGraphView({
         branch: '',
         returnBranch: '',
         remote: false,
-        ascending: true,
+        ascending: false,
         search: '',
         selected: '',
         offset: 0,
@@ -504,6 +505,21 @@ export function GitGraphView({
   const displayedAscending = pages[0]?.layoutAscending ?? ascending
   const displayedSearching = pages[0]?.layoutFiltered ?? searching
   const renderWorking = hasWorking && !displayedSearching
+  const reserveBaselineForQueryRef = useRef(searching)
+  reserveBaselineForQueryRef.current = searching
+  const previousWorkingQuery = useRef({ hasWorking, searching })
+  useEffect(() => {
+    const previous = previousWorkingQuery.current
+    previousWorkingQuery.current = { hasWorking, searching }
+    if (
+      previous.hasWorking === hasWorking ||
+      previous.searching !== searching ||
+      searching ||
+      firstOffset === 0
+    )
+      return
+    setReload((revision) => revision + 1)
+  }, [hasWorking, searching, firstOffset])
   const knownClean = Boolean(status) && !hasWorking
   const layoutBoundaryPage = displayedAscending ? pages.at(-1) : pages[0]
   const layoutInitialLanes = layoutBoundaryPage?.layoutLanes
@@ -513,23 +529,28 @@ export function GitGraphView({
       ? Boolean(layoutBoundaryPage?.hasMore)
       : (layoutBoundaryPage?.offset ?? 0) > 0 && layoutInitialLanes === undefined)
   const layoutState = useMemo(() => {
-    const connectWorking = shouldConnectWorkingTreeRoute({
+    const workingRouteInput = {
       enabled: hasWorking,
       searching: displayedSearching,
       ascending: displayedAscending,
       firstPageOffset: firstOffset,
       head: info?.head,
       baseline,
-      firstPageCommits: pages[0]?.commits ?? [],
-    })
+      availableCommits: commits,
+    }
+    const connectWorking = shouldConnectWorkingTreeRoute(workingRouteInput)
+    const reserveWorkingLane = shouldReserveWorkingTreeLane(workingRouteInput)
     return layoutGitGraphWithState(
-      connectWorking ? [workingCommit, ...commits] : commits,
+      reserveWorkingLane ? [workingCommit, ...commits] : commits,
       displayedAscending,
       displayedSearching,
       layoutContinuation,
       layoutInitialLanes ?? [],
       baseline,
       layoutBoundaryPage?.layoutTruncated ?? false,
+      'rows',
+      displayedSearching,
+      connectWorking,
     )
   }, [
     commits,
@@ -540,6 +561,7 @@ export function GitGraphView({
     layoutBoundaryPage?.layoutTruncated,
     displayedSearching,
     hasWorking,
+    renderWorking,
     workingCommit,
     info?.baseline,
     info?.head,
@@ -565,18 +587,21 @@ export function GitGraphView({
     gitGraphJumpRefs.delete(root)
     gitGraphFollowTargets.delete(root)
   }, [root, selected, signature, layout, renderWorking, knownClean, info?.head])
+  const fallbackWorkingLane = 0
+  const fallbackWorkingColorLane =
+    layout.find((row) => row.lane === 0)?.colorLane ?? layoutState.lanes[0]?.colorLane ?? 0
   const workingRow = useMemo(
     () =>
       layout.find((row) => row.commit.sha === '*') ?? {
         commit: workingCommit,
-        lane: 0,
-        colorLane: 0,
+        lane: fallbackWorkingLane,
+        colorLane: fallbackWorkingColorLane,
         incoming: false,
         incomingEdges: [],
         edges: [],
         width: 1,
       },
-    [layout, workingCommit],
+    [fallbackWorkingColorLane, fallbackWorkingLane, layout, workingCommit],
   )
   const metadata =
     info && status?.isRepo
@@ -945,6 +970,7 @@ export function GitGraphView({
             baselineSha,
             false,
             'lanes',
+            reserveBaselineForQueryRef.current,
           )
           layoutPage = {
             ...layoutPage,
@@ -974,6 +1000,7 @@ export function GitGraphView({
             firstPage.baseline ?? info?.baseline ?? info?.head ?? '',
             firstPage.layoutTruncated ?? false,
             'lanes',
+            reserveBaselineForQueryRef.current,
           )
           layoutPage = {
             ...layoutPage,
@@ -2639,7 +2666,10 @@ export function GitGraphView({
                         {row.commit.author}{' '}
                         <span className="text-muted">&lt;{row.commit.email}&gt;</span>
                       </span>
-                      <span className="truncate px-2 text-muted" title={date(row.commit.time)}>
+                      <span
+                        className={`truncate px-2 ${gitCommitDay(row.commit.time) === 'today' ? 'text-fg-emphasis-light' : 'text-muted'}`}
+                        title={date(row.commit.time)}
+                      >
                         {shortDate(row.commit.time)}
                       </span>
                     </div>
@@ -2823,7 +2853,7 @@ export function GitGraphView({
                 <p className="mt-2 break-words">
                   {selectedDetail.author} &lt;{selectedDetail.email}&gt;
                 </p>
-                <p className="mt-1 text-muted">{date(selectedDetail.time)}</p>
+                <p className="mt-1 text-fg-emphasis">{date(selectedDetail.time)}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-1">
                   <span className="text-muted">{t('git.graph.parent')}:</span>
                   {selectedDetail.parents.map((sha) => (

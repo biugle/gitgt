@@ -1513,7 +1513,7 @@ export function GitWorkspace({
                         <Icon
                           name={collapsed ? 'folder' : 'folder-open'}
                           size={14}
-                          className="shrink-0 text-accent"
+                          className="shrink-0 text-fg-emphasis-light"
                         />
                         <span className="min-w-0 truncate">{row.label}</span>
                       </button>

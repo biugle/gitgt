@@ -184,14 +184,22 @@ editor Run control show a loading state and block another run. The native runner
 process tree after 300 seconds and reports the timeout as a failure.
 Per-action advanced settings start collapsed unless that Action has an enabled trigger. Keep the
 trigger controls in five compact rows: enable and uppercase event multiselect; project multiselect;
-local branch text input with semicolon-separated names (trim whitespace on blur); per-action output;
-then automatic/manual execution with prompt duration on the manual row. Size the fixed-width duration field for three digits
-and allow values from 1 to 99 seconds. Keep shared control heights and switch dimensions fixed across
-value changes, align selection counts to the right edge, and scroll the editor's content
-column instead of compressing its fields. Bound event and project selections, truncate picker summaries
-with the complete selection in the shared tooltip, show the branch count and an actionable warning when
-branch or combination limits are exceeded, and block save/run when the 64-KiB Actions document limit is
-reached. The prompt is a small nonmodal popover anchored to the Actions toolbar button, with a direction
+local branch text input with semicolon-separated names; per-action output; then automatic/manual
+execution with prompt duration on the manual row. Use concise one-line labels (`Conditions`, `Projects`,
+`Branches`) without a repeated `Trigger` prefix. Align project and branch controls after one shared
+intrinsic-width label column so translations do not leave a fixed blank gap; place the branch count
+inside the full-width branch input. Keep the question-mark help as the source of trigger explanations;
+do not repeat it as persistent field warnings. After one second without input, and on blur,
+Save or Run, trim whitespace around branch names and canonicalize separators to `; ` while preserving
+escaped literal semicolons. Keep the duration field 48px wide and allow values from 1 to 99 seconds.
+Keep shared control heights and switch dimensions fixed across value changes, align selection counts to
+the right edge, and scroll the editor's content column instead of compressing its fields. Bound event
+and project selections, truncate picker summaries with the complete selection in the shared tooltip,
+and retain the branch count. Validate on Save instead of disabling it or leaving warnings in the form;
+show one concise, ellipsized notice beside `Show run output`, expose its full text in a tooltip and clear
+it after three seconds. Report successful and failed saves in that same notice. Save and run still reject
+invalid configurations, and import rejects an Actions document over 64 KiB. The prompt is a small
+nonmodal popover anchored to the Actions toolbar button, with a direction
 arrow, explicit Run and Cancel actions, no backdrop or outside-click dismissal, and a timeout that begins
 when the prompt becomes visible. Clicking elsewhere leaves it open; only timeout, Run or Cancel removes
 it. Cancelled or timed-out prompts do not run their script. Keep multiple pending prompts ordered and
@@ -294,7 +302,10 @@ Dropdowns measure the trigger and their content rather than guessing an offset. 
 flip above when the lower space is insufficient, and retain an 8px viewport edge. Long menus scroll
 within the chosen space. Right-click menus use the pointer. Native/fallback dialog popups convert
 viewport coordinates to the actual fixed containing block; React menus remain in their owning modal
-for accessibility. Scroll/resize dismiss transient menus and disposal removes observers/listeners.
+for accessibility. Scrollable shared-menu options draw keyboard focus inside their row so the first and
+last options remain visible; repository menus already use an inset focus border, and enhanced selects
+keep focus on their padded trigger while marking the active option. Scroll/resize dismiss transient
+menus and disposal removes observers/listeners.
 
 The local sidebar stays compact without a bottom search input. Branch search and operations live in
 the shared shared branch dialog, opened from the status-bar branch name or all-branches row.
@@ -350,6 +361,11 @@ Submodules use nested frames, distinct from grouping and worktree glyphs. Diff r
 selection uses a faint overlay and retains red/green semantics. Split diff panes contain long lines
 independently. Drag ghosts retain a solid border; the vacated source slot uses a dashed placeholder.
 Footer memory text has slightly stronger foreground contrast, and Install update sits beside version.
+`--c-fg-emphasis` names the theme foreground; `--c-fg-emphasis-light` is shared across palettes and
+sits between that foreground and muted text, with a slightly softer mix than before. Reuse the light
+tone for the memory readout, grouped-sidebar folder icons and today's history timestamps. Other history
+dates remain muted, while the selected commit detail time uses the emphasis tone. The theme accent is
+independent and unchanged. The create-worktree menu action has one dedicated accent-colored icon.
 
 Global preference controls form one Switch group. Existing extended Git modes remain unchanged until
 that setting is edited. Conflict rows and resolution controls use a warm
@@ -470,17 +486,22 @@ Tab/group drops use the hovered target's left/right half to insert before/after 
 
 History toolbar places Locate current branch (Locate HEAD when detached) immediately after the search field. Explicit jumps/top use browser-native smooth scrolling, while system/application reduced motion and viewport restoration use instant movement. Select the destination immediately, retain virtual rows, avoid loading intermediate pages for animation, and suppress paging caused by programmatic scroll until scroll end or actual user scrolling. At the top of a noninitial page, load and prepend the preceding page while restoring the visible commit and pixel offset; the bounded page window drops only the far edge. Return-to-top reads page zero directly with current filters. Fresh Git status follows the current HEAD when its branch, SHA or upstream ahead/behind counts change, independent of the operation name. Complete branch/tag +N text is reserved before labels; if actual font/border widths still overflow, hide another trailing label rather than clip a counter.
 
-Follow SourceTree's graph placement while keeping GitGT's date ordering: reserve lane 0 for the current
-HEAD in All/Current scope, or for the selected branch tip in single-branch scope, then grow independent
-histories to the right. In the unsearched, newest-first initial view with HEAD present, keep the working-tree
-`*` row first on lane 0 and connect it to HEAD with a short muted start that follows the exact HEAD lane
-continuously through intermediate rows to the HEAD node; parent paths leaving HEAD resume their lane colors.
-The marker never consumes a commit lane. Preserve the same SHA-to-lane mapping when display order
-reverses. A bounded page restores saved lanes and shows a continuation marker when earlier graph context
-is missing. Each real parent path stays on its lane through intermediate rows and meets the shared
-ancestor only at its actual commit node. As lanes end, compact the surviving tracks left in their
-existing order and colors so width follows parallel histories. Branch and tag badges
-never create lanes. Use 22 CSS px lane origin, 11 CSS px spacing, 1.5 CSS px strokes, 3 CSS px ordinary-node
+Follow SourceTree's observed placement while keeping GitGT's existing `--date-order` history input. On an
+unfiltered, clean query, lane 0 starts at the first commit returned by the active query; in All Branches,
+that may be a remote tip even when checked-out HEAD is older or outside the page. A single-branch scope
+naturally starts at its selected tip. Treat an uncommitted working tree as a future synthetic display node:
+its `*` row stays first at lane 0, and the exact checked-out HEAD ancestry also uses lane 0 when that path
+belongs to the query. Other commit paths shift right while preserving their relative order and colors. If
+the exact HEAD path is not loaded or is outside the scope, keep `*` disconnected at lane 0; do not invent
+a commit or connection. The observed SourceTree `origin/uat` lane 0 is from a clean history view; this
+dirty-worktree rule is GitGT behavior, not an observed SourceTree dirty-view result. A partial result
+reserves its baseline only when the exact SHA appears. Parent paths leaving HEAD resume their lane colors.
+Preserve the same SHA-to-lane mapping when display order reverses. A bounded page restores saved lanes and
+shows a continuation marker when earlier graph context is missing. Each real parent path stays on its lane
+through intermediate rows and meets the shared ancestor only at its actual commit node. As lanes end,
+compact the surviving tracks left in their existing order and colors so width follows parallel histories.
+Branch and tag badges never create lanes. Use 22 CSS px lane origin, 11 CSS px spacing, 1.5 CSS px strokes,
+3 CSS px ordinary-node
 radius, 4 CSS px HEAD/working-node radius and the selected row height. Keep straight vertical runs and use
 one row-bounded path per real lane change. Keep isolated bends and vertical tangents at real nodes.
 When two or more tracks keep moving left together across adjacent rows, continue their motion
@@ -494,11 +515,11 @@ straight middle section; retain the ordinary curve when approach slopes differ, 
 occupies the corridor, or the adjacent row is missing.
 Split a diagonal at the row boundary without adding a bend or changing the logical lanes. Each
 bundle shares one vertical profile. When space is tight, allow local overlap while keeping every
-real node endpoint and lane color. Draw the muted working route first as an underlay. When a real
-path joins the tracked HEAD lane,
-carry that route's existing color over the remaining muted segments to HEAD; subsequent joins add overlays in
-stable graph order, so each covers earlier colors only on shared geometry. This paint-only layer must not alter
-SHA, parent edges, lane allocation or route colors. The twenty-color cycle starts with blue,
+real node endpoint and lane color. Draw the muted working route first as an underlay from the lane-0
+`*` marker to the exact HEAD path. When a real path joins that lane, carry its existing color over the
+remaining muted segments to HEAD; subsequent joins add overlays in stable graph order, so each covers
+earlier colors only on shared geometry. This paint-only layer must not alter SHA, parent edges, lane
+allocation or route colors. The twenty-color cycle starts with blue,
 purple, green, yellow and cyan. Adapt the colors to the active theme without changing their order.
 Tags stay neutral and ahead/behind retain semantic colors. The history graph's ahead/behind count
 badges keep their semantic fill without a visible border; other reference badges retain their current
@@ -508,9 +529,13 @@ The column remains independently resizable. Full graph, filter and reference beh
 [the standalone graph specification](docs/git-graph.md). Commit-detail refs use neutral tags, wrap without
 horizontal scrolling and have a copy button for all refs.
 
-Derive graph lanes from baseline and actual commit ancestry only. When several refs resolve to one commit,
-they share its node; one parent can still have multiple independent incoming lanes. Do not join at an
-unrelated stroke or invent commits for history outside the bounded result.
+In clean history, derive graph lanes from the first ordered commit and actual commit ancestry. With uncommitted
+changes, place the synthetic worktree marker at lane 0 and reserve lane 0 for its exact HEAD ancestry when
+the query can confirm it; keep other histories in their relative order to the right. If the HEAD path is
+outside the scope or cannot be confirmed, leave the marker disconnected at lane 0. The marker is not a
+commit and does not create a parent edge. When several refs resolve to one commit, they share its node; one
+parent can still have multiple independent incoming lanes. Do not join at an unrelated stroke or invent
+commits for history outside the bounded result.
 
 Branch row context menus share one set of single-branch actions, including Jump to; bulk deletion stays in the dedicated section/header action and never appears on an individual branch. A selected stash context menu contains only Apply and Delete for that entry; Apply previous and Clear all stay with list-level controls. Remote branch rename emphasizes the editable name with light danger-red text and a subtle red border, while local branch rename fields retain the standard input style. Command history keeps the newest 99 records first and expands only the newest row when opened. Each one-line row shows time, operation, shortened command and a distinct success/failure/cancel/abort/other badge; clicking the row toggles its detail, and the adjacent copy icon copies the full record. History, execution details and errors share the same record header and terminal-style output hierarchy.
 

@@ -1,7 +1,16 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { it, expect, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { ContextMenu } from './ContextMenu'
+
+it('keeps keyboard focus rings inside scrollable menu rows', () => {
+  const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
+  expect(styles).toMatch(
+    /\[data-context-menu\]\s+\[data-menu-index\]:focus-visible\s*\{\s*outline-offset:\s*-1px;\s*\}/,
+  )
+})
 
 it('uses pointer cursors on enabled rows and disabled cursors on every disabled row', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

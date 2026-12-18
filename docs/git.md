@@ -325,8 +325,8 @@ the list scrolls within its dialog rather than stretching the parent.
 Local branches carry ahead/behind counts from actual upstream tracking. The active visible/focused
 project refreshes branch tracking at its configured interval, at least every three minutes when status
 refresh is disabled; switching projects or branches refreshes immediately. With background fetch enabled, foreground activity and the active schedule fetch no more often than every 15 minutes so tracking counts can reflect server changes. This optional fetch is quiet: it does not mark the whole workspace busy or disable controls while waiting on the remote. Explicit toolbar Fetch keeps progress active through the required ref refresh, but skips a working-tree status read because Fetch does not change files; its history refresh starts only after fresh refs are available. Pull refreshes status and refs in parallel; the toolbar Pull dialog, graph quick action and sidebar branch action share the same post-Pull path. After success it explicitly locates the refreshed HEAD once both snapshots settle, including when status already changed during the operation or an older read was in flight. Forced status/reference reads drain a late-arriving refresh request before returning. The followed HEAD lands immediately below the sticky graph header without a smooth-scroll transition. History defaults to all refs,
-remotes and tags. A repository without a saved date order opens oldest-first and locates the active tip (current HEAD
-in All/Current scope); an existing per-repository order is preserved. Filter and independent staging/change list-tree choices persist as bounded per-repository
+remotes and tags. A project or worktree without a user-saved date order opens newest-first and locates the active tip (current HEAD
+in All/Current scope); a user-selected per-repository order is preserved. Filter and independent staging/change list-tree choices persist as bounded per-repository
 scalars; ordinary jumps widen scope only for an excluded reachable target, while checkout follows the actual new HEAD. Current local HEAD uses a solid accent badge without
 changing normal commit ordering. Badge order prioritizes current HEAD/branch, other local branches, remote HEAD, remote branches and then tags. Branch labels truncate in the middle beyond 25 characters;
 tags beyond 10. Short local branches stay whole. Commit subjects may shrink to 10% of the Description column, with a complete tooltip, so references can use the remaining width before tags enter +N.
@@ -391,18 +391,23 @@ accent, success, warning or danger); the editor list and the main Actions menu u
 selection is included in same-platform Actions export/import, with older files defaulting to the
 inherited text color.
 
-Action advanced settings start collapsed unless the Action has an enabled trigger. The focusable help
-tip beside the trigger label explains combination uniqueness and trigger scope. An enabled trigger
-matches successful explicit `PUSH`, `PULL` or `FETCH` operations by selected known project and local
-branch. Events and projects use multi-select controls; branches are entered manually as
-semicolon-separated names, with surrounding whitespace trimmed on blur (`\;` represents a literal
-semicolon). The event list has three choices;
-project and branch selections each allow up to 256 values, with at most 8,192 event/project/branch
-combinations per Action. The project picker disables additional unchecked options at its cap, keeps its
-summary on one line and exposes the complete selection in its tooltip. The branch field shows the
-selected count and a specific warning when the branch or combination cap is exceeded. An Actions
-document is limited to 65,536 UTF-8 bytes; save and run stay disabled with a size message when scripts
-or trigger settings exceed it, and import rejects oversized documents. Each enabled
+Action advanced settings start collapsed unless the Action has an enabled trigger. The question-mark
+help tip beside the trigger label explains combination uniqueness and trigger scope; duplicate
+field-level warnings are omitted. An enabled trigger matches successful explicit `PUSH`, `PULL` or
+`FETCH` operations by selected known project and local branch. Events and projects use multi-select
+controls; branches are entered manually as semicolon-separated names (`\;` represents a literal
+semicolon). The event list has three choices; project and branch selections each allow up to 256
+values, with at most 8,192 event/project/branch combinations per Action. The project picker disables
+additional unchecked options at its cap, keeps its summary on one line and exposes the complete
+selection in its tooltip. Branch labels are `Conditions`, `Projects` and `Branches` without the repeated
+`Trigger` prefix, and stay on one line. After one second without input, and on blur, Save or Run, the
+editor trims whitespace around each name and formats separators as `; `; the branch count remains
+visible. The 48px prompt-duration input accepts 1–99 seconds. An Actions document is limited to 65,536
+UTF-8 bytes; Save validates on click and reports one concise notice beside Show run output instead of
+showing persistent inline errors or disabling Save. The notice is ellipsized with its full text available
+in a tooltip, and clears after three seconds. Valid saves report success in the same place; failed saves
+also use it before reporting details through the existing error path. Run remains guarded by validation,
+and import rejects oversized documents. Each enabled
 project/event/branch combination can belong to only one Action, enforced by both the editor and native
 save/import validation. Scheduled background fetches and Git commands run inside an Action script do
 not dispatch triggers. Project matching uses the same case-folded main-worktree directory identity as
@@ -544,7 +549,7 @@ The visual hierarchy is current HEAD/branch, other local branches, remote HEAD, 
 local tags, then remote tags. Ahead and behind are both displayed with stronger current-branch contrast.
 History filters place the remote source before branch scope. One configured source is displayed as a
 noninteractive name; multiple sources default to All. The whole Date column header toggles the
-newest/oldest sort order; its right-click menu lists both choices and checks the active order. A repository without a saved date order defaults to oldest-first; an existing per-repository order is
+newest/oldest sort order; its right-click menu lists both choices and checks the active order. A project or worktree without a user-saved date order defaults to newest-first; a user-selected per-repository order is
 preserved. Graph density follows Show tags and uses a distinct icon for each of its
 three levels. When the filter bar narrows, the search field shrinks within its documented 120–280px
 range; controls retain readable minimum widths and the bar scrolls horizontally if they still do not
@@ -870,18 +875,26 @@ Menu publications include their root and are cleared only on view disposal, not 
 ## Graph rendering and complete commit labels
 
 The graph keeps the existing Git `--date-order` commit list; it does not change the history query to
-topological order. On an initial, unpaged newest-first result, lane 0 is reserved for the view baseline:
-the checked-out HEAD for All/Current scope, or the selected branch tip for single-branch scope. The
-baseline's first-parent history stays on lane 0 and independent side histories grow to the right, matching
-SourceTree's current graph placement. If no baseline is available, allocate from the first real parent path
-in the returned history. Oldest-first reverses displayed rows while keeping the same SHA-to-lane mapping.
+topological order. Sourcetree offers Date Order and Ancestor Order. In the local `ds-web` sample, the current
+Ancestor Order view matched `git log --all --topo-order` for the first 20 commits; Date Order matched
+`--date-order`. GitGT keeps its existing `--date-order` input and does not add a second sorter. On an
+unfiltered, clean initial, unpaged newest-first result, the first commit returned by Git starts in lane 0,
+even when that is a remote tip and checked-out HEAD appears later. A single-branch scope naturally starts
+at its tip. With uncommitted changes, the `*` row is a future synthetic display node at lane 0. When the
+query scope contains the checked-out HEAD path, reserve that real ancestry in lane 0 and shift independent
+histories right without changing their relative order or colors. If the scope or loaded data cannot confirm
+HEAD, keep `*` at lane 0 and disconnected. A partial search reserves the baseline only when its exact SHA
+appears in the result. Oldest-first reverses displayed rows while keeping the same SHA-to-lane mapping.
 
-The working-tree `*` row appears before commit rows, uses lane 0, and is a presentation marker rather than
-a Git commit or allocated history lane. On the connected newest-first first page, its muted connector runs
-directly to HEAD; it does not shift parallel histories or produce a long diagonal across them. Search,
-oldest-first order and off-page HEAD keep the existing disconnected working-row behavior. Branches and tags
-remain labels attached to commit SHAs and never add lanes. Multiple refs on one SHA share its node, and
-merge commits preserve their actual parent edges.
+The working-tree `*` row is a presentation marker, not a Git commit or parent edge. On a connected newest-first
+first page, its muted route leaves lane 0 and follows the exact HEAD ancestry through intermediate rows; the
+route ends at the loaded HEAD node or its first real parent edge, without a long diagonal across parallel
+histories. If no exact HEAD path is loaded, it remains disconnected and no history is fetched just to draw it.
+Oldest-first keeps the marker disconnected while preserving commit SHA-to-lane mapping; search hides the
+marker. SourceTree's observed `origin/uat` lane 0 comes from a clean history view; the future-node rule is
+GitGT behavior and is not a SourceTree dirty-view observation. Branches and tags remain labels attached to
+commit SHAs and never add lanes. Multiple refs on one SHA share its node, and merge commits preserve their
+actual parent edges.
 
 The first parent starts on the node's lane. For every additional parent, the layout reuses the leftmost active
 lane already tracking that exact parent SHA and keeps its color. Only an unmatched SHA takes the leftmost free

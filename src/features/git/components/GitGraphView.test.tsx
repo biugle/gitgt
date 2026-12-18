@@ -2109,11 +2109,12 @@ it('uses a located page lane seed instead of restarting its graph at lane zero',
   const branchTip = 'a'.repeat(40)
   const target = 'b'.repeat(40)
   const parent = 'c'.repeat(40)
+  const firstParent = 'd'.repeat(40)
   const initial: GitGraphPage = {
     commits: [
       {
         sha: head,
-        parents: [],
+        parents: [firstParent],
         subject: 'head',
         author: 'Demo',
         email: 'demo@example.invalid',
@@ -2128,7 +2129,7 @@ it('uses a located page lane seed instead of restarting its graph at lane zero',
     offset: 0,
     hasMore: true,
     branches: ['main'],
-    total: 1500,
+    total: 3,
   }
   const middle: GitGraphPage = {
     ...initial,
@@ -2142,9 +2143,12 @@ it('uses a located page lane seed instead of restarting its graph at lane zero',
         time: 500,
       },
     ],
-    layoutSeed: [{ sha: branchTip, parents: [target] }],
-    offset: 1000,
-    hasMore: true,
+    layoutSeed: [
+      { sha: head, parents: [firstParent] },
+      { sha: branchTip, parents: [target] },
+    ],
+    offset: 2,
+    hasMore: false,
   }
   gitGraphNavigation.set(root, {
     scope: 'all',
@@ -2324,13 +2328,14 @@ it('copies only rendered graph labels and shows every reference for the selected
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
   const root = '/graph-label-copy'
+  const commitTime = Math.floor(Date.now() / 1000)
   const commit = {
     sha: 'a'.repeat(40),
     parents: [],
     subject: 'labeled commit',
     author: 'Author',
     email: 'author@example.invalid',
-    time: 1000,
+    time: commitTime,
   }
   const page: GitGraphPage = {
     commits: [commit],
@@ -2386,6 +2391,7 @@ it('copies only rendered graph labels and shows every reference for the selected
     const row = [...host.querySelectorAll<HTMLElement>('[role="row"]')].find((item) =>
       item.textContent?.includes(commit.subject),
     )!
+    expect(row.lastElementChild?.classList.contains('text-fg-emphasis-light')).toBe(true)
     expect(row.querySelector('[data-git-graph-cell]')).not.toBeNull()
     const graphNode = [...host.querySelectorAll<SVGCircleElement>('circle[data-git-sha]')].find(
       (node) => node.dataset.gitSha === commit.sha,
@@ -2405,6 +2411,7 @@ it('copies only rendered graph labels and shows every reference for the selected
         expect(api.gitGraphDetail).toHaveBeenCalledWith(root, expect.any(String), commit.sha, true),
       ),
     )
+    expect(host.querySelector('p.mt-1.text-fg')).not.toBeNull()
     const detailLabels = host.querySelector<HTMLElement>('[data-graph-labels]')!
     const referenceTags = [...detailLabels.querySelectorAll<HTMLElement>('[data-graph-label-kind]')]
     expect(referenceTags.map((label) => label.textContent)).toEqual(
@@ -2659,121 +2666,127 @@ it('locates resident commits during a pending page read and restores a deep tab 
 })
 
 it.each([
-  { order: 'oldest', ascending: true },
-  { order: 'newest', ascending: false },
-])('opens a fresh $order-first history at the current HEAD', async ({ ascending }) => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  )
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(28)
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
-  const root = `/fresh-${ascending ? 'oldest' : 'newest'}-first-head`
-  const newestFirst = Array.from({ length: 6 }, (_, index) => ({
-    sha: String(index + 1).padStart(40, '0'),
-    parents: index < 5 ? [String(index + 2).padStart(40, '0')] : [],
-    subject: index === 0 ? 'current HEAD' : `older-${index}`,
-    author: 'Author',
-    email: 'author@example.invalid',
-    time: 1000 - index,
-  }))
-  const base: GitGraphPage = {
-    commits: [],
-    refs: [],
-    head: newestFirst[0].sha,
-    branch: 'main',
-    baseline: newestFirst[0].sha,
-    snapshot: `${ascending ? 'oldest' : 'newest'}-first-open`,
-    offset: 0,
-    hasMore: true,
-    branches: ['main'],
-    total: newestFirst.length,
-  }
-  const oldestPage = { ...base, commits: newestFirst.slice(3).reverse() }
-  const newestPage = { ...base, commits: newestFirst.slice(0, 3) }
-  const headPage = {
-    ...base,
-    commits: newestFirst.slice(0, 3).reverse(),
-    offset: 3,
-    hasMore: false,
-  }
-  gitGraphNavigation.delete(root)
-  const previousView = useSettings.getState().gitRepositoryViews[root]
-  const viewsWithoutSavedOrder = { ...useSettings.getState().gitRepositoryViews }
-  viewsWithoutSavedOrder[root] = { ...previousView, ...(ascending ? {} : { ascending: false }) }
-  if (ascending) delete viewsWithoutSavedOrder[root].ascending
-  useSettings.setState({ gitRepositoryViews: viewsWithoutSavedOrder })
-  useWorkspace.setState({
-    roots: [{ id: root, name: 'Oldest first', isGitRepo: true }],
-    activeRootId: root,
-  })
-  useGit.setState({ busy: null, statuses: {}, identities: {} })
-  useSettings.setState({ graphDensity: 'default' })
-  const firstPage = ascending ? oldestPage : newestPage
-  const loadPage = vi.spyOn(api, 'gitGraphPage').mockResolvedValue(firstPage)
-  const locate = vi.spyOn(api, 'gitGraphLocate').mockResolvedValue(headPage)
-  vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => {
-    const commit = newestFirst.find((item) => item.sha === sha) ?? newestFirst[0]
-    return { ...commit, body: '', authorTime: commit.time, labels: [], labelsTruncated: false }
-  })
-  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
-  vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
-  const host = document.createElement('div')
-  document.body.append(host)
-  const renderer = createRoot(host)
-  try {
-    await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
-    await act(async () =>
-      vi.waitFor(() =>
-        expect(loadPage).toHaveBeenCalledWith(
+  { context: 'new project', ascending: false, savedAscending: undefined },
+  { context: 'new worktree', ascending: false, savedAscending: undefined },
+  { context: 'user-saved oldest-first view', ascending: true, savedAscending: true },
+])(
+  'opens a $context history at the current HEAD',
+  async ({ context, ascending, savedAscending }) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    )
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(28)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+    const root = `/fresh-${context.replaceAll(' ', '-')}-history`
+    const newestFirst = Array.from({ length: 6 }, (_, index) => ({
+      sha: String(index + 1).padStart(40, '0'),
+      parents: index < 5 ? [String(index + 2).padStart(40, '0')] : [],
+      subject: index === 0 ? 'current HEAD' : `older-${index}`,
+      author: 'Author',
+      email: 'author@example.invalid',
+      time: 1000 - index,
+    }))
+    const base: GitGraphPage = {
+      commits: [],
+      refs: [],
+      head: newestFirst[0].sha,
+      branch: 'main',
+      baseline: newestFirst[0].sha,
+      snapshot: `${ascending ? 'oldest' : 'newest'}-first-open`,
+      offset: 0,
+      hasMore: true,
+      branches: ['main'],
+      total: newestFirst.length,
+    }
+    const oldestPage = { ...base, commits: newestFirst.slice(3).reverse() }
+    const newestPage = { ...base, commits: newestFirst.slice(0, 3) }
+    const headPage = {
+      ...base,
+      commits: newestFirst.slice(0, 3).reverse(),
+      offset: 3,
+      hasMore: false,
+    }
+    gitGraphNavigation.delete(root)
+    const previousView = useSettings.getState().gitRepositoryViews[root]
+    const viewsWithRequestedOrder = { ...useSettings.getState().gitRepositoryViews }
+    const repositoryView = { ...previousView }
+    if (savedAscending === undefined) delete repositoryView.ascending
+    else repositoryView.ascending = savedAscending
+    viewsWithRequestedOrder[root] = repositoryView
+    useSettings.setState({ gitRepositoryViews: viewsWithRequestedOrder })
+    useWorkspace.setState({
+      roots: [{ id: root, name: context, isGitRepo: true }],
+      activeRootId: root,
+    })
+    useGit.setState({ busy: null, statuses: {}, identities: {} })
+    useSettings.setState({ graphDensity: 'default' })
+    const firstPage = ascending ? oldestPage : newestPage
+    const loadPage = vi.spyOn(api, 'gitGraphPage').mockResolvedValue(firstPage)
+    const locate = vi.spyOn(api, 'gitGraphLocate').mockResolvedValue(headPage)
+    vi.spyOn(api, 'gitGraphDetail').mockImplementation(async (_root, _id, sha) => {
+      const commit = newestFirst.find((item) => item.sha === sha) ?? newestFirst[0]
+      return { ...commit, body: '', authorTime: commit.time, labels: [], labelsTruncated: false }
+    })
+    vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+    vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const renderer = createRoot(host)
+    try {
+      await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(loadPage).toHaveBeenCalledWith(
+            root,
+            expect.any(String),
+            expect.objectContaining({ ascending, offset: 0 }),
+          ),
+        ),
+      )
+      if (ascending) {
+        expect(locate).toHaveBeenCalledWith(
           root,
           expect.any(String),
-          expect.objectContaining({ ascending, offset: 0 }),
-        ),
-      ),
-    )
-    if (ascending) {
-      expect(locate).toHaveBeenCalledWith(
-        root,
-        expect.any(String),
-        expect.objectContaining({ ascending: true, offset: 0 }),
-        newestFirst[0].sha,
-      )
-    } else {
-      expect(locate).not.toHaveBeenCalled()
-    }
-    const selected = await vi.waitFor(() => {
-      const row = host.querySelector<HTMLElement>('[role="row"][aria-selected="true"]')
-      expect(row?.textContent).toContain('current HEAD')
-      return row!
-    })
-    const table = selected.closest<HTMLElement>('.overflow-auto')!
-    expect(table.scrollTop).toBe(ascending ? 2 * 28 : 0)
-  } finally {
-    await act(async () => renderer.unmount())
-    host.remove()
-    gitGraphNavigation.delete(root)
-    if (previousView) {
-      useSettings.setState({
-        gitRepositoryViews: {
-          ...useSettings.getState().gitRepositoryViews,
-          [root]: previousView,
-        },
+          expect.objectContaining({ ascending: true, offset: 0 }),
+          newestFirst[0].sha,
+        )
+      } else {
+        expect(locate).not.toHaveBeenCalled()
+      }
+      const selected = await vi.waitFor(() => {
+        const row = host.querySelector<HTMLElement>('[role="row"][aria-selected="true"]')
+        expect(row?.textContent).toContain('current HEAD')
+        return row!
       })
-    } else {
-      const views = { ...useSettings.getState().gitRepositoryViews }
-      delete views[root]
-      useSettings.setState({ gitRepositoryViews: views })
+      const table = selected.closest<HTMLElement>('.overflow-auto')!
+      expect(table.scrollTop).toBe(ascending ? 2 * 28 : 0)
+    } finally {
+      await act(async () => renderer.unmount())
+      host.remove()
+      gitGraphNavigation.delete(root)
+      if (previousView) {
+        useSettings.setState({
+          gitRepositoryViews: {
+            ...useSettings.getState().gitRepositoryViews,
+            [root]: previousView,
+          },
+        })
+      } else {
+        const views = { ...useSettings.getState().gitRepositoryViews }
+        delete views[root]
+        useSettings.setState({ gitRepositoryViews: views })
+      }
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
     }
-    vi.restoreAllMocks()
-    vi.unstubAllGlobals()
-  }
-})
+  },
+)
 
 it.each([false, true])(
   'follows a moved HEAD through an excluding branch/search filter in %s-first order',

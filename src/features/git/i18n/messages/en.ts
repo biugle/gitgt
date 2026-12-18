@@ -603,9 +603,9 @@ export const en: Record<string, string> = {
   'git.actions.trigger.helpTitle': 'Trigger rules',
   'git.actions.trigger.help':
     'Each project, condition and branch combination can belong to only one Action. Multi-select expands into combinations; any overlap blocks saving and running. Only successful PUSH, PULL and FETCH operations on matching local branches trigger Actions; scheduled fetches and Git commands inside Action scripts do not. Automatic runs wait for Git to become idle. With automatic run off, a confirmation prompt appears. Projects and worktrees share trigger settings.',
-  'git.actions.trigger.conditions': 'Trigger conditions',
-  'git.actions.trigger.projects': 'Trigger projects',
-  'git.actions.trigger.branches': 'Trigger branches',
+  'git.actions.trigger.conditions': 'Conditions',
+  'git.actions.trigger.projects': 'Projects',
+  'git.actions.trigger.branches': 'Branches',
   'git.actions.trigger.branchPlaceholder': 'Separate branches with ;',
   'git.actions.trigger.promptSeconds': 'Prompt duration',
   'git.actions.trigger.seconds': 'sec',
@@ -641,6 +641,13 @@ export const en: Record<string, string> = {
   'git.actions.trigger.resultQueueFull':
     'The result dialog queue is full. This action will still run, but its dialog was not queued.',
   'git.actions.edit': 'Edit actions',
+  'git.actions.notice.required': 'Enter a name and command',
+  'git.actions.notice.textLimit': 'Name or command is too long',
+  'git.actions.notice.trigger': 'Complete the trigger settings',
+  'git.actions.notice.conflict': 'Trigger conflicts with another Action',
+  'git.actions.notice.tooLarge': 'Configuration exceeds 64 KiB',
+  'git.actions.notice.saved': 'Saved',
+  'git.actions.notice.failed': 'Save failed',
   'git.actions.saveBlocked':
     "Cannot save: check each Action's name, script, and trigger settings. Enabled triggers need a condition, project, and branch, and their combinations must not overlap another Action.",
   'git.actions.name': 'Name',

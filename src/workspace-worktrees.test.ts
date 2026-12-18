@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Worktrees } from './workspace-worktrees'
 import { nativeCall } from './lib/api'
+import type { Icon } from './lib/icons'
 import { emptyWorkspace, forgetRepository } from './lib/workspace'
 import { repositoryText } from './repository-copy'
 import { enhanceSelects } from './shared/select-control'
@@ -21,6 +22,7 @@ async function setup(currentBranch: string | null = 'main', includeWorktree = fa
     items: {
       label: string
       action: () => void
+      icon?: Icon
       onContext?: () => void
       disabled?: boolean
     }[]
@@ -85,6 +87,7 @@ async function setup(currentBranch: string | null = 'main', includeWorktree = fa
       items: {
         label: string
         action: () => void
+        icon?: Icon
         onContext?: () => void
         disabled?: boolean
       }[],
@@ -113,6 +116,10 @@ async function setup(currentBranch: string | null = 'main', includeWorktree = fa
     forget,
   }
 }
+it('marks create-worktree with its dedicated accent menu icon', async () => {
+  const { menus } = await setup()
+  expect(menus[0].items[0]).toMatchObject({ label: 'Create worktree', icon: 'worktreeCreate' })
+})
 it('uses a short millisecond timestamp for the default worktree, branch, and folder names', async () => {
   const { form } = await setup()
   const name = form.elements.namedItem('name') as HTMLInputElement

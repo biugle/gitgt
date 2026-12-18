@@ -69,3 +69,35 @@ it('updates an open action in place when its owner becomes ready and disposes th
   expect(button.disabled).toBe(true)
   dialog!.remove()
 })
+
+it('renders leading menu icons as hidden decorative accent glyphs', () => {
+  let dialog: HTMLDialogElement | undefined
+  let dismiss = () => {}
+  renderMenu(
+    {
+      current: () => dialog,
+      mount: () => undefined,
+      parent: () => false,
+      register: (node, cleanup) => {
+        dialog = node
+        dismiss = cleanup
+      },
+      close: () => {},
+      pop: () => {},
+      nested: () => {},
+    },
+    'Worktree',
+    [{ label: 'Create worktree', action: () => {}, icon: 'worktreeCreate' }],
+    { x: 20, y: 20 },
+    undefined,
+    null,
+  )
+
+  const button = dialog!.querySelector<HTMLButtonElement>('[data-menu]')!
+  const glyph = button.querySelector<HTMLElement>('.repository-menu-icon')!
+  expect(button.classList.contains('menu-icon-row')).toBe(true)
+  expect(glyph.innerHTML).toContain('<svg')
+  expect(glyph.getAttribute('aria-hidden')).toBe('true')
+  dismiss()
+  dialog!.remove()
+})

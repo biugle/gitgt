@@ -7,6 +7,8 @@ const paths = {
     '<path d="M7 7v10M17 7v2a7 7 0 0 1-7 7H7"/><circle cx="7" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="5" r="2"/>',
   worktree:
     '<path stroke-dasharray="2 2" d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  worktreeCreate:
+    '<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v3M3 7v11a2 2 0 0 0 2 2h5"/><path d="M8 11h3a3 3 0 0 1 3 3v1"/><circle cx="17" cy="18" r="3"/><path d="M17 16.5v3m-1.5-1.5h3"/>',
   folder:
     '<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

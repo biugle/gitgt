@@ -602,9 +602,9 @@ export const ja: Record<string, string> = {
   'git.actions.trigger.helpTitle': 'トリガールール',
   'git.actions.trigger.help':
     'プロジェクト・条件・ブランチの組み合わせは、1つの Action にのみ設定できます。複数選択は組み合わせとして扱われ、重複が1つでもあると保存・実行できません。対象のローカルブランチで成功した PUSH・PULL・FETCH のみがトリガーになります。定期 Fetch と Action スクリプト内の Git コマンドは対象外です。自動実行は Git がアイドルになるまで待機し、オフの場合は確認を表示します。プロジェクトと worktree は設定を共有します。',
-  'git.actions.trigger.conditions': 'トリガー条件',
-  'git.actions.trigger.projects': '対象プロジェクト',
-  'git.actions.trigger.branches': '対象ブランチ',
+  'git.actions.trigger.conditions': '条件',
+  'git.actions.trigger.projects': 'プロジェクト',
+  'git.actions.trigger.branches': 'ブランチ',
   'git.actions.trigger.branchPlaceholder': '複数のブランチは ; で区切る',
   'git.actions.trigger.promptSeconds': '通知時間',
   'git.actions.trigger.seconds': '秒',
@@ -643,6 +643,13 @@ export const ja: Record<string, string> = {
   'git.actions.trigger.resultQueueFull':
     '実行結果キューがいっぱいです。アクションは実行されますが、結果ウィンドウは追加されませんでした。',
   'git.actions.edit': 'Actions を編集',
+  'git.actions.notice.required': '名前とコマンドを入力',
+  'git.actions.notice.textLimit': '名前またはコマンドが長すぎます',
+  'git.actions.notice.trigger': 'トリガー設定を完了してください',
+  'git.actions.notice.conflict': '別の Action とトリガーが競合しています',
+  'git.actions.notice.tooLarge': '設定が 64 KiB を超えています',
+  'git.actions.notice.saved': '保存しました',
+  'git.actions.notice.failed': '保存に失敗しました',
   'git.actions.saveBlocked':
     '保存できません。各 Action の名前、スクリプト、トリガー設定を確認してください。有効なトリガーには条件・プロジェクト・ブランチが必要で、組み合わせを他の Action と重複させることはできません。',
   'git.actions.name': '名前',

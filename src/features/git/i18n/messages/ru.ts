@@ -610,9 +610,9 @@ export const ru: Record<string, string> = {
   'git.actions.trigger.helpTitle': 'Правила триггера',
   'git.actions.trigger.help':
     'Каждая комбинация проекта, условия и ветки может принадлежать только одному Action. Множественный выбор образует комбинации; любое совпадение блокирует сохранение и запуск. Триггер срабатывает только после успешных PUSH, PULL и FETCH для подходящей локальной ветки. Плановый Fetch и команды Git внутри скриптов Action не запускают триггер. Автозапуск ждёт, пока Git станет неактивным; при его отключении появляется запрос подтверждения. Проекты и worktree используют общие настройки.',
-  'git.actions.trigger.conditions': 'Условия триггера',
-  'git.actions.trigger.projects': 'Проекты триггера',
-  'git.actions.trigger.branches': 'Ветки триггера',
+  'git.actions.trigger.conditions': 'Условия',
+  'git.actions.trigger.projects': 'Проекты',
+  'git.actions.trigger.branches': 'Ветки',
   'git.actions.trigger.branchPlaceholder': 'Разделяйте ветки символом ;',
   'git.actions.trigger.promptSeconds': 'Время уведомления',
   'git.actions.trigger.seconds': 'с',
@@ -649,6 +649,13 @@ export const ru: Record<string, string> = {
   'git.actions.trigger.resultQueueFull':
     'Очередь окон результатов заполнена. Действие будет выполнено, но его окно не поставлено в очередь.',
   'git.actions.edit': 'Изменить действия',
+  'git.actions.notice.required': 'Укажите название и команду',
+  'git.actions.notice.textLimit': 'Название или команда слишком длинные',
+  'git.actions.notice.trigger': 'Заполните настройки триггера',
+  'git.actions.notice.conflict': 'Триггер конфликтует с другим Action',
+  'git.actions.notice.tooLarge': 'Конфигурация превышает 64 КиБ',
+  'git.actions.notice.saved': 'Сохранено',
+  'git.actions.notice.failed': 'Ошибка сохранения',
   'git.actions.saveBlocked':
     'Не удалось сохранить: проверьте название, скрипт и триггер каждого Action. Для включённого триггера нужны условие, проект и ветка; комбинации не должны пересекаться с другими Action.',
   'git.actions.name': 'Название',

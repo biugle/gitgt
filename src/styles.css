@@ -34,6 +34,8 @@
   --c-border: #e5e5e5;
   --c-fg: #242424;
   --c-muted: #666666;
+  --c-fg-emphasis: var(--c-fg);
+  --c-fg-emphasis-light: color-mix(in srgb, var(--c-fg) 74%, var(--c-muted) 26%);
   --c-accent: #0a726e;
   --c-accent-fg: #ffffff;
   --c-hover: #f2f2f2;
@@ -224,6 +226,9 @@
   :focus-visible {
     outline: 2px solid color-mix(in srgb, var(--c-accent) 70%, transparent);
     outline-offset: 1px;
+  }
+  [data-context-menu] [data-menu-index]:focus-visible {
+    outline-offset: -1px;
   }
   h1:focus,
   main:focus {
@@ -696,6 +701,15 @@
 @layer components {
   [role='treeitem'] {
     cursor: pointer;
+  }
+}
+
+@layer utilities {
+  .text-fg-emphasis {
+    color: var(--c-fg-emphasis);
+  }
+  .text-fg-emphasis-light {
+    color: var(--c-fg-emphasis-light);
   }
 }
 

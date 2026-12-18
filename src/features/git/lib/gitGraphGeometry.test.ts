@@ -301,7 +301,7 @@ it('never serializes invalid coordinates and keeps zero-height transfers straigh
   ).toBe(true)
 })
 
-it('keeps a dirty marker without drawing to an omitted HEAD beyond the last lane', () => {
+it('keeps dirty HEAD at lane zero and truncates excess side-parent paths', () => {
   for (const count of [GRAPH_MAX_LANES - 1, GRAPH_MAX_LANES, GRAPH_MAX_LANES + 1]) {
     const branches = Array.from({ length: count }, (_, i) => 'b' + i)
     const history = [
@@ -314,15 +314,24 @@ it('keeps a dirty marker without drawing to an omitted HEAD beyond the last lane
     const overflow = count >= GRAPH_MAX_LANES
     expect(rows[0].commit.sha).toBe('*')
     expect(truncated).toBe(overflow)
-    expect(Boolean(rows.at(-1)?.nodeOmitted)).toBe(overflow)
+    expect(rows.find((row) => row.commit.sha === '*')?.lane).toBe(0)
+    expect(rows.find((row) => row.commit.sha === 'head')).toMatchObject({ lane: 0 })
+    expect(rows.find((row) => row.commit.sha === 'head')?.nodeOmitted).toBeUndefined()
+    expect(rows.find((row) => row.commit.sha === 'tip')?.lane).toBe(1)
     for (const height of [22, 28, 36]) {
       const paths = graphRowPathsByRow(rows, false, height)
-      if (overflow) {
-        expect(paths[0]).toHaveLength(0)
-        expect(paths.at(-1)).toHaveLength(GRAPH_MAX_LANES)
-      } else {
-        expect(paths[0][0]).toMatchObject({ working: true, endLane: GRAPH_MAX_LANES - 1 })
-      }
+      expect(paths[0][0]).toMatchObject({
+        id: 'edge:*:0',
+        working: true,
+        startLane: 0,
+        endLane: 0,
+        toSha: 'head',
+      })
+      expect(
+        paths
+          .flat()
+          .every((path) => path.startLane < GRAPH_MAX_LANES && path.endLane < GRAPH_MAX_LANES),
+      ).toBe(true)
     }
   }
 })

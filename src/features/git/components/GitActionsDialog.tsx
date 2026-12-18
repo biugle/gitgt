@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   api,
   type GitAction,
@@ -18,7 +18,6 @@ import {
   findGitActionTriggerConflicts,
   formatGitActionTriggerBranches,
   gitActionProjectKey,
-  gitActionTriggerIssue,
   gitActionTriggerSelectionCounts,
   isValidGitActionTrigger,
   parseGitActionTriggerBranches,
@@ -31,6 +30,56 @@ import { settingsInput, settingsButton, settingsPicker, Toggle } from './Setting
 import { MultiPicker, type MultiPickerOption } from './MultiPicker'
 import { blockEscapeDismissal } from './dialogBackdrop'
 import { GitActionEnvironmentDialog } from './GitActionEnvironmentDialog'
+
+type GitActionSaveNotice = {
+  id: number
+  message: string
+  kind: 'success' | 'warning' | 'error'
+}
+
+function emptyGitActionTrigger(): GitActionTriggerConfig {
+  return {
+    enabled: false,
+    conditions: [defaultGitActionTriggerCondition],
+    projects: [],
+    branches: [],
+    promptTimeoutSeconds: 10,
+    autoRun: false,
+  }
+}
+
+function applyGitActionBranchDrafts(
+  actions: readonly GitAction[],
+  drafts: Record<string, string>,
+): GitAction[] {
+  return actions.map((action) => {
+    const draft = drafts[action.id]
+    if (draft === undefined) return action
+    const trigger = action.trigger ?? emptyGitActionTrigger()
+    return {
+      ...action,
+      trigger: { ...trigger, branches: parseGitActionTriggerBranches(draft) },
+    }
+  })
+}
+
+function validateGitActionEditor(actions: readonly GitAction[], showOutput: boolean) {
+  const triggerConflicts = findGitActionTriggerConflicts(actions)
+  const configBytes = gitActionConfigByteLength(actions, showOutput)
+  const tooLarge = configBytes > defaults.limits.configBytes
+  const valid =
+    actions.every(
+      (action) =>
+        action.name.trim() &&
+        action.command.trim() &&
+        new TextEncoder().encode(action.name).length <= defaults.limits.nameBytes &&
+        new TextEncoder().encode(action.command).length <= defaults.limits.commandBytes &&
+        (!action.trigger || isValidGitActionTrigger(action.trigger)),
+    ) &&
+    triggerConflicts.size === 0 &&
+    !tooLarge
+  return { triggerConflicts, configBytes, tooLarge, valid }
+}
 
 export function GitActionsDialog({
   root,
@@ -65,33 +114,120 @@ export function GitActionsDialog({
     [saving, setSaving] = useState(false),
     [environmentDialog, setEnvironmentDialog] = useState(false),
     [advancedOpen, setAdvancedOpen] = useState(initiallyExpanded)
-  const triggerConflicts = findGitActionTriggerConflicts(actions)
-  const actionsChanged = JSON.stringify(actions) !== JSON.stringify(config.actions)
-  const changed = actionsChanged || showOutput !== config.showOutput
-  const actionConfigBytes = gitActionConfigByteLength(actions, showOutput)
-  const actionConfigTooLarge = actionConfigBytes > defaults.limits.configBytes
-  const action = actions.find((action) => action.id === selected),
+  const [branchDrafts, setBranchDrafts] = useState<Record<string, string>>({})
+  const branchDraftsRef = useRef<Record<string, string>>({})
+  const branchCommitTimers = useRef(new Map<string, number>())
+  const [saveNotice, setSaveNotice] = useState<GitActionSaveNotice | null>(null)
+  const saveNoticeId = useRef(0)
+  const effectiveActions = useMemo(
+    () => applyGitActionBranchDrafts(actions, branchDrafts),
+    [actions, branchDrafts],
+  )
+  const validation = useMemo(
+    () => validateGitActionEditor(effectiveActions, showOutput),
+    [effectiveActions, showOutput],
+  )
+  const { valid } = validation
+  const actionsChanged = JSON.stringify(effectiveActions) !== JSON.stringify(config.actions)
+  const action = effectiveActions.find((action) => action.id === selected),
     locked = running || saving || busy || Boolean(actionExecution),
     runLoading = running || Boolean(actionExecution)
-  const selectedIndex = actions.findIndex((item) => item.id === selected)
-  const valid =
-    actions.every(
-      (action) =>
-        action.name.trim() &&
-        action.command.trim() &&
-        new TextEncoder().encode(action.name).length <= defaults.limits.nameBytes &&
-        new TextEncoder().encode(action.command).length <= defaults.limits.commandBytes &&
-        (!action.trigger || isValidGitActionTrigger(action.trigger)),
-    ) &&
-    triggerConflicts.size === 0 &&
-    !actionConfigTooLarge
+  const selectedIndex = effectiveActions.findIndex((item) => item.id === selected)
+  const showSaveNotice = (message: string, kind: GitActionSaveNotice['kind']) =>
+    setSaveNotice({ id: ++saveNoticeId.current, message, kind })
+  const commitBranchDraft = (actionId: string, value = branchDraftsRef.current[actionId]) => {
+    const timer = branchCommitTimers.current.get(actionId)
+    if (timer !== undefined) {
+      window.clearTimeout(timer)
+      branchCommitTimers.current.delete(actionId)
+    }
+    if (value === undefined) return
+    const branches = parseGitActionTriggerBranches(value)
+    setActions((current) =>
+      current.map((item) =>
+        item.id === actionId
+          ? {
+              ...item,
+              trigger: { ...(item.trigger ?? emptyGitActionTrigger()), branches },
+            }
+          : item,
+      ),
+    )
+    const next = {
+      ...branchDraftsRef.current,
+      [actionId]: formatGitActionTriggerBranches(branches),
+    }
+    branchDraftsRef.current = next
+    setBranchDrafts(next)
+  }
+  const updateBranchDraft = (actionId: string, value: string) => {
+    const next = { ...branchDraftsRef.current, [actionId]: value }
+    branchDraftsRef.current = next
+    setBranchDrafts(next)
+    const timer = branchCommitTimers.current.get(actionId)
+    if (timer !== undefined) window.clearTimeout(timer)
+    branchCommitTimers.current.set(
+      actionId,
+      window.setTimeout(() => commitBranchDraft(actionId), 1000),
+    )
+  }
+  const discardBranchDraft = (actionId: string) => {
+    const timer = branchCommitTimers.current.get(actionId)
+    if (timer !== undefined) window.clearTimeout(timer)
+    branchCommitTimers.current.delete(actionId)
+    const next = { ...branchDraftsRef.current }
+    delete next[actionId]
+    branchDraftsRef.current = next
+    setBranchDrafts(next)
+  }
+  const flushBranchDrafts = () => {
+    for (const timer of branchCommitTimers.current.values()) window.clearTimeout(timer)
+    branchCommitTimers.current.clear()
+    const nextActions = applyGitActionBranchDrafts(actions, branchDraftsRef.current)
+    const nextDrafts: Record<string, string> = {}
+    for (const item of nextActions) {
+      if (branchDraftsRef.current[item.id] !== undefined)
+        nextDrafts[item.id] = formatGitActionTriggerBranches(item.trigger?.branches ?? [])
+    }
+    branchDraftsRef.current = nextDrafts
+    setBranchDrafts(nextDrafts)
+    setActions(nextActions)
+    return nextActions
+  }
+  const resetBranchDrafts = (nextActions: GitAction[]) => {
+    setActions(nextActions)
+    branchDraftsRef.current = {}
+    setBranchDrafts({})
+  }
+  useEffect(
+    () => () => {
+      for (const timer of branchCommitTimers.current.values()) window.clearTimeout(timer)
+      branchCommitTimers.current.clear()
+    },
+    [],
+  )
+  useEffect(() => {
+    if (!saveNotice) return
+    const id = saveNotice.id
+    const timer = window.setTimeout(() => {
+      setSaveNotice((current) => (current?.id === id ? null : current))
+    }, 3000)
+    return () => window.clearTimeout(timer)
+  }, [saveNotice])
   const run = async () => {
-    if (!action || locked || !valid) return
-    const effectiveShowOutput = action.showOutput ?? showOutput
+    if (!action || locked) return
+    const actionsToRun = flushBranchDrafts()
+    if (!validateGitActionEditor(actionsToRun, showOutput).valid) return
+    const actionToRun = actionsToRun.find((item) => item.id === selected)
+    if (!actionToRun) return
+    const changedBeforeRun =
+      JSON.stringify(actionsToRun) !== JSON.stringify(config.actions) ||
+      showOutput !== config.showOutput
+    const effectiveShowOutput = actionToRun.showOutput ?? showOutput
     if (
       !(await useUi.getState().confirm({
-        title: `${changed ? t('common.save') + ' → ' : ''}${action.name}`,
-        message: t('git.actions.runConfirm', { command: action.command }),
+        title: `${changedBeforeRun ? t('common.save') + ' → ' : ''}${actionToRun.name}`,
+        message: t('git.actions.runConfirm', { command: actionToRun.command }),
         danger: true,
       }))
     )
@@ -99,14 +235,15 @@ export function GitActionsDialog({
     setRunning(true)
     let taskStarted = false
     try {
-      if (changed) {
-        const saved = await api.gitSaveActions(actions, showOutput, revision)
+      if (changedBeforeRun) {
+        const saved = await api.gitSaveActions(actionsToRun, showOutput, revision)
         setRevision(saved.revision)
+        resetBranchDrafts(saved.actions)
         onSaved(saved)
       }
       await runGitAction(
         root,
-        action,
+        actionToRun,
         (id) => {
           taskStarted = true
           if (effectiveShowOutput) {
@@ -116,7 +253,7 @@ export function GitActionsDialog({
         effectiveShowOutput,
       )
     } catch (error) {
-      if (!effectiveShowOutput || !taskStarted) reportGitError(error, root, action.name)
+      if (!effectiveShowOutput || !taskStarted) reportGitError(error, root, actionToRun.name)
     } finally {
       setRunning(false)
     }
@@ -131,13 +268,39 @@ export function GitActionsDialog({
     return () => window.removeEventListener('keydown', key, true)
   }, [])
   const save = async () => {
-    if (!valid || locked) return
+    if (locked) return
+    const actionsToSave = flushBranchDrafts()
+    const saveValidation = validateGitActionEditor(actionsToSave, showOutput)
+    if (!saveValidation.valid) {
+      const hasMissingText = actionsToSave.some((item) => !item.name.trim() || !item.command.trim())
+      const hasLongText = actionsToSave.some(
+        (item) =>
+          new TextEncoder().encode(item.name).length > defaults.limits.nameBytes ||
+          new TextEncoder().encode(item.command).length > defaults.limits.commandBytes,
+      )
+      showSaveNotice(
+        saveValidation.tooLarge
+          ? t('git.actions.notice.tooLarge')
+          : hasMissingText
+            ? t('git.actions.notice.required')
+            : hasLongText
+              ? t('git.actions.notice.textLimit')
+              : saveValidation.triggerConflicts.size
+                ? t('git.actions.notice.conflict')
+                : t('git.actions.notice.trigger'),
+        'warning',
+      )
+      return
+    }
     setSaving(true)
     try {
-      const saved = await api.gitSaveActions(actions, showOutput, revision)
+      const saved = await api.gitSaveActions(actionsToSave, showOutput, revision)
       setRevision(saved.revision)
+      resetBranchDrafts(saved.actions)
       onSaved(saved)
+      showSaveNotice(t('git.actions.notice.saved'), 'success')
     } catch (error) {
+      showSaveNotice(t('git.actions.notice.failed'), 'error')
       reportGitError(error, root, t('git.actions.title'))
     } finally {
       setSaving(false)
@@ -152,6 +315,7 @@ export function GitActionsDialog({
       setShowOutput(saved.showOutput)
       onSaved(saved)
     } catch (error) {
+      showSaveNotice(t('git.actions.notice.failed'), 'error')
       reportGitError(error, root, t('git.actions.title'))
     } finally {
       setSaving(false)
@@ -188,7 +352,7 @@ export function GitActionsDialog({
           >
             {t('git.actions.title')}
           </h2>
-          <div className="ml-4 flex shrink-0 items-center gap-1 text-2xs text-muted">
+          <div className="ml-4 flex min-w-0 shrink items-center gap-1 text-2xs text-muted">
             <Toggle
               value={showOutput}
               onChange={(value) => void saveShowOutput(value)}
@@ -196,7 +360,17 @@ export function GitActionsDialog({
               ariaLabel={t('git.actions.showOutput')}
               role="switch"
             />
-            <span>{t('git.actions.showOutput')}</span>
+            <span className="shrink-0">{t('git.actions.showOutput')}</span>
+            <span
+              role="status"
+              aria-live="polite"
+              data-git-action-save-notice
+              className={`ml-2 max-w-[180px] min-w-0 truncate ${saveNotice?.kind === 'success' ? 'text-success' : saveNotice?.kind === 'error' ? 'text-danger' : saveNotice ? 'text-warning' : ''}`}
+              data-tip={saveNotice?.message}
+              title={saveNotice?.message}
+            >
+              {saveNotice?.message}
+            </span>
           </div>
           <button
             type="button"
@@ -213,7 +387,7 @@ export function GitActionsDialog({
         <div className="flex min-h-0 flex-1">
           <div className="git-actions-sidebar flex w-[230px] min-w-0 shrink-0 flex-col border-r border-line-soft">
             <div className="min-h-0 flex-1 overflow-auto py-1">
-              {actions.map((item) => (
+              {effectiveActions.map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -247,7 +421,9 @@ export function GitActionsDialog({
               <button
                 type="button"
                 className={`${settingsButton} cursor-pointer`}
-                disabled={locked || selectedIndex < 0 || selectedIndex >= actions.length - 1}
+                disabled={
+                  locked || selectedIndex < 0 || selectedIndex >= effectiveActions.length - 1
+                }
                 aria-label={t('git.actions.moveDown')}
                 data-tip={t('git.actions.moveDown')}
                 title={t('git.actions.moveDown')}
@@ -258,7 +434,7 @@ export function GitActionsDialog({
               <button
                 type="button"
                 className={`${settingsButton} cursor-pointer`}
-                disabled={locked || actions.length >= defaults.limits.actions}
+                disabled={locked || effectiveActions.length >= defaults.limits.actions}
                 aria-label={t('git.actions.add')}
                 data-tip={t('git.actions.add')}
                 title={t('git.actions.add')}
@@ -282,7 +458,8 @@ export function GitActionsDialog({
                 data-tip={t('git.actions.remove')}
                 title={t('git.actions.remove')}
                 onClick={() => {
-                  const nextAction = actions.find((item) => item.id !== selected)
+                  const nextAction = effectiveActions.find((item) => item.id !== selected)
+                  discardBranchDraft(selected)
                   setActions((current) => current.filter((item) => item.id !== selected))
                   setSelected(nextAction?.id ?? '')
                   setAdvancedOpen(nextAction?.trigger?.enabled === true)
@@ -377,7 +554,9 @@ export function GitActionsDialog({
                       projectRoot={projectRoot ?? root}
                       projects={projects}
                       disabled={locked}
-                      triggerConflict={triggerConflicts.has(action.id)}
+                      branchDraft={branchDrafts[action.id]}
+                      onBranchDraftChange={updateBranchDraft}
+                      onBranchCommit={commitBranchDraft}
                       onActionChange={(next) =>
                         setActions((current) =>
                           current.map((item) => (item.id === selected ? next : item)),
@@ -390,25 +569,6 @@ export function GitActionsDialog({
             ) : null}
           </div>
         </div>
-        {actionConfigTooLarge ? (
-          <p
-            className="shrink-0 border-t border-line-soft px-4 py-1.5 text-2xs text-danger"
-            role="alert"
-          >
-            {t('git.actions.configTooLarge', {
-              count: actionConfigBytes,
-              max: defaults.limits.configBytes,
-            })}
-          </p>
-        ) : null}
-        {!valid && !actionConfigTooLarge ? (
-          <p
-            className="shrink-0 border-t border-line-soft px-4 py-1.5 text-2xs text-danger"
-            role="alert"
-          >
-            {t('git.actions.saveBlocked')}
-          </p>
-        ) : null}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3">
           <button
             type="button"
@@ -459,7 +619,7 @@ export function GitActionsDialog({
             <button
               type="button"
               className={`${settingsButton} git-button-primary cursor-pointer`}
-              disabled={locked || !valid}
+              disabled={locked}
               onClick={() => void save()}
             >
               <span
@@ -486,7 +646,9 @@ function GitActionAdvancedSettings({
   projectRoot,
   projects,
   disabled,
-  triggerConflict,
+  branchDraft,
+  onBranchDraftChange,
+  onBranchCommit,
   onActionChange,
 }: {
   action: GitAction
@@ -494,32 +656,19 @@ function GitActionAdvancedSettings({
   projectRoot: string
   projects?: GitActionProjectOption[]
   disabled: boolean
-  triggerConflict: boolean
+  branchDraft?: string
+  onBranchDraftChange: (actionId: string, value: string) => void
+  onBranchCommit: (actionId: string, value?: string) => void
   onActionChange: (action: GitAction) => void
 }) {
   const t = useT()
-  const emptyTrigger: GitActionTriggerConfig = {
-    enabled: false,
-    conditions: [defaultGitActionTriggerCondition],
-    projects: [],
-    branches: [],
-    promptTimeoutSeconds: 10,
-    autoRun: false,
-  }
-  const trigger = action.trigger ?? emptyTrigger
+  const trigger = action.trigger ?? emptyGitActionTrigger()
   const triggerCounts = gitActionTriggerSelectionCounts(trigger)
-  const triggerIssue = gitActionTriggerIssue(trigger)
+  const branchCountId = useId()
   const showTriggerTargets =
     trigger.enabled || trigger.projects.length > 0 || trigger.branches.length > 0
   const [secondsDraft, setSecondsDraft] = useState(String(trigger.promptTimeoutSeconds))
-  const [branchDraft, setBranchDraft] = useState(() => ({
-    actionId: action.id,
-    value: formatGitActionTriggerBranches(trigger.branches),
-  }))
-  const branchInputValue =
-    branchDraft.actionId === action.id
-      ? branchDraft.value
-      : formatGitActionTriggerBranches(trigger.branches)
+  const branchInputValue = branchDraft ?? formatGitActionTriggerBranches(trigger.branches)
   const projectSources = useMemo(
     () =>
       projects?.length
@@ -621,7 +770,7 @@ function GitActionAdvancedSettings({
         {trigger.enabled || showTriggerTargets ? (
           <>
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="shrink-0 text-2xs text-muted">
+              <span className="shrink-0 whitespace-nowrap text-2xs text-muted">
                 {t('git.actions.trigger.conditions')}
               </span>
               <MultiPicker
@@ -645,61 +794,57 @@ function GitActionAdvancedSettings({
       </div>
 
       {showTriggerTargets ? (
-        <>
-          <div className="grid grid-cols-[76px_minmax(0,1fr)] items-center gap-2">
-            <span className="text-2xs text-muted">{t('git.actions.trigger.projects')}</span>
-            <MultiPicker
-              label={t('git.actions.trigger.projects')}
-              value={trigger.projects}
-              options={projectOptionsWithUnknown}
-              onPick={(projects) => updateTrigger({ projects })}
+        <div
+          className="grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-2 gap-y-2"
+          data-git-action-trigger-targets
+        >
+          <span className="whitespace-nowrap text-2xs text-muted">
+            {t('git.actions.trigger.projects')}
+          </span>
+          <MultiPicker
+            label={t('git.actions.trigger.projects')}
+            value={trigger.projects}
+            options={projectOptionsWithUnknown}
+            onPick={(projects) => updateTrigger({ projects })}
+            disabled={disabled}
+            maxSelected={triggerCounts.maxProjects}
+            emptyLabel={t('git.actions.trigger.selectProjects')}
+            emptyMenuLabel={t('git.actions.trigger.noProjects')}
+            searchable
+            className="min-w-0"
+          />
+          <span className="whitespace-nowrap text-2xs text-muted">
+            {t('git.actions.trigger.branches')}
+          </span>
+          <div className="relative min-w-0">
+            <input
+              type="text"
+              className={`${settingsInput} min-w-0 pr-16 font-mono`}
+              aria-label={t('git.actions.trigger.branches')}
+              aria-describedby={branchCountId}
+              title={t('git.actions.trigger.branchCount', {
+                count: triggerCounts.branches,
+                max: triggerCounts.maxBranches,
+              })}
+              placeholder={t('git.actions.trigger.branchPlaceholder')}
+              value={branchInputValue}
+              maxLength={defaults.limits.configBytes}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               disabled={disabled}
-              maxSelected={triggerCounts.maxProjects}
-              emptyLabel={t('git.actions.trigger.selectProjects')}
-              emptyMenuLabel={t('git.actions.trigger.noProjects')}
-              searchable
+              onChange={(event) => onBranchDraftChange(action.id, event.target.value)}
+              onBlur={(event) => onBranchCommit(action.id, event.target.value)}
             />
+            <span
+              id={branchCountId}
+              data-git-action-branch-count
+              className={`pointer-events-none absolute right-2 top-1/2 min-w-[3.5rem] -translate-y-1/2 text-right text-2xs tabular-nums ${triggerCounts.branches > triggerCounts.maxBranches ? 'text-danger' : 'text-muted'}`}
+            >
+              {triggerCounts.branches}/{triggerCounts.maxBranches}
+            </span>
           </div>
-          <label className="grid grid-cols-[76px_minmax(0,1fr)] items-start gap-2">
-            <span className="pt-1 text-2xs text-muted">{t('git.actions.trigger.branches')}</span>
-            <div className="flex min-w-0 items-center gap-2">
-              <input
-                type="text"
-                className={`${settingsInput} min-w-0 flex-1 font-mono`}
-                aria-label={t('git.actions.trigger.branches')}
-                placeholder={t('git.actions.trigger.branchPlaceholder')}
-                value={branchInputValue}
-                maxLength={defaults.limits.configBytes}
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                disabled={disabled}
-                onChange={(event) => {
-                  const value = event.target.value
-                  setBranchDraft({ actionId: action.id, value })
-                  updateTrigger({ branches: parseGitActionTriggerBranches(value) })
-                }}
-                onBlur={(event) => {
-                  const branches = parseGitActionTriggerBranches(event.target.value)
-                  setBranchDraft({
-                    actionId: action.id,
-                    value: formatGitActionTriggerBranches(branches),
-                  })
-                  updateTrigger({ branches })
-                }}
-              />
-              <span
-                className={`min-w-[3.5rem] shrink-0 text-right text-2xs tabular-nums ${triggerCounts.branches > triggerCounts.maxBranches ? 'text-danger' : 'text-muted'}`}
-                title={t('git.actions.trigger.branchCount', {
-                  count: triggerCounts.branches,
-                  max: triggerCounts.maxBranches,
-                })}
-              >
-                {triggerCounts.branches}/{triggerCounts.maxBranches}
-              </span>
-            </div>
-          </label>
-        </>
+        </div>
       ) : null}
 
       <div className="flex min-h-7 min-w-0 flex-nowrap items-center gap-2 border-t border-line-soft pt-2">
@@ -744,7 +889,7 @@ function GitActionAdvancedSettings({
             {t('git.actions.trigger.promptSeconds')}
             <input
               type="number"
-              className={`${settingsInput} w-[96px] shrink-0 px-1 text-center`}
+              className={`${settingsInput} w-[48px] shrink-0 px-1 text-center`}
               aria-label={t('git.actions.trigger.promptSeconds')}
               min={defaults.limits.triggerPromptSecondsMin}
               max={defaults.limits.triggerPromptSecondsMax}
@@ -783,31 +928,6 @@ function GitActionAdvancedSettings({
             : t('git.actions.trigger.requiresTrigger')}
         </span>
       </div>
-
-      {triggerIssue ? (
-        <p className="text-2xs text-danger" role="alert">
-          {triggerIssue === 'branchesLimit'
-            ? t('git.actions.trigger.tooManyBranches', {
-                count: triggerCounts.branches,
-                max: triggerCounts.maxBranches,
-              })
-            : triggerIssue === 'combinationsLimit'
-              ? t('git.actions.trigger.tooManyCombinations', {
-                  count: triggerCounts.combinations,
-                  max: triggerCounts.maxCombinations,
-                })
-              : triggerIssue === 'branchBytesLimit' || triggerIssue === 'invalidBranches'
-                ? t('git.actions.trigger.invalidBranches', {
-                    max: defaults.limits.triggerBranchBytes,
-                  })
-                : t('git.actions.trigger.incomplete')}
-        </p>
-      ) : null}
-      {trigger.enabled && triggerConflict ? (
-        <p className="text-2xs text-danger" role="alert">
-          {t('git.actions.trigger.conflict')}
-        </p>
-      ) : null}
     </section>
   )
 }

@@ -64,6 +64,17 @@
     color: var(--c-warning);
     font-weight: var(--font-weight-semibold);
   }
+  .repository-menu-items button.menu-icon-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .repository-menu-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--c-accent);
+  }
 }
 
 .repository-menu-label {

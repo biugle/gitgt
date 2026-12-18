@@ -2,6 +2,9 @@
 
 ## Git
 
+- Simplify Git Actions trigger labels and validation feedback; align project and branch controls to localized label widths, place the branch count inside the full-width input, normalize branch input after one idle second, and compact the timeout field. Use one slightly softer light-emphasis tone for today's commit times, grouped-sidebar icons, and memory status while leaving primary emphasis and theme accent unchanged. Keep first and last options' keyboard focus borders visible in shared dropdowns.
+- Default every history view without a saved user choice to newest-first, including newly opened projects and worktrees; preserve oldest-first only when the user selected it.
+- Start clean-history lanes at the first commit returned by the active query, including a remote tip. In a dirty view, put the future `*` marker and its in-scope HEAD ancestry in lane 0, keeping side paths in their relative order to the right; connect only when the exact HEAD path is loaded. Reserve a filtered baseline only when its exact SHA is present.
 - Polish the history graph with grouped, aligned diagonal turns and short rounded corners while preserving commit and parent identities. Use a theme-aware 20-color cycle starting with blue, purple, green, yellow, and cyan.
 - Keep history lines straight between short, aligned corners when neighboring commits both merge and split multiple paths.
 - Prefer shared shoulders of at most 0.5 CSS px for multi-lane fan-ins, and straighten only when the full bundle clears neighboring routes; use a larger radius only when it passes the same avoidance checks, and preserve the whole fan's curves at page edges or when any route is blocked.

@@ -93,9 +93,17 @@ it('expands saved trigger settings and keeps manual output and branch controls c
     )!
     expect(branchInput.value).toBe('main')
 
+    const targetFields = advanced.querySelector<HTMLElement>('[data-git-action-trigger-targets]')!
     const projectPicker = advanced.querySelector<HTMLButtonElement>(
       `button[aria-label="${t('git.actions.trigger.projects')}"]`,
     )!
+    const branchCount = targetFields.querySelector<HTMLElement>('[data-git-action-branch-count]')!
+    expect(targetFields.classList.contains('grid-cols-[max-content_minmax(0,1fr)]')).toBe(true)
+    expect(projectPicker.parentElement).toBe(targetFields)
+    expect(branchInput.parentElement?.parentElement).toBe(targetFields)
+    expect(branchInput.classList.contains('w-full')).toBe(true)
+    expect(branchCount.parentElement).toBe(branchInput.parentElement)
+    expect(branchInput.getAttribute('aria-describedby')).toBe(branchCount.id)
     await act(async () => vi.waitFor(() => expect(projectPicker.title).toContain('repo')))
     await act(async () => projectPicker.click())
     const projectMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
@@ -211,7 +219,81 @@ it('defaults a new trigger to PUSH when advanced settings are opened', async () 
   }
 })
 
-it('shows branch and total document overflow before save', async () => {
+it('normalizes branch input after one idle second and flushes the canonical value on save', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.useFakeTimers()
+  applyLocale('en')
+  const initialGit = useGit.getState()
+  const initialUi = useUi.getState()
+  useGit.setState({ busy: null })
+  const projectRoot = '/demo/repo'
+  const projectKey = await gitActionProjectKey(projectRoot)
+  const configured: GitAction = {
+    id: 'deploy',
+    name: 'Deploy',
+    command: 'echo deploy',
+    trigger: {
+      enabled: true,
+      conditions: ['PUSH'],
+      projects: [projectKey],
+      branches: ['main'],
+      promptTimeoutSeconds: 10,
+      autoRun: false,
+    },
+  }
+  const save = vi.spyOn(api, 'gitSaveActions').mockImplementation(async (actions, showOutput) => ({
+    revision: 'r2',
+    actions,
+    showOutput,
+  }))
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitActionsDialog
+          root={projectRoot}
+          projectRoot={projectRoot}
+          config={{ revision: 'r1', actions: [configured], showOutput: false }}
+          initial="deploy"
+          onSaved={() => {}}
+          onOutputStarted={() => {}}
+          onClose={() => {}}
+        />,
+      ),
+    )
+    const branchInput = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('git.actions.trigger.branches')}"]`,
+    )!
+    const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    nativeSetter?.call(branchInput, '  release/1  ;   feature/topic  ')
+    await act(async () => branchInput.dispatchEvent(new Event('input', { bubbles: true })))
+    expect(branchInput.value).toBe('  release/1  ;   feature/topic  ')
+
+    await act(async () => vi.advanceTimersByTimeAsync(999))
+    expect(branchInput.value).toBe('  release/1  ;   feature/topic  ')
+    await act(async () => vi.advanceTimersByTimeAsync(1))
+    expect(branchInput.value).toBe('release/1; feature/topic')
+
+    const saveButton = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.trim() === t('common.save'),
+    )!
+    await act(async () => saveButton.click())
+    expect(save.mock.calls[0][0][0].trigger?.branches).toEqual(['release/1', 'feature/topic'])
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useGit.setState(initialGit, true)
+    useUi.setState(initialUi, true)
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('shows concise save feedback without persistent validation alerts', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   applyLocale('en')
   const initialGit = useGit.getState()
@@ -220,6 +302,7 @@ it('shows branch and total document overflow before save', async () => {
   const host = document.createElement('div')
   document.body.append(host)
   const renderer = createRoot(host)
+  const save = vi.spyOn(api, 'gitSaveActions')
 
   try {
     const branches = Array.from({ length: 257 }, (_, index) => `branch-${index}`)
@@ -258,9 +341,7 @@ it('shows branch and total document overflow before save', async () => {
       ...host.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'),
     ].find((button) => button.textContent?.includes(t('git.actions.advanced')))
     await act(async () => advancedToggle?.click())
-    const branchAlert = host.querySelector('section [role="alert"]')?.textContent
-    expect(branchAlert).toContain('257')
-    expect(branchAlert).toContain('256')
+    expect(host.querySelector('section [role="alert"]')).toBeNull()
     expect(
       host.querySelector<HTMLInputElement>(
         `input[aria-label="${t('git.actions.trigger.branches')}"]`,
@@ -269,7 +350,12 @@ it('shows branch and total document overflow before save', async () => {
     const saveButton = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.textContent?.trim() === t('common.save'),
     )!
-    expect(saveButton.disabled).toBe(true)
+    expect(saveButton.disabled).toBe(false)
+    await act(async () => saveButton.click())
+    expect(host.querySelector('[data-git-action-save-notice]')?.textContent).toBe(
+      t('git.actions.notice.trigger'),
+    )
+    expect(save).not.toHaveBeenCalled()
 
     await act(async () => renderer.render(null))
     const oversized: GitActions = {
@@ -293,17 +379,70 @@ it('shows branch and total document overflow before save', async () => {
         />,
       ),
     )
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('65536')
+    expect(host.querySelector('[role="alert"]')).toBeNull()
     const oversizedSaveButton = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.textContent?.trim() === t('common.save'),
     )!
-    expect(oversizedSaveButton.disabled).toBe(true)
+    expect(oversizedSaveButton.disabled).toBe(false)
+    await act(async () => oversizedSaveButton.click())
+    expect(host.querySelector('[data-git-action-save-notice]')?.textContent).toBe(
+      t('git.actions.notice.tooLarge'),
+    )
+    expect(save).not.toHaveBeenCalled()
   } finally {
     await act(async () => renderer.unmount())
     host.remove()
     useGit.setState(initialGit, true)
     useUi.setState(initialUi, true)
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('clears the inline save notice after a short delay', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.useFakeTimers()
+  applyLocale('en')
+  const initialGit = useGit.getState()
+  const initialUi = useUi.getState()
+  useGit.setState({ busy: null })
+  const save = vi.spyOn(api, 'gitSaveActions')
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitActionsDialog
+          root="/demo/repo"
+          config={{
+            revision: 'r1',
+            actions: [{ id: 'deploy', name: '', command: '' }],
+            showOutput: false,
+          }}
+          onSaved={() => {}}
+          onOutputStarted={() => {}}
+          onClose={() => {}}
+        />,
+      ),
+    )
+    const saveButton = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.trim() === t('common.save'),
+    )!
+    await act(async () => saveButton.click())
+    const notice = host.querySelector<HTMLElement>('[data-git-action-save-notice]')!
+    expect(notice.textContent).toBe(t('git.actions.notice.required'))
+    await act(async () => vi.advanceTimersByTimeAsync(3000))
+    expect(notice.textContent).toBe('')
+    expect(save).not.toHaveBeenCalled()
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useGit.setState(initialGit, true)
+    useUi.setState(initialUi, true)
+    vi.restoreAllMocks()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   }
 })

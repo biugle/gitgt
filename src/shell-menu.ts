@@ -1,9 +1,11 @@
 import './shell-menu.css'
 import { escapeHtml as h } from './lib/settings'
+import { icon, type Icon } from './lib/icons'
 import { positionPopup, type PopupAnchor } from './shared/popup'
 export type ShellMenuItem = {
   label: string
   action: () => void
+  icon?: Icon
   disabled?: boolean
   danger?: boolean
   emphasis?: 'accent' | 'warning'
@@ -38,7 +40,7 @@ export function renderMenu(
   dialog.setAttribute('role', 'menu')
   const disabled = (item: ShellMenuItem) =>
     item.isEnabled ? !item.isEnabled() : Boolean(item.disabled)
-  dialog.innerHTML = `<h2>${h(title)}</h2><div class="repository-menu-items">${items.map((item, i) => (item.separator ? '<hr role="separator">' : `<button type="button" role="menuitem" class="${item.danger ? 'danger' : ''} ${item.emphasis ? `emphasis-${item.emphasis}` : ''}" data-menu="${i}" ${item.children ? 'aria-haspopup="menu"' : ''} ${disabled(item) ? 'disabled' : ''} title="${h(item.hint ?? item.label)}"><span class="repository-menu-label" title="${h(item.label)}">${h(item.label)}</span>${item.hint ? `<small>${h(item.hint)}</small>` : ''}</button>`)).join('')}</div>`
+  dialog.innerHTML = `<h2>${h(title)}</h2><div class="repository-menu-items">${items.map((item, i) => (item.separator ? '<hr role="separator">' : `<button type="button" role="menuitem" class="${item.danger ? 'danger' : ''} ${item.emphasis ? `emphasis-${item.emphasis}` : ''} ${item.icon ? 'menu-icon-row' : ''}" data-menu="${i}" ${item.children ? 'aria-haspopup="menu"' : ''} ${disabled(item) ? 'disabled' : ''} title="${h(item.hint ?? item.label)}">${item.icon ? `<span class="repository-menu-icon" aria-hidden="true">${icon(item.icon, 15)}</span>` : ''}<span class="repository-menu-label" title="${h(item.label)}">${h(item.label)}</span>${item.hint ? `<small>${h(item.hint)}</small>` : ''}</button>`)).join('')}</div>`
   ;(host.mount() ?? document.body).append(dialog)
   dialog.setAttribute('open', '')
   positionPopup(dialog, point, anchor ?? point.anchor)

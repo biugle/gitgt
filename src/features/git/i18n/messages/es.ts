@@ -611,9 +611,9 @@ export const es: Record<string, string> = {
   'git.actions.trigger.helpTitle': 'Reglas del activador',
   'git.actions.trigger.help':
     'Cada combinación de proyecto, condición y rama solo puede pertenecer a una acción. Las selecciones múltiples se expanden en combinaciones; cualquier coincidencia impide guardar y ejecutar. Solo activan las operaciones PUSH, PULL y FETCH exitosas en ramas locales coincidentes; las descargas programadas y los comandos Git dentro de Actions no activan el disparador. La ejecución automática espera a que Git quede inactivo; si está desactivada, aparece una confirmación. Los proyectos y worktrees comparten esta configuración.',
-  'git.actions.trigger.conditions': 'Condiciones del activador',
-  'git.actions.trigger.projects': 'Proyectos del activador',
-  'git.actions.trigger.branches': 'Ramas del activador',
+  'git.actions.trigger.conditions': 'Condiciones',
+  'git.actions.trigger.projects': 'Proyectos',
+  'git.actions.trigger.branches': 'Ramas',
   'git.actions.trigger.branchPlaceholder': 'Separa las ramas con ;',
   'git.actions.trigger.promptSeconds': 'Duración del aviso',
   'git.actions.trigger.seconds': 's',
@@ -651,6 +651,13 @@ export const es: Record<string, string> = {
   'git.actions.trigger.resultQueueFull':
     'La cola de resultados está llena. La acción se ejecutará, pero no se añadió su ventana de resultados.',
   'git.actions.edit': 'Editar Actions',
+  'git.actions.notice.required': 'Indica un nombre y un comando',
+  'git.actions.notice.textLimit': 'El nombre o el comando es demasiado largo',
+  'git.actions.notice.trigger': 'Completa la configuración del activador',
+  'git.actions.notice.conflict': 'El activador entra en conflicto con otra acción',
+  'git.actions.notice.tooLarge': 'La configuración supera 64 KiB',
+  'git.actions.notice.saved': 'Guardado',
+  'git.actions.notice.failed': 'Error al guardar',
   'git.actions.saveBlocked':
     'No se puede guardar: revisa el nombre, el script y el activador de cada acción. Un activador habilitado requiere condición, proyecto y rama, y sus combinaciones no pueden repetirse en otra acción.',
   'git.actions.name': 'Nombre',

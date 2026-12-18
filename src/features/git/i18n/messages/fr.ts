@@ -622,9 +622,9 @@ export const fr: Record<string, string> = {
   'git.actions.trigger.helpTitle': 'Règles du déclencheur',
   'git.actions.trigger.help':
     'Chaque combinaison de projet, condition et branche ne peut appartenir qu’à une seule action. Les sélections multiples créent des combinaisons ; tout chevauchement bloque l’enregistrement et l’exécution. Seules les opérations PUSH, PULL et FETCH réussies sur une branche locale correspondante déclenchent une action. Les fetchs planifiés et les commandes Git dans les scripts Action sont ignorés. L’exécution automatique attend que Git soit inactif ; sinon une confirmation s’affiche. Projets et worktrees partagent ces réglages.',
-  'git.actions.trigger.conditions': 'Conditions du déclencheur',
-  'git.actions.trigger.projects': 'Projets du déclencheur',
-  'git.actions.trigger.branches': 'Branches du déclencheur',
+  'git.actions.trigger.conditions': 'Conditions',
+  'git.actions.trigger.projects': 'Projets',
+  'git.actions.trigger.branches': 'Branches',
   'git.actions.trigger.branchPlaceholder': 'Séparez les branches avec ;',
   'git.actions.trigger.promptSeconds': 'Durée de l’invite',
   'git.actions.trigger.seconds': 's',
@@ -663,6 +663,13 @@ export const fr: Record<string, string> = {
   'git.actions.trigger.resultQueueFull':
     'La file des résultats est pleine. Cette action sera exécutée, mais sa fenêtre de résultat n’a pas été ajoutée.',
   'git.actions.edit': 'Modifier les actions',
+  'git.actions.notice.required': 'Saisissez un nom et une commande',
+  'git.actions.notice.textLimit': 'Nom ou commande trop long',
+  'git.actions.notice.trigger': 'Complétez les paramètres du déclencheur',
+  'git.actions.notice.conflict': 'Déclencheur en conflit avec une autre action',
+  'git.actions.notice.tooLarge': 'La configuration dépasse 64 Kio',
+  'git.actions.notice.saved': 'Enregistré',
+  'git.actions.notice.failed': 'Échec de l’enregistrement',
   'git.actions.saveBlocked':
     'Enregistrement impossible : vérifiez le nom, le script et le déclencheur de chaque action. Un déclencheur activé requiert une condition, un projet et une branche, et ses combinaisons ne peuvent pas chevaucher celles d’une autre action.',
   'git.actions.name': 'Nom',

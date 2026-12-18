@@ -1,4 +1,5 @@
 import { nativeCall } from './lib/api'
+import type { Icon } from './lib/icons'
 import { escapeHtml as h } from './lib/settings'
 import type { Repository, Workspace } from './lib/workspace'
 import type { RepositoryKey } from './repository-copy'
@@ -73,6 +74,7 @@ type Worktree = {
 type Item = {
   label: string
   action: () => void
+  icon?: Icon
   disabled?: boolean
   danger?: boolean
   hint?: string
@@ -149,6 +151,7 @@ export class Worktrees {
         [
           {
             label: this.host.t('创建工作树'),
+            icon: 'worktreeCreate',
             action: () =>
               this.createWorktree(
                 repo,

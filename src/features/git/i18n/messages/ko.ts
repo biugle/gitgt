@@ -596,9 +596,9 @@ export const ko: Record<string, string> = {
   'git.actions.trigger.helpTitle': '트리거 규칙',
   'git.actions.trigger.help':
     '프로젝트, 조건, 브랜치 조합은 하나의 Action에만 설정할 수 있습니다. 여러 항목은 조합으로 계산되며 하나라도 중복되면 저장하거나 실행할 수 없습니다. 일치하는 로컬 브랜치에서 성공한 PUSH, PULL, FETCH만 트리거됩니다. 예약 Fetch와 Action 스크립트 안의 Git 명령은 트리거되지 않습니다. 자동 실행은 Git이 유휴 상태가 될 때까지 기다리고, 꺼져 있으면 확인 팝업을 표시합니다. 프로젝트와 worktree는 설정을 공유합니다.',
-  'git.actions.trigger.conditions': '트리거 조건',
-  'git.actions.trigger.projects': '트리거 프로젝트',
-  'git.actions.trigger.branches': '트리거 브랜치',
+  'git.actions.trigger.conditions': '조건',
+  'git.actions.trigger.projects': '프로젝트',
+  'git.actions.trigger.branches': '브랜치',
   'git.actions.trigger.branchPlaceholder': '여러 브랜치는 ;로 구분',
   'git.actions.trigger.promptSeconds': '알림 시간',
   'git.actions.trigger.seconds': '초',
@@ -637,6 +637,13 @@ export const ko: Record<string, string> = {
   'git.actions.trigger.resultQueueFull':
     '결과 대기열이 가득 찼습니다. 작업은 실행되지만 결과 창은 대기열에 추가되지 않았습니다.',
   'git.actions.edit': 'Actions 편집',
+  'git.actions.notice.required': '이름과 명령을 입력하세요',
+  'git.actions.notice.textLimit': '이름 또는 명령이 너무 깁니다',
+  'git.actions.notice.trigger': '트리거 설정을 완료하세요',
+  'git.actions.notice.conflict': '다른 Action과 트리거가 충돌합니다',
+  'git.actions.notice.tooLarge': '구성이 64 KiB를 초과합니다',
+  'git.actions.notice.saved': '저장했습니다',
+  'git.actions.notice.failed': '저장에 실패했습니다',
   'git.actions.saveBlocked':
     '저장할 수 없습니다. 각 Action의 이름, 스크립트, 트리거 설정을 확인하세요. 활성화된 트리거에는 조건, 프로젝트, 브랜치가 필요하며 조합이 다른 Action과 중복되면 안 됩니다.',
   'git.actions.name': '이름',

@@ -48,7 +48,7 @@
   padding: 2px 0 2px 2px;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--c-fg) 78%, var(--c-muted));
+  color: var(--c-fg-emphasis-light);
 }
 [data-memory][role='button'] {
   cursor: pointer;
