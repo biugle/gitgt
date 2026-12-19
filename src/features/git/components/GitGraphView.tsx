@@ -169,18 +169,20 @@ const GraphLayer = memo(function GraphLayer({
     [rows, ascending, rowHeight],
   )
   const paths = useMemo(
-    () => graphVisiblePaths(pathsByRow, visibleStart, visibleEnd, rowHeight, showWorkingNode),
+    () => graphVisiblePaths(pathsByRow, visibleStart, visibleEnd, rowHeight, true),
     [pathsByRow, visibleStart, visibleEnd, rowHeight, showWorkingNode],
   )
   const visibleNodes = useMemo(() => {
     const nodes = rows
       .slice(visibleStart, visibleEnd)
       .map((row, index) => ({ row, index: visibleStart + index }))
-    if (showWorkingNode && visibleStart === 1 && rows[0]) nodes.unshift({ row: rows[0], index: 0 })
+    if (!ascending && showWorkingNode && visibleStart === 1 && rows[0])
+      nodes.unshift({ row: rows[0], index: 0 })
     return nodes.filter(({ row }) => !row.nodeOmitted)
-  }, [rows, visibleStart, visibleEnd, showWorkingNode])
+  }, [rows, visibleStart, visibleEnd, showWorkingNode, ascending])
   if (!rows.length) return null
-  const height = rows.length * rowHeight
+  const height =
+    (rows.length - Number(!showWorkingNode && rows.at(-1)?.commit.sha === '*')) * rowHeight
   return (
     <div
       data-git-graph-clip
@@ -506,7 +508,12 @@ export function GitGraphView({
   // until a replacement query commits, so rows and graph paths change together.
   const displayedAscending = pages[0]?.layoutAscending ?? ascending
   const displayedSearching = pages[0]?.layoutFiltered ?? searching
-  const renderWorking = hasWorking && !displayedSearching
+  const newestPageResident = displayedAscending
+    ? pages.at(-1)?.hasMore === false
+    : firstOffset === 0
+  const renderWorking =
+    hasWorking && !displayedSearching && (!displayedAscending || newestPageResident)
+  const layoutOffset = displayedAscending ? (newestPageResident ? 0 : undefined) : firstOffset
   const reserveBaselineForQueryRef = useRef(searching)
   reserveBaselineForQueryRef.current = searching
   const previousWorkingQuery = useRef({ hasWorking, searching })
@@ -517,11 +524,11 @@ export function GitGraphView({
       previous.hasWorking === hasWorking ||
       previous.searching !== searching ||
       searching ||
-      firstOffset === 0
+      layoutOffset === 0
     )
       return
     setReload((revision) => revision + 1)
-  }, [hasWorking, searching, firstOffset])
+  }, [hasWorking, searching, layoutOffset])
   const knownClean = Boolean(status) && !hasWorking
   const layoutBoundaryPage = displayedAscending ? pages.at(-1) : pages[0]
   const layoutInitialLanes = layoutBoundaryPage?.layoutLanes
@@ -536,7 +543,7 @@ export function GitGraphView({
       enabled: hasWorking,
       searching: displayedSearching,
       ascending: displayedAscending,
-      firstPageOffset: firstOffset,
+      firstPageOffset: layoutOffset,
       head: graphHead,
       baseline,
       availableCommits: commits,
@@ -558,7 +565,7 @@ export function GitGraphView({
     )
   }, [
     commits,
-    firstOffset,
+    layoutOffset,
     displayedAscending,
     layoutInitialLanes,
     layoutContinuation,
@@ -574,7 +581,8 @@ export function GitGraphView({
   const layout = layoutState.rows
   const graphTruncated = layoutState.truncated
   const rows = useMemo(() => layout.filter((row) => row.commit.sha !== '*'), [layout])
-  const leadingRows = renderWorking ? 1 : 0
+  const leadingRows = renderWorking && !displayedAscending ? 1 : 0
+  const markerIndex = displayedAscending ? rows.length : 0
   useEffect(() => {
     const target = gitGraphJumpTargets.get(root)
     if (!target || target !== selected || presentedSignature.current !== signature) return
@@ -591,22 +599,6 @@ export function GitGraphView({
     gitGraphJumpRefs.delete(root)
     gitGraphFollowTargets.delete(root)
   }, [root, selected, signature, layout, renderWorking, knownClean, info?.head])
-  const fallbackWorkingLane = 0
-  const fallbackWorkingColorLane =
-    layout.find((row) => row.lane === 0)?.colorLane ?? layoutState.lanes[0]?.colorLane ?? 0
-  const workingRow = useMemo(
-    () =>
-      layout.find((row) => row.commit.sha === '*') ?? {
-        commit: workingCommit,
-        lane: fallbackWorkingLane,
-        colorLane: fallbackWorkingColorLane,
-        incoming: false,
-        incomingEdges: [],
-        edges: [],
-        width: 1,
-      },
-    [fallbackWorkingColorLane, fallbackWorkingLane, layout, workingCommit],
-  )
   const metadata =
     info && status?.isRepo
       ? {
@@ -736,7 +728,8 @@ export function GitGraphView({
             (!ascending && direction === 'prepend') ||
             (ascending && direction === 'append'),
         }
-        if (scrollToEnd) {
+        const seekWorkingEnd = ascending && (target === '*' || Boolean(anchor && !anchor.sha))
+        if (scrollToEnd || seekWorkingEnd) {
           const countPage = await api.gitGraphPage(root, id, {
             ...query,
             ascending: true,
@@ -773,7 +766,7 @@ export function GitGraphView({
             ? restoredNavigation.current
             : undefined
         let page =
-          prefetched ??
+          (!seekWorkingEnd ? prefetched : undefined) ??
           (located
             ? await api.gitGraphLocate(root, id, query, located)
             : await api.gitGraphPage(root, id, query))
@@ -986,7 +979,7 @@ export function GitGraphView({
             enabled: hasWorkingAtRead,
             searching: Boolean(search.trim()),
             ascending,
-            firstPageOffset: page.offset,
+            firstPageOffset: ascending ? (page.hasMore ? undefined : 0) : page.offset,
             head: page.head || statusAtRead?.head || info?.head,
             baseline: baselineSha,
             availableCommits: seedCommitsAndPage,
@@ -1153,7 +1146,7 @@ export function GitGraphView({
         else if (direction === 'replace' && !destinationTarget && !restored) {
           if (anchor && !anchor.sha) {
             scrollOffset.current = null
-            setScrollTarget('')
+            setScrollTarget('*')
           } else {
             const destination =
               !anchorExcluded && located && page.commits.some((commit) => commit.sha === located)
@@ -1294,8 +1287,8 @@ export function GitGraphView({
     }
     if (!scrollTarget || !table.current) return
     // The working marker is displayed independently of commits, even without a HEAD route.
-    if (scrollTarget === '*' && leadingRows) {
-      moveViewport(0, true)
+    if (scrollTarget === '*' && renderWorking) {
+      moveViewport(markerIndex * ROW_HEIGHT, true)
       setScrollTarget('')
       scrollOffset.current = null
       return
@@ -1310,7 +1303,7 @@ export function GitGraphView({
       setScrollTarget('')
       scrollOffset.current = null
     }
-  }, [pages, scrollTarget, ROW_HEIGHT, leadingRows])
+  }, [pages, scrollTarget, ROW_HEIGHT, leadingRows, renderWorking, markerIndex])
   const returnToHistoryStart = () => {
     const cancelScopeLocation = Boolean(pendingLocationIntent.current)
     pendingLocationIntent.current = null
@@ -1420,7 +1413,11 @@ export function GitGraphView({
         : undefined
     const preserveLocation = filterTransition || orderChanged
     const workingAnchor =
-      leadingRows && !searching && top < ROW_HEIGHT ? { offset: top } : undefined
+      renderWorking &&
+      !searching &&
+      (selected === '*' || Math.floor(top / ROW_HEIGHT) === markerIndex)
+        ? { offset: 0 }
+        : undefined
     const viewportAnchor = row ? { sha: row.commit.sha, offset: position.offset } : undefined
     const anchor = locationIntent
       ? undefined
@@ -2049,13 +2046,9 @@ export function GitGraphView({
   const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - 12),
     end = Math.min(rows.length, Math.ceil((viewport.top + viewport.height) / ROW_HEIGHT) + 12)
   const visibleRows = useMemo(() => rows.slice(start, end), [rows, start, end])
-  const layoutHasWorking = layout.some((row) => row.commit.sha === '*')
-  const graphRows = useMemo(
-    () => (renderWorking && !layoutHasWorking ? [workingRow, ...layout] : layout),
-    [layout, layoutHasWorking, renderWorking, workingRow],
-  )
-  const graphVisibleStart = start + (renderWorking ? 1 : 0)
-  const graphVisibleEnd = end + (renderWorking ? 1 : 0)
+  const graphVisibleStart = start + leadingRows
+  const graphVisibleEnd =
+    end + leadingRows + Number(displayedAscending && renderWorking && end === rows.length)
   const graphWidth = graphColumnWidthForLanes(Math.max(1, ...rows.map((row) => row.width)))
   const autoTracks = `${graphWidth}px minmax(260px,1fr) 90px 180px`
   const columns = columnWidths
@@ -2095,6 +2088,30 @@ export function GitGraphView({
 
   const closeDialog = useCallback(() => setDialog(null), [])
   if (!validRoot) return null
+  const marker = renderWorking ? (
+    <div
+      className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`}
+      style={{ gridTemplateColumns: rowColumns, height: ROW_HEIGHT }}
+      onClick={() => {
+        setSelected('*')
+        const workingFiles = [
+          ...status!.staged,
+          ...status!.changes,
+          ...status!.untracked,
+          ...status!.conflicts,
+        ].filter(
+          (file, index, files) => files.findIndex((other) => other.path === file.path) === index,
+        )
+        setFiles(workingFiles)
+        setFilesKey('*')
+        setFile(workingFiles[0]?.path ?? '')
+      }}
+    >
+      <GraphCell />
+      <span className="font-semibold">{workingCommit.subject}</span>
+    </div>
+  ) : null
+
   return (
     <div ref={container} className="absolute inset-0 flex min-h-0 flex-col bg-bg" data-git-graph>
       {!hideToolbar && (
@@ -2634,30 +2651,7 @@ export function GitGraphView({
               className={`relative ${resultTransitionRevision ? 'git-graph-result-enter' : ''}`}
               style={{ height: (renderWorking ? ROW_HEIGHT : 0) + rows.length * ROW_HEIGHT }}
             >
-              {renderWorking ? (
-                <div
-                  className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`}
-                  style={{ gridTemplateColumns: rowColumns, height: ROW_HEIGHT }}
-                  onClick={() => {
-                    setSelected('*')
-                    const workingFiles = [
-                      ...status!.staged,
-                      ...status!.changes,
-                      ...status!.untracked,
-                      ...status!.conflicts,
-                    ].filter(
-                      (file, index, files) =>
-                        files.findIndex((other) => other.path === file.path) === index,
-                    )
-                    setFiles(workingFiles)
-                    setFilesKey('*')
-                    setFile(workingFiles[0]?.path ?? '')
-                  }}
-                >
-                  <GraphCell />
-                  <span className="font-semibold">{workingCommit.subject}</span>
-                </div>
-              ) : null}
+              {!displayedAscending && marker}
               <div className="relative" style={{ height: rows.length * ROW_HEIGHT }}>
                 <div className="absolute inset-x-0" style={{ top: start * ROW_HEIGHT }}>
                   {visibleRows.map((row) => (
@@ -2739,9 +2733,10 @@ export function GitGraphView({
                   ))}
                 </div>
               </div>
+              {displayedAscending && marker}
               <GraphBoundary>
                 <GraphLayer
-                  rows={graphRows}
+                  rows={layout}
                   width={columnWidths?.[0] ?? graphWidth}
                   ascending={displayedAscending}
                   head={metadata?.head ?? ''}

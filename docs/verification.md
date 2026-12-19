@@ -10,6 +10,23 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-20 Oldest-first worktree and lane replay
+
+On macOS, replayed the newest 600 and oldest 200 commits of a ds-web query with 30,678 commits.
+With a dirty worktree, both directions gave the same SHA, column and color for every sampled row.
+The two leftmost vertical history edges never shared color zero in either sample. The newest sample
+includes HEAD at position 269. Geometry tests cover the 03ea4999 and 50a0cd18 fans at 22, 28 and
+36 px in both directions, delayed separated joins and the constant horizontal gap of one-lane moves.
+Navigation tests cover switching direction with a selected commit, going to the final working row,
+returning to the oldest page, and Blame jumps through search and a concurrent clean status.
+
+The full gate passed (645 frontend, 50 script and 266 native tests). All six opt-in tests also
+passed, including isolated signing and real Git mutation and recovery. The macOS Dev build passed
+strict local signature verification. In the running app, the oldest page began with Initial commit
+9ae7f66c and the final page ended with the uncommitted working row. Opened the file status,
+worktree picker, appearance settings and About views. Release installations and signed upgrades
+require separate platform acceptance.
+
 ### 2026-12-19 Open worktrees and update checks on Apple M4
 
 The sequential source gate passed with 644 frontend tests in 115 suites, 50 script tests and

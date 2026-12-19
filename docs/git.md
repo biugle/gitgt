@@ -928,8 +928,7 @@ its muted lane-0 line always continues to the page edge. When the exact HEAD anc
 that route through intermediate rows and ends at the loaded HEAD node or exact parent edge, without a long
 diagonal across parallel histories. If the scope or seed cannot confirm the route, the line stays open at the
 page edge without a target SHA; no history is fetched just to draw it.
-Oldest-first keeps the marker disconnected while preserving commit SHA-to-lane mapping; search hides the
-marker. SourceTree's observed `origin/uat` lane 0 comes from a clean history view; the future-node rule is
+Oldest-first places the marker after the newest commit on the final query page and mirrors its HEAD route. Both orders share path colors and lane assignments. Search hides the marker. SourceTree's observed `origin/uat` lane 0 comes from a clean history view; the future-node rule is
 GitGT behavior and is not a SourceTree dirty-view observation. Branches and tags remain labels attached to
 commit SHAs and never add lanes. Multiple refs on one SHA share its node, and merge commits preserve their
 actual parent edges.

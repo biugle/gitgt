@@ -589,6 +589,34 @@ it('synchronizes adjacent joins and preserves single wide bundles, lane identity
   }
 })
 
+it('keeps separated second joins vertical until the first dot when the shorter route has clearance', () => {
+  const seed = ['a', 'a', 'a', 'b', 'b', 'z', 'x', 'y'].map((sha, colorLane) => ({
+    sha,
+    colorLane,
+  }))
+  const commits = [commit('a', 'b'), commit('b', 'c'), commit('c', 'd')]
+  for (const asc of [false, true]) {
+    const rows = layoutGitGraphWithState(
+      asc ? [...commits].reverse() : commits,
+      asc,
+      false,
+      true,
+      seed,
+    ).rows
+    for (const height of [22, 28, 36]) {
+      const paths = graphRowPathsByRow(rows, asc, height)[asc ? 2 : 0].filter(
+        (p) => p.id.startsWith('through:') && p.endLane !== p.startLane,
+      )
+      expect(paths.length).toBeGreaterThan(1)
+      for (const path of paths) {
+        const mid = (path.startY + path.endY) / 2
+        expect(graphPathXAtY(path, mid)).toBeCloseTo(graphLaneX(path.startLane), 3)
+        expect(graphPathXAtY(path, path.endY)).toBeLessThan(graphLaneX(path.startLane))
+      }
+    }
+  }
+})
+
 it('paints only the exact shared lower ray last across a one-row viewport cut', () => {
   const { count, first, second } = examples[0]
   const seed = arms(count).map((name, colorLane) => ({
@@ -957,7 +985,7 @@ it('uses straight spans for isolated compaction and retains curves across the co
   expect(crossing?.d).not.toContain(' Q ')
 })
 
-it('straightens safe one-lane compaction and preserves curves when an incoming corridor overlaps', () => {
+it('uses parallel cubics for one-lane compaction and preserves curves when an incoming corridor overlaps', () => {
   const safe = {
     commit: commit('merge', 'base'),
     lane: 0,
@@ -987,12 +1015,15 @@ it('straightens safe one-lane compaction and preserves curves when an incoming c
         path.id.startsWith('through:'),
       )
       expect(safePaths).toHaveLength(2)
-      expect(safePaths.every((path) => path.d.replace(/[ .\d-]/g, '') === 'MQLQ')).toBe(true)
+      expect(safePaths.every((path) => path.d.includes(' C '))).toBe(true)
 
-      const routes = safePaths.map((path) => sampledRoute(path))
+      const routes = safePaths.map((path) => ({
+        at: (dy: number) => graphPathXAtY(path, path.startY + (ascending ? -dy : dy)),
+      }))
       for (let step = 1; step < 100; step++) {
         const y = (height * step) / 100
         const gap = routes[1].at(y) - routes[0].at(y)
+        expect(gap).toBeCloseTo(11, 4)
         const delta = height / 10_000
         const slope = (routes[1].at(y + delta) - routes[1].at(y - delta)) / (2 * delta)
         expect(gap / Math.hypot(1, slope)).toBeGreaterThan(2)

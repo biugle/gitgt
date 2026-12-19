@@ -1512,7 +1512,7 @@ it('keeps the selected Worktree commit located across both date orders of a page
         (commit) => commit.sha === selectedCommit.sha,
       )
       const pageIndex = targetIndex % location[2].limit
-      const selectedTop = (pageIndex + 1) * 28
+      const selectedTop = (pageIndex + Number(!nextAscending)) * 28
       expect(selectedTop - table().scrollTop).toBe(expectedScreenOffset)
       expect(selectedTop).toBeGreaterThanOrEqual(table().scrollTop)
       expect(selectedTop + 28).toBeLessThanOrEqual(table().scrollTop + table().clientHeight)
@@ -1565,7 +1565,7 @@ it('keeps the selected Worktree commit located across both date orders of a page
     const selectedIndex = orderedCommits(true).findIndex(
       (commit) => commit.sha === selectedCommit.sha,
     )
-    const selectedTop = ((selectedIndex % selectedLocation[2].limit) + 1) * 28
+    const selectedTop = (selectedIndex % selectedLocation[2].limit) * 28
     expect(selectedTop - table().scrollTop).toBe(table().clientHeight / 2)
     expect(selectedTop).toBeGreaterThanOrEqual(table().scrollTop)
     expect(selectedTop + 28).toBeLessThanOrEqual(table().scrollTop + table().clientHeight)
@@ -1597,7 +1597,29 @@ it('keeps the selected Worktree commit located across both date orders of a page
     )
     await act(async () => vi.waitFor(() => expect(sortLoading()).toBeNull()))
     expect(locate).toHaveBeenCalledTimes(starLocations)
-    expect(table().scrollTop).toBe(15)
+    expect(table().scrollTop).toBe(0)
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(`button[aria-label="${t('git.graph.newest')}"]`)
+        ?.click(),
+    )
+    await act(async () =>
+      vi.waitFor(() =>
+        expect(
+          read.mock.calls.some(([, , q]) => q.ascending && q.offset === commits.length - q.limit),
+        ).toBe(true),
+      ),
+    )
+    await act(async () => vi.waitFor(() => expect(sortLoading()).toBeNull()))
+    expect(table().scrollTop).toBeGreaterThan(0)
+    const visibleMarker = () =>
+      [...host.querySelectorAll('span')].some((el) => el.textContent === t('git.graph.working'))
+    expect(visibleMarker()).toBe(true)
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${t('git.graph.top')}"]`)?.click(),
+    )
+    await act(async () => vi.waitFor(() => expect(visibleMarker()).toBe(false)))
+    expect(graphRows()).not.toContain('*')
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

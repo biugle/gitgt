@@ -490,7 +490,7 @@ Follow SourceTree's observed placement while keeping GitGT's existing `--date-or
 unfiltered, clean query, lane 0 starts at the first commit returned by the active query; in All Branches,
 that may be a remote tip even when checked-out HEAD is older or outside the page. A single-branch scope
 naturally starts at its selected tip. Treat an uncommitted working tree as a future synthetic display node:
-its `*` row stays first at lane 0, and the exact checked-out HEAD ancestry also uses lane 0 when that path
+its `*` row occupies lane 0 at the latest end (last row of the final page in oldest-first order), and the exact checked-out HEAD ancestry also uses lane 0 when that path
 belongs to the query. Other commit paths shift right while preserving their relative order and colors. If
 the exact HEAD path is not loaded or is outside the scope, keep `*` disconnected at lane 0; do not invent
 a commit or connection. The observed SourceTree `origin/uat` lane 0 is from a clean history view; this

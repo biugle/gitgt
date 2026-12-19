@@ -130,7 +130,8 @@ it.each([false, true])(
         ?.parentElement
     const checkMarker = (present: boolean) => {
       expect(Boolean(star())).toBe(present)
-      expect(Boolean(host.querySelector('[data-git-graph-row="*"]'))).toBe(present)
+      if (!present || !ascending)
+        expect(Boolean(host.querySelector('[data-git-graph-row="*"]'))).toBe(present)
     }
     const scroll = async (top: number) =>
       act(async () => {
@@ -171,7 +172,8 @@ it.each([false, true])(
     const expectWorking = () => {
       checkMarker(true)
       expect(star()?.classList.contains('bg-row-selected')).toBe(true)
-      expect(table().scrollTop).toBe(0)
+      expect(table().scrollTop).toBe(ascending ? commits.length * 28 : 0)
+      expect(host.querySelector('[data-git-graph-row="*"]')).not.toBeNull()
       expect(input().value).toBe('')
       expect(graph().textContent).toContain(path)
       expect(gitGraphJumpTargets.has(root)).toBe(false)
@@ -206,7 +208,7 @@ it.each([false, true])(
       expect(graph().querySelector('[role="row"][aria-selected="true"]')?.textContent).toContain(
         selected.subject,
       )
-      expect(table().scrollTop).toBe(20 * 28 + 7)
+      expect(table().scrollTop).toBe((ascending ? 21 : 20) * 28 + 7)
       expect(star()).toBeUndefined()
       if (ascending) await view(false)
       read.mockClear()
@@ -226,16 +228,7 @@ it.each([false, true])(
           .click(),
       )
       await waitPage()
-      await act(async () =>
-        vi.waitFor(() =>
-          expect(table().scrollTop).toBe(
-            Math.max(
-              0,
-              (page.commits.findIndex((commit) => commit.sha === page.head) + 1) * 28 - 100,
-            ),
-          ),
-        ),
-      )
+      await act(async () => vi.waitFor(() => expect(table().scrollTop).toBe(ascending ? 15 : 0)))
       const diffId = workingDiff.mock.calls.at(-1)?.[5]
       expect(diffId).toEqual(expect.any(String))
       cancel.mockClear()
@@ -247,6 +240,8 @@ it.each([false, true])(
       await act(async () => vi.waitFor(() => expect(star()).toBeUndefined()))
       read.mockClear()
       let finish!: (p: typeof page) => void
+      if (ascending)
+        read.mockResolvedValueOnce({ ...page, commits: page.commits.slice(0, 1), hasMore: true })
       read.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
@@ -254,7 +249,7 @@ it.each([false, true])(
           }),
       )
       await blame()
-      await act(async () => vi.waitFor(() => expect(read).toHaveBeenCalled()))
+      await act(async () => vi.waitFor(() => expect(finish).toBeTypeOf('function')))
       const clean = { ...useGit.getState().statuses[root], changes: [] }
       await act(async () => useGit.setState({ statuses: { [root]: clean } }))
       await act(async () => finish({ ...page, hasMore: true }))

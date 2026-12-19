@@ -271,7 +271,7 @@ it('keeps the exact HEAD route when its node is beyond the resident page', () =>
       seededWorkingLane: true,
     }),
   ).toBe(true)
-  expect(shouldConnectWorkingTreeRoute({ ...input, ascending: true })).toBe(false)
+  expect(shouldConnectWorkingTreeRoute({ ...input, ascending: true })).toBe(true)
   expect(shouldReserveWorkingTreeLane({ ...input, ascending: true })).toBe(true)
   expect(shouldConnectWorkingTreeRoute({ ...input, searching: true })).toBe(false)
   expect(shouldReserveWorkingTreeLane({ ...input, searching: true })).toBe(false)
@@ -1242,8 +1242,7 @@ it('preserves ordered tip lanes when a working row points to a later checked-out
       .every((path) => path.maxY - path.minY <= 28),
   ).toBe(true)
 
-  // The oldest-first worktree marker is shown without a connected route but
-  // must preserve the same SHA-to-lane mapping as the connected newest-first view.
+  // Display direction mirrors the same colored topology.
   const oldest = layoutGitGraph(
     [
       commit('*', ['head']),
@@ -1258,8 +1257,16 @@ it('preserves ordered tip lanes when a working row points to a later checked-out
     'head',
     false,
     undefined,
-    false,
+    true,
   )
+  expect(oldest.map((r) => [r.commit.sha, r.lane, r.colorLane])).toEqual(
+    [...rows].reverse().map((r) => [r.commit.sha, r.lane, r.colorLane]),
+  )
+  for (const height of [22, 28, 36]) {
+    const route = graphRowPaths(oldest, true, height).find((path) => path.fromSha === '*')!
+    expect(route.startY).toBe(3.5 * height)
+    expect(route.endY).toBe(2 * height)
+  }
   expect(
     new Map(
       oldest.filter((row) => row.commit.sha !== '*').map((row) => [row.commit.sha, row.lane]),
@@ -2015,8 +2022,10 @@ it('keeps the future commit left of interleaved remote tips in both date directi
       false,
       false,
     ).rows
-    expect(rows[0].lane).toBe(0)
+    const marker = ascending ? rows.at(-1)! : rows[0]
+    expect(marker.commit.sha).toBe('*')
+    expect(marker.lane).toBe(0)
     expect(page.map((c) => rows.find((row) => row.commit.sha === c.sha)?.lane)).toEqual(columns)
-    if (!ascending) expect(rows[0].edges).toMatchObject([{ from: 0, to: 0, working: true }])
+    expect(marker.edges).toMatchObject([{ from: 0, to: 0, working: true }])
   }
 })

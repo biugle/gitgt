@@ -457,7 +457,15 @@ function graphTransfer(
 
   // On consecutive joins, use the same start line as the first fan but
   // keep the second join at its real node. Unpaired wide sweeps stay put.
-  const align = sweeping && next.incomingEdges.length >= 2
+  // A pair with disjoint incoming lanes can wait until the first dot to
+  // start its second bundle. Keep the earlier common cut for interleaved
+  // fans and when the shorter diagonal would squeeze neighboring tracks.
+  const reach = Math.max(...Array.from(targets, ([from, to]) => from - to)) * GRAPH_LANE_WIDTH
+  const lateGap =
+    GRAPH_LANE_WIDTH / Math.hypot(1, reach / (rowHeight - 2 * graphFilletRadius(rowHeight)))
+  const separated =
+    Math.max(...row.incomingEdges.map((edge) => edge.from)) < Math.min(...targets.keys())
+  const align = sweeping && next.incomingEdges.length >= 2 && !(separated && lateGap > 2.01)
   const radius = align ? graphJoinRadius(row, targets, rowHeight) : undefined
   return { targets, origins, align, radius }
 }
@@ -956,32 +964,35 @@ export function graphRowPathsByRow(
       const connection = row.edges.find((edge) => edge.fromNode)
       if (connection) {
         const baseline = connection.toSha
-        const headIndex = baseline
-          ? rows.findIndex(
-              (candidate, index) =>
-                index > rowIndex && candidate.commit.sha === baseline && !candidate.nodeOmitted,
+        let headIndex = -1
+        let parentRouteIndex = -1
+        for (let i = rowIndex + step; baseline && i >= 0 && i < rows.length; i += step) {
+          const candidate = rows[i]
+          if (candidate.commit.sha === baseline && !candidate.nodeOmitted) {
+            headIndex = i
+            break
+          }
+          if (
+            parentRouteIndex < 0 &&
+            candidate.edges.some(
+              (edge) => edge.fromNode && edge.toSha === baseline && edge.to === connection.to,
             )
-          : -1
-        const parentRouteIndex = baseline
-          ? rows.findIndex(
-              (candidate, index) =>
-                index > rowIndex &&
-                candidate.edges.some(
-                  (edge) => edge.fromNode && edge.toSha === baseline && edge.to === connection.to,
-                ),
-            )
-          : -1
+          )
+            parentRouteIndex = i
+        }
         // When the HEAD node is resident, keep the worktree route on its
         // reserved lane until that exact node. A side branch can also have a
         // parent edge to HEAD on a duplicate lane; only an edge reaching the
         // reserved worktree lane can end this route. Otherwise carry it to the
         // page boundary instead of introducing a false join or a short stub.
         const endY =
-          headIndex > rowIndex
-            ? headIndex * rowHeight
-            : parentRouteIndex > rowIndex
-              ? (parentRouteIndex + 1) * rowHeight
-              : rows.length * rowHeight
+          headIndex >= 0
+            ? (headIndex + Number(ascending)) * rowHeight
+            : parentRouteIndex >= 0
+              ? (parentRouteIndex + Number(!ascending)) * rowHeight
+              : ascending
+                ? 0
+                : rows.length * rowHeight
         const endLane = connection.to
         pushGraphPathAndOverlays(
           paths,
@@ -1021,9 +1032,20 @@ export function graphRowPathsByRow(
       !graphHasCompactionContinuation(row, rows[rowIndex + step]) &&
       !graphHasCompactionContinuation(rows[rowIndex - step], row),
     )
-    const isolatedCompactionRadius = isolatedCompactionEligible
-      ? graphIsolatedCompactionRadius(row, throughEdges, rowHeight)
-      : undefined
+    // An isolated one-pitch packet can translate the same cubic on every lane.
+    // Keep its vertical tangents and constant horizontal spacing.
+    const movingThrough = throughEdges.filter((edge) => edge.from !== edge.to)
+    const parallelCubic =
+      isolatedCompactionEligible &&
+      movingThrough.length >= 2 &&
+      movingThrough.every((edge) => !edge.working && edge.from - edge.to === 1) &&
+      graphIncomingCorridorsStayOrdered(row, throughEdges) &&
+      parentEdges.every((edge) => edge.from === edge.to) &&
+      throughEdges.every((edge) => edge.from > row.lane && edge.to > row.lane)
+    const isolatedCompactionRadius =
+      isolatedCompactionEligible && !parallelCubic
+        ? graphIsolatedCompactionRadius(row, throughEdges, rowHeight)
+        : undefined
     const arrivalSpeeds = row.incomingEdges.map((edge) => speed(rowIndex - step, edge.from))
     const arrivalRadius =
       !radius && !departure && !entry && rows[rowIndex - step]
@@ -1109,7 +1131,7 @@ export function graphRowPathsByRow(
         }
       }
 
-      if (isolatedCompactionEligible && !isolatedCompactionRadius) {
+      if (isolatedCompactionEligible && !parallelCubic && !isolatedCompactionRadius) {
         const moving = throughEdges
           .map((edge, edgeIndex) => ({ edge, routeIndex: throughRouteIndices[edgeIndex] }))
           .filter(
@@ -1313,9 +1335,13 @@ export function graphVisiblePaths(
     .slice(firstRow, afterLastRow)
     .flat()
     .filter((path) => path.maxY >= visibleTop && path.minY <= visibleBottom)
-  if (includeWorkingConnector && firstRow !== 0 && pathsByRow[0]) {
-    for (const path of pathsByRow[0]) {
-      if (path.working && path.maxY >= visibleTop && path.minY <= visibleBottom) paths.push(path)
+  if (includeWorkingConnector) {
+    for (const index of [0, pathsByRow.length - 1]) {
+      if (index >= firstRow && index < afterLastRow) continue
+      for (const path of pathsByRow[index] ?? []) {
+        if (path.fromSha === '*' && path.maxY >= visibleTop && path.minY <= visibleBottom)
+          paths.push(path)
+      }
     }
   }
 
@@ -1373,7 +1399,7 @@ export function layoutGitGraphWithState(
     ]
   }
   const workingHeadSha = workingCommit?.parents[0]
-  const workingRouteConfirmed = Boolean(connectWorkingRoute && !ascending && workingHeadSha)
+  const workingRouteConfirmed = Boolean(connectWorkingRoute && workingHeadSha)
   const seededWorkingRouteLane = graphWorkingLane(lanes)
   const seededWorkingRoute = seededWorkingRouteLane >= 0 ? lanes[seededWorkingRouteLane] : undefined
   const hasCurrentWorkingRoute = Boolean(
@@ -1686,37 +1712,33 @@ export function layoutGitGraphWithState(
     (initialHeadLane >= 0 ? initialLanes[initialHeadLane]?.colorLane : undefined) ??
     (workingRouteLane >= 0 ? lanes[workingRouteLane]?.colorLane : undefined) ??
     0
-  return {
-    rows: [
+  const marker: GraphLayoutRow = {
+    commit: workingCommit,
+    lane,
+    colorLane,
+    incoming: false,
+    incomingEdges: [],
+    // Keep a muted open continuation when HEAD is not confirmed in the
+    // current range. It ends at the page edge and carries no target SHA.
+    edges: [
       {
-        commit: workingCommit,
-        lane,
+        from: lane,
+        to: hasWorkingRoute ? routeLane : lane,
         colorLane,
-        incoming: false,
-        incomingEdges: [],
-        // Keep a muted open continuation when HEAD is not confirmed in the
-        // current range. It ends at the page edge and carries no target SHA.
-        edges: !ascending
-          ? [
-              {
-                from: lane,
-                to: hasWorkingRoute ? routeLane : lane,
-                colorLane,
-                dashed: false,
-                ...(hasWorkingRoute ? { toSha: displayWorkingParentSha } : {}),
-                working: true,
-                fromNode: true,
-              },
-            ]
-          : [],
-        width: Math.max(
-          lane + (!ascending ? 1 : 0),
-          hasWorkingRoute ? routeLane + 1 : 0,
-          headRow?.width ?? Math.max(1, ...rows.map((row) => row.width)),
-        ),
+        dashed: false,
+        ...(hasWorkingRoute ? { toSha: displayWorkingParentSha } : {}),
+        working: true,
+        fromNode: true,
       },
-      ...rows,
     ],
+    width: Math.max(
+      lane + 1,
+      hasWorkingRoute ? routeLane + 1 : 0,
+      headRow?.width ?? Math.max(1, ...rows.map((row) => row.width)),
+    ),
+  }
+  return {
+    rows: ascending ? [...rows, marker] : [marker, ...rows],
     lanes,
     truncated,
   }
@@ -1776,9 +1798,7 @@ function hasConfirmedWorkingTreePath(input: WorkingTreeRouteInput) {
 }
 
 export function shouldConnectWorkingTreeRoute(input: WorkingTreeRouteInput) {
-  return Boolean(
-    input.enabled && !input.searching && !input.ascending && hasConfirmedWorkingTreePath(input),
-  )
+  return Boolean(input.enabled && !input.searching && hasConfirmedWorkingTreePath(input))
 }
 
 export function shouldReserveWorkingTreeLane(input: WorkingTreeRouteInput) {

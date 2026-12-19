@@ -2,6 +2,7 @@
 
 ## Git
 
+- Mirror working-tree routes and commit colors in oldest-first history. Show uncommitted changes after the newest commit, use parallel cubics for isolated one-lane shifts and delay separated merge bundles when clearance allows.
 - Offer a single snapshot-checked retry for ordinary commits and branch pushes blocked by local hooks. Preserve commit options and force-with-lease protection. Release the Actions busy state on completion and hold pending trigger work through view suspension.
 
 - Automatically bypass project hooks for history edits and integration operations, including Amend, interactive rebase, Merge/Pull, Cherry-pick, Revert, Git-flow finish and operation continuation, using a temporary empty `core.hooksPath` per Git invocation. Ordinary new commits keep running configured hooks. When Git Trace2 identifies a blocking hook failure in an already-active operation with conflicts resolved, offer a one-shot Bypass hooks and continue action before Return.
