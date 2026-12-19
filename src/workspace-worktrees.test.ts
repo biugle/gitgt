@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Worktrees } from './workspace-worktrees'
 import { nativeCall } from './lib/api'
 import type { Icon } from './lib/icons'
-import { emptyWorkspace, forgetRepository } from './lib/workspace'
+import { emptyWorkspace } from './lib/workspace'
 import { repositoryText } from './repository-copy'
 import { enhanceSelects } from './shared/select-control'
 let dispose: (() => void) | undefined
@@ -61,11 +61,9 @@ async function setup(currentBranch: string | null = 'main', includeWorktree = fa
     return { path: '/worktree', head: 'a'.repeat(40), branch: 'feature' } as never
   })
   const open = vi.fn(async () => {})
-  const closeRepositories = vi.fn(async (roots: string[]) => {
-    workspace.tabs = workspace.tabs.filter((tab) => !roots.includes(tab.root))
-  })
-  const forget = vi.fn(async (root: string) => {
-    Object.assign(workspace, forgetRepository(workspace, root))
+  const waitForIdle = vi.fn(async () => {})
+  const receiveWorkspace = vi.fn((value: typeof workspace) => {
+    Object.assign(workspace, value)
   })
   const host = {
     state: () => workspace,
@@ -96,8 +94,8 @@ async function setup(currentBranch: string | null = 'main', includeWorktree = fa
       actions.push(...items)
     },
     error: vi.fn(),
-    closeRepositories,
-    forgetRepository: forget,
+    waitForIdle,
+    receiveWorkspace,
     open,
   }
   await new Worktrees(host).worktrees(repo)
@@ -112,8 +110,8 @@ async function setup(currentBranch: string | null = 'main', includeWorktree = fa
     actions,
     menus,
     workspace,
-    closeRepositories,
-    forget,
+    waitForIdle,
+    receiveWorkspace,
   }
 }
 it('marks create-worktree with its dedicated accent menu icon', async () => {
@@ -252,10 +250,8 @@ it.each([
 ] as const)(
   'closes and forgets linked tab and recent records after confirmed %s',
   async (label, force) => {
-    const { menus, currentForm, submitCurrent, workspace, closeRepositories, forget } = await setup(
-      'main',
-      true,
-    )
+    const { menus, currentForm, submitCurrent, workspace, waitForIdle, receiveWorkspace } =
+      await setup('main', true)
     workspace.tabs.push({
       id: '/worktree',
       root: '/worktree',
@@ -285,39 +281,41 @@ it.each([
       expectedHead: 'b'.repeat(40),
       force,
     })
-    expect(closeRepositories).toHaveBeenCalledWith(['/worktree'])
-    expect(forget).toHaveBeenCalledWith('/worktree')
+    expect(waitForIdle).toHaveBeenCalledOnce()
+    expect(receiveWorkspace).toHaveBeenCalledOnce()
     expect(workspace.recent).toEqual([])
     expect(workspace.tabs).toEqual([])
   },
 )
 
-it('restores an open worktree tab if safe removal fails after confirmation', async () => {
-  const { menus, currentForm, submitCurrent, workspace, open } = await setup('main', true)
-  workspace.tabs.push({
-    id: '/worktree',
-    root: '/worktree',
-    name: 'linked',
-    groupId: 'default',
-    isWorktree: true,
-  })
-  vi.mocked(nativeCall).mockImplementation(async (command) => {
-    if (command === 'git_worktree_list')
-      return [
-        { path: '/repo', branch: 'main', head: 'a'.repeat(40), isMain: true },
-        { path: '/worktree', branch: 'feature', head: 'b'.repeat(40), isMain: false },
-      ] as never
-    if (command === 'git_worktree_remove') throw new Error('Worktree has local changes')
-    return undefined as never
-  })
-  menus[0].items[1].onContext?.()
-  const deletion = menus[1].items.find((item) => item.label === 'Force delete')!
-  expect(deletion.disabled).toBe(false)
-  deletion.action()
-  await Promise.resolve()
+it.each(['Delete', 'Force delete'])(
+  'keeps the original tab and selection on failed %s',
+  async (label) => {
+    const { menus, currentForm, submitCurrent, workspace, open } = await setup('main', true)
+    workspace.tabs.push({
+      id: '/worktree',
+      root: '/worktree',
+      name: 'linked',
+      groupId: 'default',
+      isWorktree: true,
+    })
+    vi.mocked(nativeCall).mockImplementation(async (command) => {
+      if (command === 'git_worktree_list')
+        return [
+          { path: '/repo', branch: 'main', head: 'a'.repeat(40), isMain: true },
+          { path: '/worktree', branch: 'feature', head: 'b'.repeat(40), isMain: false },
+        ] as never
+      if (command === 'git_worktree_remove') throw new Error('Worktree has local changes')
+      return undefined as never
+    })
+    menus[0].items[1].onContext?.()
+    const deletion = menus[1].items.find((item) => item.label === label)!
+    expect(deletion.disabled).toBe(false)
+    deletion.action()
+    await Promise.resolve()
 
-  await expect(submitCurrent(currentForm())).rejects.toThrow('Worktree has local changes')
-  expect(open).toHaveBeenCalledWith(
-    expect.objectContaining({ root: '/worktree', isWorktree: true, parentRoot: '/repo' }),
-  )
-})
+    await expect(submitCurrent(currentForm())).rejects.toThrow('Worktree has local changes')
+    expect(open).not.toHaveBeenCalled()
+    expect(workspace.tabs.some((tab) => tab.root === '/worktree')).toBe(true)
+  },
+)

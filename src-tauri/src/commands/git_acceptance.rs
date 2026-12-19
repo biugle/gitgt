@@ -683,29 +683,11 @@ fn ds_web_native_worktree_lifecycle_and_guards() {
     state
         .register_root("acceptance-window-2", Path::new(&default.path))
         .unwrap();
-    assert!(git_repositories::remove_worktree(
-        &state,
-        &fixture.root,
-        &default.path,
-        &default.head,
-        false
-    )
-    .is_err());
-    state.unregister_root(
-        "acceptance-window-1",
-        &crate::paths::canon(Path::new(&default.path))
-            .unwrap()
-            .to_string_lossy(),
-    );
-    assert!(git_repositories::remove_worktree(
-        &state,
-        &fixture.root,
-        &default.path,
-        &default.head,
-        false
-    )
-    .is_err());
-    state.release_window("acceptance-window-2");
+    for owner in ["acceptance-window-1", "acceptance-window-2"] {
+        state
+            .sync_tabs(owner, std::slice::from_ref(&default.path))
+            .unwrap();
+    }
     let dirty = Path::new(&default.path).join(local_file);
     let mut text = std::fs::read_to_string(&dirty).unwrap();
     text.push_str("\n// isolated worktree acceptance\n");
@@ -722,6 +704,8 @@ fn ds_web_native_worktree_lifecycle_and_guards() {
     git_repositories::remove_worktree(&state, &fixture.root, &default.path, &default.head, true)
         .unwrap();
     assert!(!Path::new(&default.path).exists());
+    assert!(state.tab_roots().is_empty());
+    assert_eq!(state.open_roots().len(), 1);
     std::fs::write(
         Path::new(&custom.path).join("gitgt-worktree.txt"),
         "worktree commit\n",
@@ -754,5 +738,5 @@ fn ds_web_native_worktree_lifecycle_and_guards() {
     );
     state.release_window("acceptance-main");
     assert!(state.open_roots().is_empty());
-    fixture.report(json!({"defaultUuidName":true,"customNameBranchPath":true,"mainLockedAndOpenWindowDeletionRejected":true,"dirtyRemovalDefaultRejected":true,"explicitForceRemoval":true,"staleHeadDeletionRejected":true,"independentCommitDoesNotChangeMainHead":true,"allLinkedWorktreesRemoved":true,"grantsReleased":true}));
+    fixture.report(json!({"defaultUuidName":true,"customNameBranchPath":true,"mainAndLockedDeletionRejected":true,"removedFromBothWindows":true,"dirtyRemovalDefaultRejected":true,"explicitForceRemoval":true,"staleHeadDeletionRejected":true,"independentCommitDoesNotChangeMainHead":true,"allLinkedWorktreesRemoved":true,"grantsReleased":true}));
 }

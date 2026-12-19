@@ -1225,7 +1225,7 @@ it('keeps history position after detached checkout and omits the return-branch b
     vi.unstubAllGlobals()
   }
 })
-it('keeps a dirty worktree future row first and its seeded HEAD path on lane zero', async () => {
+it('draws an open dirty worktree continuation when the selected history excludes HEAD', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
     'ResizeObserver',
@@ -1241,42 +1241,37 @@ it('keeps a dirty worktree future row first and its seeded HEAD path on lane zer
   const root = '/dirty-worktree-seeded-head-lane'
   const head = 'f'.repeat(40)
   const sideHeads = Array.from({ length: 63 }, (_, index) => String(index + 10).padStart(40, '0'))
-  const commits = [
-    {
-      sha: head,
-      parents: ['head-base'],
-      subject: 'current HEAD',
-      author: 'Demo',
-      email: 'demo@example.invalid',
-      time: 100,
-    },
-    ...sideHeads.map((sha, index) => ({
-      sha,
-      parents: [],
-      subject: `side-${index}`,
-      author: 'Demo',
-      email: 'demo@example.invalid',
-      time: 99 - index,
-    })),
-  ]
+  const commits = sideHeads.map((sha, index) => ({
+    sha,
+    parents: [],
+    subject: `side-${index}`,
+    author: 'Demo',
+    email: 'demo@example.invalid',
+    time: 99 - index,
+  }))
   const page: GitGraphPage = {
     commits,
-    layoutSeed: [...sideHeads, head].map((sha, index) => ({
-      sha: `seed-tip-${index}`,
-      parents: [sha],
-    })),
     refs: [{ name: 'origin/uat', kind: 'remote', sha: sideHeads[0] }],
     head,
     branch: 'main',
-    baseline: head,
-    snapshot: 'dirty-seeded-head',
+    baseline: 'different-scope-tip',
+    snapshot: 'dirty-head-outside-scope',
     offset: 0,
     hasMore: false,
     branches: ['main'],
     sources: ['origin'],
     total: commits.length,
   }
-  gitGraphNavigation.delete(root)
+  gitGraphNavigation.set(root, {
+    scope: 'all',
+    branch: '',
+    returnBranch: '',
+    remote: true,
+    ascending: false,
+    search: '',
+    selected: sideHeads[0],
+    offset: 0,
+  })
   gitGraphJumpTargets.delete(root)
   gitGraphJumpRefs.delete(root)
   gitGraphFollowTargets.delete(root)
@@ -1320,11 +1315,12 @@ it('keeps a dirty worktree future row first and its seeded HEAD path on lane zer
   try {
     await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
     await act(async () => vi.waitFor(() => expect(read).toHaveResolved()))
+    await act(async () => vi.waitFor(() => expect(host.textContent).toContain('side-0')))
     const futureRowLabel = [...host.querySelectorAll<HTMLElement>('span')].find(
       (span) => span.textContent === t('git.graph.working'),
     )!
     const futureNode = host.querySelector<SVGCircleElement>('circle[data-git-sha="*"]')!
-    const headNode = host.querySelector<SVGCircleElement>(`circle[data-git-sha="${head}"]`)!
+    const workingPath = host.querySelector<SVGPathElement>('[data-git-graph-path="edge:*:0"]')!
     const firstSideNode = host.querySelector<SVGCircleElement>(
       `circle[data-git-sha="${sideHeads[0]}"]`,
     )!
@@ -1333,11 +1329,11 @@ it('keeps a dirty worktree future row first and its seeded HEAD path on lane zer
       host.querySelector('[role="row"][aria-selected]'),
     )
     expect(futureNode.dataset.gitLane).toBe('0')
-    expect(headNode.dataset.gitLane).toBe('0')
-    expect(headNode.dataset.gitColorLane).toBe('63')
     expect(firstSideNode.dataset.gitLane).toBe('1')
-    expect(firstSideNode.dataset.gitColorLane).toBe('0')
-    expect(host.querySelector('[data-git-graph-path="edge:*:0"]')).not.toBeNull()
+    expect(host.querySelector(`circle[data-git-sha="${head}"]`)).toBeNull()
+    expect(workingPath.getAttribute('d')).toBe(
+      `M ${graphLaneX(0)} 14 L ${graphLaneX(0)} ${(commits.length + 1) * 28}`,
+    )
   } finally {
     await act(async () => renderer.unmount())
     host.remove()
@@ -2238,6 +2234,14 @@ it('uses a located page lane seed instead of restarting its graph at lane zero',
   const initial: GitGraphPage = {
     commits: [
       {
+        sha: branchTip,
+        parents: [target],
+        subject: 'remote UAT tip',
+        author: 'Demo',
+        email: 'demo@example.invalid',
+        time: 1100,
+      },
+      {
         sha: head,
         parents: [firstParent],
         subject: 'head',
@@ -2269,8 +2273,8 @@ it('uses a located page lane seed instead of restarting its graph at lane zero',
       },
     ],
     layoutSeed: [
-      { sha: head, parents: [firstParent] },
       { sha: branchTip, parents: [target] },
+      { sha: head, parents: [firstParent] },
     ],
     offset: 2,
     hasMore: false,
@@ -2289,7 +2293,26 @@ it('uses a located page lane seed instead of restarting its graph at lane zero',
     roots: [{ id: root, name: 'History', isGitRepo: true }],
     activeRootId: root,
   })
-  useGit.setState({ busy: null, statuses: {}, identities: {} })
+  useGit.setState({
+    busy: null,
+    statuses: {
+      [root]: {
+        isRepo: true,
+        branch: 'main',
+        head,
+        ahead: 0,
+        behind: 0,
+        staged: [],
+        changes: [{ path: 'worktree.txt', status: ' M' }],
+        untracked: [],
+        conflicts: [],
+        operation: null,
+        pendingMessage: '',
+        error: null,
+      },
+    },
+    identities: {},
+  })
   useSettings.setState({ graphDensity: 'default' })
   vi.spyOn(api, 'gitGraphPage').mockResolvedValue(initial)
   const locate = vi.spyOn(api, 'gitGraphLocate').mockResolvedValue(middle)
@@ -2325,6 +2348,8 @@ it('uses a located page lane seed instead of restarting its graph at lane zero',
       return found!
     })
     expect(node.getAttribute('data-git-lane')).toBe('1')
+    const workingPath = host.querySelector<SVGPathElement>('[data-git-graph-path="edge:*:0"]')
+    expect(workingPath?.getAttribute('d')).toBe(`M ${graphLaneX(0)} 14 L ${graphLaneX(0)} 56`)
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

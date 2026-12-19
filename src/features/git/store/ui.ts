@@ -27,6 +27,7 @@ type Failure = {
   exitCode: string
   truncated: boolean
   hookFailure?: boolean
+  retryHookFailure?: () => Promise<boolean>
 }
 type UiState = {
   activityView: string

@@ -256,8 +256,8 @@ the release workflow verifies signatures before it publishes.
 ## Post-release update acceptance
 
 The production feed and release-history/download assets must be reachable publicly after the Latest
-label is set. Automatic checks occur on startup when enabled and the last automatic check is over
-24 hours old; manual checks are immediate. Offered update notes appear with a newer version and are
+label is set. Enabled automatic checks run at launch and when Settings opens, with a shared
+five-minute cooldown. Manual checks are immediate. Offered update notes appear with a newer version and are
 hidden when the application is current.
 
 The first macOS release was tested using a disposable locally packaged 0.0.9 application and the real

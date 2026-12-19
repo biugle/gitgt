@@ -39,7 +39,7 @@ export const catalog = {
     'Export a JSON file in Settings and import it on another device. Missing values use defaults and unknown fields are retained.',
   如何更新软件: 'How do I update the app?',
   软件更新说明:
-    'Check for updates in Settings → About, review the new version and choose to install and restart. Startup checks can also be enabled.',
+    'Updates are checked at launch and downloaded automatically by default. You can also check in Settings → About; review the release notes and confirm before installation and restart.',
   配置数据保存在哪里: 'Where are my settings stored?',
   本地配置说明:
     'Settings stay on this device. Update checks and URL imports run when requested or enabled in your settings.',

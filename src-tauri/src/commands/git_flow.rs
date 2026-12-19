@@ -261,7 +261,7 @@ fn run_commit_operation(root: &Path, args: &[&str]) -> AppResult<()> {
         &root.to_string_lossy(),
         args,
         std::time::Duration::from_secs(120),
-        super::git::HookPolicy::SkipForHistoryOperation,
+        super::git::HookPolicy::BypassOnce,
     )?;
     Ok(())
 }

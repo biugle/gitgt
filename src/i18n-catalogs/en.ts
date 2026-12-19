@@ -31,7 +31,8 @@ export const catalog = {
   减少动态说明: 'Keep transitions still.',
   启动时检查更新: 'Check for updates on launch',
   自动下载更新: 'Download updates automatically',
-  更新检查说明: 'Check at most once a day. Installation always asks you.',
+  更新检查说明:
+    'Checks on launch and when Settings opens. Successful automatic checks are shared for five minutes; failures can be retried. Installation always asks first.',
   版本: 'Version',
   更新: 'Updates',
   检查更新: 'Check for updates',

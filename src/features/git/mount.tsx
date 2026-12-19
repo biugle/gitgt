@@ -79,6 +79,9 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
       disposed ||
       suspended ||
       useGit.getState().busy ||
+      useGit.getState().actionExecution ||
+      useGit.getState().pendingActionTriggers ||
+      useGit.getState().pendingActionPrompts ||
       useGit.getState().isIndexPending(options.root) ||
       document.querySelector('[role="dialog"],dialog[open],[data-git-no-suspend="true"]')
     )

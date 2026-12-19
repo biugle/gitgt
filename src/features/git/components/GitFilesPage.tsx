@@ -18,7 +18,7 @@ import {
   type GitRepositoryRef,
   type GitSigningConfig,
 } from '../lib/ipc'
-import { useGit, branchMutation } from '../store/git'
+import { useGit, branchMutation, pushSelection } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { useT } from '../i18n'
@@ -738,43 +738,25 @@ export function GitFilesPage({ root }: { root: string }) {
       reportGitError({ code: remote ? 'git.graphChanged' : 'git.noRemote' }, root, t('git.push'))
       return
     }
-    const pushResult: { value: Awaited<ReturnType<typeof api.gitPushSelection>> | null } = {
-      value: null,
-    }
-    const ok = await branchMutation(
-      root,
-      'push',
-      async () => {
-        pushResult.value = await api.gitPushSelection(root, {
-          remote: remote.name,
-          expectedUrl: remote.url,
-          branches: [
-            {
-              local: branch,
-              remote: branch,
-              sha: local.sha,
-              remoteSha:
-                snapshot.refs.find(
-                  (ref) => ref.kind === 'remote' && ref.name === `${remote.name}/${branch}`,
-                )?.sha ?? null,
-              track: true,
-            },
-          ],
-          tags: false,
-          tagSnapshot: snapshot.tagSnapshot,
-          force,
-        })
-      },
-      false,
-      true,
-      undefined,
-      { condition: 'PUSH', branches: [branch] },
-    )
-    const result = pushResult.value
-    if (!ok || !result) return
-    if (result.trackingError)
-      reportGitError(result.trackingError, root, t('git.repo.trackingFailed'))
-    else if (result.output.trim()) useUi.getState().toast(result.output, 'success')
+    await pushSelection(root, {
+      remote: remote.name,
+      expectedUrl: remote.url,
+      branches: [
+        {
+          local: branch,
+          remote: branch,
+          sha: local.sha,
+          remoteSha:
+            snapshot.refs.find(
+              (ref) => ref.kind === 'remote' && ref.name === `${remote.name}/${branch}`,
+            )?.sha ?? null,
+          track: true,
+        },
+      ],
+      tags: false,
+      tagSnapshot: snapshot.tagSnapshot,
+      force,
+    })
   }
   const submit = async () => {
     if (!canCommit) return
@@ -800,16 +782,7 @@ export function GitFilesPage({ root }: { root: string }) {
     )
       return
     const git = useGit.getState()
-    const success = operation
-      ? await git.continueOperation(root, message)
-      : await git.commit(root, message, {
-          amend,
-          skipHooks: skipHooks || amend,
-          signOff,
-          sign,
-          allowEmptyMessage: emptyMessage,
-        })
-    if (success) {
+    const finish = async () => {
       saveGitFilesNavigation(root, {
         ...navigation.current,
         message: '',
@@ -831,6 +804,21 @@ export function GitFilesPage({ root }: { root: string }) {
       }
       setForcePush(false)
     }
+    const success = operation
+      ? await git.continueOperation(root, message)
+      : await git.commit(
+          root,
+          message,
+          {
+            amend,
+            skipHooks: skipHooks || amend,
+            signOff,
+            sign,
+            allowEmptyMessage: emptyMessage,
+          },
+          finish,
+        )
+    if (success) await finish()
   }
   const linesChange = useCallback((next: GitLineSelection[]) => setLines(next), []),
     closeHistory = useCallback((restore = false) => {

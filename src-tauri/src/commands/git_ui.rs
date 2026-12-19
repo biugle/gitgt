@@ -320,6 +320,8 @@ pub struct PushBranch {
 pub struct PushSelection {
     remote: String,
     expected_url: String,
+    #[serde(default)]
+    retry_snapshot: Option<String>,
     branches: Vec<PushBranch>,
     tags: bool,
     tag_snapshot: String,
@@ -418,7 +420,12 @@ fn push_selection(root: &str, request: &PushSelection) -> AppResult<PushSelectio
     if request.branches.is_empty() && tag_count == 0 {
         return Err(AppError::c("git.invalidQuery"));
     }
-    let output = run(root, args)?;
+    let output = super::git::run_push(
+        root,
+        &request.remote,
+        &args,
+        request.retry_snapshot.as_deref(),
+    )?;
     let mut tracking_error = None;
     for item in request.branches.iter().filter(|item| item.track) {
         let tracked = (|| -> AppResult<()> {
@@ -590,6 +597,7 @@ pub struct GitCommitOptions {
     pub amend: bool,
     pub allow_empty_message: bool,
     pub skip_hooks: bool,
+    pub retry_snapshot: Option<String>,
     pub sign_off: bool,
     pub sign: bool,
     pub identity: Option<GitIdentity>,
@@ -703,12 +711,7 @@ fn run(root: &str, args: Vec<String>) -> AppResult<String> {
 }
 fn run_with_hook_detection(root: &str, args: Vec<String>) -> AppResult<String> {
     let refs: Vec<_> = args.iter().map(String::as_str).collect();
-    run_with_timeout_and_hook_detection(
-        root,
-        &refs,
-        NET_TIMEOUT,
-        HookPolicy::SkipForHistoryOperation,
-    )
+    run_with_timeout_and_hook_detection(root, &refs, NET_TIMEOUT, HookPolicy::BypassOnce)
 }
 
 #[tauri::command(async)]
@@ -883,7 +886,7 @@ pub fn git_last_message(state: State<'_, AppState>, root: String) -> AppResult<S
         vec!["log".into(), "-1".into(), "--format=%B".into()],
     )
 }
-pub(super) fn force_push(root: &str) -> AppResult<String> {
+pub(super) fn force_push(root: &str, retry: Option<&str>) -> AppResult<String> {
     let name = current(root)?;
     let (remote, dest, expected) = remote_ref(root, &upstream(root, &name)?)?;
     let source = oid(root, "HEAD")?;
@@ -891,16 +894,21 @@ pub(super) fn force_push(root: &str) -> AppResult<String> {
     args.extend(vec![
         "push".into(),
         format!("--force-with-lease={dest}:{expected}"),
-        remote,
+        "--".into(),
+        remote.clone(),
         format!("{source}:{dest}"),
     ]);
-    run(root, args)
+    super::git::run_push(root, &remote, &args, retry)
 }
 #[tauri::command(async)]
-pub fn git_force_push(state: State<'_, AppState>, root: String) -> AppResult<String> {
+pub fn git_force_push(
+    state: State<'_, AppState>,
+    root: String,
+    retry_snapshot: Option<String>,
+) -> AppResult<String> {
     let _write = crate::state::begin_git_write()?;
     let root = state.authorize(&root)?;
-    force_push(&root.to_string_lossy())
+    force_push(&root.to_string_lossy(), retry_snapshot.as_deref())
 }
 pub(super) fn fetch_branch(root: &str, target: &BranchTarget) -> AppResult<String> {
     super::git_config::load_project(root)?;
@@ -1372,6 +1380,7 @@ mod selection_tests {
         let feature = local.commit("feature");
         let snapshot = repository_refs(local.path(), None).unwrap();
         let request = PushSelection {
+            retry_snapshot: None,
             remote: "origin".into(),
             expected_url: snapshot.remotes[0].url.clone(),
             branches: vec![

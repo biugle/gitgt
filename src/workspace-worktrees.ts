@@ -1,7 +1,7 @@
 import { nativeCall } from './lib/api'
 import type { Icon } from './lib/icons'
 import { escapeHtml as h } from './lib/settings'
-import type { Repository, Workspace } from './lib/workspace'
+import { forgetRepository, type Repository, type Workspace } from './lib/workspace'
 import type { RepositoryKey } from './repository-copy'
 import type { PopupAnchor } from './shared/popup'
 
@@ -96,8 +96,8 @@ type Host = {
   ) => HTMLFormElement
   menu: (title: string, items: Item[], anchor?: PopupAnchor) => void
   error: (error: unknown) => void
-  closeRepositories: (roots: string[]) => Promise<void>
-  forgetRepository: (root: string) => Promise<void>
+  waitForIdle: () => Promise<void>
+  receiveWorkspace: (workspace: Workspace) => void
   open: (repo: Pick<Repository, 'root' | 'groupId'> & Partial<Repository>) => Promise<void>
 }
 export class Worktrees {
@@ -119,21 +119,24 @@ export class Worktrees {
     return this.host.open(this.repositoryForWorktree(repo, w))
   }
   private async removeWorktree(repo: Repository, w: Worktree, force: boolean) {
-    const wasOpen = this.host.state().tabs.some((tab) => tab.root === w.path)
-    const remembered = this.repositoryForWorktree(repo, w)
-    await this.host.closeRepositories([w.path])
-    try {
-      await nativeCall('git_worktree_remove', {
-        root: repo.root,
-        path: w.path,
-        force,
-        expectedHead: w.head,
-      })
-    } catch (error) {
-      if (wasOpen) await this.host.open(remembered)
-      throw error
+    await this.host.waitForIdle()
+    if (this.host.disposed()) return
+    await nativeCall('git_worktree_remove', {
+      root: repo.root,
+      path: w.path,
+      force,
+      expectedHead: w.head,
+    })
+    // The native command persists and broadcasts removal. Apply the same result if
+    // the IPC response beats that event or this tab was never saved.
+    if (!this.host.disposed()) {
+      const workspace = this.host.state()
+      if (
+        workspace.tabs.some((tab) => tab.root === w.path) ||
+        workspace.recent.some((item) => item.root === w.path)
+      )
+        this.host.receiveWorkspace(forgetRepository(workspace, w.path))
     }
-    await this.host.forgetRepository(w.path)
   }
   async worktrees(repo: Repository, anchor?: PopupAnchor) {
     const epoch = this.host.epoch()

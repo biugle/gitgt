@@ -286,7 +286,7 @@ export const es: Record<string, string> = {
   'error.git.worktreeStale':
     'El registro de este árbol de trabajo está obsoleto. Usa «Reparar y limpiar registro» desde el repositorio principal para eliminarlo.',
   'error.git.worktreeStillOpen':
-    'Cierra este árbol de trabajo en todas las ventanas abiertas y vuelve a intentarlo.',
+    'Cierra los proyectos de esta carpeta en todas las ventanas y vuelve a intentarlo.',
   'error.git.worktreeRemovalInProgress':
     'Este árbol de trabajo se está eliminando. Espera a que termine la operación antes de abrirlo.',
   'error.git.notRepo': 'Esta carpeta no es un repositorio Git',

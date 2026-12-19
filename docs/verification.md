@@ -10,6 +10,56 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-19 Open worktrees and update checks on Apple M4
+
+The sequential source gate passed with 644 frontend tests in 115 suites, 50 script tests and
+266 native tests. Initial and total desktop JS/CSS gzip were 40,623 and 506,575 bytes.
+Website JS/CSS gzip was 45,634 bytes. The existing Vite warnings below remain.
+
+All six opt-in tests passed separately, including isolated OpenPGP signing and five real-history
+cases in 75.24 seconds. The fixture builder discarded an inconsistent first copy. The second
+snapshot was stable during copying. The live source continued changing afterwards. Mutating tests
+used only the disposable copy. Native tests registered two window owners and verified worktree
+removal and dirty rejection. Separate frontend tests covered active and inactive tabs, retries,
+manual update checks during cooldown and oversized multilingual notes. Two-window OS deletion and signed
+upgrades were outside this automated run.
+
+### 2026-12-19 Apple M4 delivery review
+
+Compared the local delivery tree at `7476ef9` plus work in progress to `origin/main` at `2f3e487`.
+Main had no unique commits. The delivery branch had 15. Production startup initially exceeded the
+40,960-byte limit by 586 bytes. Loading configuration transfer controls with Settings restored the
+budget without changing limits.
+
+- The sequential source gate passed with 115 frontend suites (638 tests), 50 script tests and
+  263 native tests. Desktop initial and total JS/CSS gzip were 40,596 and 506,401 bytes.
+  Website JS/CSS gzip was 45,634 bytes and screenshots were 484,630 bytes. Vite still reports
+  large lazy chunks and a future site configuration loader compatibility warning.
+- After removing the obsolete peer-close listener and covering non-owner progress and disposal,
+  both TypeScript projects and 29 focused window/update tests passed. An incomplete hook exit is
+  rejected. Local Git tests exercised three commit hooks, changed staged content, pre-push,
+  stale retries, operation continuation and configuration preservation.
+- Ran all six opt-in cases separately. GnuPG used an isolated keyring. The other five used a
+  disposable real-history mirror with local-only transport, 7,563 refs and 1,975 tags. The tests
+  passed in 76.39 seconds across 600 unique commits, filtering and SHA search, staged lines, commit
+  and amend, stash, tags, branches, worktrees, conflict resolution, rebase and reset recovery.
+  The source HEAD, refs, status, index and edited files matched the pre-test snapshot.
+- Sourcetree on the same repository showed All Branches, Show Remote Branches and Date Order.
+  HEAD was commit 320 in a 200-row page traversal. An anonymized 19-commit regression checks
+  the observed columns in both directions with several tips sharing an offscreen parent.
+  The worktree continuation in newest-first mode must remain vertical until the target is known.
+
+After removing the previous generated outputs and bundle, rebuilt the 9.17 MiB arm64 Dev app.
+Strict local code-signature verification passed. On macOS 15.7.9, the live Dev window restored
+the selected HEAD. Return to top showed the uncommitted node and uninterrupted gray vertical
+stroke on the left, followed by the same first remote tips and interleaved columns as the visible
+Sourcetree viewport. Switching to the linked worktree and back restored that first screen.
+At roughly 40 seconds the native process had a 32.2 MiB physical footprint (33.9 MiB peak).
+The three WebKit processes starting alongside it had a combined raw RSS of about 258 MiB.
+Timing correlates these processes but does not establish exclusive ownership. Raw RSS counts
+shared mappings. This is a short sample, not a leak or frame-time measurement. Windows GUI,
+installers and signed production upgrades were not exercised.
+
 ### 2026-12-18 Windows source Dev and simulated Git acceptance
 
 Verified the fetched `origin/delivery/gitgt-graph-polish` checkout at `a4c72acb` on Windows 11 Pro
@@ -1500,3 +1550,39 @@ Notarization was skipped because Apple signing credentials are not configured. G
 restarted and visually checked at both exact commits in the `ds-web` full-history viewport; the
 straightened fan-in segments and lane spacing are visible in both. The app is left open on
 `50a0cd18` (viewport 30400–30600) for acceptance.
+
+## Updater resource cleanup and Apple Silicon Dev restart — 2026-12-18
+
+Audited the installed Tauri updater 2.14.1 implementation. macOS installs the signed update by
+staging/replacing the `.app` and removes the staged old bundle after success; it keeps a recovery
+copy only if rollback also fails. The downloaded archive is held in the webview's native resource,
+not Downloads. Tauri closes the downloaded-byte resource after install; GitGT also releases the
+remaining update resource. Download failure/retry and webview disposal release both resources.
+Windows keeps the extracted installer under the exact `GitGT-<version>-updater-<random>` temp
+prefix. GitGT removes only matching, non-symlink directories older than 15 minutes on startup;
+recent/locked entries are left for a later launch. This is deferred disk cleanup for the installer,
+not a retained in-memory package. The focused updater and graph suites passed 62/62, and the native
+Windows temp-cleanup unit tests passed 3/3.
+
+The sequential source gate passed after these changes: 114 frontend suites / 620 tests, 50 script
+tests, 254 Rust tests passed with 6 existing environment-dependent cases ignored, plus formatting,
+i18n, TypeScript, Rust check, desktop and website builds and configured budgets. Production desktop
+initial JS/CSS gzip measured 40,779 / 40,960 bytes and total runtime 499,622 / 524,288 bytes;
+website JS/CSS gzip measured 45,605 / 49,152 bytes and screenshots 484,630 / 1,048,576 bytes.
+
+After removing only generated `dist/`, `site-dist/`, `site/.generated/` and the superseded Dev
+bundle, `rtk proxy corepack pnpm app:build:dev -- --bundles app` rebuilt a 9.11-MiB arm64 app.
+`codesign --verify --deep --strict --verbose=2` passed. On macOS 15.7.9 / arm64 / 16 GiB RAM,
+the relaunched process had 31.3 MiB physical footprint (32.5 MiB peak) at a two-minute idle sample;
+the native RSS was 79,264 KiB. The matching WebKit GPU, Web Content and Networking XPC processes
+had a raw RSS sum of 160.8 MiB; this can double-count shared mappings and is not a unique physical
+memory total. This short sample is not a frame-time or long-term leak benchmark.
+
+Dev uses a separate identity and reports `updatesReady=false`, so it cannot perform a real signed
+feed download or two-version install. The production updater is verified here by source audit,
+regression tests and compilation; signed install/rollback still needs a production-signed target
+package. The audit also found an open multi-window gap: each webview owns a separate updater
+controller/resource and five-minute cooldown, so multiple windows can check/download the same
+update; installation only waits for the initiating window's saves and Git work. The single-window
+flow is covered, but app-wide deduplication and an all-window install-idle barrier are not yet
+established. No commit or push was made.

@@ -12,7 +12,7 @@ import {
 import { api, errorCode, type GitRepositoryRef, type GitRepositoryRefs } from '../lib/ipc'
 import { useT } from '../i18n'
 import { useBranchPages } from '../lib/useBranchPages'
-import { branchMutation, useGit } from '../store/git'
+import { branchMutation, useGit, pushSelection } from '../store/git'
 import { useUi } from '../store/ui'
 import { reportGitError } from '../lib/gitErrors'
 import { copyText } from '../lib/clipboard'
@@ -461,39 +461,30 @@ export function GitRepositoryDialog({
       )
         return
       setRunning(true)
-      const ok = await branchMutation(
+      const ok = await pushSelection(
         root,
-        'push',
-        async () => {
-          const result = await api.gitPushSelection(root, {
-            remote,
-            expectedUrl: snapshot.remotes.find((item) => item.name === remote)?.url ?? '',
-            branches: selection.map((ref) => ({
-              local: ref.name,
-              remote: drafts[ref.name].remote.trim(),
-              sha: ref.sha,
-              remoteSha:
-                snapshot.refs.find(
-                  (other) =>
-                    other.kind === 'remote' &&
-                    other.name === `${remote}/${drafts[ref.name].remote.trim()}`,
-                )?.sha ?? null,
-              track: drafts[ref.name].track,
-            })),
-            tags,
-            force,
-            tagSnapshot: snapshot.tagSnapshot,
-          })
-          if (result.trackingError)
-            reportGitError(result.trackingError, root, t('git.repo.trackingFailed'))
-          else if (result.output.trim()) useUi.getState().toast(result.output, 'success')
-        },
-        false,
-        true,
-        undefined,
         {
-          condition: 'PUSH',
-          branches: selection.map((ref) => ref.name),
+          remote,
+          expectedUrl: snapshot.remotes.find((item) => item.name === remote)?.url ?? '',
+          branches: selection.map((ref) => ({
+            local: ref.name,
+            remote: drafts[ref.name].remote.trim(),
+            sha: ref.sha,
+            remoteSha:
+              snapshot.refs.find(
+                (other) =>
+                  other.kind === 'remote' &&
+                  other.name === `${remote}/${drafts[ref.name].remote.trim()}`,
+              )?.sha ?? null,
+            track: drafts[ref.name].track,
+          })),
+          tags,
+          force,
+          tagSnapshot: snapshot.tagSnapshot,
+        },
+        () => {
+          onChanged()
+          onClose()
         },
       )
       setRunning(false)

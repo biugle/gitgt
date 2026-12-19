@@ -257,7 +257,9 @@ fn merge_workspace(
                         existing[name] = value.clone();
                     }
                 }
-            } else {
+            } else if old_item.is_none() || field == "groups" {
+                // A late rename or pin from another window must not recreate a removed
+                // project. An explicit new open has no matching entry in the baseline.
                 target.push(item.clone());
             }
         }
@@ -353,25 +355,63 @@ pub fn shell_sync_tabs(
         .map_err(|e| e.to_string())
 }
 
-fn remove_repository_record(value: &mut Value, root: &str) -> Result<(), String> {
-    let workspace = value.get_mut("workspace").ok_or("Workspace is missing")?;
-    let known = ["tabs", "recent"].iter().any(|field| {
-        workspace[*field]
-            .as_array()
-            .is_some_and(|rows| rows.iter().any(|row| row["root"].as_str() == Some(root)))
-    });
-    if !known {
-        return Err("Project no longer exists in the workspace".into());
-    }
-    for field in ["tabs", "recent"] {
-        if let Some(rows) = workspace[field].as_array_mut() {
-            rows.retain(|row| row["root"].as_str() != Some(root));
+fn forget_records(value: &mut Value, matches: impl Fn(&str) -> bool) -> bool {
+    let mut found = false;
+    if let Some(workspace) = value.get_mut("workspace") {
+        for field in ["tabs", "recent"] {
+            if let Some(rows) = workspace.get_mut(field).and_then(Value::as_array_mut) {
+                let before = rows.len();
+                rows.retain(|row| !row["root"].as_str().is_some_and(&matches));
+                found |= before != rows.len();
+            }
         }
     }
-    if let Some(views) = value["gitRepositoryViews"].as_object_mut() {
-        views.remove(root);
+    if let Some(views) = value
+        .get_mut("gitRepositoryViews")
+        .and_then(Value::as_object_mut)
+    {
+        views.retain(|key, _| !matches(key));
+    }
+    found
+}
+
+fn remove_repository_record(value: &mut Value, root: &str) -> Result<(), String> {
+    if !forget_records(value, |key| key == root) {
+        return Err("Project no longer exists in the workspace".into());
     }
     Ok(())
+}
+
+fn forget_worktree_records(value: &mut Value, root: &Path) {
+    // The directory is already gone. Compare native components, including Windows
+    // verbatim prefixes, without probing unrelated project directories.
+    forget_records(value, |key| {
+        let other = Path::new(key);
+        crate::paths::is_inside(root, other) && crate::paths::is_inside(other, root)
+    });
+}
+
+/// Finish the confirmed Git operation even if its initiating WebView has closed.
+pub(crate) fn forget_removed_worktree(app: &tauri::AppHandle, root: &str) -> Result<(), String> {
+    let _guard = WRITE_LOCK.lock().map_err(|e| e.to_string())?;
+    let path = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?
+        .join("preferences.json");
+    let mut value = load(&path)?;
+    forget_worktree_records(&mut value, Path::new(root));
+    let mut patch = json!({});
+    for key in ["workspace", "gitRepositoryViews"] {
+        if let Some(field) = value.get(key) {
+            patch[key] = field.clone();
+        }
+    }
+    // A disk error must not leave other windows rendering a deleted repository.
+    let saved = save(&path, &value);
+    let notified = app.emit("shell-preferences-changed", patch);
+    saved?;
+    notified.map_err(|error| error.to_string())
 }
 
 fn delete_project_folder(root: &Path, home: &Path) -> Result<(), String> {
@@ -515,6 +555,34 @@ pub(crate) fn read_external(path: &Path) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn late_metadata_edits_cannot_restore_deleted_worktrees_but_new_opens_can() {
+        let empty = json!({"groups":[],"tabs":[],"recent":[]});
+        for field in ["tabs", "recent"] {
+            let mut before = empty.clone();
+            before[field] = json!([{"root":"/wt"}]);
+            let mut after = before.clone();
+            after[field][0]["pinned"] = json!(true);
+            let mut current = empty.clone();
+            merge_workspace(&mut current, &before, &after, &[]).unwrap();
+            assert_eq!(current[field], json!([]));
+            merge_workspace(&mut current, &empty, &after, &[]).unwrap();
+            assert_eq!(current[field][0]["root"], "/wt");
+        }
+    }
+
+    #[test]
+    fn worktree_cleanup_is_idempotent_and_preserves_unrelated_and_future_fields() {
+        for field in ["tabs", "recent"] {
+            let mut value = json!({"workspace":{field:[{"root":"/wt"},{"root":"/wt2"},{"root":"/wt"}]},"gitRepositoryViews":{"/wt":{},"/wt2":{"tree":true}},"future":7});
+            for _ in 0..2 {
+                forget_worktree_records(&mut value, Path::new("/wt"));
+                assert_eq!(value["workspace"][field], json!([{"root":"/wt2"}]));
+                assert_eq!(value["gitRepositoryViews"], json!({"/wt2":{"tree":true}}));
+                assert_eq!(value["future"], 7);
+            }
+        }
+    }
     #[test]
     fn removing_project_only_changes_its_records_and_view_preferences() {
         let mut value = json!({"future":42,"gitRepositoryViews":{"/a":{"tree":true},"/b":{"tree":false}},"workspace":{"groups":[{"id":"default"}],"tabs":[{"root":"/a"},{"root":"/b"}],"recent":[{"root":"/a"},{"root":"/b"}]}});

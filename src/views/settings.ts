@@ -1,7 +1,6 @@
 import './settings.css'
 import { renderReleaseNotes } from '../shared/release-markdown'
 import { DATE_FORMATS, formatTimestamp } from '../shared/date-format'
-import type { UpdateState } from '../shell-updates'
 import {
   appearance as productAppearance,
   repository as productRepository,
@@ -10,7 +9,7 @@ import {
 import { icon } from '../lib/icons'
 import { settingsUrl } from '../lib/config-transfer'
 import { ERROR_LOG_FILE_NAME } from '../lib/error-log-api'
-import { native, type AppInfo } from '../lib/api'
+import { native, type AppInfo, type UpdateState } from '../lib/api'
 import type { Preferences } from '../lib/settings'
 import type { Section } from '../lib/navigation'
 import type { Key } from '../i18n'
@@ -323,3 +322,5 @@ export function bindAppearanceControls(
       void patch({ customFont: (event.target as HTMLInputElement).value })
     })
 }
+
+export { createConfigurationTransfer } from '../configuration-transfer'

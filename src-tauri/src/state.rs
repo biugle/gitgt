@@ -52,6 +52,7 @@ pub enum RootRelease {
 #[derive(Default)]
 pub struct AppState {
     pub quick_look: Arc<crate::commands::git_quick_look::Viewer>,
+    pub updates: crate::update_coordinator::UpdateCoordinator,
     grants: Mutex<RootGrants>,
     logical_tabs: Mutex<HashMap<String, HashSet<PathBuf>>>,
     removing_worktrees: Mutex<HashSet<PathBuf>>,
@@ -164,29 +165,30 @@ impl AppState {
         Ok((canonical, count, newly))
     }
 
-    /// Reserve a worktree path after confirming no window still owns or lists it.
+    /// Maintenance can prune several stale registrations. It has no explicit removal
+    /// confirmation, so it must still refuse open tabs. A confirmed removal may close
+    /// the exact worktree, but never an independently opened nested repository.
     /// New native grants and logical tabs for this tree are rejected until the guard is dropped.
-    pub(crate) fn reserve_worktree_removal(&self, path: &Path) -> AppResult<WorktreeRemoval<'_>> {
+    pub(crate) fn reserve_worktree_removal(
+        &self,
+        path: &Path,
+        mode: WorktreeReservation,
+    ) -> AppResult<WorktreeRemoval<'_>> {
         let root = canonical_path_or_original(path);
         let mut removing = self.removing_worktrees.lock();
         if removing.iter().any(|active| same_path(active, &root)) {
             return Err(AppError::c("git.worktreeRemovalInProgress"));
         }
 
-        let has_open_view = self
-            .grants
-            .lock()
-            .owners
-            .values()
-            .flat_map(|roots| roots.iter())
-            .any(|open| is_within(open, &root));
-        let has_open_tab = self
-            .logical_tabs
-            .lock()
-            .values()
-            .flat_map(|roots| roots.iter())
-            .any(|open| is_within(open, &root));
-        if has_open_view || has_open_tab {
+        let blocks_removal = |open: &PathBuf| {
+            let candidate = canonical_path_or_original(open);
+            paths::is_inside(&root, &candidate)
+                && (mode == WorktreeReservation::Maintenance
+                    || !paths::is_inside(&candidate, &root))
+        };
+        if self.open_roots().iter().any(blocks_removal)
+            || self.tab_roots().iter().any(blocks_removal)
+        {
             return Err(AppError::c("git.worktreeStillOpen"));
         }
 
@@ -199,6 +201,14 @@ impl AppState {
         }
         let canonical =
             paths::canon(Path::new(root)).map_err(|_| AppError::c("workspace.inaccessible"))?;
+        if self
+            .removing_worktrees
+            .lock()
+            .iter()
+            .any(|path| paths::is_inside(path, &canonical))
+        {
+            return Err(AppError::c("git.worktreeRemovalInProgress"));
+        }
         if self
             .grants
             .lock()
@@ -335,6 +345,12 @@ impl AppState {
     pub fn kill_all_tasks(&self) {
         self.stop_tasks(None, None);
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WorktreeReservation {
+    ConfirmedRemoval,
+    Maintenance,
 }
 
 pub(crate) struct WorktreeRemoval<'a> {

@@ -9,6 +9,7 @@ import { GitCommandRecordHeader } from './GitCommandRecordHeader'
 import { blockEscapeDismissal } from './dialogBackdrop'
 import { formatTimestamp } from '../../../shared/date-format'
 import { useGit } from '../store/git'
+import { canRetryStandaloneHookFailure } from '../lib/gitErrors'
 
 export function GitErrorDialog() {
   const t = useT()
@@ -29,15 +30,45 @@ export function GitErrorDialog() {
     return () => window.removeEventListener('keydown', key, true)
   }, [failure, close])
   if (!failure) return null
-  const canReturn = Boolean(status?.isRepo && status.operation && !status.conflicts.length)
+  const canReturn = Boolean(
+    !failure.retryHookFailure &&
+    !status?.error &&
+    status?.isRepo &&
+    status.operation &&
+    !status.conflicts.length,
+  )
+  const canRetryHookFailure = Boolean(
+    failure.hookFailure && failure.retryHookFailure && canRetryStandaloneHookFailure(status),
+  )
   const returnFromOperation = async () => {
-    if (!failure.root || !canReturn) return
+    const currentStatus = failure.root ? useGit.getState().statuses[failure.root] : undefined
+    if (
+      !failure.root ||
+      !currentStatus?.isRepo ||
+      !currentStatus.operation ||
+      currentStatus.conflicts.length
+    )
+      return
     if (await abortOperation(failure.root, { skipConfirmation: true })) close()
   }
   const bypassHooksAndContinue = async () => {
-    if (!failure.root || !canReturn) return
-    if (await continueOperation(failure.root, status?.pendingMessage ?? '', { bypassHooks: true }))
-      close()
+    if (!failure.root || !failure.hookFailure) return
+    const currentStatus = useGit.getState().statuses[failure.root]
+    const canContinueCurrentOperation = Boolean(
+      !failure.retryHookFailure &&
+      !currentStatus?.error &&
+      currentStatus?.isRepo &&
+      currentStatus.operation &&
+      !currentStatus.conflicts.length,
+    )
+    const continued = canContinueCurrentOperation
+      ? await continueOperation(failure.root, currentStatus?.pendingMessage ?? '', {
+          bypassHooks: true,
+        })
+      : failure.retryHookFailure && canRetryStandaloneHookFailure(currentStatus)
+        ? await failure.retryHookFailure?.()
+        : false
+    if (continued && useUi.getState().gitFailure === failure) close()
   }
   const text = [
     `${formatTimestamp(failure.startedAt, locale)} · ${failure.operation || t('git.error.title')} · ${t('git.commandHistory.failure')}`,
@@ -123,7 +154,7 @@ export function GitErrorDialog() {
               {t('git.error.copy')}
             </span>
           </button>
-          {failure.hookFailure && canReturn ? (
+          {failure.hookFailure && (canReturn || canRetryHookFailure) ? (
             <button
               className={`${settingsButton} text-danger`}
               disabled={Boolean(busy)}

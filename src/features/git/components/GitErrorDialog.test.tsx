@@ -224,6 +224,24 @@ it('offers hook bypass before Return only for a continuable hook failure', async
       })
     })
     expect(host.querySelector(`button[aria-label="${bypassLabel}"]`)).toBeNull()
+
+    const retry = vi.fn(async () => true)
+    await act(async () => {
+      useGit.setState({ statuses: {} })
+      useUi.getState().showGitFailure({
+        startedAt: 1765300000000,
+        message: 'pre-push hook rejected the operation',
+        root,
+        operation: 'Push',
+        command: 'git push origin topic',
+        exitCode: '1',
+        truncated: false,
+        hookFailure: true,
+        retryHookFailure: retry,
+      })
+    })
+    expect(host.querySelector(`button[aria-label="${bypassLabel}"]`)).toBeNull()
+    expect(retry).not.toHaveBeenCalled()
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

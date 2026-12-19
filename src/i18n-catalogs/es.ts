@@ -31,7 +31,8 @@ export const catalog = {
   减少动态说明: 'Mostrar las transiciones sin movimiento.',
   启动时检查更新: 'Buscar actualizaciones al iniciar',
   自动下载更新: 'Descargar actualizaciones automáticamente',
-  更新检查说明: 'Como máximo una vez al día. La instalación requiere confirmación.',
+  更新检查说明:
+    'Se comprueba al iniciar y al abrir Ajustes. Las comprobaciones automáticas correctas se comparten durante cinco minutos; los errores se pueden reintentar. La instalación siempre requiere confirmación.',
   版本: 'Versión',
   更新: 'Actualizaciones',
   检查更新: 'Buscar actualizaciones',

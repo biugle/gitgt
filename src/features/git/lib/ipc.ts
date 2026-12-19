@@ -130,6 +130,7 @@ export type GitSigningKey = {
   usable: boolean
 }
 export type GitCommitOptions = {
+  retrySnapshot?: string
   amend?: boolean
   allowEmptyMessage?: boolean
   skipHooks?: boolean
@@ -323,6 +324,7 @@ export type GitRepositoryRefs = {
 export type GitPushSelection = {
   remote: string
   expectedUrl: string
+  retrySnapshot?: string
   branches: {
     local: string
     remote: string
@@ -964,7 +966,8 @@ export const api = {
     invoke<GitCleanupPreview>('git_cleanup_preview', { root, kind, force, requestId }),
   gitCleanupExecute: (root: string, preview: GitCleanupPreview) =>
     invoke<void>('git_cleanup_execute', { root, preview }),
-  gitForcePush: (root: string) => invoke<string>('git_force_push', { root }),
+  gitForcePush: (root: string, retrySnapshot?: string) =>
+    invoke<string>('git_force_push', { root, retrySnapshot }),
   gitFetchBranch: (root: string, target: GitBranchTarget) =>
     invoke<string>('git_fetch_branch', { root, target }),
   gitPullBranch: (root: string, target: GitBranchTarget) =>
@@ -994,7 +997,8 @@ export const api = {
     invoke<void>('git_reset_all', { root, removeUntracked }),
   gitPull: (root: string, identity?: GitIdentity | null) =>
     invoke<string>('git_pull', { root, identity }),
-  gitPush: (root: string) => invoke<string>('git_push', { root }),
+  gitPush: (root: string, retrySnapshot?: string) =>
+    invoke<string>('git_push', { root, retrySnapshot }),
   gitFetch: (
     root: string,
     options?: {

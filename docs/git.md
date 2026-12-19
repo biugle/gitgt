@@ -109,6 +109,12 @@ blocking hook, Git Trace2 identifies it, and no conflicts remain, the shared err
 commit message and uses the same temporary per-command override. It stays hidden when conflicts
 remain, no operation is active, the hook failure is not recognized as blocking, or the process
 already routes Trace2 elsewhere.
+
+Ordinary commits, current-branch pushes, first pushes and selected pushes can also offer a single
+explicit retry on a confirmed blocking hook failure. Revalidate the commit status and staged object
+IDs or the push source, destination, URL and original lease before retrying. Keep the message, options
+and any post-commit push choice. Do not replay partial multi-step operations or guess from stderr.
+
 Stash remains unavailable while an operation is active because a partially merged index and its
 operation metadata cannot be safely treated as an ordinary worktree snapshot. Completing or aborting
 the operation restores the usual Stash action. Merge is local and never implies Push.
@@ -124,12 +130,12 @@ environment; report the hook's actual failure and leave recovery available.
 Worktree creation defaults the worktree name to `<repository-name>_<yyyyMMddHHmmssSSS>` using local time to millisecond precision. The new branch defaults to `<current-branch>_<timestamp>`; if the current branch is detached or unavailable, use `worktree_<timestamp>`. The generated directory is `<main-parent>/.gitgt-worktrees/<main-name>/<worktree-name>`; its path is read-only and follows edits to the worktree name. Names reject path separators, control characters, Windows-reserved characters/device names, a leading hyphen and trailing dots/spaces on every platform. The native fallback uses the same underscore timestamp format. A created worktree opens as a tab in the original repository's group unless another group is chosen. Closing its tab unloads the view and leaves the worktree intact.
 
 The worktree selector reads Git's current registered worktrees, including ones created externally.
-Existing entries can be reopened; deletion from the list requires confirmation. Confirming closes any
-open project tabs for that worktree, cancels its pending Git reads, then removes its tab, recent and
-Git-view preference records after Git succeeds. The native boundary checks both active Git grants and
-logical tabs across every window; a worktree still open anywhere is refused with instructions to close
-its tabs. While removal or stale-registration cleanup is running, new grants and tabs for that path are
-refused. Main, locked and stale worktrees return their specific recovery action. Force delete is a
+Existing entries can be reopened; deletion from the list requires confirmation. A confirmed deletion allows the target
+to be open in any window. Run Git from the primary worktree when deleting the current one.
+Only after Git succeeds, revoke grants, cancel reads and clear matching tabs, recents and Git-view
+preferences across windows. A failed Git removal preserves the tabs. Open nested projects block
+deletion. Maintenance also refuses open targets. Both operations prevent new opens during removal.
+Main, locked and stale worktrees return their specific recovery action. Force delete is a
 separate confirmed operation, passes `--force` only for that choice, and does not bypass those guards.
 Stale registrations use Repair & clean up from the parent repository. Never manually recursively delete
 a user directory as a replacement for `git worktree remove`.
@@ -195,7 +201,7 @@ Configured Git Actions retain an explicit script runner with output/exit/cancel 
 
 Git Actions scripts, ordering, colors and trigger rules are one application-wide configuration; a project or worktree does not get a separate copy. Global environment variables are application-wide. Project environment variables and trigger project selections use the main worktree's case-insensitive directory-name key, so the main project and every linked worktree resolve to the same values. Repository discovery and open results carry the main worktree path for linked worktrees, including worktrees opened from a folder picker or scan. The in-app project rename changes only its display label and does not change this key or any Actions configuration. Project values override same-named global values when an action runs. Same-named main worktree directories intentionally share project values, and imported values remain available before that project is opened.
 
-Manual trigger prompts are nonmodal and do not install backdrop or outside-click dismissal. Their timeout defaults to 10 seconds and can be configured from 1 to 99 seconds. Clicking elsewhere leaves the prompt available while normal workspace controls remain usable; only its timeout or the explicit Run and Cancel buttons remove it. The popup's placement observer and listeners are disposed with the active Git view.
+Manual trigger prompts are nonmodal and do not install backdrop or outside-click dismissal. Their timeout defaults to 10 seconds and can be configured from 1 to 99 seconds. Clicking elsewhere leaves the prompt available while normal workspace controls remain usable; only its timeout or the explicit Run and Cancel buttons remove it. The popup's placement observer and listeners are disposed with the active Git view. Update installation waits for completed-operation trigger matching and queued automatic Actions; a pending manual prompt cancels preparation so its choice is not lost, while already downloaded update bytes remain available for retry.
 
 ## Per-project command history
 
@@ -211,7 +217,7 @@ software failure's operation, repository, exit code and sanitized error message,
 the command or output. Failures in the history feature itself (such as loading or clearing its store)
 are application errors and may be recorded there.
 
-When a failed command leaves an active operation and status has no unresolved conflicts, the error dialog offers a red Return and abort action after Close and Copy. For a Trace2-confirmed blocking hook failure, it also offers **Bypass hooks and continue** immediately before Return. That explicit action uses the operation-specific continuation and a temporary empty hooks path for that command only; the pending message and repository/global hook configuration are preserved. It is hidden unless the failure is a recognized blocking hook error and a conflict-free operation is still active. Clicking Return directly invokes the native operation-specific `--abort` without a second confirmation; error details close only when abort succeeds. Empty cherry-pick recovery remains Abort; Skip is a separate sequencer action. Other Abort entry points retain their confirmation.
+When a failed command leaves an active operation and status has no unresolved conflicts, the error dialog offers a red Return and abort action after Close and Copy. For a Trace2-confirmed blocking hook failure, it also offers **Bypass hooks and continue** immediately before Return. That explicit action uses the operation-specific continuation and a temporary empty hooks path for that command only; the pending message and repository/global hook configuration are preserved. Operation continuation requires a recognized blocking hook error and a conflict-free active operation. Clicking Return directly invokes the native operation-specific `--abort` without a second confirmation; error details close only when abort succeeds. Empty cherry-pick recovery remains Abort; Skip is a separate sequencer action. Other Abort entry points retain their confirmation.
 
 ## Branch navigation and anchored menus
 
@@ -733,7 +739,11 @@ confirmations and write serialization remain authoritative.
 Direct location into a middle graph page can include a bounded lane seed from the same query snapshot:
 SHA and parent IDs only, capped at 10,000 commits and one quarter of the existing output budget. The
 view replays lane/color state from that seed so the target page matches full-history placement, then
-releases the seed. If either bound is exceeded, it keeps the existing continuation boundary.
+releases the seed. In a dirty view the replay also carries the checked-out HEAD route through its real
+first-parent ancestry, so the working row and later pages keep lane zero when that route reaches the
+page boundary. If the seed cannot confirm that ancestry, lane zero remains an open muted continuation
+without a target SHA; it is not treated as proof of a route. If either bound is exceeded, it keeps the
+existing continuation boundary and does not fabricate a commit or parent edge.
 
 Branch labels are compressed first; extreme overflow may collect trailing branches separately from tags. Each counter's hover lists complete
 omitted names on separate lines. The counter has a distinct bordered surface and semibold foreground
@@ -904,14 +914,20 @@ unfiltered, clean initial, unpaged newest-first result, the first commit returne
 even when that is a remote tip and checked-out HEAD appears later. A single-branch scope naturally starts
 at its tip. With uncommitted changes, the `*` row is a future synthetic display node at lane 0. When the
 query scope contains the checked-out HEAD path, reserve that real ancestry in lane 0 and shift independent
-histories right without changing their relative order or colors. If the scope or loaded data cannot confirm
-HEAD, keep `*` at lane 0 and disconnected. A partial search reserves the baseline only when its exact SHA
-appears in the result. Oldest-first reverses displayed rows while keeping the same SHA-to-lane mapping.
+histories right without changing their relative order or colors. Middle-page seeds and continuation replay
+carry a separate lane-0 reservation and confirmed first-parent route identity. When ancestry is not confirmed,
+draw a muted open continuation to the page edge without a target SHA, and keep independent histories to its
+right with their relative order and colors unchanged. Promote the reservation to a real route only when the
+exact HEAD path appears in the page or seed; join only at that HEAD node or its exact parent edge. If the route
+ended in the seed, keep the open continuation and do not reconnect it to unrelated history. A partial search
+reserves the baseline only when its exact SHA appears in the result. Oldest-first reverses displayed rows while
+keeping the same SHA-to-lane mapping.
 
-The working-tree `*` row is a presentation marker, not a Git commit or parent edge. On a connected newest-first
-first page, its muted route leaves lane 0 and follows the exact HEAD ancestry through intermediate rows; the
-route ends at the loaded HEAD node or its first real parent edge, without a long diagonal across parallel
-histories. If no exact HEAD path is loaded, it remains disconnected and no history is fetched just to draw it.
+The working-tree `*` row is a presentation marker, not a Git commit or parent edge. In newest-first history,
+its muted lane-0 line always continues to the page edge. When the exact HEAD ancestry is confirmed, it follows
+that route through intermediate rows and ends at the loaded HEAD node or exact parent edge, without a long
+diagonal across parallel histories. If the scope or seed cannot confirm the route, the line stays open at the
+page edge without a target SHA; no history is fetched just to draw it.
 Oldest-first keeps the marker disconnected while preserving commit SHA-to-lane mapping; search hides the
 marker. SourceTree's observed `origin/uat` lane 0 comes from a clean history view; the future-node rule is
 GitGT behavior and is not a SourceTree dirty-view observation. Branches and tags remain labels attached to

@@ -31,7 +31,8 @@ export const catalog = {
   减少动态说明: 'Afficher les transitions sans mouvement.',
   启动时检查更新: 'Vérifier les mises à jour au démarrage',
   自动下载更新: 'Télécharger les mises à jour automatiquement',
-  更新检查说明: 'Une vérification par jour au maximum. L’installation demande confirmation.',
+  更新检查说明:
+    'Vérification au démarrage et à l’ouverture des réglages. Un contrôle réussi est partagé pendant cinq minutes ; les échecs peuvent être relancés. L’installation demande toujours confirmation.',
   版本: 'Version',
   更新: 'Mises à jour',
   检查更新: 'Vérifier les mises à jour',

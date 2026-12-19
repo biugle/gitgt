@@ -258,7 +258,7 @@ export const zhTW: Record<string, string> = {
   'error.git.worktreeMain': '主要工作樹無法刪除。',
   'error.git.worktreeLocked': '此工作樹已鎖定，請先解除鎖定，再刪除或修復。',
   'error.git.worktreeStale': '此工作樹登記已失效。請在父儲存庫使用「修復清理登記」移除失效記錄。',
-  'error.git.worktreeStillOpen': '請先在所有已開啟的視窗中關閉此工作樹，再重試。',
+  'error.git.worktreeStillOpen': '請在所有視窗關閉此目錄下的專案後重試。',
   'error.git.worktreeRemovalInProgress': '此工作樹正在刪除。請等候操作完成後再開啟。',
   'error.git.notRepo': '目前目錄不是 Git 儲存庫',
   'error.git.actionTimedOut': 'Actions 指令執行超過 {seconds} 秒，已自動終止。',

@@ -50,10 +50,15 @@ requests that refresh; unchanged refs use one fallback so tag-only Fetch changes
 
 ## Shell resources
 
-- Official window/updater bridges load on demand. Updates register only when configured for releases; the automatic-check preference defaults on. A check runs asynchronously on each enabled launch and when the global Settings page opens, with a five-minute in-memory cooldown for rapid re-entry and no interval or polling timer. Update state refreshes the footer and About page without rebuilding the active repository view or settings form.
+- Official window/updater bridges load on demand. Updates register only when configured for releases; the automatic-check preference defaults on. One webview owns update checks and the single package resource per app process; the five-minute automatic-check cooldown is shared by every window. Checks run asynchronously on each enabled launch and when the global Settings page opens, with no recurring polling timer. Update state refreshes the footer and About page without rebuilding the active repository view or settings form.
 - Update checks have a 15-second deadline; explicit downloads override it with five minutes. Download
   feedback coalesces repeated values and throttles intermediate changes to 100 ms, preserving completion.
+  Progress messages reuse the stored release notes in both directions. Shared notes are serialized once per result and bounded to 128 KiB of UTF-8 JSON.
   Disposal releases the updater resource and ignores late feedback without introducing a polling timer.
+  Installation waits for all registered windows' settings writes, native calls, Git mutations and Actions
+  trigger work. Pending confirmations or dialogs cancel the barrier and retain the verified package for
+  retry. Windows updater staging is disk data; a background worker sweeps stale matching directories
+  shortly after startup and once more after 15 minutes, with no startup wait or recurring scan.
 - Preferences are capped by `preferences.maxBytes` (128 KiB). Native writes serialize and atomically replace flushed temporary files.
 - The macOS Dock Recent menu is assembled from the existing bounded workspace preference file and retains only ten native rows. It synchronizes on startup, persisted recent-list changes and foreground entry; it creates no timer, watcher, full repository renderer or polling task. Item actions route to an existing repository window or create one only when needed.
 - Native dialogs open on request. Settings HTTPS import reuses the updater TLS stack and reads timed, bounded JSON.

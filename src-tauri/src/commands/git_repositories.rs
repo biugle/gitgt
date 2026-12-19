@@ -6,7 +6,7 @@ use super::{
 use crate::{
     error::{AppError, AppResult},
     paths,
-    state::AppState,
+    state::{AppState, WorktreeReservation},
 };
 use serde::Serialize;
 use std::{
@@ -661,7 +661,9 @@ fn maintain_worktree(state: &AppState, root: &Path, path: &str) -> AppResult<Vec
     let _prunable_worktrees = list
         .iter()
         .filter(|item| item.prunable)
-        .map(|item| state.reserve_worktree_removal(Path::new(&item.path)))
+        .map(|item| {
+            state.reserve_worktree_removal(Path::new(&item.path), WorktreeReservation::Maintenance)
+        })
         .collect::<AppResult<Vec<_>>>()?;
     if Path::new(&path).is_dir() {
         bounded(
@@ -813,6 +815,7 @@ fn create_worktree_mode(
 }
 #[tauri::command(async)]
 pub fn git_worktree_remove(
+    app: AppHandle,
     state: State<'_, AppState>,
     root: String,
     path: String,
@@ -821,7 +824,8 @@ pub fn git_worktree_remove(
 ) -> AppResult<()> {
     let _write = state.begin_git_write()?;
     let root = state.authorize(&root)?;
-    remove_worktree(&state, &root, &path, &expected_head, force.unwrap_or(false))
+    remove_worktree(&state, &root, &path, &expected_head, force.unwrap_or(false))?;
+    crate::preferences::forget_removed_worktree(&app, &path).map_err(AppError::new)
 }
 pub(super) fn remove_worktree(
     state: &AppState,
@@ -857,14 +861,25 @@ pub(super) fn remove_worktree(
     if item.prunable {
         return Err(AppError::c("git.worktreeStale"));
     }
-    let _removal = state.reserve_worktree_removal(&canonical)?;
+    let _removal =
+        state.reserve_worktree_removal(&canonical, WorktreeReservation::ConfirmedRemoval)?;
     validate_worktree_directory(&root, requested, &expected_head)?;
     let mut args = strings(&["worktree", "remove"]);
     if force {
         args.push("--force".into());
     }
     args.extend(["--".into(), canonical.to_string_lossy().into_owned()]);
-    bounded(&root_string, &args, 64 * 1024, None)?;
+    // Git cannot reliably remove its own process working directory on every OS.
+    let main = list
+        .iter()
+        .find(|tree| tree.is_main)
+        .ok_or_else(|| AppError::c("git.worktreeMain"))?;
+    let cwd = if paths::is_inside(&canonical, root) {
+        main.path.as_str()
+    } else {
+        root_string.as_ref()
+    };
+    bounded(cwd, &args, 64 * 1024, None)?;
     state.forget_repository(&canonical);
     Ok(())
 }
@@ -1233,8 +1248,7 @@ mod tests {
         assert!(!destination.exists());
     }
     #[test]
-    fn explicit_force_worktree_removal_refuses_open_tabs_and_preserves_main_locked_and_stale_guards(
-    ) {
+    fn confirmed_force_removal_releases_all_windows_but_preserves_main_locked_and_stale_guards() {
         let repo = super::super::git_test_repo::TestRepo::new();
         repo.write("tracked.txt", "baseline\n");
         let head = repo.commit("baseline");
@@ -1274,16 +1288,22 @@ mod tests {
             .git_reads
             .lock()
             .insert("linked-read".into(), read.clone());
-        let error =
-            remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, true).unwrap_err();
-        assert_eq!(error.code, "git.worktreeStillOpen");
-        assert!(linked.exists());
-        assert!(!read.cancel.load(std::sync::atomic::Ordering::Relaxed));
-
-        state.sync_tabs("test", &[]).unwrap();
         let canonical = std::fs::canonicalize(&linked).unwrap();
-        state.unregister_root("test", &canonical.to_string_lossy());
-        assert!(read.cancel.load(std::sync::atomic::Ordering::Relaxed));
+        state.register_root("other-window", &canonical).unwrap();
+        state
+            .sync_tabs("other-window", &[canonical.to_string_lossy().into_owned()])
+            .unwrap();
+        // Dirty ordinary removal fails without losing either window or cancelling its reads.
+        assert!(
+            remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, false).is_err()
+        );
+        assert!(state
+            .authorize_window("test", linked.to_str().unwrap())
+            .is_ok());
+        assert!(state
+            .authorize_window("other-window", linked.to_str().unwrap())
+            .is_ok());
+        assert!(!read.cancel.load(std::sync::atomic::Ordering::Relaxed));
         let removal_read = std::sync::Arc::new(super::super::git_graph::GitReadJob {
             owner: "other-window".into(),
             root: canonical.to_string_lossy().into_owned(),
@@ -1298,12 +1318,13 @@ mod tests {
         assert_eq!(worktree_list(repo.path()).unwrap().len(), 1);
         assert!(state.open_roots().is_empty());
         assert!(state.tab_roots().is_empty());
+        assert!(read.cancel.load(std::sync::atomic::Ordering::Relaxed));
         assert!(removal_read
             .cancel
             .load(std::sync::atomic::Ordering::Relaxed));
     }
     #[test]
-    fn ordinary_worktree_removal_refuses_an_open_project_tab_until_it_is_closed() {
+    fn ordinary_removal_from_the_target_closes_its_tabs_but_protects_nested_projects() {
         let repo = super::super::git_test_repo::TestRepo::new();
         repo.write("tracked.txt", "baseline\n");
         let head = repo.commit("baseline");
@@ -1315,18 +1336,21 @@ mod tests {
             .sync_tabs("test", &[linked.to_string_lossy().into_owned()])
             .unwrap();
 
-        assert_eq!(
-            remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, false)
-                .unwrap_err()
-                .code,
-            "git.worktreeStillOpen"
-        );
-        assert!(linked.exists());
-        state.sync_tabs("test", &[]).unwrap();
-        let canonical = std::fs::canonicalize(&linked).unwrap();
-        state.unregister_root("test", &canonical.to_string_lossy());
-        remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, false).unwrap();
-
+        let nested = linked.join("nested");
+        std::fs::create_dir(&nested).unwrap();
+        state
+            .sync_tabs("peer", &[nested.to_string_lossy().into_owned()])
+            .unwrap();
+        for force in [false, true] {
+            assert_eq!(
+                remove_worktree(&state, &repo.root, linked.to_str().unwrap(), &head, force)
+                    .unwrap_err()
+                    .code,
+                "git.worktreeStillOpen"
+            );
+        }
+        state.sync_tabs("peer", &[]).unwrap();
+        remove_worktree(&state, &linked, linked.to_str().unwrap(), &head, false).unwrap();
         assert!(!linked.exists());
         assert!(state.open_roots().is_empty());
         assert!(state.tab_roots().is_empty());
@@ -1339,7 +1363,9 @@ mod tests {
         let linked = repo.root.join("linked");
         repo.git(&["worktree", "add", "-b", "linked", linked.to_str().unwrap()]);
         let state = AppState::default();
-        let removal = state.reserve_worktree_removal(&linked).unwrap();
+        let removal = state
+            .reserve_worktree_removal(&linked, WorktreeReservation::ConfirmedRemoval)
+            .unwrap();
 
         assert_eq!(
             state

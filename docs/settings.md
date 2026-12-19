@@ -54,13 +54,43 @@ native client uses the updater's existing Rust TLS stack; browser imports requir
 permission. Configuration size is currently capped at `app.config.json → preferences.maxBytes` (128 KiB).
 
 "Hot updates" mean three distinct behaviors: settings/appearance apply immediately, Vite supplies dev HMR,
-and production updates use signed Tauri packages with an explicit restart. When enabled, the app checks
-once on every launch without waiting for the network request, and entering the global Settings page also
-checks. Rapid Settings re-entry reuses the recent successful check for five minutes; a failed check does
-not start that cooldown. Either automatic check downloads an offered package only when the separate
-automatic-download preference is enabled. Manual checks keep their existing flow. A verified package
-still needs an explicit install action. No unsigned remote frontend code is downloaded or executed.
-Closing/restarting waits for pending settings writes.
+and production updates use signed Tauri packages with an explicit restart. The native updater loads only
+for the matching production app identity. When enabled, the app checks once on every launch without
+waiting for the network request, and entering the global Settings page also checks. Rapid Settings
+re-entry reuses the recent successful check for five minutes; check and download failures leave a retry
+available on the next Settings entry or manual action. Either automatic check downloads an offered package
+only when the separate automatic-download preference is enabled. That preference is shared across windows;
+enabling it while an update is available starts the same signed download. Manual checks keep the same
+download and verification path. A verified package still needs an explicit install action. No unsigned
+remote frontend code is downloaded or executed. Closing/restarting waits for pending settings writes.
+
+One WebView owns updater checks and downloads for the app process; other windows route requests to it, so
+automatic checks share a five-minute cooldown and all windows reuse one downloaded package. Manual checks bypass this cooldown while idle. The updater buffers
+one verified package in that owner's native Tauri resource while waiting for installation. A fresh check
+releases the prior check resource, and failed downloads, retries, owner disposal and successful
+installation release their bytes/update resources. Until the user installs or closes the app, the one
+offered downloaded package remains resident; it is not copied to Downloads or stacked with earlier
+package versions.
+On macOS, a successful signed update replaces the installed `.app` through same-volume staging and removes
+the staged old bundle. The previous `.app` is retained only when rollback cannot restore the original after
+an installation failure. The downloaded update package is not saved in Downloads. On Windows, Tauri stages
+the installer under an app/version-specific directory in the OS temp folder. GitGT removes only matching,
+non-symlink updater directories older than 15 minutes, skipping the running app and entries it cannot
+remove. A background worker scans at most 16,384 temp entries per pass, once shortly after startup and
+once more after a single 15-minute delay; later launches repeat the bounded sweep. The scans do not block
+startup or poll. This cleans abandoned installer staging without scanning user Downloads. The staged
+Windows installer is a temporary disk file, not a package retained in RAM; a recent locked installer may
+remain until a later cleanup pass.
+
+Installation coordinates all registered app windows. It blocks new windows, locks interaction during
+preparation, flushes settings, and waits for active Git operations, queued Actions, trigger matching and
+native IPC in each window. An open dialog or an unconfirmed Actions prompt cancels preparation promptly;
+the downloaded package stays available and the user can retry after resolving the prompt. A window still
+starting must register its updater listener before installation can begin. Closing or reloading a peer invalidates
+preparation, and cancellation, timeout or installation failure releases the waiters and unlocks the other
+windows. An uncertain install-confirmation response is failed or cancelled before the installer starts, so
+a retry cannot leave the process locked in an installing state. A failed preparation does not discard the
+verified package or strand the UI in a half-installed state.
 
 Uncaught window errors, unhandled promise rejections and history-graph rendering errors open a centred
 dialog with a localized timestamp, source-kind and repeat-count badges, copy, close and reload actions.
@@ -148,7 +178,7 @@ tracked reset paths instead of relying on clean's ordinary untracked protection 
 
 ## Configuration and About cards
 
-Configuration uses transfer and automatic-backup cards: local export, file/HTTPS import, safe Git inclusion,
+The Settings chunk owns transfer controls and reads live shell state on each action. Configuration uses transfer and automatic-backup cards: local export, file/HTTPS import, safe Git inclusion,
 backup folder, daily/three-day/weekly/monthly interval and separate/overwrite files. Backup stays disabled
 until a folder is selected; foreground startup/focus checks its due time without an idle timer. Writes are
 bounded and atomic, use only the configured existing folder and refuse a symlink output file. Failures are

@@ -10,6 +10,8 @@ import { useUi } from './store/ui'
 import { useSettings } from './store/settings'
 import { useTabs } from './store/tabs'
 import { t } from './i18n'
+import type { GitActions } from './lib/ipc'
+import { gitActionOperationEvent } from './lib/gitActionTriggers'
 vi.mock('./components/GitTagsDialog', () => ({
   GitTagsDialog: ({ browse }: { browse: boolean }) => (
     <div data-tags-mode={browse ? 'browse' : 'manage'} />
@@ -88,6 +90,30 @@ it('switches from files to history for a repository-scoped commit location reque
   expect(host.querySelector('[data-git-files-view="true"]')).toBeNull()
   expect(host.querySelector('[data-git-graph-view="true"]')).not.toBeNull()
 })
+it('keeps update preparation busy while a completed Git operation is being matched to Actions', async () => {
+  let resolveActions!: (actions: GitActions) => void
+  const actions = new Promise<GitActions>((resolve) => (resolveActions = resolve))
+  vi.spyOn(api, 'gitActions').mockReturnValue(actions)
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Demo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  await act(async () =>
+    window.dispatchEvent(
+      new CustomEvent(gitActionOperationEvent, {
+        detail: { id: 'operation-1', root, condition: 'COMMIT', branches: ['main'] },
+      }),
+    ),
+  )
+  expect(useGit.getState().pendingActionTriggers).toBe(1)
+
+  await act(async () => {
+    resolveActions({ revision: 'test', actions: [], showOutput: false })
+    await actions
+  })
+  await vi.waitFor(() => expect(useGit.getState().pendingActionTriggers).toBe(0))
+})
 it('passes the selected historical/index file to the native application chooser without changing Git', async () => {
   const open = vi.spyOn(api, 'gitOpenWith').mockResolvedValue(undefined)
   await act(async () =>
@@ -129,6 +155,8 @@ beforeEach(() => {
   })
   useGit.setState({
     busy: null,
+    pendingActionTriggers: 0,
+    pendingActionPrompts: 0,
     statuses: {
       [root]: {
         isRepo: true,

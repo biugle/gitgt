@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { WorkspaceShell } from './workspace-shell'
+import { UpdatePreparationBlockedError, WorkspaceShell } from './workspace-shell'
 import * as errorLog from './lib/error-log-api'
 import { loadRepositoryCatalog } from './repository-copy'
 import { clearNotice, currentNotice } from './shared/notice'
@@ -959,12 +959,6 @@ describe('repository shell interactions', () => {
         ]
       if (command === 'git_close_repository') return
       if (command === 'git_worktree_remove') return
-      if (command === 'shell_remove_repository')
-        return {
-          ...shell.state,
-          tabs: shell.state.tabs.filter((tab) => tab.root !== '/parallel'),
-          recent: shell.state.recent.filter((item) => item.root !== '/parallel'),
-        }
       throw new Error(`Unexpected ${command}`)
     })
     shell.handleMenu('shell:worktree')
@@ -1001,10 +995,9 @@ describe('repository shell interactions', () => {
       force: false,
       expectedHead: 'b',
     })
-    expect(boundary.call).toHaveBeenCalledWith('shell_remove_repository', {
-      root: '/parallel',
-      deleteFiles: false,
-    })
+    expect(
+      boundary.call.mock.calls.some(([command]) => command === 'shell_remove_repository'),
+    ).toBe(false)
   })
   it('closes an inactive restored tab once and releases its native grant without switching repositories', async () => {
     shell.initialize(state([repo('/active'), repo('/restored', 'work')]))
@@ -1020,6 +1013,16 @@ describe('repository shell interactions', () => {
     expect(shell.state.recent.some((item) => item.root === '/restored')).toBe(true)
     expect(shell.activeRoot).toBe('/active')
     expect(navigate).not.toHaveBeenCalled()
+  })
+  it('returns to welcome when another window removes the active worktree', async () => {
+    const linked = repo('/linked', 'work', { isWorktree: true, parentRoot: '/parent' })
+    shell.initialize(state([repo('/parent'), linked]))
+    await shell.open(linked)
+    shell.receiveWorkspace(forgetRepository(shell.state, linked.root))
+    expect(shell.activeRoot).toBeNull()
+    expect(navigate).toHaveBeenLastCalledWith('welcome')
+    expect(shell.state.tabs.map((item) => item.root)).toEqual(['/parent'])
+    expect(shell.state.recent.some((item) => item.root === linked.root)).toBe(false)
   })
   it('releases an inactive tab and Git grant when another window deletes its worktree', async () => {
     const active = repo('/active')
@@ -1584,4 +1587,60 @@ it('offers all and individual group projects above folder actions and opens all 
       .filter(([command]) => command === 'git_open_repository')
       .map(([, args]) => args?.path),
   ).toEqual(['/two', '/one'])
+})
+
+it('waits for automatic Git work but rejects pending prompts, dialogs, and cancellation during install prep', async () => {
+  const controller = new AbortController()
+  window.dispatchEvent(
+    new CustomEvent('git:busy', {
+      detail: { busy: 'action-trigger', pendingActionPrompts: 0 },
+    }),
+  )
+  const automaticAction = shell.waitForUpdateInstallIdle(controller.signal)
+  let idle = false
+  void automaticAction.then(() => (idle = true))
+  await Promise.resolve()
+  expect(idle).toBe(false)
+  window.dispatchEvent(
+    new CustomEvent('git:busy', {
+      detail: { busy: null, pendingActionPrompts: 0 },
+    }),
+  )
+  await expect(automaticAction).resolves.toBeUndefined()
+
+  window.dispatchEvent(
+    new CustomEvent('git:busy', {
+      detail: { busy: 'action-trigger', pendingActionPrompts: 1 },
+    }),
+  )
+  await expect(shell.waitForUpdateInstallIdle(new AbortController().signal)).rejects.toBeInstanceOf(
+    UpdatePreparationBlockedError,
+  )
+
+  window.dispatchEvent(
+    new CustomEvent('git:busy', {
+      detail: { busy: null, pendingActionPrompts: 0 },
+    }),
+  )
+  const dialog = document.createElement('dialog')
+  dialog.setAttribute('open', '')
+  document.body.append(dialog)
+  await expect(shell.waitForUpdateInstallIdle(new AbortController().signal)).rejects.toBeInstanceOf(
+    UpdatePreparationBlockedError,
+  )
+  dialog.remove()
+
+  window.dispatchEvent(
+    new CustomEvent('git:busy', {
+      detail: { busy: 'fetch', pendingActionPrompts: 0 },
+    }),
+  )
+  const cancelledPreparation = shell.waitForUpdateInstallIdle(controller.signal)
+  controller.abort()
+  await expect(cancelledPreparation).rejects.toThrow('preparation was cancelled')
+  window.dispatchEvent(
+    new CustomEvent('git:busy', {
+      detail: { busy: null, pendingActionPrompts: 0 },
+    }),
+  )
 })

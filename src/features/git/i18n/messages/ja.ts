@@ -284,7 +284,7 @@ export const ja: Record<string, string> = {
   'error.git.worktreeStale':
     'このワークツリーの登録情報は古くなっています。親リポジトリの「登録を修復・クリーンアップ」を使って古い登録を削除してください。',
   'error.git.worktreeStillOpen':
-    'すべての開いているウィンドウでこのワークツリーを閉じてから再試行してください。',
+    'すべてのウィンドウでこのディレクトリ内のプロジェクトを閉じてから再試行してください。',
   'error.git.worktreeRemovalInProgress':
     'このワークツリーを削除中です。処理が終わってから再度開いてください。',
   'error.git.notRepo': 'このフォルダーは Git リポジトリではありません',

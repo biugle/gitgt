@@ -31,6 +31,12 @@ type GraphLaneState = {
   overlayColorLanes?: number[]
   /** Reserves the baseline's position until a real path reaches this SHA. */
   reserved?: true
+  /** Keeps the dirty worktree's first-parent route identifiable across page seeds. */
+  workingRoute?: true
+  /** Records which checked-out HEAD this route belongs to as its lane advances. */
+  workingRouteHead?: string
+  /** Reserves lane zero for the worktree marker without claiming HEAD ancestry. */
+  workingReservation?: true
 }
 export type GraphLaneSlots = Array<GraphLaneState | null>
 
@@ -98,6 +104,25 @@ function compactGraphLanes(lanes: GraphLaneSlots) {
   return { lanes: compacted, laneMap }
 }
 
+export function graphWorkingLane(lanes: GraphLaneSlots) {
+  return lanes.findIndex((path) => path?.workingRoute)
+}
+
+export function graphHasWorkingRouteForHead(lanes: GraphLaneSlots, head: string | undefined) {
+  return Boolean(
+    head &&
+    lanes.some(
+      (path) =>
+        path?.workingRoute &&
+        (path.workingRouteHead === head || (!path.workingRouteHead && path.sha === head)),
+    ),
+  )
+}
+
+function graphWorkingReservationLane(lanes: GraphLaneSlots) {
+  return lanes.findIndex((path) => path?.workingRoute || path?.workingReservation)
+}
+
 function activateGraphLane(path: GraphLaneState) {
   if (!path.reserved) return path
   const { reserved: _reserved, ...active } = path
@@ -126,7 +151,11 @@ function pushGraphPathAndOverlays(
 }
 
 function nextGraphColorLane(lanes: (GraphLaneState | null)[]) {
-  const used = new Set(lanes.flatMap((lane) => (lane ? [lane.colorLane] : [])))
+  const used = new Set(
+    lanes.flatMap((lane) =>
+      lane && !(lane.workingReservation && !lane.workingRoute) ? [lane.colorLane] : [],
+    ),
+  )
   let colorLane = 0
   while (used.has(colorLane)) colorLane++
   return colorLane
@@ -926,21 +955,27 @@ export function graphRowPathsByRow(
     if (working) {
       const connection = row.edges.find((edge) => edge.fromNode)
       if (connection) {
-        const baseline = row.commit.parents[0]
-        const headIndex = rows.findIndex(
-          (candidate, index) =>
-            index > rowIndex && candidate.commit.sha === baseline && !candidate.nodeOmitted,
-        )
-        const parentRouteIndex = rows.findIndex(
-          (candidate, index) =>
-            index > rowIndex &&
-            candidate.edges.some((edge) => edge.fromNode && edge.toSha === baseline),
-        )
+        const baseline = connection.toSha
+        const headIndex = baseline
+          ? rows.findIndex(
+              (candidate, index) =>
+                index > rowIndex && candidate.commit.sha === baseline && !candidate.nodeOmitted,
+            )
+          : -1
+        const parentRouteIndex = baseline
+          ? rows.findIndex(
+              (candidate, index) =>
+                index > rowIndex &&
+                candidate.edges.some(
+                  (edge) => edge.fromNode && edge.toSha === baseline && edge.to === connection.to,
+                ),
+            )
+          : -1
         // When the HEAD node is resident, keep the worktree route on its
         // reserved lane until that exact node. A side branch can also have a
-        // parent edge to HEAD, but its lane must not pull the worktree marker
-        // over to that branch. If the node is outside this page, an exact
-        // visible parent edge is the only valid endpoint.
+        // parent edge to HEAD on a duplicate lane; only an edge reaching the
+        // reserved worktree lane can end this route. Otherwise carry it to the
+        // page boundary instead of introducing a false join or a short stub.
         const endY =
           headIndex > rowIndex
             ? headIndex * rowHeight
@@ -963,7 +998,7 @@ export function graphRowPathsByRow(
             startY: centerY,
             endY,
             fromSha: row.commit.sha,
-            toSha: row.commit.parents[0],
+            ...(connection.toSha ? { toSha: connection.toSha } : {}),
           },
           undefined,
         )
@@ -1327,7 +1362,7 @@ export function layoutGitGraphWithState(
   let lanes = [...initialLanes].slice(0, GRAPH_MAX_LANES)
   // An exact filtered baseline can retain its established position. Otherwise
   // the first returned history commit starts at lane zero, unless the dirty
-  // worktree row below reserves its checked-out HEAD ancestry there.
+  // worktree row reserves its checked-out HEAD ancestry there.
   if (!continuation && lanes.length === 0 && hasBaseline) {
     lanes = [
       {
@@ -1338,31 +1373,78 @@ export function layoutGitGraphWithState(
     ]
   }
   const workingHeadSha = workingCommit?.parents[0]
-  if (projection === 'rows' && workingHeadSha) {
-    const headLane = lanes.findIndex((path) => path?.sha === workingHeadSha)
+  const workingRouteConfirmed = Boolean(connectWorkingRoute && !ascending && workingHeadSha)
+  const seededWorkingRouteLane = graphWorkingLane(lanes)
+  const seededWorkingRoute = seededWorkingRouteLane >= 0 ? lanes[seededWorkingRouteLane] : undefined
+  const hasCurrentWorkingRoute = Boolean(
+    workingHeadSha &&
+    seededWorkingRoute &&
+    (seededWorkingRoute.workingRouteHead === workingHeadSha ||
+      (!seededWorkingRoute.workingRouteHead && seededWorkingRoute.sha === workingHeadSha)),
+  )
+  if (seededWorkingRoute && !hasCurrentWorkingRoute) {
+    const {
+      reserved: _reserved,
+      workingRoute: _workingRoute,
+      workingReservation: _workingReservation,
+      ...ordinaryPath
+    } = seededWorkingRoute
+    lanes[seededWorkingRouteLane] = ordinaryPath
+  }
+  if (workingCommit && !hasCurrentWorkingRoute) {
+    const headLane = workingHeadSha ? lanes.findIndex((path) => path?.sha === workingHeadSha) : -1
+    const reservationLane = graphWorkingReservationLane(lanes)
+    const existingReservation = reservationLane >= 0 ? lanes[reservationLane] : undefined
+    const canReuseReservation = existingReservation?.sha === (workingHeadSha ?? '')
     const trackedHead =
       headLane >= 0
-        ? lanes[headLane]
-        : { sha: workingHeadSha, colorLane: nextGraphColorLane(lanes) }
-    // Treat the uncommitted row as a future commit whose parent is HEAD. Even
-    // when a resumed page supplies seeded lanes, promote that exact HEAD path
-    // to lane zero and shift independent histories right without changing
-    // their relative order or colors. The caller only supplies a working row
-    // when its query can reserve this lane; if HEAD is not loaded, the reserved
-    // path remains invisible until real history reaches it.
-    const headPath = trackedHead ? { ...trackedHead, reserved: true as const } : trackedHead
-    lanes = [headPath, ...lanes.filter((_, index) => index !== headLane)]
+        ? lanes[headLane]!
+        : canReuseReservation
+          ? existingReservation!
+          : { sha: workingHeadSha ?? '', colorLane: nextGraphColorLane(lanes) }
+    const wasWorkingReservation = Boolean(trackedHead.workingReservation)
+    const colorLane =
+      workingRouteConfirmed && wasWorkingReservation
+        ? nextGraphColorLane(lanes)
+        : trackedHead.colorLane
+    const {
+      workingRoute: _workingRoute,
+      workingReservation: _workingReservation,
+      ...trackedPath
+    } = trackedHead
+    // Reserve lane zero for the dirty worktree even when this query cannot
+    // confirm its HEAD ancestry. Only a confirmed exact route is tagged as a
+    // working route; an unconfirmed reservation does not consume a graph color.
+    const headPath = {
+      ...trackedPath,
+      sha: workingHeadSha ?? '',
+      colorLane,
+      reserved: true as const,
+      ...(workingRouteConfirmed
+        ? { workingRoute: true as const, workingRouteHead: workingHeadSha }
+        : { workingReservation: true as const }),
+    }
+    const lanesToRemove = new Set<number>()
+    if (headLane >= 0) lanesToRemove.add(headLane)
+    if (reservationLane >= 0) lanesToRemove.add(reservationLane)
+    lanes = [headPath, ...lanes.filter((_, index) => !lanesToRemove.has(index))]
     if (lanes.length > GRAPH_MAX_LANES) {
       truncated = true
       lanes = lanes.slice(0, GRAPH_MAX_LANES)
     }
   }
   const output: GraphLayoutRow[] = []
-  const workingParentSha = connectWorkingRoute && !ascending ? workingHeadSha : undefined
+  const workingParentSha = workingRouteConfirmed ? workingHeadSha : undefined
   for (const commit of ordered) {
     const before = [...lanes]
     const incomingLanes = before.flatMap((path, index) => (path?.sha === commit.sha ? [index] : []))
     const lane = incomingLanes[0] ?? firstOpenGraphLane(before)
+    const workingRouteLane = graphWorkingLane(before)
+    const followsWorkingRoute = incomingLanes.includes(workingRouteLane) && workingRouteLane >= 0
+    const workingRouteHead =
+      workingRouteLane >= 0
+        ? before[workingRouteLane]?.workingRouteHead || workingHeadSha
+        : undefined
     const workingTrackLane = workingParentSha
       ? before.findIndex((path) => path?.sha === workingParentSha)
       : -1
@@ -1463,8 +1545,21 @@ export function layoutGitGraphWithState(
       }
       const parentColorLane =
         next[target]?.colorLane ?? (parentIndex === 0 ? colorLane : nextGraphColorLane(next))
-      if (!next[target]) next[target] = { sha: parent, colorLane: parentColorLane }
-      else next[target] = activateGraphLane(next[target])
+      if (!next[target]) {
+        next[target] = {
+          sha: parent,
+          colorLane: parentColorLane,
+          ...(parentIndex === 0 && followsWorkingRoute && workingRouteHead
+            ? { workingRoute: true as const, workingRouteHead }
+            : {}),
+        }
+      } else {
+        const path = activateGraphLane(next[target])
+        next[target] =
+          parentIndex === 0 && followsWorkingRoute && workingRouteHead
+            ? { ...path, workingRoute: true, workingRouteHead }
+            : path
+      }
       if (
         ((parentIndex > 0 && matchingParentLane >= 0) || parent === workingParentSha) &&
         next[target]
@@ -1558,21 +1653,10 @@ export function layoutGitGraphWithState(
 
   const displayWorkingParentSha = workingCommit.parents[0] ?? ''
   const headRow = rows.find((row) => row.commit.sha === displayWorkingParentSha)
-  let parentRoute: { edge: GraphEdge; rowIndex: number } | undefined
-  if (!ascending && displayWorkingParentSha) {
-    for (const [rowIndex, row] of rows.entries()) {
-      const edge = row.edges.find(
-        (candidate) => candidate.fromNode && candidate.toSha === displayWorkingParentSha,
-      )
-      if (edge) {
-        parentRoute = { edge, rowIndex }
-        break
-      }
-    }
-  }
   const trackedHeadLane = displayWorkingParentSha
     ? lanes.findIndex((path) => path?.sha === displayWorkingParentSha)
     : -1
+  const workingRouteLane = graphWorkingLane(lanes)
   const initialHeadLane = displayWorkingParentSha
     ? initialLanes.findIndex((path) => path?.sha === displayWorkingParentSha)
     : -1
@@ -1580,12 +1664,18 @@ export function layoutGitGraphWithState(
   // Keep the synthetic future commit on the exact reserved HEAD track. A
   // visible child can also have a duplicate lane pointing at HEAD; that lane
   // must not pull the worktree connector across unrelated paths.
-  const routeLane = visibleHeadLane >= 0 ? visibleHeadLane : trackedHeadLane
+  const routeLane =
+    visibleHeadLane >= 0
+      ? visibleHeadLane
+      : trackedHeadLane >= 0
+        ? trackedHeadLane
+        : workingRouteLane
   const hasWorkingRoute =
-    connectWorkingRoute &&
-    !ascending &&
+    workingRouteConfirmed &&
     Boolean(displayWorkingParentSha) &&
-    (visibleHeadLane >= 0 || (!headRow && parentRoute !== undefined && trackedHeadLane >= 0))
+    // The exact baseline may be outside the resident page. Keep its reserved
+    // lane connected to the page edge, then join only when the real SHA arrives.
+    (visibleHeadLane >= 0 || (!headRow && (trackedHeadLane >= 0 || workingRouteLane >= 0)))
   // The future worktree node is always the leftmost lane. Its connector has a
   // separate target lane so a page-edge parent route can still reach its exact
   // SHA without moving the `*` node off lane zero.
@@ -1594,6 +1684,7 @@ export function layoutGitGraphWithState(
     (visibleHeadLane >= 0 ? headRow?.colorLane : undefined) ??
     (trackedHeadLane >= 0 ? lanes[trackedHeadLane]?.colorLane : undefined) ??
     (initialHeadLane >= 0 ? initialLanes[initialHeadLane]?.colorLane : undefined) ??
+    (workingRouteLane >= 0 ? lanes[workingRouteLane]?.colorLane : undefined) ??
     0
   return {
     rows: [
@@ -1603,23 +1694,23 @@ export function layoutGitGraphWithState(
         colorLane,
         incoming: false,
         incomingEdges: [],
-        // An omitted HEAD uses the overflow sentinel, not a drawable lane.
-        // Keep the marker and the truncation warning, but no phantom route.
-        edges: hasWorkingRoute
+        // Keep a muted open continuation when HEAD is not confirmed in the
+        // current range. It ends at the page edge and carries no target SHA.
+        edges: !ascending
           ? [
               {
                 from: lane,
-                to: routeLane,
+                to: hasWorkingRoute ? routeLane : lane,
                 colorLane,
                 dashed: false,
-                toSha: displayWorkingParentSha,
+                ...(hasWorkingRoute ? { toSha: displayWorkingParentSha } : {}),
                 working: true,
                 fromNode: true,
               },
             ]
           : [],
         width: Math.max(
-          lane + (hasWorkingRoute ? 1 : 0),
+          lane + (!ascending ? 1 : 0),
           hasWorkingRoute ? routeLane + 1 : 0,
           headRow?.width ?? Math.max(1, ...rows.map((row) => row.width)),
         ),
@@ -1657,7 +1748,7 @@ export function layoutGitGraph(
   ).rows
 }
 
-export function shouldConnectWorkingTreeRoute(input: {
+type WorkingTreeRouteInput = {
   enabled: boolean
   searching: boolean
   ascending: boolean
@@ -1665,42 +1756,31 @@ export function shouldConnectWorkingTreeRoute(input: {
   head: string | undefined
   baseline: string | undefined
   availableCommits: GitGraphCommit[]
-}) {
+  seededWorkingLane?: boolean
+  completeLayoutSeed?: boolean
+}
+
+function hasConfirmedWorkingTreePath(input: WorkingTreeRouteInput) {
   const hasVisibleHeadPath = Boolean(
     input.head &&
     input.availableCommits.some(
       (commit) => commit.sha === input.head || commit.parents.includes(input.head!),
     ),
   )
+  const hasExactBaseline = Boolean(
+    input.head &&
+    input.baseline === input.head &&
+    (input.firstPageOffset === 0 || input.seededWorkingLane || input.completeLayoutSeed),
+  )
+  return Boolean(input.head && (hasVisibleHeadPath || input.seededWorkingLane || hasExactBaseline))
+}
+
+export function shouldConnectWorkingTreeRoute(input: WorkingTreeRouteInput) {
   return Boolean(
-    input.enabled &&
-    !input.searching &&
-    !input.ascending &&
-    input.firstPageOffset === 0 &&
-    hasVisibleHeadPath &&
-    (input.baseline === input.head ||
-      input.availableCommits.some(
-        (commit) => commit.sha === input.head || commit.parents.includes(input.head!),
-      )),
+    input.enabled && !input.searching && !input.ascending && hasConfirmedWorkingTreePath(input),
   )
 }
 
-export function shouldReserveWorkingTreeLane(input: {
-  enabled: boolean
-  searching: boolean
-  firstPageOffset: number | undefined
-  head: string | undefined
-  baseline: string | undefined
-  availableCommits: GitGraphCommit[]
-}) {
-  return Boolean(
-    input.enabled &&
-    !input.searching &&
-    input.firstPageOffset === 0 &&
-    input.head &&
-    (input.baseline === input.head ||
-      input.availableCommits.some(
-        (commit) => commit.sha === input.head || commit.parents.includes(input.head!),
-      )),
-  )
+export function shouldReserveWorkingTreeLane(input: WorkingTreeRouteInput) {
+  return Boolean(input.enabled && !input.searching)
 }

@@ -1,8 +1,7 @@
 use crate::commands::git;
-use tauri::{Emitter, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 #[tauri::command]
 pub fn default_clone_directory(app: tauri::AppHandle) -> Result<String, String> {
-    use tauri::Manager;
     Ok(app
         .path()
         .home_dir()
@@ -17,6 +16,8 @@ pub async fn shell_new_window(
     root: Option<String>,
     group_id: Option<String>,
 ) -> Result<(), String> {
+    let state = app.state::<crate::state::AppState>();
+    let _creation = state.updates.reserve_window_creation()?;
     let label = format!("repo-{}", uuid::Uuid::new_v4());
     let mut url = tauri::Url::parse("http://localhost/index.html").map_err(|e| e.to_string())?;
     match (root, group_id) {

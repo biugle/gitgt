@@ -316,7 +316,7 @@ function GitDialogForm({
         if (useGit.getState().statuses[dialog.root]?.operation) onClose()
         return
       }
-      if (dialog.kind === 'forcePush' && !(await git.forcePush(dialog.root))) return
+      if (dialog.kind === 'forcePush' && !(await git.forcePush(dialog.root, onClose))) return
       if (
         dialog.kind === 'stash' &&
         !(await (keepIndex

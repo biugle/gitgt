@@ -1,5 +1,5 @@
 import { api, errorCode, type GitAction, type GitActionTitleColor } from './ipc'
-import { branchMutation, useGit } from '../store/git'
+import { branchMutation, publishBusyState, useGit } from '../store/git'
 import { useUi } from '../store/ui'
 import { useTaskStore, type TaskExecution } from '../store/tasks'
 import { reportGitError } from './gitErrors'
@@ -59,6 +59,7 @@ export async function runGitAction(
   useGit.setState({
     actionExecution: { id: actionExecutionId, name: action.name, root },
   })
+  publishBusyState()
   let taskStarted = false
   let outcome: TaskExecution['status'] | null = null
   try {
@@ -133,6 +134,7 @@ export async function runGitAction(
     useGit.setState((current) =>
       current.actionExecution?.id === actionExecutionId ? { actionExecution: null } : {},
     )
+    publishBusyState()
   }
 }
 

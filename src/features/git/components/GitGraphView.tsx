@@ -59,6 +59,7 @@ import {
   graphLaneX,
   graphNodeCenterY,
   graphColumnWidthForLanes,
+  graphHasWorkingRouteForHead,
   layoutGitGraphWithState,
   shouldConnectWorkingTreeRoute,
   shouldReserveWorkingTreeLane,
@@ -419,6 +420,7 @@ export function GitGraphView({
   const commitOpen = sidebarVisible && activityView === 'git' && activeRoot === root
   const busy = useGit((s) => s.busy)
   const status = useGit((s) => s.statuses[root])
+  const graphHead = pages[0]?.head || status?.head || info?.head || ''
   const validRoot =
     useWorkspace((state) => state.roots.some((item) => item.id === root && item.isGitRepo)) &&
     status?.isRepo !== false
@@ -443,13 +445,13 @@ export function GitGraphView({
   const workingCommit: GitGraphCommit = useMemo(
     () => ({
       sha: '*',
-      parents: info?.head ? [info.head] : [],
+      parents: graphHead ? [graphHead] : [],
       subject: workingSubject,
       author: '',
       email: '',
       time: 0,
     }),
-    [info?.head, workingSubject],
+    [graphHead, workingSubject],
   )
   const searching = Boolean(search.trim())
   const previousCommits = useRef<GitGraphCommit[]>([])
@@ -529,14 +531,16 @@ export function GitGraphView({
       ? Boolean(layoutBoundaryPage?.hasMore)
       : (layoutBoundaryPage?.offset ?? 0) > 0 && layoutInitialLanes === undefined)
   const layoutState = useMemo(() => {
+    const seededWorkingLane = graphHasWorkingRouteForHead(layoutInitialLanes ?? [], graphHead)
     const workingRouteInput = {
       enabled: hasWorking,
       searching: displayedSearching,
       ascending: displayedAscending,
       firstPageOffset: firstOffset,
-      head: info?.head,
+      head: graphHead,
       baseline,
       availableCommits: commits,
+      seededWorkingLane,
     }
     const connectWorking = shouldConnectWorkingTreeRoute(workingRouteInput)
     const reserveWorkingLane = shouldReserveWorkingTreeLane(workingRouteInput)
@@ -563,8 +567,8 @@ export function GitGraphView({
     hasWorking,
     renderWorking,
     workingCommit,
+    graphHead,
     info?.baseline,
-    info?.head,
     baseline,
   ])
   const layout = layoutState.rows
@@ -953,7 +957,14 @@ export function GitGraphView({
             )
           : page.offset
         const baselineSha = page.baseline ?? info?.baseline ?? info?.head ?? ''
-        if (layoutSeed !== undefined) {
+        if (!ascending && page.offset === 0) {
+          layoutPage = {
+            ...layoutPage,
+            layoutLanes: [],
+            layoutContinuation: false,
+            layoutTruncated: false,
+          }
+        } else if (layoutSeed !== undefined) {
           const seedCommits = layoutSeed.map((commit) => ({
             ...commit,
             subject: '',
@@ -961,8 +972,33 @@ export function GitGraphView({
             email: '',
             time: 0,
           }))
+          const statusAtRead = useGit.getState().statuses[root]
+          const hasWorkingAtRead = Boolean(
+            statusAtRead &&
+            statusAtRead.changes.length +
+              statusAtRead.staged.length +
+              statusAtRead.untracked.length +
+              statusAtRead.conflicts.length >
+              0,
+          )
+          const seedCommitsAndPage = [...seedCommits, ...page.commits]
+          const seedRouteInput = {
+            enabled: hasWorkingAtRead,
+            searching: Boolean(search.trim()),
+            ascending,
+            firstPageOffset: page.offset,
+            head: page.head || statusAtRead?.head || info?.head,
+            baseline: baselineSha,
+            availableCommits: seedCommitsAndPage,
+            completeLayoutSeed: true,
+          }
+          const reserveWorkingLane = shouldReserveWorkingTreeLane(seedRouteInput)
+          const connectWorking = shouldConnectWorkingTreeRoute(seedRouteInput)
+          const seededWorkingCommit = reserveWorkingLane
+            ? { ...workingCommit, parents: page.head ? [page.head] : workingCommit.parents }
+            : null
           const seeded = layoutGitGraphWithState(
-            seedCommits,
+            seededWorkingCommit ? [seededWorkingCommit, ...seedCommits] : seedCommits,
             false,
             Boolean(search.trim()),
             false,
@@ -971,6 +1007,7 @@ export function GitGraphView({
             false,
             'lanes',
             reserveBaselineForQueryRef.current,
+            connectWorking,
           )
           layoutPage = {
             ...layoutPage,
@@ -978,21 +1015,45 @@ export function GitGraphView({
             layoutContinuation: false,
             layoutTruncated: seeded.truncated,
           }
-        } else if (!ascending && page.offset === 0) {
-          layoutPage = {
-            ...layoutPage,
-            layoutLanes: [],
-            layoutContinuation: false,
-            layoutTruncated: false,
-          }
         } else if (!ascending && direction === 'append' && pages.length > 0) {
           const firstPage = pages[0]
           const initialLanes = firstPage.layoutLanes ?? []
           const continuation =
             firstPage.layoutContinuation ??
             (firstPage.offset > 0 && firstPage.layoutLanes === undefined)
+          const precedingCommits = pages.flatMap((resident) => resident.commits)
+          const statusAtRead = useGit.getState().statuses[root]
+          const hasWorkingAtRead = Boolean(
+            statusAtRead &&
+            statusAtRead.changes.length +
+              statusAtRead.staged.length +
+              statusAtRead.untracked.length +
+              statusAtRead.conflicts.length >
+              0,
+          )
+          const precedingHead = firstPage.head || statusAtRead?.head || info?.head
+          const precedingRouteInput = {
+            enabled: hasWorkingAtRead,
+            searching: Boolean(search.trim()),
+            ascending,
+            firstPageOffset: firstPage.offset,
+            head: precedingHead,
+            baseline: firstPage.baseline ?? info?.baseline ?? info?.head ?? '',
+            availableCommits: precedingCommits,
+            seededWorkingLane: graphHasWorkingRouteForHead(initialLanes, precedingHead),
+          }
+          const reserveWorkingLane = shouldReserveWorkingTreeLane(precedingRouteInput)
+          const connectWorking = shouldConnectWorkingTreeRoute(precedingRouteInput)
+          const replayWorkingCommit = reserveWorkingLane
+            ? {
+                ...workingCommit,
+                parents: precedingRouteInput.head
+                  ? [precedingRouteInput.head]
+                  : workingCommit.parents,
+              }
+            : null
           const preceding = layoutGitGraphWithState(
-            pages.flatMap((resident) => resident.commits),
+            replayWorkingCommit ? [replayWorkingCommit, ...precedingCommits] : precedingCommits,
             false,
             Boolean(search.trim()),
             continuation,
@@ -1001,6 +1062,7 @@ export function GitGraphView({
             firstPage.layoutTruncated ?? false,
             'lanes',
             reserveBaselineForQueryRef.current,
+            connectWorking,
           )
           layoutPage = {
             ...layoutPage,
@@ -1175,6 +1237,7 @@ export function GitGraphView({
       info,
       suspended,
       querySignature,
+      workingCommit,
     ],
   )
   useEffect(() => {

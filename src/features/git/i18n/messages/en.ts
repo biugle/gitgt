@@ -282,7 +282,7 @@ export const en: Record<string, string> = {
   'error.git.worktreeLocked': 'This worktree is locked. Unlock it before removing or repairing it.',
   'error.git.worktreeStale':
     'This worktree registration is stale. Use Repair & clean up from the parent repository to remove it.',
-  'error.git.worktreeStillOpen': 'Close this worktree in every open window, then try again.',
+  'error.git.worktreeStillOpen': 'Close projects in this directory in all windows and try again.',
   'error.git.worktreeRemovalInProgress':
     'This worktree is being removed. Wait for the operation to finish, then open it again.',
   'error.git.notRepo': 'This folder is not a Git repository',

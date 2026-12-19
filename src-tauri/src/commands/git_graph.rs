@@ -206,7 +206,7 @@ pub(super) struct TraceStderr {
 fn blocking_hook(name: &str, argv: &[String]) -> bool {
     match name {
         "pre-commit" | "prepare-commit-msg" | "commit-msg" | "pre-merge-commit"
-        | "applypatch-msg" | "pre-applypatch" => true,
+        | "applypatch-msg" | "pre-applypatch" | "pre-rebase" | "pre-push" => true,
         // Only the prepared phase can veto a ref transaction. Failures from the committed or
         // aborted notification phases are ignored by Git and must not enable the bypass action.
         "reference-transaction" => argv.get(1).is_some_and(|phase| phase == "prepared"),
@@ -261,7 +261,7 @@ pub(super) fn capture_stderr_with_hooks<R: Read>(
                     "child_exit" => {
                         if let Some(child_id) = event.child_id {
                             if hooks.remove(&(event.sid, child_id)).is_some()
-                                && event.code != Some(0)
+                                && event.code.is_some_and(|code| code != 0)
                             {
                                 *failed_hook = true;
                             }
@@ -2225,6 +2225,19 @@ mod tests {
         let captured = capture_stderr_with_hooks(Cursor::new(input.as_bytes()), 128).unwrap();
         assert!(captured.failed_hook);
         assert_eq!(captured.output, b"CUSTOM_HOOK_FAILURE\n");
+    }
+    #[test]
+    fn incomplete_hook_exit_is_not_proof_of_failure() {
+        let input = concat!(
+            r#"{"event":"child_start","sid":"session","time":"now","file":"git","child_id":3,"child_class":"hook","hook_name":"pre-push"}"#,
+            "\n",
+            r#"{"event":"child_exit","sid":"session","time":"now","file":"git","child_id":3}"#
+        );
+        assert!(
+            !capture_stderr_with_hooks(Cursor::new(input.as_bytes()), 128)
+                .unwrap()
+                .failed_hook
+        );
     }
     #[test]
     fn ignored_post_commit_hook_failure_does_not_offer_continue_bypass() {

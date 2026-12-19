@@ -24,6 +24,18 @@ const execution = (status: TaskExecution['status']): TaskExecution => ({
   reaped: true,
 })
 
+it('publishes idle after the last Action releases its execution lock', async () => {
+  const events: unknown[] = []
+  const record = (e: Event) => events.push((e as CustomEvent).detail.busy)
+  window.addEventListener('git:busy', record)
+  try {
+    await runGitAction('/repo', action, () => {})
+    expect(events).toEqual(['action', null])
+  } finally {
+    window.removeEventListener('git:busy', record)
+  }
+})
+
 beforeEach(() => {
   useGit.setState({ busy: null, actionExecution: null })
   vi.spyOn(api, 'gitStatus').mockResolvedValue({ isRepo: true } as never)

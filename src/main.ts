@@ -2,7 +2,8 @@ import './styles.css'
 import './workspace-shell.css'
 import './shell-errors.css'
 import { productName, productStorageNamespace, productVersion } from './lib/product'
-import { api, native, type AppInfo } from './lib/api'
+import { api, native, type AppInfo, type UpdateState } from './lib/api'
+import type { UpdateController } from './update-controller'
 import {
   DEFAULT_PREFERENCES,
   escapeHtml,
@@ -13,7 +14,7 @@ import { icon, type Icon } from './lib/icons'
 import { translate, loadShellCatalog, type Key } from './i18n'
 import { routeFromHash, type Page } from './lib/navigation'
 import { applyTypography, applyPalette, loadAppearance } from './lib/appearance'
-import { WorkspaceShell } from './workspace-shell'
+import { UpdatePreparationBlockedError, WorkspaceShell } from './workspace-shell'
 import { lastUsedOpenRepository } from './lib/workspace'
 import { repositoryText, loadRepositoryCatalog } from './repository-copy'
 import { presentDialog } from './shared/dialog'
@@ -22,7 +23,6 @@ import { installErrorReporting } from './shell-errors'
 import { recordCapturedError } from './lib/error-log-api'
 import { installInputFocus } from './shared/input-focus'
 
-import type { UpdateState } from './shell-updates'
 installErrorReporting()
 const root = document.querySelector<HTMLDivElement>('#app')!
 const lifecycle = new AbortController()
@@ -74,22 +74,14 @@ let quitting = false
 let saveRequest = 0
 let updateState: UpdateState = 'idle'
 let updateVersion = '',
-  updateProgress = ''
-let updater: import('./shell-updates').ShellUpdates | undefined
-let updaterLoading: Promise<import('./shell-updates').ShellUpdates> | undefined
-let automaticUpdateCheck: Promise<void> | undefined
-let lastAutomaticUpdateCheckAt = Number.NEGATIVE_INFINITY
-const automaticUpdateCheckCooldownMs = 5 * 60 * 1000
-let configurationRenderer: typeof import('./configuration-dialog').configurationDialog | undefined
-let configurationUrl = ''
-let transferBusy = false
-let importedDocument: unknown
-let importedActions: import('./lib/config-transfer').PortableActions | undefined
-let importedActionsRevision = ''
-let importedGitPreferences: Record<string, string> | undefined
-let importedPreferences: Preferences | null = null
-let resetRequested = false
-let dialogOrigin = '[data-import-file]'
+  updateProgress = '',
+  updateDate = '',
+  updateNotes = ''
+let updateController: UpdateController | undefined
+let updateControllerLoading: Promise<UpdateController | undefined> | undefined
+let updateInstallPreparing = false
+let transfer:
+  ReturnType<typeof import('./configuration-transfer').createConfigurationTransfer> | undefined
 let browserFullscreenDenied = false
 let menuLocale: Preferences['locale'] | undefined
 let pendingMenu: Promise<void> = Promise.resolve()
@@ -135,7 +127,7 @@ const repositoryShell = new WorkspaceShell({
 
 async function receiveSharedPreferences(value: Record<string, unknown>) {
   if ('theme' in value && !('appearance' in value)) value = { ...value, appearance: value.theme }
-  const keys = [
+  const appearanceKeys = [
     'theme',
     'appearance',
     'themeLight',
@@ -153,18 +145,26 @@ async function receiveSharedPreferences(value: Record<string, unknown>) {
     'fontWeight',
     'fontItalic',
     'density',
-    'checkUpdatesOnLaunch',
   ] as const
+  const previous = preferences
   const workspaceChanged =
     'workspace' in value &&
     JSON.stringify(value.workspace) !== JSON.stringify(repositoryShell.state)
   if (workspaceChanged) repositoryShell.receiveWorkspace(value.workspace)
   const next = normalizePreferences({ ...preferences, ...value, workspace: repositoryShell.state })
-  const appearanceChanged = keys.some((key) => preferences[key] !== next[key])
+  const appearanceChanged = appearanceKeys.some((key) => previous[key] !== next[key])
+  const updatePreferencesChanged =
+    previous.checkUpdatesOnLaunch !== next.checkUpdatesOnLaunch ||
+    previous.downloadUpdatesAutomatically !== next.downloadUpdatesAutomatically
+  const shouldDownloadAvailableUpdate =
+    !previous.downloadUpdatesAutomatically &&
+    next.downloadUpdatesAutomatically &&
+    updateState === 'available'
   preferences = next
   window.dispatchEvent(new CustomEvent('gitgt:preferences', { detail: next }))
   if (!appearanceChanged) {
-    if (workspaceChanged) render()
+    if (workspaceChanged || updatePreferencesChanged) render()
+    if (shouldDownloadAvailableUpdate && updateController?.isOwner) void downloadUpdate()
     return
   }
   const epoch = ++sharedPreferenceEpoch
@@ -176,6 +176,7 @@ async function receiveSharedPreferences(value: Record<string, unknown>) {
   if (epoch !== sharedPreferenceEpoch || lifecycle.signal.aborted) return
   applyAppearance()
   render()
+  if (shouldDownloadAvailableUpdate && updateController?.isOwner) void downloadUpdate()
 }
 
 function applyAppearance() {
@@ -276,14 +277,14 @@ function syncDockRecentMenu(force = false) {
 }
 
 let renderedRepository: string | null = null
-function navigate(next: Page) {
+function navigate(next: Page, checkOnEntry = true) {
   const enteringSettings = next === 'settings' && page !== 'settings'
   const sameRepository =
     page === 'repository' && next === page && renderedRepository === repositoryShell.activeRoot
   page = next
   location.hash = `/${next}${next === 'settings' ? '/' + settingsPage : ''}`
   if (!sameRepository) render()
-  if (enteringSettings) checkUpdatesAutomatically()
+  if (enteringSettings && checkOnEntry) checkUpdatesAutomatically()
   document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true })
 }
 
@@ -341,13 +342,15 @@ async function patch(value: Partial<Preferences>, replace = false): Promise<bool
     if (request === saveRequest) saveState = 'error'
   }
   if (request === saveRequest) renderStatus()
+  if (saved && preferences.downloadUpdatesAutomatically && updateState === 'available')
+    void downloadUpdate()
   return saved
 }
 
 function renderStatus() {
   if (lifecycle.signal.aborted) return
   if (updateState === 'downloading')
-    updater?.showProgress(root, t('正在下载', { progress: updateProgress }))
+    updateController?.showProgress(root, t('正在下载', { progress: updateProgress }))
   const status = root.querySelector<HTMLElement>('#save-status')
   if (!status) return
   const failure = loadFailed || saveState === 'error' || menuFailed
@@ -470,6 +473,17 @@ function render() {
       .then((module) => {
         settingsRenderer = module.renderSettings
         settingsControls = module.bindAppearanceControls
+        transfer = module.createConfigurationTransfer({
+          root,
+          t,
+          render,
+          repositoryShell,
+          platform: info.platform,
+          preferences: () => preferences,
+          pendingSave: () => pendingSave,
+          loadFailed: () => loadFailed,
+          save: (next) => patch(next, true),
+        })
         if (!lifecycle.signal.aborted && page === 'settings') render()
       })
       .catch((error) => repositoryShell.error(error))
@@ -482,8 +496,8 @@ function render() {
   root.innerHTML = `<a class="skip-link" href="#main-content">${h(t('跳到内容'))}</a>
     <header class="titlebar ${info.platform === 'macos' ? 'mac' : ''}" data-tauri-drag-region><button class="window-title" data-title title="${h(repositoryText(preferences.locale, '标题操作'))}">${name}</button>${pageTitle}<span class="operation-title" role="status" aria-live="polite"></span><div class="titlebar-actions"><button class="icon-button" data-home aria-label="${h(t('欢迎'))}" title="${h(t('欢迎'))}">${icon('home', 15)}</button><button class="icon-button" data-restart aria-label="${h(restartLabel)}" title="${h(restartTitle)}" ${native ? '' : 'disabled'}>${icon('restart', 15)}</button><button class="icon-button" data-shell-settings aria-label="${h(t('设置'))}" title="${h(t('设置'))}">${icon('settings', 15)}</button></div>${info.platform !== 'macos' ? `<div class="window-controls">${windowButtons()}</div>` : ''}</header>
     ${repositoryShell.chrome(page)}
-    <div class="workspace"><main id="main-content" tabindex="-1" class="${page === 'repository' ? 'repository-main' : ''}">${page === 'welcome' ? repositoryShell.welcome() : page === 'repository' ? '<div id="git-host"></div>' : settingsRenderer ? settingsRenderer({ preferences, info, section: settingsPage, loadFailed, updateState, updateVersion, updateDate: updater?.date() ?? '', updateNotes: updater?.notes(preferences.locale) ?? '', updateProgress, transferBusy, configurationUrl }) : `<div class="git-loading" role="status">${h(repositoryText(preferences.locale, '加载中'))}</div>`}</main></div>
-    <footer class="statusbar"><div class="statusbar-left"><div id="save-status" role="status" aria-live="polite"></div><button class="button primary" data-install-update ${updateState === 'downloaded' ? '' : 'hidden'}>${h(repositoryText(preferences.locale, '安装更新'))}</button></div><div class="statusbar-right"><span>${info.platform === 'macos' ? 'macOS' : info.platform === 'windows' ? 'Windows' : 'Web'}</span><span data-memory></span></div></footer>${configurationDialog()}`
+    <div class="workspace"><main id="main-content" tabindex="-1" class="${page === 'repository' ? 'repository-main' : ''}">${page === 'welcome' ? repositoryShell.welcome() : page === 'repository' ? '<div id="git-host"></div>' : settingsRenderer ? settingsRenderer({ preferences, info, section: settingsPage, loadFailed, updateState, updateVersion, updateDate, updateNotes: updateNotesForLocale(), updateProgress, transferBusy: transfer?.busy ?? false, configurationUrl: transfer?.url ?? '' }) : `<div class="git-loading" role="status">${h(repositoryText(preferences.locale, '加载中'))}</div>`}</main></div>
+    <footer class="statusbar"><div class="statusbar-left"><div id="save-status" role="status" aria-live="polite"></div><button class="button primary" data-install-update ${updateState === 'downloaded' ? '' : 'hidden'}>${h(repositoryText(preferences.locale, '安装更新'))}</button></div><div class="statusbar-right"><span>${info.platform === 'macos' ? 'macOS' : info.platform === 'windows' ? 'Windows' : 'Web'}</span><span data-memory></span></div></footer>${transfer?.dialog() ?? ''}`
   renderedSettingsSection = page === 'settings' ? settingsPage : null
   const restoreScroll = () => {
     const scroll = root.querySelector<HTMLElement>('.settings-scroll')
@@ -526,75 +540,7 @@ function render() {
     }),
   )
   settingsControls?.(root, preferences, patch)
-  root.querySelector('[data-export]')?.addEventListener('click', () => {
-    void exportSettings()
-  })
-  root.querySelector('[data-import-file]')?.addEventListener('click', () => {
-    dialogOrigin = '[data-import-file]'
-    void stageImport(() => api.importSettingsFile(t('配置文件')))
-  })
-  root.querySelector<HTMLFormElement>('[data-import-url]')?.addEventListener('submit', (event) => {
-    event.preventDefault()
-    const value = root.querySelector<HTMLInputElement>('#settings-url')!.value
-    configurationUrl = value
-    dialogOrigin = '[data-import-url] button'
-    void stageImport(() => api.readSettingsUrl(value))
-  })
-  root.querySelector('[data-reset]')?.addEventListener('click', async () => {
-    configurationRenderer = (await import('./configuration-dialog')).configurationDialog
-    dialogOrigin = '[data-reset]'
-    resetRequested = true
-    render()
-  })
-  root.querySelector('[data-dialog-cancel]')?.addEventListener('click', closeConfigurationDialog)
-  root.querySelector('[data-dialog-apply]')?.addEventListener('click', async () => {
-    if (transferBusy) return
-    const wasReset = resetRequested
-    const gitPreferences = root.querySelector<HTMLInputElement>('[name=importGit]')?.checked
-      ? importedGitPreferences
-      : undefined
-    transferBusy = true
-    try {
-      const { applyConfiguration } = await import('./configuration-apply')
-      const skipped = await applyConfiguration({
-        reset: wasReset,
-        document: importedDocument,
-        preferences,
-        workspace: repositoryShell.state,
-        git: gitPreferences,
-        actions: importedActions,
-        revision: importedActionsRevision,
-        actionsSaved: (revision) => {
-          importedActionsRevision = revision
-        },
-        platform: info.platform,
-        native,
-        loadFailed,
-        save: (next) => patch(next, true),
-        saveError: t('保存失败'),
-      })
-      importedPreferences = null
-      importedGitPreferences = undefined
-      importedActions = undefined
-      importedActionsRevision = ''
-      importedDocument = undefined
-      resetRequested = false
-      const { notify } = await import('./shared/notice')
-      notify(
-        t(skipped ? '配置已导入脚本已跳过' : wasReset ? '配置已恢复' : '配置已导入'),
-        skipped ? 'warning' : 'success',
-      )
-      render()
-      root.querySelector<HTMLElement>(dialogOrigin)?.focus({ preventScroll: true })
-    } catch (error) {
-      repositoryShell.error(error)
-    } finally {
-      transferBusy = false
-      render()
-      if (!importedPreferences && !resetRequested)
-        root.querySelector<HTMLElement>(dialogOrigin)?.focus({ preventScroll: true })
-    }
-  })
+  transfer?.bind()
   let focusRestored = false
   const restoreControlFocus = () => {
     restoreScroll()
@@ -619,7 +565,7 @@ function render() {
   restoreControlFocus()
   const dialog = root.querySelector<HTMLDialogElement>('#configuration-dialog')
   if (dialog) {
-    dialog.addEventListener('cancel', closeConfigurationDialog)
+    if (transfer) dialog.addEventListener('cancel', transfer.close)
     dismissDialog = presentDialog(dialog)
   }
   const openTitleMenu = (event: Event) => {
@@ -660,94 +606,6 @@ function render() {
         void windowAction(button.dataset.window as Icon)
     }),
   )
-}
-
-function configurationDialog(): string {
-  return (
-    configurationRenderer?.(
-      preferences.locale,
-      importedPreferences,
-      resetRequested,
-      Boolean(importedGitPreferences && native),
-    ) ?? ''
-  )
-}
-function closeConfigurationDialog() {
-  importedGitPreferences = undefined
-  importedPreferences = null
-  importedDocument = undefined
-  importedActions = undefined
-  importedActionsRevision = ''
-  resetRequested = false
-  render()
-  root.querySelector<HTMLElement>(dialogOrigin)?.focus({ preventScroll: true })
-}
-async function stageImport(read: () => Promise<unknown | null>) {
-  if (transferBusy) return
-  transferBusy = true
-  render()
-  try {
-    configurationRenderer = (await import('./configuration-dialog')).configurationDialog
-    const value = await read()
-    if (value !== null) {
-      const { prepareConfigurationImport } = await import('./configuration-import')
-      const staged = await prepareConfigurationImport(value, preferences, info.platform, native)
-      importedDocument = value
-      importedPreferences = staged.preferences
-      importedActions = staged.actions
-      importedActionsRevision = staged.actionsRevision
-      importedGitPreferences = staged.gitPreferences
-    }
-  } catch (error) {
-    recordCapturedError(error, 'configuration-import', t('配置导入失败'))
-    const { notify } = await import('./shared/notice')
-    notify(t('配置导入失败'), 'error')
-  } finally {
-    transferBusy = false
-    render()
-  }
-}
-async function exportSettings() {
-  if (transferBusy) return
-  transferBusy = true
-  render()
-  try {
-    const [{ exportDocument, PORTABLE_ACTIONS_ADVANCED_VERSION }, actionApi] = await Promise.all([
-      import('./lib/config-transfer'),
-      import('./lib/action-environment-api'),
-    ])
-    const actions = native ? await actionApi.exportActions() : undefined
-    const actionEnvironments = native ? await actionApi.exportActionEnvironments() : undefined
-    await pendingSave.catch(() => {})
-    await api.flushPreferences()
-    if (
-      await api.exportSettings(
-        exportDocument(
-          await api.loadPreferences(),
-          root.querySelector<HTMLInputElement>('[name=exportGit]')?.checked && native
-            ? await api.exportGitPreferences()
-            : undefined,
-          actions
-            ? {
-                platform: info.platform,
-                actions: actions.actions,
-                showOutput: actions.showOutput,
-                advancedSettingsVersion: PORTABLE_ACTIONS_ADVANCED_VERSION,
-              }
-            : undefined,
-          actionEnvironments,
-        ),
-        t('导出配置'),
-      )
-    )
-      (await import('./shared/notice')).notify(t('配置已导出'), 'success')
-  } catch (error) {
-    recordCapturedError(error, 'configuration-export', t('配置导出失败'))
-    ;(await import('./shared/notice')).notify(t('配置导出失败'), 'error')
-  } finally {
-    transferBusy = false
-    render()
-  }
 }
 
 async function restartApplication() {
@@ -808,76 +666,107 @@ async function windowAction(action: Icon) {
   )
 }
 
-function updates() {
-  return updater
-    ? Promise.resolve(updater)
-    : (updaterLoading ??= import('./shell-updates')
-        .then(
-          ({ ShellUpdates }) =>
-            (updater = new ShellUpdates({
-              ready: () => info.updatesReady,
-              flush: () => pendingSave,
-              wait: () => repositoryShell.waitForIdle(),
-              changed: (state, version, progress) => {
-                updateState = state
-                updateVersion = version
-                updateProgress = progress
-                if (state === 'downloading') {
-                  updater?.showProgress(root, t('正在下载', { progress }))
-                } else renderUpdateState()
-              },
-            })),
-        )
-        .catch((error) => {
-          updaterLoading = undefined
-          throw error
-        }))
+function setUpdateInstallPreparing(preparing: boolean) {
+  updateInstallPreparing = preparing
+  root.inert = preparing
+  document.body.inert = preparing
 }
-async function checkUpdate() {
+
+function updateNotesForLocale(): string {
+  return updateController?.notes(preferences.locale) ?? updateNotes
+}
+
+function reportUpdateFailure(error: unknown, source: string) {
+  if (lifecycle.signal.aborted) return
+  updateState = 'error'
+  recordCapturedError(error, source, 'Could not complete the application update operation.')
+  renderUpdateState()
+}
+
+async function ensureUpdateController(): Promise<UpdateController | undefined> {
+  if (!info.updatesReady || lifecycle.signal.aborted) return undefined
+  if (updateController) return updateController
+  if (!updateControllerLoading) {
+    updateControllerLoading = import('./update-controller')
+      .then(async ({ UpdateController }) => {
+        if (lifecycle.signal.aborted) return undefined
+        const controller = new UpdateController({
+          signal: lifecycle.signal,
+          state: () => ({
+            ready: info.updatesReady,
+            checkOnLaunch: preferences.checkUpdatesOnLaunch,
+            downloadAutomatically: preferences.downloadUpdatesAutomatically,
+            inSettings: page === 'settings',
+            canPrepareInstall: !closing && !quitting && !loadFailed,
+            pendingSave,
+            saveFailed: saveState === 'error',
+          }),
+          waitForRepositoryIdle: (signal) => repositoryShell.waitForUpdateInstallIdle(signal),
+          flushPreferences: () => api.flushPreferences(),
+          setInstallPreparing: setUpdateInstallPreparing,
+          isExpectedPreparationBlock: (error) => error instanceof UpdatePreparationBlockedError,
+          statusChanged: (status) => {
+            updateState = status.state
+            updateVersion = status.version
+            updateProgress = status.progress
+            updateDate = status.date
+            updateNotes = status.notes
+            if (status.state === 'downloading')
+              controller.showProgress(root, t('正在下载', { progress: status.progress }))
+            else renderUpdateState()
+          },
+          reportFailure: reportUpdateFailure,
+        })
+        updateController = controller
+        try {
+          await controller.start()
+          return controller
+        } catch (error) {
+          controller.dispose()
+          if (updateController === controller) updateController = undefined
+          throw error
+        }
+      })
+      .finally(() => {
+        updateControllerLoading = undefined
+      })
+  }
+  return updateControllerLoading
+}
+
+async function requestUpdateAction(action: 'check' | 'download' | 'install') {
+  if (!info.updatesReady || lifecycle.signal.aborted) return
   try {
-    await (await updates()).check()
-    if (updateState === 'error') lastAutomaticUpdateCheckAt = Number.NEGATIVE_INFINITY
-    else if (updateState !== 'idle' && updateState !== 'checking')
-      lastAutomaticUpdateCheckAt = Date.now()
+    const controller = await ensureUpdateController()
+    await controller?.action(action)
   } catch (error) {
-    if (lifecycle.signal.aborted) return
-    updateState = 'error'
-    lastAutomaticUpdateCheckAt = Number.NEGATIVE_INFINITY
-    recordCapturedError(error, 'update-check', 'Could not initialize the update checker.')
-    renderUpdateState()
+    reportUpdateFailure(error, 'update-' + action)
   }
 }
+
 /** An update check may fetch the package; installing always stays a user action. */
 async function checkAndMaybeDownloadUpdate() {
-  await checkUpdate()
-  if (updateState === 'available' && preferences.downloadUpdatesAutomatically)
-    await downloadUpdate()
+  await requestUpdateAction('check')
 }
-/** Check at launch and on settings entry without repeatedly polling on rapid page visits. */
+
+/** Check at launch and on settings entry, with a shared five-minute native cooldown. */
 function checkUpdatesAutomatically() {
   if (!info.updatesReady || lifecycle.signal.aborted) return
-  if (automaticUpdateCheck) return
-  if (Date.now() - lastAutomaticUpdateCheckAt < automaticUpdateCheckCooldownMs) return
-  automaticUpdateCheck = checkAndMaybeDownloadUpdate()
-    .catch((error) => {
-      if (lifecycle.signal.aborted) return
-      updateState = 'error'
-      lastAutomaticUpdateCheckAt = Number.NEGATIVE_INFINITY
-      recordCapturedError(error, 'update-check', 'Could not check for application updates.')
-      renderUpdateState()
-    })
-    .finally(() => {
-      automaticUpdateCheck = undefined
-    })
+  void ensureUpdateController()
+    .then((controller) => controller?.checkAutomatically())
+    .catch((error) => reportUpdateFailure(error, 'update-automatic-check'))
 }
+
 async function downloadUpdate() {
-  await (await updates()).download()
+  await requestUpdateAction('download')
 }
+
 async function installUpdate() {
-  await (await updates()).install()
+  await requestUpdateAction('install')
 }
 
 function handleMenuAction(action: string) {
+  if (updateInstallPreparing) return
   if (action === 'shell:quit-application') {
     void quitApplication()
     return
@@ -888,7 +777,7 @@ function handleMenuAction(action: string) {
   }
   if (action === 'shell:about' || action === 'shell:update') {
     settingsPage = 'about'
-    navigate('settings')
+    navigate('settings', action !== 'shell:update')
     if (action === 'shell:update') void checkAndMaybeDownloadUpdate()
   } else if (action === 'shell:new-window')
     void api.newBlankWindow().catch((error) => repositoryShell.error(error))
@@ -925,13 +814,7 @@ window.addEventListener(
   },
   { signal: lifecycle.signal },
 )
-window.addEventListener(
-  'pagehide',
-  () => {
-    updater?.dispose()
-  },
-  { signal: lifecycle.signal },
-)
+window.addEventListener('pagehide', disposeApplication, { signal: lifecycle.signal })
 
 async function start() {
   const results = await Promise.allSettled([api.info(), api.loadPreferences()])
@@ -974,8 +857,6 @@ async function start() {
     void import('./configuration-runtime').then(({ installConfigurationRuntime }) => {
       if (!lifecycle.signal.aborted) installConfigurationRuntime(lifecycle.signal, root, patch)
     })
-  if (page === 'settings' || (info.updatesReady && preferences.checkUpdatesOnLaunch))
-    checkUpdatesAutomatically()
   const initialRepository = windowQuery.get('repository')
   if (groupTabs[0]) {
     await repositoryShell.open(groupTabs[0])
@@ -987,6 +868,12 @@ async function start() {
   }
   applicationReady = true
   syncDockRecentMenu(true)
+  if (info.updatesReady) {
+    // Register update ownership after the initial repository has mounted. This
+    // keeps window status/install coordination available without blocking the
+    // first usable Git view or starting a feed request before it is ready.
+    void ensureUpdateController().catch((error) => reportUpdateFailure(error, 'update-runtime'))
+  }
 }
 window.addEventListener(
   'git:busy',
@@ -1109,6 +996,6 @@ export function disposeApplication(): void {
   unlistenMenu?.()
   unlistenPreferences?.()
   unlistenDockRecent?.()
-  updater?.dispose()
+  updateController?.dispose()
 }
 if (import.meta.hot) import.meta.hot.dispose(disposeApplication)

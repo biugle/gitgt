@@ -9,19 +9,57 @@ const save = vi.fn()
 const destroy = vi.fn()
 const menu = vi.fn()
 const dock = vi.fn()
+const claimUpdateOwner = vi.fn()
+const releaseUpdateOwner = vi.fn()
+const routeUpdateAction = vi.fn()
+const publishUpdate = vi.fn()
+const updateCheck = vi.fn()
+const eventHandlers = new Map<string, (event: { payload: unknown }) => void>()
+let updatesReady = false
+let automaticDownloadsEnabled = false
 
 beforeEach(() => {
   vi.resetModules()
   requestClose = undefined
+  updatesReady = false
+  automaticDownloadsEnabled = false
+  eventHandlers.clear()
   save.mockReset().mockResolvedValue(undefined)
   destroy.mockReset().mockResolvedValue(undefined)
+  claimUpdateOwner.mockReset().mockResolvedValue({
+    isOwner: true,
+    owner: 'main',
+    status: {
+      state: 'idle',
+      version: '',
+      progress: '',
+      date: '',
+      notes: '',
+    },
+  })
+  releaseUpdateOwner.mockReset().mockResolvedValue(undefined)
+  routeUpdateAction.mockReset().mockResolvedValue('execute')
+  publishUpdate.mockReset().mockResolvedValue(undefined)
+  updateCheck.mockReset().mockResolvedValue(null)
   location.hash = ''
   document.body.innerHTML = '<div id="app"></div>'
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn() }))
   vi.stubGlobal('CSS', { escape: (text: string) => text })
-  vi.doMock('@tauri-apps/api/event', () => ({ listen: async () => vi.fn() }))
+  vi.doMock('@tauri-apps/api/event', () => ({
+    listen: async (
+      name: string,
+      handler: (event: { payload: unknown }) => void,
+      options?: { target: string },
+    ) => {
+      if (name.startsWith('shell-update-')) expect(options?.target).toBe('current')
+      eventHandlers.set(name, handler)
+      return () => eventHandlers.delete(name)
+    },
+  }))
+  vi.doMock('@tauri-apps/plugin-updater', () => ({ check: updateCheck }))
   vi.doMock('@tauri-apps/api/window', () => ({
     getCurrentWindow: () => ({
+      label: 'current',
       setTheme: vi.fn().mockResolvedValue(undefined),
       destroy,
       onCloseRequested: async (handler: typeof requestClose) => {
@@ -32,6 +70,20 @@ beforeEach(() => {
   }))
   vi.doMock('./lib/api', () => ({
     native: true,
+    nativeCall: async (command: string) => {
+      switch (command) {
+        case 'shell_update_claim':
+          return claimUpdateOwner()
+        case 'shell_update_release':
+          return releaseUpdateOwner()
+        case 'shell_update_route_action':
+          return routeUpdateAction()
+        case 'shell_update_publish':
+          return publishUpdate()
+        default:
+          throw new Error(`Unexpected native update command: ${command}`)
+      }
+    },
     api: {
       syncTabs: async () => {},
       info: async () => ({
@@ -40,9 +92,14 @@ beforeEach(() => {
         platform: 'macos',
         architecture: 'aarch64',
         debug: false,
-        updatesReady: false,
+        updatesReady,
       }),
-      loadPreferences: async () => ({ ...DEFAULT_PREFERENCES, locale: 'zh-CN' }),
+      loadPreferences: async () => ({
+        ...DEFAULT_PREFERENCES,
+        locale: 'zh-CN',
+        checkUpdatesOnLaunch: false,
+        downloadUpdatesAutomatically: automaticDownloadsEnabled,
+      }),
       savePreferences: save,
       patchPreferences: save,
       flushPreferences: async () => {},
@@ -58,6 +115,7 @@ afterEach(() => {
   vi.doUnmock('./repository-copy')
   vi.doUnmock('@tauri-apps/api/window')
   vi.doUnmock('@tauri-apps/api/event')
+  vi.doUnmock('@tauri-apps/plugin-updater')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -100,6 +158,44 @@ it('keeps the window after a failed save and closes after an explicit successful
   await vi.waitFor(() => expect(document.querySelector('[data-retry-save]')).toBeNull())
   await requestClose!(event)
   expect(destroy).toHaveBeenCalledOnce()
+})
+
+it('releases updater ownership when a webview reloads or leaves the page', async () => {
+  updatesReady = true
+  const application = await import('./main')
+  dispose = application.disposeApplication
+  await vi.waitFor(() => expect(claimUpdateOwner).toHaveBeenCalledOnce())
+
+  window.dispatchEvent(new Event('pagehide'))
+
+  await vi.waitFor(() => expect(releaseUpdateOwner).toHaveBeenCalledOnce())
+})
+
+it('starts an offered update download when another window enables automatic downloads', async () => {
+  updatesReady = true
+  location.hash = '#/settings/about'
+  const update = {
+    rid: 1,
+    version: '0.1.17',
+    body: 'Update notes',
+    close: vi.fn().mockResolvedValue(undefined),
+    download: vi.fn().mockResolvedValue(undefined),
+    install: vi.fn().mockResolvedValue(undefined),
+  }
+  updateCheck.mockResolvedValue(update)
+  dispose = (await import('./main')).disposeApplication
+
+  await vi.waitFor(() => expect(updateCheck).toHaveBeenCalledOnce())
+  await vi.waitFor(() =>
+    expect(document.querySelector('[data-update]')?.textContent).toContain('下载更新'),
+  )
+  await vi.waitFor(() => expect(eventHandlers.has('shell-preferences-changed')).toBe(true))
+  eventHandlers.get('shell-preferences-changed')!({
+    payload: { downloadUpdatesAutomatically: true },
+  })
+
+  await vi.waitFor(() => expect(update.download).toHaveBeenCalledOnce())
+  expect(update.install).not.toHaveBeenCalled()
 })
 
 function chooseLocale(locale: string) {
@@ -149,3 +245,23 @@ it.each([false, true])(
     })
   },
 )
+
+it('shows owner progress on a peer without downloading again and unregisters on disposal', async () => {
+  updatesReady = true
+  routeUpdateAction.mockResolvedValue('forwarded')
+  claimUpdateOwner.mockResolvedValue({
+    isOwner: false,
+    owner: 'main',
+    status: { state: 'idle', version: '', date: '', progress: '', notes: '' },
+  })
+  await boot()
+  await vi.waitFor(() => expect(claimUpdateOwner).toHaveBeenCalledOnce())
+  eventHandlers.get('shell-update-state')?.({
+    payload: { state: 'downloading', version: '1', progress: '47%', date: '' },
+  })
+  expect(document.querySelector('.statusbar [data-install-update]')?.textContent).toContain('47%')
+  expect(updateCheck).not.toHaveBeenCalled()
+  dispose?.()
+  dispose = undefined
+  await vi.waitFor(() => expect(releaseUpdateOwner).toHaveBeenCalledOnce())
+})

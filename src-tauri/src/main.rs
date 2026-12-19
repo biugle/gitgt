@@ -12,6 +12,9 @@ mod runtime_memory;
 mod settings_transfer;
 mod shell_windows;
 mod state;
+mod update_coordinator;
+#[cfg(any(target_os = "windows", test))]
+mod update_temp_cleanup;
 mod window_activation;
 mod window_cursor;
 use serde_json::{json, Value};
@@ -110,6 +113,26 @@ fn main() {
             let _ = window_activation::activate(app, "main");
         }))
         .setup(|app| {
+            #[cfg(target_os = "windows")]
+            {
+                let app_name = app.package_info().name.clone();
+                // Keep temp-folder scanning and deletion off the startup path. The installer may
+                // still be finishing just after it launches the new app, so repeat once after the
+                // same safety window instead of polling the temp directory.
+                drop(std::thread::spawn(move || {
+                    if let Err(error) =
+                        update_temp_cleanup::cleanup_stale_update_temp_dirs(&app_name)
+                    {
+                        eprintln!("Could not clean stale update installer files: {error}");
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(15 * 60));
+                    if let Err(error) =
+                        update_temp_cleanup::cleanup_stale_update_temp_dirs(&app_name)
+                    {
+                        eprintln!("Could not clean stale update installer files: {error}");
+                    }
+                }));
+            }
             if let Err(error) = error_log::initialize_error_log(app.handle()) {
                 eprintln!("Could not initialize the local error log: {error}");
             }
@@ -199,6 +222,15 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            update_coordinator::shell_update_claim,
+            update_coordinator::shell_update_release,
+            update_coordinator::shell_update_publish,
+            update_coordinator::shell_update_route_action,
+            update_coordinator::shell_update_begin_install,
+            update_coordinator::shell_update_install_ready,
+            update_coordinator::shell_update_confirm_install,
+            update_coordinator::shell_update_cancel_install,
+            update_coordinator::shell_update_fail_install,
             error_log::ensure_error_log,
             error_log::append_error_log,
             error_log::reveal_error_log,
@@ -426,6 +458,7 @@ fn main() {
                 event: tauri::WindowEvent::Destroyed,
                 ..
             } => {
+                update_coordinator::window_destroyed(app, &label);
                 app.state::<state::AppState>()
                     .quick_look
                     .close(Some(&label));

@@ -6,6 +6,8 @@ import {
   graphColumnWidthForLanes,
   graphLaneX,
   graphNodeCenterY,
+  graphWorkingLane,
+  graphHasWorkingRouteForHead,
   GRAPH_MAX_LANES,
   GRAPH_MAX_PARENTS_PER_COMMIT,
   GRAPH_LANE_WIDTH,
@@ -205,7 +207,7 @@ it('keeps a clean history left edge on the first ordered commit when checked-out
   ])
   expect(oldestLanes).toEqual(newestLanes)
 })
-it('connects the working route only when the resident history contains a path to HEAD', () => {
+it('keeps the exact HEAD route when its node is beyond the resident page', () => {
   const commits = [commit('tip', ['head']), commit('head', ['root'])]
   const input = {
     enabled: true,
@@ -232,7 +234,14 @@ it('connects the working route only when the resident history contains a path to
       baseline: 'other-branch-tip',
     }),
   ).toBe(true)
-  expect(shouldConnectWorkingTreeRoute({ ...input, availableCommits: [] })).toBe(false)
+  expect(shouldConnectWorkingTreeRoute({ ...input, availableCommits: [] })).toBe(true)
+  expect(
+    shouldConnectWorkingTreeRoute({
+      ...input,
+      baseline: 'other-branch-tip',
+      availableCommits: [],
+    }),
+  ).toBe(false)
   expect(shouldReserveWorkingTreeLane({ ...input, availableCommits: [] })).toBe(true)
   expect(
     shouldReserveWorkingTreeLane({
@@ -240,13 +249,155 @@ it('connects the working route only when the resident history contains a path to
       baseline: 'other-branch-tip',
       availableCommits: [],
     }),
+  ).toBe(true)
+  expect(shouldConnectWorkingTreeRoute({ ...input, firstPageOffset: 200 })).toBe(true)
+  expect(
+    shouldConnectWorkingTreeRoute({ ...input, firstPageOffset: 200, availableCommits: [] }),
   ).toBe(false)
-  expect(shouldConnectWorkingTreeRoute({ ...input, firstPageOffset: 200 })).toBe(false)
+  expect(
+    shouldConnectWorkingTreeRoute({
+      ...input,
+      firstPageOffset: 200,
+      availableCommits: [],
+      completeLayoutSeed: true,
+    }),
+  ).toBe(true)
+  expect(
+    shouldConnectWorkingTreeRoute({
+      ...input,
+      firstPageOffset: 200,
+      baseline: 'other-branch-tip',
+      availableCommits: [],
+      seededWorkingLane: true,
+    }),
+  ).toBe(true)
   expect(shouldConnectWorkingTreeRoute({ ...input, ascending: true })).toBe(false)
+  expect(shouldReserveWorkingTreeLane({ ...input, ascending: true })).toBe(true)
   expect(shouldConnectWorkingTreeRoute({ ...input, searching: true })).toBe(false)
+  expect(shouldReserveWorkingTreeLane({ ...input, searching: true })).toBe(false)
   expect(shouldConnectWorkingTreeRoute({ ...input, enabled: false })).toBe(false)
+  expect(shouldReserveWorkingTreeLane({ ...input, enabled: false })).toBe(false)
 })
-it('waits for a real loaded HEAD path before drawing the uncommitted route', () => {
+
+it('keeps an open worktree continuation separate from unconfirmed history paths', () => {
+  const head = 'head'
+  const page = [commit('selected-tip', ['selected-base']), commit('selected-base', [])]
+  const routeInput = {
+    enabled: true,
+    searching: false,
+    ascending: false,
+    firstPageOffset: 0,
+    head,
+    baseline: 'selected-scope-tip',
+    availableCommits: page,
+  }
+
+  expect(shouldConnectWorkingTreeRoute(routeInput)).toBe(false)
+  expect(shouldReserveWorkingTreeLane(routeInput)).toBe(true)
+
+  const state = layoutGitGraphWithState(
+    [commit('*', [head]), ...page],
+    false,
+    false,
+    false,
+    [],
+    routeInput.baseline,
+    false,
+    'rows',
+    false,
+    false,
+  )
+  const workingRow = state.rows.find((row) => row.commit.sha === '*')!
+  const selectedTip = state.rows.find((row) => row.commit.sha === 'selected-tip')!
+  const markerPath = (rows: typeof state.rows, rowHeight: number) =>
+    graphRowPaths(rows, false, rowHeight).find((path) => path.id === 'edge:*:0')!
+
+  expect(workingRow.lane).toBe(0)
+  expect(workingRow.edges[0]).toMatchObject({ from: 0, to: 0, working: true, fromNode: true })
+  expect(workingRow.edges[0]).not.toHaveProperty('toSha')
+  expect(selectedTip.lane).toBe(1)
+  expect(selectedTip.colorLane).toBe(0)
+  expect(graphWorkingLane(state.lanes)).toBe(-1)
+  expect(graphHasWorkingRouteForHead(state.lanes, head)).toBe(false)
+  expect(
+    shouldConnectWorkingTreeRoute({
+      ...routeInput,
+      firstPageOffset: 200,
+      availableCommits: [],
+      seededWorkingLane: graphHasWorkingRouteForHead(state.lanes, head),
+    }),
+  ).toBe(false)
+
+  for (const rowHeight of [22, 28, 36]) {
+    const path = markerPath(state.rows, rowHeight)
+    expect(path).toMatchObject({
+      working: true,
+      startLane: 0,
+      endLane: 0,
+      startY: rowHeight / 2,
+      endY: state.rows.length * rowHeight,
+      fromSha: '*',
+    })
+    expect(path).not.toHaveProperty('toSha')
+    expect(path.d).toBe(
+      `M ${graphLaneX(0)} ${rowHeight / 2} L ${graphLaneX(0)} ${state.rows.length * rowHeight}`,
+    )
+  }
+
+  const replay = layoutGitGraphWithState(
+    [commit('*', [head]), commit('next-selected-tip', ['next-selected-base'])],
+    false,
+    false,
+    true,
+    state.lanes,
+    routeInput.baseline,
+    false,
+    'rows',
+    false,
+    false,
+  )
+  const replayWorkingRow = replay.rows.find((row) => row.commit.sha === '*')!
+  const replayPath = markerPath(replay.rows, 28)
+
+  expect(replay.rows.find((row) => row.commit.sha === 'next-selected-tip')?.lane).toBe(1)
+  expect(graphWorkingLane(replay.lanes)).toBe(-1)
+  expect(replayWorkingRow.edges[0]).not.toHaveProperty('toSha')
+  expect(replayPath.endY).toBe(replay.rows.length * 28)
+
+  const oldHeadState = layoutGitGraphWithState(
+    [commit('*', ['old-head']), commit('old-head', ['old-base'])],
+    false,
+    false,
+    false,
+    [],
+    'old-head',
+    false,
+    'rows',
+    false,
+    true,
+  )
+  const changedHeadState = layoutGitGraphWithState(
+    [commit('*', ['new-head']), commit('unrelated-tip', ['unrelated-base'])],
+    false,
+    false,
+    true,
+    oldHeadState.lanes,
+    'unrelated-scope-tip',
+    false,
+    'rows',
+    false,
+    false,
+  )
+  const changedWorkingRow = changedHeadState.rows.find((row) => row.commit.sha === '*')!
+
+  expect(graphWorkingLane(changedHeadState.lanes)).toBe(-1)
+  expect(graphHasWorkingRouteForHead(changedHeadState.lanes, 'new-head')).toBe(false)
+  expect(changedWorkingRow.edges[0]).not.toHaveProperty('toSha')
+  expect(
+    graphRowPaths(changedHeadState.rows, false, 28).find((path) => path.id === 'edge:*:0'),
+  ).toMatchObject({ startLane: 0, endLane: 0, working: true })
+})
+it('continues the reserved worktree lane to the page edge until HEAD is resident', () => {
   const sideHistory = Array.from({ length: 240 }, (_, index) =>
     commit(`side-${index}`, [index < 239 ? `side-${index + 1}` : 'base']),
   )
@@ -261,7 +412,7 @@ it('waits for a real loaded HEAD path before drawing the uncommitted route', () 
       baseline: 'head',
       availableCommits: firstPage,
     }),
-  ).toBe(false)
+  ).toBe(true)
 
   const partial = layoutGitGraph(
     [commit('*', ['head']), ...firstPage],
@@ -287,15 +438,29 @@ it('waits for a real loaded HEAD path before drawing the uncommitted route', () 
 
   for (const rowHeight of [22, 28, 36]) {
     const partialPaths = graphRowPaths(partial, false, rowHeight).filter((path) => path.working)
-    expect(partialPaths).toHaveLength(0)
+    const markerRoute = partialPaths.find((path) => path.id === 'edge:*:0')!
+    expect(partialPaths).toHaveLength(1)
+    expect(markerRoute).toMatchObject({
+      working: true,
+      startLane: 0,
+      endLane: 0,
+      toSha: 'head',
+      startY: rowHeight / 2,
+      endY: partial.length * rowHeight,
+    })
+    expect(markerRoute.d).toBe(
+      `M ${graphLaneX(0)} ${rowHeight / 2} L ${graphLaneX(0)} ${partial.length * rowHeight}`,
+    )
 
     const completePaths = graphRowPaths(complete, false, rowHeight).filter((path) => path.working)
-    const markerRoute = completePaths.find((path) => path.id === 'edge:*:0')!
+    const loadedMarkerRoute = completePaths.find((path) => path.id === 'edge:*:0')!
     const headArrival = completePaths.find((path) => path.id.startsWith('incoming:head:'))!
     expect(completePaths).toHaveLength(2)
-    expect(markerRoute.endY).toBe(headArrival.startY)
-    expect(markerRoute.endLane).toBe(headArrival.startLane)
-    expect(markerRoute.startLane).toBe(complete.find((row) => row.commit.sha === 'head')?.lane)
+    expect(loadedMarkerRoute.endY).toBe(headArrival.startY)
+    expect(loadedMarkerRoute.endLane).toBe(headArrival.startLane)
+    expect(loadedMarkerRoute.startLane).toBe(
+      complete.find((row) => row.commit.sha === 'head')?.lane,
+    )
     expect(headArrival.endY).toBe(headIndex * rowHeight + rowHeight / 2)
   }
 })
@@ -732,6 +897,8 @@ it('keeps the worktree connector on the reserved HEAD lane when only a duplicate
         commit('*', ['head']),
         commit('side-tip', ['side-parent']),
         commit('child-of-head', ['head']),
+        commit('later-tip', ['later-base']),
+        commit('later-base', []),
       ],
       false,
       false,
@@ -754,10 +921,32 @@ it('keeps the worktree connector on the reserved HEAD lane when only a duplicate
       startLane: 0,
       endLane: 0,
       toSha: 'head',
-      endY: (childIndex + 1) * 28,
+      endY: rows.length * 28,
     })
-    expect(workingPath.d).toBe(`M ${graphLaneX(0)} 14 L ${graphLaneX(0)} ${(childIndex + 1) * 28}`)
+    expect(rows.length).toBeGreaterThan(childIndex + 1)
+    expect(workingPath.d).toBe(`M ${graphLaneX(0)} 14 L ${graphLaneX(0)} ${rows.length * 28}`)
   }
+})
+
+it('joins the worktree route only at a real parent edge on the reserved HEAD lane', () => {
+  const rows = layoutGitGraph(
+    [
+      commit('*', ['head']),
+      commit('merge-child', ['base', 'head']),
+      commit('base', ['later-base']),
+      commit('later-base', []),
+    ],
+    false,
+    false,
+  )
+  const childIndex = rows.findIndex((row) => row.commit.sha === 'merge-child')
+  const childEdge = rows[childIndex].edges.find((edge) => edge.fromNode && edge.toSha === 'head')!
+  const workingPath = graphRowPaths(rows, false, 28).find((path) => path.id === 'edge:*:0')!
+
+  expect(rows.some((row) => row.commit.sha === 'head')).toBe(false)
+  expect(childEdge.to).toBe(workingPath.endLane)
+  expect(workingPath.endY).toBe((childIndex + 1) * 28)
+  expect(workingPath.endY).toBeLessThan(rows.length * 28)
 })
 
 it('uses the matched parent lane color over the working underlay until HEAD', () => {
@@ -1805,4 +1994,29 @@ it('starts a bounded history page on its first resident lane and marks continuat
   expect(rows[0].lane).toBe(0)
   expect(rows[0].incoming).toBe(true)
   expect(rows[1].lane).toBe(0)
+})
+
+// Anonymized first screen from the same Date Order / All Branches view in Sourcetree.
+// Several tips share an off-screen parent. They must remain separate until it arrives.
+it('keeps the future commit left of interleaved remote tips in both date directions', () => {
+  const parents = [18, 7, 21, 5, 6, 9, 10, 21, 21, 12, 22, 14, 21, 19, 21, 21, 21, 23, 24]
+  const page = parents.map((parent, index) => commit(String(index + 1), [String(parent)]))
+  const columns = [1, 2, 3, 4, 4, 4, 2, 5, 4, 2, 6, 2, 7, 2, 8, 9, 10, 1, 2]
+  for (const ascending of [false, true]) {
+    const rows = layoutGitGraphWithState(
+      [commit('*', ['outside']), ...(ascending ? [...page].reverse() : page)],
+      ascending,
+      false,
+      false,
+      [],
+      '',
+      false,
+      'rows',
+      false,
+      false,
+    ).rows
+    expect(rows[0].lane).toBe(0)
+    expect(page.map((c) => rows.find((row) => row.commit.sha === c.sha)?.lane)).toEqual(columns)
+    if (!ascending) expect(rows[0].edges).toMatchObject([{ from: 0, to: 0, working: true }])
+  }
 })

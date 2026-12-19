@@ -300,10 +300,20 @@ export function GitWorkspace({
   const actionTriggerAlive = useRef(true)
   const processedTriggerOperations = useRef(new Set<string>())
   const automaticTriggerIds = useRef(new Set<string>())
+  const triggerOperationChecks = useRef(new Set<string>())
   const automaticTriggerQueue = useRef(Promise.resolve())
   const triggerIdleWaiters = useRef(new Set<() => void>())
   const triggerPromptsRef = useRef<GitActionTriggerPrompt[]>([])
   const [triggerPrompts, setTriggerPrompts] = useState<GitActionTriggerPrompt[]>([])
+  const updatePreparationActivity = useCallback(() => {
+    if (!actionTriggerAlive.current) return
+    useGit
+      .getState()
+      .setUpdatePreparationActivity(
+        automaticTriggerIds.current.size + triggerOperationChecks.current.size,
+        triggerPromptsRef.current.length,
+      )
+  }, [])
   const updateActions = useCallback((config: GitActions) => {
     actionsRef.current = config
     if (actionTriggerAlive.current) setActions(config)
@@ -393,6 +403,7 @@ export function GitWorkspace({
         return
       }
       queued.add(prompt.id)
+      updatePreparationActivity()
       automaticTriggerQueue.current = automaticTriggerQueue.current
         .catch(() => {})
         .then(async () => {
@@ -408,9 +419,12 @@ export function GitWorkspace({
           )
         })
         .catch((error) => reportGitError(error, root, prompt.action.name))
-        .finally(() => queued.delete(prompt.id))
+        .finally(() => {
+          queued.delete(prompt.id)
+          updatePreparationActivity()
+        })
     },
-    [queueActionOutput, root, t, waitForGitIdle],
+    [queueActionOutput, root, t, updatePreparationActivity, waitForGitIdle],
   )
   const enqueueTriggerPrompt = useCallback(
     (prompt: GitActionTriggerPrompt) => {
@@ -423,6 +437,7 @@ export function GitWorkspace({
       if (current.some((item) => item.id === prompt.id)) {
         triggerPromptsRef.current = current
         setTriggerPrompts(current)
+        updatePreparationActivity()
         return
       }
       if (current.length >= actionDefaults.limits.triggerQueue) {
@@ -437,19 +452,24 @@ export function GitWorkspace({
       ])
       triggerPromptsRef.current = next
       setTriggerPrompts(next)
+      updatePreparationActivity()
     },
-    [t],
+    [t, updatePreparationActivity],
   )
-  const removeTriggerPrompt = useCallback((id: string) => {
-    const now = Date.now()
-    let next = triggerPromptsRef.current.filter(
-      (prompt) => prompt.id !== id && (prompt.deadline === 0 || prompt.deadline > now),
-    )
-    while (next[0]?.deadline && next[0].deadline <= now) next = next.slice(1)
-    next = activateFirstTriggerPrompt(next)
-    triggerPromptsRef.current = next
-    setTriggerPrompts(next)
-  }, [])
+  const removeTriggerPrompt = useCallback(
+    (id: string) => {
+      const now = Date.now()
+      let next = triggerPromptsRef.current.filter(
+        (prompt) => prompt.id !== id && (prompt.deadline === 0 || prompt.deadline > now),
+      )
+      while (next[0]?.deadline && next[0].deadline <= now) next = next.slice(1)
+      next = activateFirstTriggerPrompt(next)
+      triggerPromptsRef.current = next
+      setTriggerPrompts(next)
+      updatePreparationActivity()
+    },
+    [updatePreparationActivity],
+  )
   useEffect(() => {
     actionTriggerAlive.current = true
     void loadActions().catch(() => {})
@@ -457,6 +477,10 @@ export function GitWorkspace({
     window.addEventListener('gitgt:actions-changed', refreshActions)
     return () => {
       actionTriggerAlive.current = false
+      automaticTriggerIds.current.clear()
+      triggerOperationChecks.current.clear()
+      triggerPromptsRef.current = []
+      useGit.getState().setUpdatePreparationActivity(0, 0)
       window.removeEventListener('gitgt:actions-changed', refreshActions)
       for (const finish of [...triggerIdleWaiters.current]) finish()
     }
@@ -472,32 +496,51 @@ export function GitWorkspace({
         if (oldest) processed.delete(oldest)
       }
       processed.add(operation.id)
+      triggerOperationChecks.current.add(operation.id)
+      updatePreparationActivity()
       void (async () => {
-        const [config, projectKey] = await Promise.all([
-          api.gitActions(),
-          gitActionProjectKey(projectRoot),
-        ])
-        if (!actionTriggerAlive.current) return
-        updateActions(config)
-        for (const action of config.actions) {
-          const matchedBranches = matchingGitActionBranches(action, projectKey, operation)
-          if (!matchedBranches.length || !action.trigger?.enabled) continue
-          const prompt: GitActionTriggerPrompt = {
-            id: `${operation.id}:${action.id}`,
-            action,
-            condition: operation.condition,
-            branches: matchedBranches,
-            showOutput: action.showOutput ?? config.showOutput,
-            deadline: 0,
+        try {
+          const [config, projectKey] = await Promise.all([
+            api.gitActions(),
+            gitActionProjectKey(projectRoot),
+          ])
+          if (!actionTriggerAlive.current) return
+          updateActions(config)
+          for (const action of config.actions) {
+            const matchedBranches = matchingGitActionBranches(action, projectKey, operation)
+            if (!matchedBranches.length || !action.trigger?.enabled) continue
+            const prompt: GitActionTriggerPrompt = {
+              id: `${operation.id}:${action.id}`,
+              action,
+              condition: operation.condition,
+              branches: matchedBranches,
+              showOutput: action.showOutput ?? config.showOutput,
+              deadline: 0,
+            }
+            if (action.trigger.autoRun) queueTriggeredAction(prompt)
+            else enqueueTriggerPrompt(prompt)
           }
-          if (action.trigger.autoRun) queueTriggeredAction(prompt)
-          else enqueueTriggerPrompt(prompt)
+        } finally {
+          if (actionTriggerAlive.current) {
+            triggerOperationChecks.current.delete(operation.id)
+            updatePreparationActivity()
+          }
         }
-      })().catch((error) => reportGitError(error, root, t('git.actions.title')))
+      })().catch((error) => {
+        if (actionTriggerAlive.current) reportGitError(error, root, t('git.actions.title'))
+      })
     }
     window.addEventListener(gitActionOperationEvent, handleOperation)
     return () => window.removeEventListener(gitActionOperationEvent, handleOperation)
-  }, [enqueueTriggerPrompt, projectRoot, queueTriggeredAction, root, t, updateActions])
+  }, [
+    enqueueTriggerPrompt,
+    projectRoot,
+    queueTriggeredAction,
+    root,
+    t,
+    updateActions,
+    updatePreparationActivity,
+  ])
   useEffect(() => {
     if (!triggerPrompts.length) return
     const active = triggerPrompts[0]

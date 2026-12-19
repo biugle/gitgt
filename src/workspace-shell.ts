@@ -19,8 +19,15 @@ import { sanitizeGitText } from './lib/redact'
 import { enhanceSelects } from './shared/lazy-select'
 import { type PopupAnchor } from './shared/popup'
 import { recordCapturedError } from './lib/error-log-api'
+import type { UpdateIdleWaiter } from './workspace-install-idle'
 
 type RepositoryInfo = { root: string; name: string; isWorktree: boolean; parentRoot?: string }
+export class UpdatePreparationBlockedError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'UpdatePreparationBlockedError'
+  }
+}
 type ShellOptions = {
   locale: () => Locale
   info: () => AppInfo
@@ -43,12 +50,32 @@ export class WorkspaceShell {
   private finishFolderConfirmation?: (confirmed: boolean) => void
   private disposed = false
   private busy: string | null = null
+  private pendingActionPrompts = 0
   private idleWaiters = new Set<() => void>()
+  private updateIdleWaiters = new Set<UpdateIdleWaiter>()
   private readonly busyEvent = (event: Event) => {
-    this.busy = (event as CustomEvent<{ busy: string | null }>).detail.busy
+    const detail = (
+      event as CustomEvent<{
+        busy: string | null
+        pendingActionPrompts?: number
+      }>
+    ).detail
+    this.busy = detail?.busy ?? null
+    const promptCount = detail?.pendingActionPrompts
+    this.pendingActionPrompts =
+      typeof promptCount === 'number' && Number.isSafeInteger(promptCount) && promptCount > 0
+        ? promptCount
+        : 0
+    const blocker = this.updateInstallBlocker()
+    if (blocker) {
+      for (const waiter of this.updateIdleWaiters) waiter.reject(blocker)
+      this.updateIdleWaiters.clear()
+    }
     if (!this.busy) {
       for (const resolve of this.idleWaiters) resolve()
       this.idleWaiters.clear()
+      for (const waiter of this.updateIdleWaiters) waiter.resolve()
+      this.updateIdleWaiters.clear()
     }
   }
   private drag?: { kind: 'tab' | 'group'; id: string }
@@ -58,6 +85,7 @@ export class WorkspaceShell {
   private menuEpoch = 0
   private currentMount = 0
   private openEpoch = 0
+  private openingRoot?: string
   private closingRoots = new Map<string, Promise<void>>()
   private disposeGit?: () => void
   private gitModule?: typeof import('./features/git/mount')
@@ -69,6 +97,27 @@ export class WorkspaceShell {
   }
   waitForIdle(): Promise<void> {
     return this.busy ? new Promise((resolve) => this.idleWaiters.add(resolve)) : Promise.resolve()
+  }
+  async waitForUpdateInstallIdle(signal: AbortSignal): Promise<void> {
+    const { waitForWorkspaceInstallIdle } = await import('./workspace-install-idle')
+    return waitForWorkspaceInstallIdle(
+      signal,
+      () => Boolean(this.busy),
+      () => this.updateInstallBlocker(),
+      this.updateIdleWaiters,
+    )
+  }
+  private updateInstallBlocker(): Error | undefined {
+    if (this.disposed) return new UpdatePreparationBlockedError('Application window is closing')
+    if (
+      this.pendingActionPrompts > 0 ||
+      document.querySelector(
+        'dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], [data-git-action-trigger-prompt]',
+      )
+    )
+      return new UpdatePreparationBlockedError(
+        'Dismiss open dialogs and Git Action prompts before installing the update',
+      )
   }
   initialize(value: unknown) {
     this.openEpoch++
@@ -131,6 +180,8 @@ export class WorkspaceShell {
       this.activeRoot = null
       this.options.navigate('welcome')
     }
+    if (this.openingRoot && removedTabs.some((tab) => tab.root === this.openingRoot))
+      this.openEpoch++
     for (const tab of removedTabs) {
       void this.releaseRoot(tab.root)
       this.gitModule?.forgetGitRepository(tab.root)
@@ -530,6 +581,7 @@ export class WorkspaceShell {
   async open(candidate: Pick<Repository, 'root' | 'groupId'> & Partial<Repository>) {
     if (!native) return
     const epoch = ++this.openEpoch
+    this.openingRoot = candidate.root
     let acquired: string | undefined
     try {
       const closing = this.closingRoots.get(candidate.root)
@@ -591,6 +643,8 @@ export class WorkspaceShell {
       }
       if (this.disposed || epoch !== this.openEpoch) return
       this.error(acquired ? error : this.repositoryOpenError(error))
+    } finally {
+      if (epoch === this.openEpoch) this.openingRoot = undefined
     }
   }
   // Opening a repository precedes the lazy Git view. Use the shell's loaded catalog;
@@ -905,16 +959,8 @@ export class WorkspaceShell {
           this.show(title, body, submit, button, undefined, danger),
         menu: (...args) => this.menu(...args),
         error: (error) => this.error(error),
-        closeRepositories: (roots) => this.closeRepositories(roots),
-        forgetRepository: async (root) => {
-          if (
-            !this.state.tabs.some((tab) => tab.root === root) &&
-            !this.state.recent.some((item) => item.root === root)
-          )
-            return
-          const workspace = await shellApi.removeRepository(root, false)
-          this.receiveWorkspace(workspace)
-        },
+        waitForIdle: () => this.waitForIdle(),
+        receiveWorkspace: (workspace) => this.receiveWorkspace(workspace),
         open: (repo) => this.open(repo),
       }).worktrees(repo, anchor)
     } catch (error) {
@@ -1136,5 +1182,9 @@ export class WorkspaceShell {
     window.removeEventListener('git:busy', this.busyEvent)
     for (const resolve of this.idleWaiters) resolve()
     this.idleWaiters.clear()
+    for (const waiter of this.updateIdleWaiters)
+      waiter.reject(new Error('Application window closed during update preparation'))
+    this.updateIdleWaiters.clear()
+    this.pendingActionPrompts = 0
   }
 }

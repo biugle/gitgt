@@ -279,7 +279,7 @@ export const ko: Record<string, string> = {
     '이 작업 트리는 잠겨 있습니다. 삭제하거나 복구하기 전에 잠금을 해제하세요.',
   'error.git.worktreeStale':
     '이 작업 트리 등록이 오래되었습니다. 상위 저장소에서 ‘등록 복구 및 정리’를 사용해 오래된 항목을 제거하세요.',
-  'error.git.worktreeStillOpen': '열려 있는 모든 창에서 이 작업 트리를 닫은 뒤 다시 시도하세요.',
+  'error.git.worktreeStillOpen': '모든 창에서 이 디렉터리의 프로젝트를 닫고 다시 시도하세요.',
   'error.git.worktreeRemovalInProgress':
     '이 작업 트리를 삭제 중입니다. 작업이 끝난 뒤 다시 여세요.',
   'error.git.notRepo': '현재 폴더는 Git 저장소가 아닙니다',

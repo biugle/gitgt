@@ -1,11 +1,11 @@
 import { sanitizeGitText } from '../../../lib/redact'
-import { errorCode, errorText } from './ipc'
+import { errorCode, errorText, type GitStatus } from './ipc'
 import { budget } from './memoryBudget'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { recordErrorLog } from '../../../lib/error-log-api'
 
-function paramsOf(error: unknown) {
+export function paramsOf(error: unknown) {
   return error && typeof error === 'object' && 'params' in error
     ? ((error as { params?: Record<string, string> }).params ?? {})
     : {}
@@ -18,6 +18,13 @@ function detailsOf(error: unknown, root: string, operation: string) {
   const repository = clean(params.root ?? root)
   const exitCode = clean(params.exitCode ?? '')
   return { clean, message, repository, exitCode, params, operation: clean(operation) }
+}
+
+/** A standalone retry is safe only after a successful status read confirms no sequencer is active. */
+export function canRetryStandaloneHookFailure(status: GitStatus | undefined): boolean {
+  return Boolean(
+    status?.isRepo && !status.error && status.operation === null && status.conflicts.length === 0,
+  )
 }
 
 /** Log a caught Git failure without opening or updating the Git error surface. */
@@ -45,7 +52,12 @@ export function logGitError(error: unknown, root = '', operation = '') {
 }
 
 /** Keep one bounded error. Authentication values never enter the dialog or clipboard. */
-export function reportGitError(error: unknown, root = '', operation = '') {
+export function reportGitError(
+  error: unknown,
+  root = '',
+  operation = '',
+  options?: { retryHookFailure?: () => Promise<boolean> },
+) {
   // Read cancellations are normal when a view is abandoned and are not failures to retain.
   if (errorCode(error) === 'git.readCancelled') return
   const { clean, message, repository, exitCode, params } = detailsOf(error, root, operation)
@@ -61,5 +73,6 @@ export function reportGitError(error: unknown, root = '', operation = '') {
     exitCode,
     truncated: message.length > budget.gitErrorChars(),
     hookFailure: params.failedHook === 'true',
+    retryHookFailure: params.failedHook === 'true' ? options?.retryHookFailure : undefined,
   })
 }

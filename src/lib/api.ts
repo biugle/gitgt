@@ -1,5 +1,6 @@
 import { productName, productStorageNamespace, productVersion } from './product'
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import { trackNativeOperation } from './native-operations'
 import type { Workspace } from './workspace'
 import { preferences as productPreferences } from '../../app.config.json'
 import { normalizePreferences, type Preferences } from './settings'
@@ -9,7 +10,7 @@ export const native = isTauri()
 export function nativeCall<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!native)
     return Promise.reject(new Error('Native Git operations require the desktop application'))
-  return invoke<T>(command, args)
+  return trackNativeOperation(invoke<T>(command, args))
 }
 const PREFERENCES_KEY = `${productStorageNamespace}.preferences`
 export type AppInfo = {
@@ -21,6 +22,29 @@ export type AppInfo = {
   updatesReady: boolean
   preferencesPath?: string
 }
+export type UpdateState =
+  | 'idle'
+  | 'checking'
+  | 'current'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'installing'
+  | 'error'
+export type UpdateStatus = {
+  state: UpdateState
+  version: string
+  progress: string
+  date: string
+  notes: string
+}
+export type UpdateStatusEvent = Omit<UpdateStatus, 'notes'> & { notes?: string }
+export type UpdateCoordinatorSnapshot = {
+  isOwner: boolean
+  owner: string | null
+  status: UpdateStatus
+}
+export type UpdateActionDecision = 'execute' | 'routed' | 'skipped'
 export type NativeMenuLabels = Record<
   | 'about'
   | 'quit'
@@ -86,7 +110,7 @@ export const api = {
     const transaction = preferenceWrites
       .catch(() => {})
       .then(async () => {
-        if (native) return normalizePreferences(await invoke('patch_preferences', { patch }))
+        if (native) return normalizePreferences(await nativeCall('patch_preferences', { patch }))
         const merged = normalizePreferences({ ...(await api.loadPreferences()), ...patch })
         if (new TextEncoder().encode(JSON.stringify(merged)).length > MAX_SETTINGS_BYTES)
           throw new Error('Preferences exceed the size limit')
@@ -99,7 +123,7 @@ export const api = {
   flushPreferences: (): Promise<unknown> => preferenceWrites,
   info: (): Promise<AppInfo> =>
     native
-      ? invoke('app_info')
+      ? nativeCall('app_info')
       : Promise.resolve({
           name: productName,
           version: productVersion,
@@ -109,7 +133,7 @@ export const api = {
           updatesReady: false,
         }),
   loadPreferences: async (): Promise<Preferences> => {
-    if (native) return normalizePreferences(await invoke('load_preferences'))
+    if (native) return normalizePreferences(await nativeCall('load_preferences'))
     try {
       return normalizePreferences(JSON.parse(localStorage.getItem(PREFERENCES_KEY) || '{}'))
     } catch {
@@ -120,34 +144,34 @@ export const api = {
     const transaction = preferenceWrites
       .catch(() => {})
       .then(async () => {
-        if (native) await invoke('save_preferences', { preferences })
+        if (native) await nativeCall('save_preferences', { preferences })
         else localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences))
       })
     preferenceWrites = transaction
     return transaction
   },
-  restart: (): Promise<void> => invoke('restart_app'),
+  restart: (): Promise<void> => nativeCall('restart_app'),
   syncNativeMenu: (
     labels: NativeMenuLabels,
     gitEnabled = false,
     enabled: Record<string, boolean> = {},
   ): Promise<void> =>
-    native ? invoke('sync_native_menu', { labels, gitEnabled, enabled }) : Promise.resolve(),
+    native ? nativeCall('sync_native_menu', { labels, gitEnabled, enabled }) : Promise.resolve(),
   importSettingsFile: (title: string): Promise<unknown | null> =>
     native
-      ? invoke('import_settings_file', { title })
+      ? nativeCall('import_settings_file', { title })
       : import('./browser-settings-file').then((module) => module.pickBrowserFile()),
   exportSettings: async (document: Record<string, unknown>, title: string): Promise<boolean> => {
     const json = JSON.stringify(document, null, 2)
     if (new TextEncoder().encode(json).length > MAX_SETTINGS_BYTES)
       throw new Error('Settings file is too large')
-    if (native) return invoke('export_settings_file', { document, title })
+    if (native) return nativeCall('export_settings_file', { document, title })
     return (await import('./browser-settings-file')).exportBrowserSettings(json)
   },
   readSettingsUrl: async (value: string): Promise<unknown> => {
     const { settingsUrl, readJson } = await import('./config-transfer')
     const url = settingsUrl(value)
-    if (native) return invoke('import_settings_url', { url })
+    if (native) return nativeCall('import_settings_url', { url })
     const { withTimeout } = await import('../shared/http')
     return withTimeout(async (signal) =>
       readJson(await fetch(url, { signal, credentials: 'omit' })),

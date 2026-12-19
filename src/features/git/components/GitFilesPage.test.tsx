@@ -969,3 +969,40 @@ it('discards restored automatic operation text after an operation ended while th
   await render()
   expect(host.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('')
 })
+
+it.each(['commit', 'push', 'forcePush'] as const)(
+  'replays only the confirmed %s with its original snapshot',
+  async (kind) => {
+    useGit.setState({ statuses: { [repository]: blank() } })
+    const blocked = {
+      code: 'git.graphChanged',
+      params: { failedHook: 'true', retrySnapshot: 'snapshot' },
+    }
+    const call =
+      kind === 'commit'
+        ? vi
+            .spyOn(api, 'gitCommit')
+            .mockRejectedValueOnce(blocked)
+            .mockResolvedValue({ output: '', historyError: null })
+        : vi
+            .spyOn(api, kind === 'push' ? 'gitPush' : 'gitForcePush')
+            .mockRejectedValueOnce(blocked)
+            .mockResolvedValue('')
+    const git = useGit.getState()
+    try {
+      if (kind === 'commit') await git.commit(repository, 'message', { signOff: true })
+      else await git[kind](repository)
+      expect(call).toHaveBeenCalledOnce()
+      expect(await useUi.getState().gitFailure?.retryHookFailure?.()).toBe(true)
+      if (kind === 'commit')
+        expect(call).toHaveBeenLastCalledWith(
+          repository,
+          'message',
+          expect.objectContaining({ skipHooks: true, signOff: true, retrySnapshot: 'snapshot' }),
+        )
+      else expect(call).toHaveBeenLastCalledWith(repository, 'snapshot')
+    } finally {
+      useUi.getState().closeGitFailure()
+    }
+  },
+)

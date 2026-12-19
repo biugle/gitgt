@@ -8,10 +8,12 @@ let dispose: (() => void) | undefined
 const check = vi.fn()
 const save = vi.fn()
 const restart = vi.fn()
+const closeResource = vi.fn()
 let automaticDownload = false
 let checkOnLaunch = false
 let lastUpdateCheckAt = Date.now()
 let updatesReady = true
+let nextUpdateResourceId = 1
 type Progress =
   | { event: 'Started'; data: { contentLength: number } }
   | { event: 'Progress'; data: { chunkLength: number } }
@@ -22,6 +24,8 @@ beforeEach(async () => {
   check.mockReset()
   save.mockReset().mockResolvedValue(undefined)
   restart.mockReset().mockResolvedValue(undefined)
+  closeResource.mockReset().mockResolvedValue(undefined)
+  nextUpdateResourceId = 1
   automaticDownload = false
   checkOnLaunch = false
   lastUpdateCheckAt = Date.now()
@@ -33,8 +37,17 @@ beforeEach(async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn() }))
   vi.stubGlobal('CSS', { escape: (text: string) => text })
   vi.doMock('@tauri-apps/plugin-updater', () => ({ check }))
+  vi.doMock('@tauri-apps/api/core', () => ({
+    Resource: class {
+      constructor(readonly rid: number) {}
+      close() {
+        return closeResource(this.rid)
+      }
+    },
+  }))
   vi.doMock('./lib/api', () => ({
     native: false,
+    nativeCall: vi.fn().mockResolvedValue(undefined),
     api: {
       info: async () => ({
         name: config.name,
@@ -63,6 +76,7 @@ afterEach(() => {
   dispose = undefined
   vi.doUnmock('./lib/api')
   vi.doUnmock('@tauri-apps/plugin-updater')
+  vi.doUnmock('@tauri-apps/api/core')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -92,6 +106,7 @@ async function available() {
 function nextUpdate(body = 'Latest release notes') {
   const [major, minor] = config.version.split('.')
   return {
+    rid: nextUpdateResourceId++,
     version: `${major}.${Number(minor) + 1}.0`,
     body,
     close: vi.fn().mockResolvedValue(undefined),
@@ -197,6 +212,35 @@ it('checks automatically when Settings opens without replacing its form', async 
   expect(document.querySelector('[data-language]')).toBe(language)
 })
 
+it('starts downloading an already offered update after automatic downloads are enabled', async () => {
+  const update = nextUpdate()
+  check.mockResolvedValue(update)
+  await boot()
+  about()
+  await available()
+  document.querySelector<HTMLButtonElement>('[data-switch="downloadUpdatesAutomatically"]')!.click()
+  await vi.waitFor(() => expect(update.download).toHaveBeenCalledOnce())
+  expect(update.install).not.toHaveBeenCalled()
+})
+
+it('retries a failed automatic download when Settings is opened again', async () => {
+  const first = nextUpdate()
+  const retry = nextUpdate()
+  first.download.mockRejectedValueOnce(new Error('network unavailable'))
+  check.mockResolvedValueOnce(first).mockResolvedValueOnce(retry)
+  automaticDownload = true
+  await boot()
+  await vi.waitFor(() => expect(first.download).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(first.close).toHaveBeenCalledOnce())
+
+  document.querySelector<HTMLButtonElement>('[data-home]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-section="about"]')).toBeNull())
+  document.querySelector<HTMLButtonElement>('[data-shell-settings]')!.click()
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(retry.download).toHaveBeenCalledOnce())
+  expect(retry.install).not.toHaveBeenCalled()
+})
+
 it('does not query an updater that is unavailable for this runtime', async () => {
   updatesReady = false
   checkOnLaunch = true
@@ -233,6 +277,52 @@ it('retains Chinese notes with a body-only updater response', async () => {
   expect(document.querySelector('.release-notes')?.textContent).not.toContain('English body')
 })
 
+it('allows a manual check during the automatic cooldown', async () => {
+  check.mockResolvedValue(null)
+  await boot()
+  about()
+  await vi.waitFor(() =>
+    expect(document.querySelector('main')?.textContent).toContain('已是最新版本'),
+  )
+  document.querySelector<HTMLButtonElement>('[data-home]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-section="about"]')).toBeNull())
+  document.querySelector<HTMLButtonElement>('[data-shell-settings]')!.click()
+  about()
+  await vi.waitFor(() =>
+    expect(document.querySelector('main')?.textContent).toContain('已是最新版本'),
+  )
+  expect(check).toHaveBeenCalledOnce()
+  clickUpdate()
+  await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2))
+})
+
+it.each(['中文', String.fromCharCode(1)])(
+  'bounds encoded release notes for all windows with %j',
+  async (text) => {
+    const body = text.repeat(40000)
+    check.mockResolvedValue({
+      ...nextUpdate(body),
+      rawJson: { notesByLanguage: { en: body, zh: body } },
+    })
+    const { ShellUpdates } = await import('./shell-updates')
+    const changed = vi.fn()
+    const controller = new ShellUpdates({
+      ready: () => true,
+      changed,
+      prepareInstall: async () => undefined,
+      failInstall: async () => {},
+    })
+    try {
+      await controller.check()
+      const notes = changed.mock.calls.at(-1)![4]
+      expect(new TextEncoder().encode(notes).length).toBeLessThanOrEqual(131072)
+      expect(JSON.parse(notes).notesByLanguage.zh).toContain(text)
+    } finally {
+      controller.dispose()
+    }
+  },
+)
+
 it('keeps checks short, gives downloads their own deadline and coalesces rapid progress', async () => {
   const update = nextUpdate()
   update.download.mockImplementation(async (progress) => {
@@ -245,8 +335,8 @@ it('keeps checks short, gives downloads their own deadline and coalesces rapid p
   const controller = new ShellUpdates({
     ready: () => true,
     changed,
-    flush: async () => {},
-    wait: async () => {},
+    prepareInstall: async () => undefined,
+    failInstall: async () => {},
   })
   try {
     await controller.check()
@@ -255,7 +345,164 @@ it('keeps checks short, gives downloads their own deadline and coalesces rapid p
     expect(check).toHaveBeenCalledWith({ timeout: 15000 })
     expect(update.download).toHaveBeenCalledWith(expect.any(Function), { timeout: 300000 })
     expect(changed.mock.calls.length).toBeLessThan(10)
-    expect(changed).toHaveBeenLastCalledWith('downloaded', update.version, '100%')
+    expect(changed).toHaveBeenLastCalledWith(
+      'downloaded',
+      update.version,
+      '100%',
+      '',
+      JSON.stringify({ notes: update.body }),
+    )
+  } finally {
+    controller.dispose()
+  }
+})
+
+it('keeps a downloaded package available when install preparation is blocked, then retries it', async () => {
+  const update = nextUpdate()
+  check.mockResolvedValue(update)
+  const changed = vi.fn()
+  const failInstall = vi.fn().mockResolvedValue(undefined)
+  const installPreparationFailed = vi.fn()
+  const prepareInstall = vi
+    .fn<() => Promise<string | undefined>>()
+    .mockRejectedValueOnce(new Error('another window has an open dialog'))
+    .mockResolvedValue(undefined)
+  const { ShellUpdates } = await import('./shell-updates')
+  const controller = new ShellUpdates({
+    ready: () => true,
+    changed,
+    prepareInstall,
+    failInstall,
+    installPreparationFailed,
+  })
+  try {
+    await controller.check()
+    await controller.download()
+    await controller.install()
+
+    expect(update.install).not.toHaveBeenCalled()
+    expect(update.close).not.toHaveBeenCalled()
+    expect(installPreparationFailed).toHaveBeenCalledOnce()
+    expect(failInstall).not.toHaveBeenCalled()
+    expect(changed).toHaveBeenLastCalledWith(
+      'downloaded',
+      update.version,
+      '100%',
+      '',
+      JSON.stringify({ notes: update.body }),
+    )
+
+    await controller.install()
+
+    expect(prepareInstall).toHaveBeenCalledTimes(2)
+    expect(update.install).toHaveBeenCalledOnce()
+    expect(restart).toHaveBeenCalledOnce()
+    expect(closeResource).toHaveBeenCalledWith(update.rid)
+  } finally {
+    controller.dispose()
+  }
+})
+
+it('releases downloaded bytes and the update resource when its window is disposed', async () => {
+  const update = nextUpdate()
+  check.mockResolvedValue(update)
+  const { ShellUpdates } = await import('./shell-updates')
+  const controller = new ShellUpdates({
+    ready: () => true,
+    changed: vi.fn(),
+    prepareInstall: async () => undefined,
+    failInstall: vi.fn().mockResolvedValue(undefined),
+  })
+  await controller.check()
+  await controller.download()
+
+  controller.dispose()
+
+  expect(update.close).toHaveBeenCalledOnce()
+  expect(update.install).not.toHaveBeenCalled()
+  expect(restart).not.toHaveBeenCalled()
+})
+
+it('closes download resources created after the owning window is disposed', async () => {
+  const update = nextUpdate()
+  let finishDownload!: () => void
+  update.download.mockImplementation(
+    () => new Promise<void>((resolve) => (finishDownload = resolve)),
+  )
+  check.mockResolvedValue(update)
+  const { ShellUpdates } = await import('./shell-updates')
+  const controller = new ShellUpdates({
+    ready: () => true,
+    changed: vi.fn(),
+    prepareInstall: async () => undefined,
+    failInstall: vi.fn().mockResolvedValue(undefined),
+  })
+  await controller.check()
+  const download = controller.download()
+  await vi.waitFor(() => expect(finishDownload).toBeTypeOf('function'))
+
+  controller.dispose()
+  expect(update.close).toHaveBeenCalledOnce()
+
+  finishDownload()
+  await download
+
+  expect(update.close).toHaveBeenCalledTimes(2)
+  expect(update.install).not.toHaveBeenCalled()
+  expect(restart).not.toHaveBeenCalled()
+})
+
+it('releases the install barrier without starting the installer if its owner is disposed during preparation', async () => {
+  const update = nextUpdate()
+  let finishPreparation!: (requestId: string) => void
+  const prepareInstall = vi.fn(
+    () => new Promise<string>((resolve) => (finishPreparation = resolve)),
+  )
+  const failInstall = vi.fn().mockResolvedValue(undefined)
+  check.mockResolvedValue(update)
+  const { ShellUpdates } = await import('./shell-updates')
+  const controller = new ShellUpdates({
+    ready: () => true,
+    changed: vi.fn(),
+    prepareInstall,
+    failInstall,
+  })
+  await controller.check()
+  await controller.download()
+  const installing = controller.install()
+  await vi.waitFor(() => expect(finishPreparation).toBeTypeOf('function'))
+
+  controller.dispose()
+  finishPreparation('install-request')
+  await installing
+
+  expect(update.install).not.toHaveBeenCalled()
+  expect(failInstall).toHaveBeenCalledWith('install-request')
+})
+
+it('releases both updater resources after an installer error and allows a fresh check', async () => {
+  const update = nextUpdate()
+  update.install.mockRejectedValueOnce(new Error('installer failed'))
+  check.mockResolvedValueOnce(update).mockResolvedValueOnce(null)
+  const failInstall = vi.fn().mockResolvedValue(undefined)
+  const { ShellUpdates } = await import('./shell-updates')
+  const controller = new ShellUpdates({
+    ready: () => true,
+    changed: vi.fn(),
+    prepareInstall: async () => 'install-request',
+    failInstall,
+  })
+  try {
+    await controller.check()
+    await controller.download()
+    await controller.install()
+
+    expect(update.install).toHaveBeenCalledOnce()
+    expect(update.close).toHaveBeenCalledOnce()
+    expect(failInstall).toHaveBeenCalledWith('install-request')
+    expect(restart).not.toHaveBeenCalled()
+    await controller.check()
+    expect(check).toHaveBeenCalledTimes(2)
   } finally {
     controller.dispose()
   }
@@ -356,8 +603,36 @@ it.each(['.statusbar-left', '.about-update-controls'])(
     finishSave()
     await vi.waitFor(() => expect(restart).toHaveBeenCalledOnce())
     expect(update.install).toHaveBeenCalledOnce()
+    expect(closeResource).toHaveBeenCalledWith(update.rid)
+    expect(update.close).not.toHaveBeenCalled()
   },
 )
+
+it('releases the installed updater before a restart retry checks the feed again', async () => {
+  const update = nextUpdate()
+  check.mockResolvedValueOnce(update).mockResolvedValueOnce(null)
+  restart.mockRejectedValueOnce(new Error('restart unavailable'))
+  await boot()
+  about()
+  await available()
+  clickUpdate()
+  await vi.waitFor(() =>
+    expect(document.querySelector<HTMLButtonElement>('[data-install-update]')?.hidden).toBe(false),
+  )
+  document.querySelector<HTMLButtonElement>('[data-install-update]')!.click()
+  await vi.waitFor(() =>
+    expect(document.querySelector('main')?.textContent).toContain(translate('zh-CN', '更新失败')),
+  )
+  expect(update.install).toHaveBeenCalledOnce()
+  expect(closeResource).toHaveBeenCalledWith(update.rid)
+  expect(update.close).not.toHaveBeenCalled()
+  clickUpdate()
+  await vi.waitFor(() =>
+    expect(document.querySelector('main')?.textContent).toContain('已是最新版本'),
+  )
+  expect(check).toHaveBeenCalledTimes(2)
+  expect(update.close).not.toHaveBeenCalled()
+})
 
 it('blocks installation and restart when pending settings could not be saved', async () => {
   const update = nextUpdate()
@@ -376,10 +651,22 @@ it('blocks installation and restart when pending settings could not be saved', a
   await vi.waitFor(() =>
     expect(document.querySelector<HTMLButtonElement>('[data-install-update]')?.hidden).toBe(false),
   )
-  document.querySelector<HTMLButtonElement>('[data-install-update]')!.click()
-  await vi.waitFor(() =>
-    expect(document.querySelector('main')?.textContent).toContain(translate('zh-CN', '更新失败')),
-  )
+  const firstInstallButton = document.querySelector<HTMLButtonElement>(
+    '.about-update-controls [data-install-update]',
+  )!
+  firstInstallButton.click()
+  await vi.waitFor(() => {
+    const installButton = document.querySelector('.about-update-controls [data-install-update]')
+    expect(installButton).not.toBeNull()
+    expect(installButton).not.toBe(firstInstallButton)
+  })
   expect(update.install).not.toHaveBeenCalled()
   expect(restart).not.toHaveBeenCalled()
+  expect(update.close).not.toHaveBeenCalled()
+
+  document.querySelector<HTMLButtonElement>('[data-retry-save]')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-retry-save]')).toBeNull())
+  document.querySelector<HTMLButtonElement>('.about-update-controls [data-install-update]')!.click()
+  await vi.waitFor(() => expect(restart).toHaveBeenCalledOnce())
+  expect(update.install).toHaveBeenCalledOnce()
 })

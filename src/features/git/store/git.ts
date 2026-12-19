@@ -14,6 +14,7 @@ import {
   type GitBranchTarget,
   type GitMergeDialogOptions,
   type GitCommitOptions,
+  type GitPushSelection,
 } from '../lib/ipc'
 import { useWorkspace } from './workspace'
 import { useUi } from './ui'
@@ -21,7 +22,12 @@ import { useTabs } from './tabs'
 import { t } from '../i18n'
 import defaults from '../lib/gitPreferenceDefaults.json'
 import { forgetGitGraph, jumpToGitCommit } from '../lib/gitGraphState'
-import { logGitError, reportGitError } from '../lib/gitErrors'
+import {
+  canRetryStandaloneHookFailure,
+  paramsOf,
+  logGitError,
+  reportGitError,
+} from '../lib/gitErrors'
 import { dispatchGitActionOperation, type GitActionOperation } from '../lib/gitActionTriggers'
 import type { GitLineSelection } from '../lib/gitLineSelection'
 type GitPullSelection = Omit<Parameters<typeof api.gitPullSelection>[1], 'identity'>
@@ -131,7 +137,6 @@ export async function branchMutation(
         useTabs.getState().bump(root)
     }
     branchMutationsInProgress.delete(root)
-    git.setBusy(null)
     const completedCherryPick = Boolean(
       currentStatusForTrigger?.isRepo && !currentStatusForTrigger.operation,
     )
@@ -155,6 +160,7 @@ export async function branchMutation(
         condition: trigger.condition,
         branches: dispatchedBranches,
       })
+    git.setBusy(null)
     if (headToLocate && open(root))
       jumpToGitCommit(root, headToLocate, true, undefined, { fresh: true })
   }
@@ -172,9 +178,7 @@ async function indexMutation(
   useGit.setState((current) => ({
     indexPending: { ...current.indexPending, [root]: (current.indexPending[root] ?? 0) + 1 },
   }))
-  window.dispatchEvent(
-    new CustomEvent('git:busy', { detail: { busy: useGit.getState().busy ?? 'index' } }),
-  )
+  publishBusyState()
   const previous = indexQueues.get(root) ?? Promise.resolve()
   const next = previous.catch(() => {}).then(run)
   const tracked = next.catch((error) => reportGitError(error, root, gitOperationLabel(action, t)))
@@ -193,15 +197,7 @@ async function indexMutation(
       useTabs.getState().bump(root)
       await useGit.getState().refresh(root, true)
     }
-    window.dispatchEvent(
-      new CustomEvent('git:busy', {
-        detail: {
-          busy:
-            useGit.getState().busy ??
-            (Object.values(useGit.getState().indexPending).some(Boolean) ? 'index' : null),
-        },
-      }),
-    )
+    publishBusyState()
   }
 }
 type State = {
@@ -210,6 +206,8 @@ type State = {
   busy: string | null
   actionExecution: { id: string; name: string; root: string } | null
   indexPending: Record<string, number>
+  pendingActionTriggers: number
+  pendingActionPrompts: number
   lastRefresh: number
   branches: Record<string, GitBranches>
   branchesLoading: Record<string, boolean>
@@ -223,6 +221,7 @@ type State = {
   loadBranches: (root: string, force?: boolean) => Promise<void>
   invalidateBranches: (root: string) => void
   setBusy: (busy: string | null) => void
+  setUpdatePreparationActivity: (triggers: number, prompts: number) => void
   loadIdentity: (root: string, force?: boolean) => Promise<void>
   setTemporaryIdentity: (root: string, identity: GitIdentity | null) => void
   clearTemporaryIdentity: (root: string) => void
@@ -248,7 +247,12 @@ type State = {
     patch: string,
     lines: GitLineSelection[],
   ) => Promise<boolean>
-  commit: (root: string, message: string, options?: GitCommitOptions) => Promise<boolean>
+  commit: (
+    root: string,
+    message: string,
+    options?: GitCommitOptions,
+    onRetry?: () => Promise<void>,
+  ) => Promise<boolean>
   undoLastCommit: (root: string) => Promise<string | null>
   stashChanges: (root: string, message?: string, keepIndex?: boolean) => Promise<boolean>
   popStash: (root: string, sha?: string) => Promise<boolean>
@@ -266,7 +270,7 @@ type State = {
   pullSelection: (root: string, request: GitPullSelection) => Promise<boolean>
   push: (root: string) => Promise<void>
   fetch: (root: string, quiet?: boolean) => Promise<void>
-  forcePush: (root: string) => Promise<boolean>
+  forcePush: (root: string, onRetry?: () => void) => Promise<boolean>
   fetchBranch: (root: string, target: GitBranchTarget) => Promise<boolean>
   pullBranch: (root: string, target: GitBranchTarget) => Promise<boolean>
   renameBranch: (root: string, target: GitBranchTarget, name: string) => Promise<boolean>
@@ -289,6 +293,8 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   busy: null,
   actionExecution: null,
   indexPending: {},
+  pendingActionTriggers: 0,
+  pendingActionPrompts: 0,
   lastRefresh: 0,
   branches: {},
   branchesLoading: {},
@@ -299,13 +305,14 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   projectPreferences: {},
   setBusy: (busy) => {
     set({ busy })
-    window.dispatchEvent(
-      new CustomEvent('git:busy', {
-        detail: {
-          busy: busy ?? (Object.values(get().indexPending).some(Boolean) ? 'index' : null),
-        },
-      }),
-    )
+    publishBusyState()
+  },
+  setUpdatePreparationActivity: (pendingActionTriggers, pendingActionPrompts) => {
+    set({
+      pendingActionTriggers: Math.max(0, pendingActionTriggers),
+      pendingActionPrompts: Math.max(0, pendingActionPrompts),
+    })
+    publishBusyState()
   },
   refresh: async (root, force = false, followHead = true) => {
     const roots = root ? [root] : useWorkspace.getState().roots.map((item) => item.id)
@@ -675,28 +682,58 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
     })
     return success
   },
-  commit: async (root, message, options) => {
+  commit: async (root, message, options, onRetry) => {
     const condition: GitActionOperation['condition'] =
       get().statuses[root]?.operation?.kind === 'cherry-pick' ? 'CHERRY_PICK' : 'COMMIT'
-    return branchMutation(
-      root,
-      'commit',
-      async () => {
-        const result = await api.gitCommit(root, message, {
-          ...options,
-          identity: commitIdentity(root),
-          resetAuthor: options?.resetAuthor ?? Boolean(get().temporaryIdentities[root]),
-        })
-        if (result.historyError)
-          useUi
-            .getState()
-            .toast(t('git.historySaveFailed', { error: errorText(result.historyError) }), 'warning')
-      },
-      true,
-      true,
-      undefined,
-      { condition },
-    )
+    const commitOptions = {
+      ...options,
+      identity: commitIdentity(root),
+      resetAuthor: options?.resetAuthor ?? Boolean(get().temporaryIdentities[root]),
+    }
+    const attemptCommit = (
+      attemptOptions: GitCommitOptions,
+      mayOfferBypass: boolean,
+    ): Promise<boolean> =>
+      branchMutation(
+        root,
+        'commit',
+        async () => {
+          const result = await api.gitCommit(root, message, attemptOptions)
+          if (result.historyError)
+            useUi
+              .getState()
+              .toast(
+                t('git.historySaveFailed', { error: errorText(result.historyError) }),
+                'warning',
+              )
+        },
+        true,
+        true,
+        (error) => {
+          const status = get().statuses[root]
+          reportGitError(error, root, gitOperationLabel('commit', t), {
+            retryHookFailure:
+              mayOfferBypass &&
+              paramsOf(error).retrySnapshot &&
+              canRetryStandaloneHookFailure(status)
+                ? async () => {
+                    const ok = await attemptCommit(
+                      {
+                        ...attemptOptions,
+                        skipHooks: true,
+                        retrySnapshot: paramsOf(error).retrySnapshot,
+                      },
+                      false,
+                    )
+                    if (ok) await onRetry?.()
+                    return ok
+                  }
+                : undefined,
+          })
+        },
+        { condition },
+      )
+    return attemptCommit(commitOptions, !commitOptions.skipHooks && !commitOptions.amend)
   },
   undoLastCommit: async (root) => {
     if (
@@ -827,9 +864,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       { condition: 'PULL', branches: [request.localBranch] },
     ),
   push: async (root) => {
-    await branchMutation(root, 'push', () => api.gitPush(root), false, true, undefined, {
-      condition: 'PUSH',
-    })
+    await pushMutation(root, api.gitPush)
   },
   fetch: async (root, quiet = false) => {
     if (quiet) {
@@ -850,10 +885,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
         condition: 'FETCH',
       })
   },
-  forcePush: (root) =>
-    branchMutation(root, 'force-push', () => api.gitForcePush(root), false, true, undefined, {
-      condition: 'PUSH',
-    }),
+  forcePush: (root, onRetry) => pushMutation(root, api.gitForcePush, undefined, onRetry),
   fetchBranch: (root, target) =>
     branchMutation(
       root,
@@ -887,3 +919,72 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       true,
     ),
 }))
+
+export function publishBusyState() {
+  const state = useGit.getState()
+  const busy =
+    state.busy ??
+    (Object.values(state.indexPending).some(Boolean)
+      ? 'index'
+      : state.actionExecution
+        ? 'action'
+        : state.pendingActionPrompts > 0
+          ? 'action-prompt'
+          : state.pendingActionTriggers > 0
+            ? 'action-trigger'
+            : null)
+  window.dispatchEvent(
+    new CustomEvent('git:busy', {
+      detail: { busy, pendingActionPrompts: state.pendingActionPrompts },
+    }),
+  )
+}
+
+function pushMutation(
+  root: string,
+  run: (root: string, snapshot?: string) => Promise<unknown>,
+  branches?: string[],
+  onRetry?: () => void,
+) {
+  const action = run === api.gitForcePush ? 'force-push' : 'push'
+  const attempt = (snapshot?: string): Promise<boolean> =>
+    branchMutation(
+      root,
+      action,
+      () => run(root, snapshot),
+      false,
+      true,
+      (error) => {
+        const key = paramsOf(error).retrySnapshot
+        reportGitError(error, root, gitOperationLabel(action, t), {
+          retryHookFailure:
+            !snapshot && key && canRetryStandaloneHookFailure(useGit.getState().statuses[root])
+              ? async () => {
+                  const ok = await attempt(key)
+                  if (ok) onRetry?.()
+                  return ok
+                }
+              : undefined,
+        })
+      },
+      { condition: 'PUSH', branches },
+    )
+  return attempt()
+}
+
+export function pushSelection(root: string, request: GitPushSelection, onRetry?: () => void) {
+  return pushMutation(
+    root,
+    async (_, retrySnapshot) => {
+      const result = await api.gitPushSelection(
+        root,
+        retrySnapshot ? { ...request, retrySnapshot } : request,
+      )
+      if (result.trackingError)
+        reportGitError(result.trackingError, root, t('git.repo.trackingFailed'))
+      else if (result.output.trim()) useUi.getState().toast(result.output, 'success')
+    },
+    request.branches.map((item) => item.local),
+    onRetry,
+  )
+}

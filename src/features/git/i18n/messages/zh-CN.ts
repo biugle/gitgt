@@ -258,7 +258,7 @@ export const zhCN: Record<string, string> = {
   'error.git.worktreeMain': '主工作树不能删除。',
   'error.git.worktreeLocked': '此工作树已锁定，请先解除锁定，再删除或修复。',
   'error.git.worktreeStale': '此工作树登记已失效。请在父仓库使用“修复清理登记”移除失效记录。',
-  'error.git.worktreeStillOpen': '请先在所有已打开的窗口中关闭此工作树，再重试。',
+  'error.git.worktreeStillOpen': '请在所有窗口关闭此目录下的项目后重试。',
   'error.git.worktreeRemovalInProgress': '此工作树正在删除。请等待操作完成后再打开。',
   'error.git.notRepo': '当前目录不是 Git 仓库',
   'error.git.actionTimedOut': 'Actions 脚本运行超过 {seconds} 秒，已自动终止。',

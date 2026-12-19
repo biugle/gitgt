@@ -291,7 +291,7 @@ export const fr: Record<string, string> = {
   'error.git.worktreeStale':
     'L’entrée de ce worktree est obsolète. Utilisez « Réparer et nettoyer l’entrée » depuis le dépôt parent pour la supprimer.',
   'error.git.worktreeStillOpen':
-    'Fermez ce worktree dans toutes les fenêtres ouvertes, puis réessayez.',
+    'Fermez les projets de ce dossier dans toutes les fenêtres, puis réessayez.',
   'error.git.worktreeRemovalInProgress':
     'Ce worktree est en cours de suppression. Attendez la fin de l’opération avant de le rouvrir.',
   'error.git.notRepo': 'Ce dossier n’est pas un dépôt Git',

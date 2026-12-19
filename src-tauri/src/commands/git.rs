@@ -328,15 +328,45 @@ fn run_bytes_with_deadline_inner(
     if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
         return Err(AppError::c("git.readCancelled"));
     }
-    let trace_hooks = trace_hooks && std::env::var_os("GIT_TRACE2_EVENT").is_none();
     let mut command = git_cmd(root);
+    run_command_with_deadline_inner(
+        &mut command,
+        root,
+        args,
+        timeout,
+        timeout_code,
+        stdout_limit,
+        cancel,
+        trace_hooks,
+        None,
+    )
+}
+
+fn run_command_with_deadline_inner(
+    command: &mut Command,
+    root: &str,
+    args: &[&str],
+    timeout: Duration,
+    timeout_code: &'static str,
+    stdout_limit: Option<usize>,
+    cancel: Option<&AtomicBool>,
+    trace_hooks: bool,
+    stdin_input: Option<Vec<u8>>,
+) -> AppResult<(bool, Vec<u8>, String, bool)> {
+    if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        return Err(AppError::c("git.readCancelled"));
+    }
+    let trace_hooks = trace_hooks && std::env::var_os("GIT_TRACE2_EVENT").is_none();
     command.args(args);
     if trace_hooks {
         command.env("GIT_TRACE2_EVENT", "2");
     }
-    let mut command_log = super::git_command_history::start_command(root, &command);
+    if stdin_input.is_some() {
+        command.stdin(Stdio::piped());
+    }
+    let mut command_log = super::git_command_history::start_command(root, command);
     if let Err(error) = super::git_transport::prepare(
-        &mut command,
+        command,
         root,
         &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(),
         cancel,
@@ -368,6 +398,20 @@ fn run_bytes_with_deadline_inner(
         .stderr
         .take()
         .ok_or_else(|| AppError::new("Git stderr pipe is unavailable"))?;
+    let stdin_writer = match stdin_input {
+        Some(input) => match child.stdin.take() {
+            Some(mut pipe) => Some(std::thread::spawn(move || pipe.write_all(&input))),
+            None => {
+                kill_process_tree(&mut child);
+                let _ = child.wait();
+                if let Some(log) = command_log.take() {
+                    log.fail("Git stdin pipe is unavailable".to_owned());
+                }
+                return Err(AppError::c("git.messagePipe"));
+            }
+        },
+        None => None,
+    };
     let stdout_reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
         if let Some(limit) = stdout_limit {
@@ -414,6 +458,9 @@ fn run_bytes_with_deadline_inner(
                         .ok()
                         .and_then(Result::ok)
                         .unwrap_or_default();
+                    if let Some(writer) = stdin_writer {
+                        let _ = writer.join();
+                    }
                     let code = if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
                         "git.readCancelled"
                     } else {
@@ -431,6 +478,9 @@ fn run_bytes_with_deadline_inner(
                 let _ = child.wait();
                 let _ = stdout_reader.join();
                 let _ = stderr_reader.join();
+                if let Some(writer) = stdin_writer {
+                    let _ = writer.join();
+                }
                 if let Some(log) = command_log.take() {
                     log.fail(error.to_string());
                 }
@@ -449,6 +499,11 @@ fn run_bytes_with_deadline_inner(
     let stderr = stderr_reader
         .join()
         .map_err(|_| AppError::new("Git stderr reader failed"))??;
+    let input_error = stdin_writer.and_then(|writer| match writer.join() {
+        Ok(Ok(())) => None,
+        Ok(Err(error)) => Some(error.to_string()),
+        Err(_) => Some("Git commit message writer failed".to_owned()),
+    });
     if let Some(log) = command_log.take() {
         log.finish(
             status.success(),
@@ -459,6 +514,11 @@ fn run_bytes_with_deadline_inner(
                 .then(|| format!("Git exited with code {:?}", status.code()))
                 .as_deref(),
         );
+    }
+    if status.success() {
+        if let Some(error) = input_error {
+            return Err(AppError::p("git.messageWriteFailed", [("error", error)]));
+        }
     }
     Ok((
         status.success(),
@@ -474,7 +534,7 @@ pub(super) fn run_with_timeout_and_hook_detection(
     timeout: Duration,
     hook_policy: HookPolicy,
 ) -> AppResult<String> {
-    let hook_bypass = if hook_policy == HookPolicy::SkipForHistoryOperation {
+    let hook_bypass = if hook_policy == HookPolicy::BypassOnce {
         Some(OneShotHooksBypass::new()?)
     } else {
         None
@@ -2148,6 +2208,25 @@ fn check_submodule_worktrees(root: &str) -> AppResult<()> {
     Ok(())
 }
 
+// Use Git's staged object IDs rather than file names or index mtimes, which can
+// change during ordinary status refreshes. Only paid on failure or explicit retry.
+fn commit_snapshot(root: &str) -> AppResult<String> {
+    use super::git_graph::{hash_output, strings};
+    ensure_no_operation(root)?;
+    let branch = hash_output(
+        root,
+        &strings(&[
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "--untracked-files=no",
+            "-z",
+        ]),
+    )?;
+    let staged = hash_output(root, &strings(&["ls-files", "--stage", "-z"]))?;
+    Ok(format!("{branch:x?}{staged:x?}"))
+}
+
 pub(super) fn commit_with_options(
     root_path: &Path,
     message: &str,
@@ -2162,9 +2241,16 @@ pub(super) fn commit_with_options(
         check_submodule_worktrees(&root_str)?;
     }
 
+    if let Some(expected) = &options.retry_snapshot {
+        if !options.skip_hooks || options.amend || &commit_snapshot(&root_str)? != expected {
+            return Err(AppError::c("git.graphChanged"));
+        }
+    }
     // git_cmd() sends stdin to /dev/null by default, but commit -F - reads the message from stdin:
     // this must be a pipe, otherwise git sees EOF and wrongly reports "empty commit message".
-    let hook_bypass = options.amend.then(OneShotHooksBypass::new).transpose()?;
+    let hook_bypass = (options.amend || options.skip_hooks)
+        .then(OneShotHooksBypass::new)
+        .transpose()?;
     let mut command = git_cmd(&root_str);
     if let Some(identity) = &options.identity {
         super::git_ui::validate_identity(identity)?;
@@ -2186,79 +2272,63 @@ pub(super) fn commit_with_options(
             ]);
         }
     }
+    let mut args = Vec::new();
     if let Some(hook_bypass) = &hook_bypass {
-        command.args(hook_bypass.arguments());
+        hook_bypass.prepend_to(&mut args);
     }
-    command.args([
-        "commit",
-        "-F",
-        "-",
+    args.extend([
+        "commit".to_owned(),
+        "-F".to_owned(),
+        "-".to_owned(),
         if options.sign {
-            "--gpg-sign"
+            "--gpg-sign".to_owned()
         } else {
-            "--no-gpg-sign"
+            "--no-gpg-sign".to_owned()
         },
     ]);
     if options.amend {
-        command.arg("--amend");
+        args.push("--amend".to_owned());
     }
     if empty_message {
-        command.arg("--allow-empty-message");
-    }
-    if options.skip_hooks && !options.amend {
-        command.arg("--no-verify");
+        args.push("--allow-empty-message".to_owned());
     }
     if options.sign_off {
-        command.arg("--signoff");
+        args.push("--signoff".to_owned());
     }
     if options.amend && options.reset_author {
-        command.arg("--reset-author");
+        args.push("--reset-author".to_owned());
     }
-    let mut command_log = super::git_command_history::start_command(&root_str, &command);
-    let mut child = command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(spawn_error)?;
-
-    {
-        // After take() the pipe closes at the end of this scope, so git sees EOF and commits
-        let mut stdin = child
-            .stdin
-            .take()
-            .ok_or_else(|| AppError::c("git.messagePipe"))?;
-        let mut text = message.trim_end().to_string();
-        if !text.ends_with('\n') {
-            text.push('\n');
-        }
-        stdin
-            .write_all(text.as_bytes())
-            .map_err(|e| AppError::p("git.messageWriteFailed", [("error", e.to_string())]))?;
-        stdin.flush().map_err(AppError::from)?;
+    let mut input = message.trim_end().to_owned();
+    if !input.ends_with('\n') {
+        input.push('\n');
     }
-
-    let out = child.wait_with_output().map_err(AppError::from)?;
-    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-    if let Some(log) = command_log.take() {
-        let detail = (!out.status.success())
-            .then(|| format!("Git exited with code {:?}", out.status.code()));
-        log.finish(
-            out.status.success(),
-            out.status.code(),
-            &out.stdout,
-            &out.stderr,
-            detail.as_deref(),
-        );
-    }
-    if !out.status.success() {
-        let msg = if stderr.trim().is_empty() {
+    let refs: Vec<_> = args.iter().map(String::as_str).collect();
+    let (ok, stdout, stderr, failed_hook) = run_command_with_deadline_inner(
+        &mut command,
+        &root_str,
+        &refs,
+        Duration::from_secs(super::git_graph::limits().operation_timeout_seconds),
+        "git.timeout",
+        Some(super::git_graph::limits().mutation_log_bytes),
+        None,
+        true,
+        Some(input.into_bytes()),
+    )?;
+    let stdout = String::from_utf8_lossy(&stdout).into_owned();
+    if !ok {
+        let message = if stderr.trim().is_empty() {
             stdout
         } else {
             stderr
         };
-        return Err(friendly_commit_error(msg.trim()));
+        let mut error = friendly_commit_error(message.trim());
+        if failed_hook && hook_bypass.is_none() {
+            if let Ok(key) = commit_snapshot(&root_str) {
+                error.params.insert("retrySnapshot", key);
+            }
+            error.params.insert("failedHook", "true".to_owned());
+        }
+        return Err(error);
     }
     Ok(stdout.trim().to_string())
 }
@@ -2692,12 +2762,16 @@ pub fn git_pull(
 }
 
 #[tauri::command(async)]
-pub fn git_push(state: State<'_, AppState>, root: String) -> AppResult<String> {
+pub fn git_push(
+    state: State<'_, AppState>,
+    root: String,
+    retry_snapshot: Option<String>,
+) -> AppResult<String> {
     let _write = crate::state::begin_git_write()?;
     let root_path = state.authorize(&root)?;
-    push_current(&root_path)
+    push_current(&root_path, retry_snapshot.as_deref())
 }
-fn push_current(root: &Path) -> AppResult<String> {
+fn push_current(root: &Path, retry_snapshot: Option<&str>) -> AppResult<String> {
     let root_str = root.to_string_lossy().to_string();
     ensure_no_operation(&root_str)?;
     let (_, local) =
@@ -2739,12 +2813,58 @@ fn push_current(root: &Path) -> AppResult<String> {
         remote.into(),
         refspec,
     ]);
-    let borrowed: Vec<_> = args.iter().map(String::as_str).collect();
-    let (ok, text) = run_with_timeout(&root_str, &borrowed, NET_TIMEOUT)?;
-    if !ok {
-        return Err(AppError::new(text.trim().to_string()));
+    run_push(&root_str, remote, &args, retry_snapshot)
+}
+
+// Bind a one-shot retry to the original source, destination, push URL and exact lease.
+// A digest keeps private URLs out of IPC error parameters.
+pub(super) fn run_push(
+    root: &str,
+    remote: &str,
+    args: &[String],
+    retry: Option<&str>,
+) -> AppResult<String> {
+    use sha2::{Digest, Sha256};
+    let snapshot = || -> AppResult<String> {
+        let (ok, url) = run_text_with_timeout(
+            root,
+            &["remote", "get-url", "--push", "--all", "--", remote],
+        )?;
+        let (resolved, head) = run_text_with_timeout(root, &["rev-parse", "--verify", "HEAD"])?;
+        if !ok || !resolved || url.lines().count() != 1 {
+            return Err(AppError::c("git.graphChanged"));
+        }
+        Ok(format!(
+            "{:x}",
+            Sha256::digest(format!("{root}\0{head}\0{url}\0{}", args.join("\0")))
+        ))
+    };
+    let key = snapshot().ok();
+    if let Some(expected) = retry {
+        ensure_no_operation(root)?;
+        if key.as_deref() != Some(expected) {
+            return Err(AppError::c("git.graphChanged"));
+        }
     }
-    Ok(text.trim().to_string())
+    let refs: Vec<_> = args.iter().map(String::as_str).collect();
+    run_with_timeout_and_hook_detection(
+        root,
+        &refs,
+        NET_TIMEOUT,
+        if retry.is_some() {
+            HookPolicy::BypassOnce
+        } else {
+            HookPolicy::Preserve
+        },
+    )
+    .map_err(|mut error| {
+        if retry.is_none() && error.params.contains_key("failedHook") {
+            if let Some(key) = key {
+                error.params.insert("retrySnapshot", key);
+            }
+        }
+        error
+    })
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -3542,7 +3662,7 @@ pub fn git_unmerged(state: State<'_, AppState>, root: String, rel: String) -> Ap
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum HookPolicy {
     Preserve,
-    SkipForHistoryOperation,
+    BypassOnce,
 }
 
 /// Continue the operation in progress. When message is non-empty it is written back into git's
@@ -3617,7 +3737,7 @@ fn continue_git_operation(
     let root_str = root_path.to_string_lossy().to_string();
     let paths = repo_paths(&root_str)?.ok_or_else(|| AppError::c("git.notRepo"))?;
     let op = detect_operation(&paths.gitdir).ok_or_else(|| AppError::c("git.noOperation"))?;
-    let hook_bypass = if hook_policy == HookPolicy::SkipForHistoryOperation {
+    let hook_bypass = if hook_policy == HookPolicy::BypassOnce {
         Some(OneShotHooksBypass::new()?)
     } else {
         None
@@ -3687,7 +3807,7 @@ pub fn git_continue(
         message.as_deref(),
         identity,
         if skip_hooks.unwrap_or(true) {
-            HookPolicy::SkipForHistoryOperation
+            HookPolicy::BypassOnce
         } else {
             HookPolicy::Preserve
         },
@@ -4496,12 +4616,36 @@ mod tests {
         repo.git(&["config", "core.hooksPath", ".git/no-hooks"]);
         repo.write("a", "changed");
         repo.git(&["add", "a"]);
-        assert!(super::commit_with_options(&repo.root, "blocked", &Default::default()).is_err());
-        let options = super::super::git_ui::GitCommitOptions {
-            skip_hooks: true,
-            ..Default::default()
-        };
-        super::commit_with_options(&repo.root, "allowed", &options).unwrap();
+        for name in ["pre-commit", "prepare-commit-msg", "commit-msg"] {
+            let path = hooks.join(name);
+            if path != hook {
+                std::fs::rename(&hook, &path).unwrap();
+            }
+            let error =
+                super::commit_with_options(&repo.root, "blocked", &Default::default()).unwrap_err();
+            assert_eq!(error.params["failedHook"], "true");
+            let options = super::super::git_ui::GitCommitOptions {
+                skip_hooks: true,
+                retry_snapshot: Some(error.params["retrySnapshot"].clone()),
+                ..Default::default()
+            };
+            repo.write("a", "other");
+            repo.git(&["add", "a"]);
+            assert_eq!(
+                super::commit_with_options(&repo.root, "blocked", &options)
+                    .unwrap_err()
+                    .code,
+                "git.graphChanged"
+            );
+            repo.write("a", "changed");
+            repo.git(&["add", "a"]);
+            if name == "commit-msg" {
+                super::commit_with_options(&repo.root, "blocked", &options).unwrap();
+            }
+            if path != hook {
+                std::fs::rename(&path, &hook).unwrap();
+            }
+        }
     }
     #[cfg(unix)]
     #[test]
@@ -4618,7 +4762,7 @@ mod tests {
             &repo.root,
             Some("Edited merge message"),
             None,
-            HookPolicy::SkipForHistoryOperation,
+            HookPolicy::BypassOnce,
         )
         .unwrap();
         assert!(read_status(&repo.root).unwrap().operation.is_none());
@@ -4723,7 +4867,7 @@ mod tests {
             &repo.root,
             Some(&status.pending_message),
             None,
-            HookPolicy::SkipForHistoryOperation,
+            HookPolicy::BypassOnce,
         )
         .unwrap();
         assert!(read_status(&repo.root).unwrap().operation.is_none());
@@ -4787,7 +4931,7 @@ mod tests {
         remote.write("remote", "new");
         remote.commit();
         let expected = remote.git(&["rev-parse", "HEAD"]);
-        assert!(super::super::git_ui::force_push(repo.path()).is_err());
+        assert!(super::super::git_ui::force_push(repo.path(), None).is_err());
         assert_eq!(remote.git(&["rev-parse", "HEAD"]), expected);
     }
     #[test]
@@ -4931,7 +5075,26 @@ mod tests {
         repo.commit();
         let expected = repo.git(&["rev-parse", "HEAD"]);
 
-        push_current(&repo.root).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let hooks = repo.root.join(".git/no-hooks");
+            std::fs::create_dir_all(&hooks).unwrap();
+            let path = hooks.join("pre-push");
+            std::fs::write(&path, "#!/bin/sh\nexit 1\n").unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            repo.git(&["config", "core.hooksPath", ".git/no-hooks"]);
+            let error = push_current(&repo.root, None).unwrap_err();
+            let snapshot = &error.params["retrySnapshot"];
+            assert_eq!(
+                push_current(&repo.root, Some("stale")).unwrap_err().code,
+                "git.graphChanged"
+            );
+            push_current(&repo.root, Some(snapshot)).unwrap();
+            assert!(path.exists());
+        }
+        #[cfg(not(unix))]
+        push_current(&repo.root, None).unwrap();
         let remote_refs = repo.git(&["ls-remote", "--heads", remote.path()]);
         assert!(remote_refs.lines().any(|line| {
             line.split_whitespace().next() == Some(expected.trim())
