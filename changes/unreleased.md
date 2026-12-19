@@ -1,6 +1,12 @@
 # Unreleased
 
+## Desktop
+
+- Retry unsaved settings with the latest edits, wait for repository tasks before quit or restart and ignore stale download progress.
+
 ## Git
+
+- Prevent overlapping history pages after a bottom jump, deduplicate working paths in one pass and skip unused ref indices and oversized layout reads.
 
 - Mirror working-tree routes and commit colors in oldest-first history. Show uncommitted changes after the newest commit, use parallel cubics for isolated one-lane shifts and delay separated merge bundles when clearance allows.
 - Offer a single snapshot-checked retry for ordinary commits and branch pushes blocked by local hooks. Preserve commit options and force-with-lease protection. Release the Actions busy state on completion and hold pending trigger work through view suspension.

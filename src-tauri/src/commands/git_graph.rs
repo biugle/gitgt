@@ -754,6 +754,12 @@ pub struct GraphQuery {
     pub remote_source: Option<String>,
 }
 const MAX_GRAPH_LAYOUT_SEED_COMMITS: usize = 10_000;
+const SEED_ENTRY_OVERHEAD: usize = 32;
+
+// Even a root with no parents needs a full object ID (40 or 64 hex digits).
+fn seed_may_fit(count: usize, budget: usize) -> bool {
+    count <= MAX_GRAPH_LAYOUT_SEED_COMMITS && count <= budget / (40 + SEED_ENTRY_OVERHEAD)
+}
 fn remote_names(root: &str, cancel: &AtomicBool) -> AppResult<Vec<String>> {
     let names = bounded(
         root,
@@ -1036,10 +1042,12 @@ fn walk(
     let limit = query.limit;
     let cap = profile(query.light).output_bytes;
     let mut tags = HashMap::<String, Vec<String>>::new();
-    for reference in refs {
-        tags.entry(reference.sha.clone())
-            .or_default()
-            .push(reference.name.to_lowercase());
+    if !search.is_empty() {
+        for reference in refs {
+            tags.entry(reference.sha.clone())
+                .or_default()
+                .push(reference.name.to_lowercase());
+        }
     }
     stream(
         &mut command,
@@ -1212,9 +1220,10 @@ fn read_graph_page_with_refs(
     }
     let layout_seed = if query.include_layout_seed {
         let seed_count = query.offset;
+        let max_bytes = profile(query.light).output_bytes / 4;
         if seed_count == 0 {
             Some(vec![])
-        } else if seed_count > MAX_GRAPH_LAYOUT_SEED_COMMITS {
+        } else if !seed_may_fit(seed_count, max_bytes) {
             None
         } else {
             let mut seed_query = query.clone();
@@ -1228,7 +1237,6 @@ fn read_graph_page_with_refs(
             if seed_commits.len() != seed_count {
                 None
             } else {
-                let max_bytes = profile(query.light).output_bytes / 4;
                 let mut bytes = 0usize;
                 let mut seed = Vec::with_capacity(seed_count);
                 let complete = seed_commits.into_iter().all(|commit| {
@@ -1236,7 +1244,7 @@ fn read_graph_page_with_refs(
                         commit.sha.len()
                             + commit.parents.iter().map(String::len).sum::<usize>()
                             + commit.parents.len() * 4
-                            + 32,
+                            + SEED_ENTRY_OVERHEAD,
                     );
                     if bytes > max_bytes {
                         return false;
@@ -2215,6 +2223,16 @@ pub fn git_graph_blame(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn seed_preflight_rejects_only_impossible_sizes() {
+        for count in [1, 200, MAX_GRAPH_LAYOUT_SEED_COMMITS] {
+            let minimum = count * (40 + SEED_ENTRY_OVERHEAD);
+            assert!(seed_may_fit(count, minimum));
+            assert!(!seed_may_fit(count, minimum - 1));
+        }
+        assert!(!seed_may_fit(usize::MAX, usize::MAX));
+    }
+
     #[test]
     fn trace2_hook_detection_is_bounded_and_keeps_hook_output() {
         let input = concat!(

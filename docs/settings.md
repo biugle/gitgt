@@ -1,5 +1,9 @@
 # Settings and localization
 
+After a failed save, retry the pending fields with later edits taking precedence. Only an explicit
+replacement retries the whole snapshot. Quit and restart await repository work before flushing.
+Download events apply only to the current active download. Clear stale progress on failure or recheck.
+
 `src/lib/settings.ts` owns schema version 2, defaults and independent normalization. Font choices,
 typography bounds and file size come from `app.config.json`. The settings renderer and CSS load on demand
 from `src/views/settings.ts` to render compact groups; `appearance.ts` applies the shared palette and typography properties to shell and Git

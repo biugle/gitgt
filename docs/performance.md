@@ -23,6 +23,10 @@ Git history is paged with a retained-page ceiling, and changed-file/diff/process
 
 ## History graph drawing
 
+Deduplicate working changes by path in one ordered pass, retaining the first status entry.
+Build the ref-name search index only for nonempty searches. Skip the layout seed walk when even
+parentless SHA-1 entries exceed the byte budget. Still charge actual object IDs and parents.
+
 History holds at most three graph pages at a time: 600 rows in normal mode or 300 in lightweight mode. Visible layout and path generation materialize only those resident rows and their actual edges. Geometry is memoized for the resident row set and stored by source row; scroll updates flatten only the viewport range plus one boundary row at each edge, and render nodes only for virtual rows. The one working-tree-to-HEAD connector is checked separately when it crosses the viewport. After the initial O(rows + edges) geometry pass, path selection scales with visible paths rather than every path in the retained pages.
 
 When a requested middle page needs its original lane positions, native Git reads only the preceding

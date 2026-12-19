@@ -156,10 +156,22 @@ it('keeps the window after a failed save and closes after an explicit successful
   expect(destroy).not.toHaveBeenCalled()
   document.querySelector<HTMLButtonElement>('[data-retry-save]')!.click()
   await vi.waitFor(() => expect(document.querySelector('[data-retry-save]')).toBeNull())
+  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+  expect(save.mock.calls[1][0]).toEqual(save.mock.calls[0][0])
+  expect(save.mock.calls[1][0]).toMatchObject({ appearance: 'dark' })
   await requestClose!(event)
   expect(destroy).toHaveBeenCalledOnce()
 })
 
+it('lets the latest change supersede an unsaved preference without writing the workspace', async () => {
+  save.mockRejectedValueOnce(new Error('disk full'))
+  await boot()
+  for (const mode of ['dark', 'light']) {
+    document.querySelector<HTMLButtonElement>(`[data-theme-choice="${mode}"]`)!.click()
+    await vi.waitFor(() => expect(save.mock.calls.at(-1)?.[0].appearance).toBe(mode))
+  }
+  expect(save.mock.calls.at(-1)?.[0]).not.toHaveProperty('workspace')
+})
 it('releases updater ownership when a webview reloads or leaves the page', async () => {
   updatesReady = true
   const application = await import('./main')

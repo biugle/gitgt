@@ -80,6 +80,7 @@ export class ShellUpdates {
       ['checking', 'downloading', 'downloaded', 'installing'].includes(this.state)
     )
       return
+    this.progress = ''
     this.state = 'checking'
     this.changed()
     try {
@@ -113,6 +114,7 @@ export class ShellUpdates {
       total = 0,
       lastFeedback = -Infinity
     const progress = (event: DownloadEvent) => {
+      if (this.disposed || this.state !== 'downloading' || this.update !== update) return
       if (event.event === 'Started') total = event.data.contentLength ?? 0
       if (event.event === 'Progress') downloaded += event.data.chunkLength
       const next = total
@@ -144,6 +146,7 @@ export class ShellUpdates {
         this.update = null
         await update.close().catch(() => {})
       }
+      this.progress = ''
       this.state = 'error'
     }
     this.changed()

@@ -10,6 +10,15 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-20 History paging and desktop recovery
+
+The sequential macOS source gate passed 648 frontend, 50 script and 267 native tests.
+Paging tests walk backwards from unaligned windows at both page sizes, including 30,678 commits.
+Working-file coverage includes 5,000 staged paths repeated as unstaged changes. Other regressions
+check the data submitted on retry, later edits to failed settings and late updater events.
+Initial and total desktop JS/CSS gzip measured 40,668 and 506,838 bytes. Existing Vite warnings remain.
+The five isolated ds-web scenarios passed in 79.39 seconds. Isolated OpenPGP signing passed separately.
+
 ### 2026-12-20 Oldest-first worktree and lane replay
 
 On macOS, replayed the newest 600 and oldest 200 commits of a ds-web query with 30,678 commits.

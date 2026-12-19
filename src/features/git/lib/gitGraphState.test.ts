@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import {
   trimGitGraphPages,
+  workingTreeFiles,
+  precedingGraphPage,
   gitGraphNavigation,
   gitGraphJumpTargets,
   jumpToGitCommit,
@@ -18,6 +20,27 @@ import {
 } from './gitGraphState'
 import { budget } from './memoryBudget'
 import type { GitGraphPage } from './ipc'
+it('walks back from unaligned final windows without gaps or duplicate commits', () => {
+  for (const size of [100, 200])
+    for (const total of [201, 450, 600, 30678]) {
+      let first = Math.max(0, total - size)
+      const seen = new Set(Array.from({ length: total - first }, (_, i) => first + i))
+      while (first > 0) {
+        const { offset, limit } = precedingGraphPage(first, size)
+        expect(offset + limit).toBe(first)
+        expect(limit).toBeGreaterThan(0)
+        for (let i = offset; i < first; i++) seen.add(i)
+        first = offset
+      }
+      expect(seen.size).toBe(total)
+    }
+})
+it('keeps first-seen status and order across staged, unstaged, new and conflicted paths', () => {
+  const staged = Array.from({ length: 5000 }, (_, i) => ({ path: String(i), status: 'A ' }))
+  const changes = staged.map((f) => ({ ...f, status: ' M' }))
+  const extra = { path: 'extra', status: '??' }
+  expect(workingTreeFiles(staged, changes, [extra], [changes[0]])).toEqual([...staged, extra])
+})
 const page = (offset: number, count: number, name = 'ref'): GitGraphPage => ({
   offset,
   commits: [],

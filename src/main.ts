@@ -67,6 +67,8 @@ let info: AppInfo = {
 let page: Page = routeFromHash(location.hash).page === 'settings' ? 'settings' : 'welcome'
 let settingsPage = routeFromHash(location.hash).section
 let saveState: 'ready' | 'saving' | 'saved' | 'error' = 'ready'
+let unsaved: Partial<Preferences> | undefined
+let retryReplacement = false
 let pendingSave: Promise<void> = Promise.resolve()
 let loadFailed = false
 let closing = false
@@ -324,8 +326,19 @@ async function patch(value: Partial<Preferences>, replace = false): Promise<bool
   const transaction = pendingSave
     .catch(() => {})
     .then(async () => {
-      if (replace) await api.savePreferences(snapshot)
-      else await api.patchPreferences(value)
+      // Merge only edits that failed, in queue order. A later edit wins on the same key.
+      const full = replace || retryReplacement
+      const changes = full ? snapshot : { ...unsaved, ...value }
+      try {
+        if (full) await api.savePreferences(snapshot)
+        else await api.patchPreferences(changes)
+        unsaved = undefined
+        retryReplacement = false
+      } catch (error) {
+        unsaved = changes
+        retryReplacement = full
+        throw error
+      }
     })
   pendingSave = transaction
   let saved = false
@@ -618,6 +631,7 @@ async function restartApplication() {
   )
     return
   try {
+    await repositoryShell.waitForIdle()
     await pendingSave
     await api.flushPreferences()
     await api.restart()
@@ -638,6 +652,7 @@ async function quitApplication() {
     return
   quitting = true
   try {
+    await repositoryShell.waitForIdle()
     await pendingSave
     await api.flushPreferences()
     await api.quitApplication()

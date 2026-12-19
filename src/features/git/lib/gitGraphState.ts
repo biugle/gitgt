@@ -1,6 +1,20 @@
 import gitLimits from './gitUiLimits.json'
 import { budget } from './memoryBudget'
-import type { GitGraphPage, GitGraphQuery, GitGraphRef } from './ipc'
+import type { GitFile, GitGraphPage, GitGraphQuery, GitGraphRef } from './ipc'
+export function workingTreeFiles(...groups: readonly GitFile[][]) {
+  const files = new Map<string, GitFile>()
+  for (const group of groups)
+    for (const file of group) if (!files.has(file.path)) files.set(file.path, file)
+  return [...files.values()]
+}
+
+// A bottom jump can start part way through a nominal page. Stop precisely at
+// the first resident commit when walking back to the start.
+export function precedingGraphPage(firstOffset: number, size: number) {
+  const limit = Math.min(firstOffset, size)
+  return { offset: firstOffset - limit, limit }
+}
+
 export type GitGraphNavigation = {
   scope: GitGraphQuery['scope']
   branch: string

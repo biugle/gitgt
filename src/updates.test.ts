@@ -15,6 +15,7 @@ let lastUpdateCheckAt = Date.now()
 let updatesReady = true
 let nextUpdateResourceId = 1
 type Progress =
+  | { event: 'Finished' }
   | { event: 'Started'; data: { contentLength: number } }
   | { event: 'Progress'; data: { chunkLength: number } }
 
@@ -352,6 +353,11 @@ it('keeps checks short, gives downloads their own deadline and coalesces rapid p
       '',
       JSON.stringify({ notes: update.body }),
     )
+    changed.mockClear()
+    const late = update.download.mock.calls[0][0]
+    late({ event: 'Started', data: { contentLength: 2000 } })
+    late({ event: 'Finished' })
+    expect(changed).not.toHaveBeenCalled()
   } finally {
     controller.dispose()
   }

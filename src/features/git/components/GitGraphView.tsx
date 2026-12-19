@@ -42,6 +42,8 @@ import {
   type GitJumpRef,
   jumpToGitCommit,
   trimGitGraphPages,
+  workingTreeFiles,
+  precedingGraphPage,
   prioritizeGitRefs,
   resizeGitGraphColumn,
   gitGraphColumnBounds,
@@ -719,8 +721,9 @@ export function GitGraphView({
           remoteTags: tagMode === 'all',
           ascending,
           search: search.trim(),
-          offset,
-          limit: pageSize,
+          ...(direction === 'prepend'
+            ? precedingGraphPage(pages[0].offset, pageSize)
+            : { offset, limit: pageSize }),
           snapshot: extending ? (info?.snapshot ?? null) : null,
           light: lightMemory(),
           includeLayoutSeed:
@@ -1768,9 +1771,7 @@ export function GitGraphView({
     if (selected !== '*') return
     const workingFiles =
       !suspended && status
-        ? [...status.staged, ...status.changes, ...status.untracked, ...status.conflicts].filter(
-            (item, index, all) => all.findIndex((other) => other.path === item.path) === index,
-          )
+        ? workingTreeFiles(status.staged, status.changes, status.untracked, status.conflicts)
         : []
     setFiles(workingFiles)
     setFilesKey('*')
@@ -2092,20 +2093,7 @@ export function GitGraphView({
     <div
       className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`}
       style={{ gridTemplateColumns: rowColumns, height: ROW_HEIGHT }}
-      onClick={() => {
-        setSelected('*')
-        const workingFiles = [
-          ...status!.staged,
-          ...status!.changes,
-          ...status!.untracked,
-          ...status!.conflicts,
-        ].filter(
-          (file, index, files) => files.findIndex((other) => other.path === file.path) === index,
-        )
-        setFiles(workingFiles)
-        setFilesKey('*')
-        setFile(workingFiles[0]?.path ?? '')
-      }}
+      onClick={() => setSelected('*')}
     >
       <GraphCell />
       <span className="font-semibold">{workingCommit.subject}</span>
