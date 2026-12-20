@@ -95,7 +95,8 @@ it('keeps a dirty HEAD route in lane zero while replaying a middle-page seed', (
       split < 2 ? 'head' : split < history.length ? 'head-parent' : 'shared-parent',
     )
     expect(nextPage.rows.slice(1)).toEqual(complete.rows.slice(split + 1))
-    expect(nextPage.rows[0].edges[0]).toMatchObject({ from: 0, to: 0, toSha: 'head' })
+    if (prefix.some((commit) => commit.sha === 'head')) expect(nextPage.rows[0].edges).toEqual([])
+    else expect(nextPage.rows[0].edges[0]).toMatchObject({ from: 0, to: 0, toSha: 'head' })
   }
 })
 

@@ -183,8 +183,10 @@ const GraphLayer = memo(function GraphLayer({
     return nodes.filter(({ row }) => !row.nodeOmitted)
   }, [rows, visibleStart, visibleEnd, showWorkingNode, ascending])
   if (!rows.length) return null
+  const hiddenFirst = !showWorkingNode && rows[0]?.commit.sha === '*'
   const height =
-    (rows.length - Number(!showWorkingNode && rows.at(-1)?.commit.sha === '*')) * rowHeight
+    (rows.length - Number(hiddenFirst || (!showWorkingNode && rows.at(-1)?.commit.sha === '*'))) *
+    rowHeight
   return (
     <div
       data-git-graph-clip
@@ -195,6 +197,7 @@ const GraphLayer = memo(function GraphLayer({
     >
       <svg
         data-git-graph
+        viewBox={hiddenFirst ? `0 ${rowHeight} ${width} ${height}` : undefined}
         width={width}
         height={height}
         aria-hidden="true"
@@ -513,8 +516,7 @@ export function GitGraphView({
   const newestPageResident = displayedAscending
     ? pages.at(-1)?.hasMore === false
     : firstOffset === 0
-  const renderWorking =
-    hasWorking && !displayedSearching && (!displayedAscending || newestPageResident)
+  const renderWorking = hasWorking && !displayedSearching && newestPageResident
   const layoutOffset = displayedAscending ? (newestPageResident ? 0 : undefined) : firstOffset
   const reserveBaselineForQueryRef = useRef(searching)
   reserveBaselineForQueryRef.current = searching
@@ -731,7 +733,9 @@ export function GitGraphView({
             (!ascending && direction === 'prepend') ||
             (ascending && direction === 'append'),
         }
-        const seekWorkingEnd = ascending && (target === '*' || Boolean(anchor && !anchor.sha))
+        const seekWorking = target === '*' || Boolean(anchor && !anchor.sha)
+        const seekWorkingEnd = ascending && seekWorking
+        if (seekWorking && !ascending) query.offset = 0
         if (scrollToEnd || seekWorkingEnd) {
           const countPage = await api.gitGraphPage(root, id, {
             ...query,
@@ -769,7 +773,7 @@ export function GitGraphView({
             ? restoredNavigation.current
             : undefined
         let page =
-          (!seekWorkingEnd ? prefetched : undefined) ??
+          (!seekWorking || (!ascending && prefetched?.offset === 0) ? prefetched : undefined) ??
           (located
             ? await api.gitGraphLocate(root, id, query, located)
             : await api.gitGraphPage(root, id, query))
@@ -2047,9 +2051,10 @@ export function GitGraphView({
   const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - 12),
     end = Math.min(rows.length, Math.ceil((viewport.top + viewport.height) / ROW_HEIGHT) + 12)
   const visibleRows = useMemo(() => rows.slice(start, end), [rows, start, end])
-  const graphVisibleStart = start + leadingRows
+  const layoutLeadingRows = Number(!displayedAscending && layout[0]?.commit.sha === '*')
+  const graphVisibleStart = start + layoutLeadingRows
   const graphVisibleEnd =
-    end + leadingRows + Number(displayedAscending && renderWorking && end === rows.length)
+    end + layoutLeadingRows + Number(displayedAscending && renderWorking && end === rows.length)
   const graphWidth = graphColumnWidthForLanes(Math.max(1, ...rows.map((row) => row.width)))
   const autoTracks = `${graphWidth}px minmax(260px,1fr) 90px 180px`
   const columns = columnWidths

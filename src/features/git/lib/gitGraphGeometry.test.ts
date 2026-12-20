@@ -261,7 +261,7 @@ it('opens the perpendicular gap at the tightest part of a parallel bundle withou
       expect(
         shifts.every((p) => p.startLane - p.endLane === 8 && p.colorLane === p.startLane),
       ).toBe(true)
-      expect(shifts.map((path) => path.d.replace(/[ .\d-]/g, ''))).toEqual(Array(15).fill('MLQL'))
+      expect(shifts.map((path) => path.d.replace(/[ .\d-]/g, ''))).toEqual(Array(15).fill('MLC'))
       const sign = Math.sign(shifts[0].endY - shifts[0].startY)
       let minimumPerpendicularGap = Infinity
       for (let step = 1; step < 100; step++) {
@@ -360,6 +360,36 @@ const examples = [
 // The artificial boundary is on the line, not an extra bend. Q controls are
 // shared in y and retain their order in x unless two endpoints really swap.
 function compactRoute(first: GraphLinePath, last?: GraphLinePath, aligned = false) {
+  if (last && !aligned && !last.toSha) {
+    expect(first.d.replace(/[ .\d-]/g, '')).toBe('MLC')
+    expect(last.d.replace(/[ .\d-]/g, '')).toBe('MCL')
+    const coords = (p: GraphLinePath) =>
+      p.d
+        .split(' ')
+        .filter((t) => !/^[MLC]$/.test(t))
+        .map(Number)
+    const a = coords(first),
+      b = coords(last)
+    const x = graphLaneX(first.startLane),
+      end = graphLaneX(last.endLane)
+    const sign = Math.sign(first.endY - first.startY)
+    expect(last.colorLane).toBe(first.colorLane)
+    expect(last.startLane).toBe(first.endLane)
+    expect(a.slice(-2)).toEqual(b.slice(0, 2))
+    expect(a.slice(-2)).toEqual([(x + end) / 2, first.endY])
+    expect(a[6] + b[2]).toBe(x + end)
+    expect(a[7] + b[3]).toBeCloseTo(2 * first.endY, 6)
+    expect([a[0], a[2], a[4], b[4], b[6], b[8]]).toEqual([x, x, x, end, end, end])
+    expect([a[1], a[3], b[7], b[9]]).toEqual([
+      first.startY,
+      (first.startY + first.endY) / 2,
+      (last.startY + last.endY) / 2,
+      last.endY,
+    ])
+    const ys = [...a, ...b].filter((_, i) => i % 2).map((y) => sign * y)
+    expect(ys).toEqual([...ys].sort((u, v) => u - v))
+    return { controls: [x, a[6], b[2], end], ys }
+  }
   const parse = (p: GraphLinePath) =>
     p.d
       .split(' ')
@@ -579,7 +609,11 @@ it('synchronizes adjacent joins and preserves single wide bundles, lane identity
           }
         }
         for (const path of [...left, ...right, ...rest]) {
-          if (path.d.includes(' Q ')) continue
+          if (
+            path.d.includes(' Q ') ||
+            (!second.length && path.d.includes(' C ') && path.id.startsWith('through:'))
+          )
+            continue
           expect(path.d).toBe(
             `M ${graphLaneX(path.startLane)} ${path.startY} L ${graphLaneX(path.endLane)} ${path.endY}`,
           )
@@ -1015,7 +1049,11 @@ it('uses parallel cubics for one-lane compaction and preserves curves when an in
         path.id.startsWith('through:'),
       )
       expect(safePaths).toHaveLength(2)
-      expect(safePaths.every((path) => path.d.includes(' C '))).toBe(true)
+      for (const path of safePaths) {
+        expect(path.d.replace(/[ .\d-]/g, '')).toBe('MLC')
+        const center = (path.startY + path.endY) / 2
+        expect(graphPathXAtY(path, center)).toBe(graphLaneX(path.startLane))
+      }
 
       const routes = safePaths.map((path) => ({
         at: (dy: number) => graphPathXAtY(path, path.startY + (ascending ? -dy : dy)),

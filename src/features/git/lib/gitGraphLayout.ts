@@ -35,8 +35,6 @@ type GraphLaneState = {
   workingRoute?: true
   /** Records which checked-out HEAD this route belongs to as its lane advances. */
   workingRouteHead?: string
-  /** Reserves lane zero for the worktree marker without claiming HEAD ancestry. */
-  workingReservation?: true
 }
 export type GraphLaneSlots = Array<GraphLaneState | null>
 
@@ -119,10 +117,6 @@ export function graphHasWorkingRouteForHead(lanes: GraphLaneSlots, head: string 
   )
 }
 
-function graphWorkingReservationLane(lanes: GraphLaneSlots) {
-  return lanes.findIndex((path) => path?.workingRoute || path?.workingReservation)
-}
-
 function activateGraphLane(path: GraphLaneState) {
   if (!path.reserved) return path
   const { reserved: _reserved, ...active } = path
@@ -151,11 +145,7 @@ function pushGraphPathAndOverlays(
 }
 
 function nextGraphColorLane(lanes: (GraphLaneState | null)[]) {
-  const used = new Set(
-    lanes.flatMap((lane) =>
-      lane && !(lane.workingReservation && !lane.workingRoute) ? [lane.colorLane] : [],
-    ),
-  )
+  const used = new Set(lanes.flatMap((lane) => (lane ? [lane.colorLane] : [])))
   let colorLane = 0
   while (used.has(colorLane)) colorLane++
   return colorLane
@@ -228,8 +218,18 @@ function graphHasCompactionContinuation(
 type GraphTransfer = {
   targets: Map<number, number>
   origins?: Map<number, number>
+  cubicRatio?: number
   align?: boolean
   radius?: number
+}
+
+const GRAPH_MIN_NORMAL_GAP = 2.01
+
+// For symmetric vertical handles the maximum |dx/dy| occurs at t=1/2.
+// Ordered endpoints stay at least one pitch apart at every common y.
+function graphCubicFits(span: number, height: number, ratio: number) {
+  const slope = (span * GRAPH_LANE_WIDTH) / (height * (1 - ratio))
+  return GRAPH_LANE_WIDTH / Math.hypot(1, slope) > GRAPH_MIN_NORMAL_GAP
 }
 
 const graphFilletRadius = (height: number) => Math.min(2, height * 0.12)
@@ -369,7 +369,7 @@ function graphIsolatedCompactionRadius(row: GraphLayoutRow, edges: GraphEdge[], 
   if (straightHeight <= 0) return
   // Keep at least 2 px of normal centerline spacing, including serialization rounding.
   const normalGap = GRAPH_LANE_WIDTH / Math.hypot(1, (span * GRAPH_LANE_WIDTH) / straightHeight)
-  if (normalGap <= 2.01) return
+  if (normalGap <= GRAPH_MIN_NORMAL_GAP) return
   return Math.min(radius, GRAPH_PREFERRED_STRAIGHTENING_RADIUS)
 }
 
@@ -416,7 +416,13 @@ function graphTransfer(
 
   // Without an empty corridor, finish by the midpoint. A wider transfer
   // would squeeze the diagonals together; leave its existing path alone.
-  if (!next || next.lane !== row.lane || !next.incoming || next.incomingWorking) {
+  const clearNext =
+    next &&
+    !next.nodeOmitted &&
+    next.lane < Math.min(...targets.values()) &&
+    !next.incomingEdges.length &&
+    next.edges.every((edge) => edge.from === edge.to)
+  if (!next || (!clearNext && (next.lane !== row.lane || !next.incoming || next.incomingWorking))) {
     return !sweeping && span <= 3 ? { targets } : undefined
   }
 
@@ -447,6 +453,7 @@ function graphTransfer(
   // A narrow parallel packet beside a contiguous fan may finish at the
   // midpoint. Its targets are already the survivor lanes at this cut.
   if (
+    next.lane === row.lane &&
     !next.incomingEdges.length &&
     span <= 3 &&
     row.incomingEdges.length === span &&
@@ -454,6 +461,15 @@ function graphTransfer(
     row.edges.every((edge) => edge.from === edge.to || edge.from - edge.to === span)
   )
     return { targets, align: true }
+
+  // No second fan: the outer bundle owns the full center-to-center interval.
+  // Keep the first fan short so its widest ray does not hug the node for many lanes.
+  if (clearNext) {
+    const ratio = graphBendRatio(row.edges, rowHeight)
+    if (graphCubicFits(span, rowHeight, ratio))
+      return { targets, origins, cubicRatio: ratio, radius: GRAPH_PREFERRED_STRAIGHTENING_RADIUS }
+    if (next.lane !== row.lane) return !sweeping && span <= 3 ? { targets } : undefined
+  }
 
   // On consecutive joins, use the same start line as the first fan but
   // keep the second join at its real node. Unpaired wide sweeps stay put.
@@ -465,7 +481,8 @@ function graphTransfer(
     GRAPH_LANE_WIDTH / Math.hypot(1, reach / (rowHeight - 2 * graphFilletRadius(rowHeight)))
   const separated =
     Math.max(...row.incomingEdges.map((edge) => edge.from)) < Math.min(...targets.keys())
-  const align = sweeping && next.incomingEdges.length >= 2 && !(separated && lateGap > 2.01)
+  const align =
+    sweeping && next.incomingEdges.length >= 2 && !(separated && lateGap > GRAPH_MIN_NORMAL_GAP)
   const radius = align ? graphJoinRadius(row, targets, rowHeight) : undefined
   return { targets, origins, align, radius }
 }
@@ -483,6 +500,7 @@ function graphTransferPath(
   part: 'start' | 'finish' | 'node' | 'short' | 'fan',
   align = false,
   sharedRadius?: number,
+  cubicRatio?: number,
 ) {
   const x = graphLaneX(from)
   const end = graphLaneX(to)
@@ -500,6 +518,17 @@ function graphTransferPath(
   const offset = Math.round(((end - x) * radius * 1000) / (h - 2 * radius)) / 1000
   const point = (x: number, y: number) =>
     `${Math.round(x * 1000) / 1000} ${Math.round(y * 1000) / 1000}`
+  // Split the center-to-center cubic exactly at t=1/2 (de Casteljau).
+  // Reflect the same rounded handles so both buckets agree on position and slope.
+  if (cubicRatio !== undefined && (part === 'start' || part === 'finish')) {
+    const mid = (x + end) / 2
+    const quarter = (end - x) / 4
+    const handle = (sign * Math.round(rowHeight * cubicRatio * 500)) / 1000
+    const tangent = (sign * Math.round(rowHeight * (1 - cubicRatio) * 250)) / 1000
+    return entering
+      ? `M ${point(mid, startY)} C ${point(mid + quarter, startY + tangent)} ${point(end, center - handle)} ${point(end, center)} L ${point(end, endY)}`
+      : `M ${point(x, startY)} L ${point(x, center)} C ${point(x, center + handle)} ${point(mid - quarter, endY - tangent)} ${point(mid, endY)}`
+  }
   // A raised pair crosses the bucket cut one row into its shared
   // 1½-row span. Split the already-rounded straight segment there.
   const cut = align
@@ -523,6 +552,7 @@ function graphTransitionPath(
   startSpeed = 0,
   endSpeed = 0,
   radius?: number,
+  stemY?: number,
 ) {
   const startX = graphLaneX(from)
   const endX = graphLaneX(to)
@@ -552,7 +582,8 @@ function graphTransitionPath(
     const y2 = (endY * 1000 - sign * 2 * handle) / 1000
     return `M ${startX} ${startY} Q ${firstControlX} ${firstControlY} ${x1} ${y1} L ${x2} ${y2} Q ${secondControlX} ${secondControlY} ${endX} ${endY}`
   }
-  return `M ${startX} ${startY} C ${firstControlX} ${firstControlY} ${secondControlX} ${secondControlY} ${endX} ${endY}`
+  const stem = stemY === undefined ? '' : `M ${startX} ${stemY} L `
+  return `${stem || 'M '}${startX} ${startY} C ${firstControlX} ${firstControlY} ${secondControlX} ${secondControlY} ${endX} ${endY}`
 }
 
 type GraphTransitionSpec = {
@@ -831,7 +862,7 @@ function graphTransitionProfilesHaveClearance(
         ? Math.abs(difference) / Math.hypot(1, Math.max(Math.abs(aSlope), Math.abs(bSlope)))
         : Math.abs(difference)
       const nearRequiredCrossing = requiredCrossing && Math.abs(y - crossingY) <= nearCrossingWindow
-      if (centerlineGap <= 2.01 && !nearRequiredCrossing) return false
+      if (centerlineGap <= GRAPH_MIN_NORMAL_GAP && !nearRequiredCrossing) return false
     }
   }
   return true
@@ -1035,13 +1066,30 @@ export function graphRowPathsByRow(
     // An isolated one-pitch packet can translate the same cubic on every lane.
     // Keep its vertical tangents and constant horizontal spacing.
     const movingThrough = throughEdges.filter((edge) => edge.from !== edge.to)
-    const parallelCubic =
+    // A stationary track inside the fan crosses the fan regardless of the
+    // outer packet. Only tracks sharing the moving corridor constrain its timing.
+    const delayPacket =
       isolatedCompactionEligible &&
-      movingThrough.length >= 2 &&
-      movingThrough.every((edge) => !edge.working && edge.from - edge.to === 1) &&
-      graphIncomingCorridorsStayOrdered(row, throughEdges) &&
+      !row.nodeOmitted &&
+      row.incomingEdges.length === 1 &&
+      movingThrough.length > 0 &&
+      movingThrough.every(
+        (edge) =>
+          !edge.working &&
+          edge.from - edge.to === 1 &&
+          edge.from > row.incomingEdges[0].from &&
+          edge.to > row.lane,
+      ) &&
       parentEdges.every((edge) => edge.from === edge.to) &&
-      throughEdges.every((edge) => edge.from > row.lane && edge.to > row.lane)
+      graphCubicFits(1, rowHeight / 2, compactionRatio)
+    const parallelCubic =
+      delayPacket ||
+      (isolatedCompactionEligible &&
+        movingThrough.length >= 2 &&
+        movingThrough.every((edge) => !edge.working && edge.from - edge.to === 1) &&
+        graphIncomingCorridorsStayOrdered(row, throughEdges) &&
+        parentEdges.every((edge) => edge.from === edge.to) &&
+        throughEdges.every((edge) => edge.from > row.lane && edge.to > row.lane))
     const isolatedCompactionRadius =
       isolatedCompactionEligible && !parallelCubic
         ? graphIsolatedCompactionRadius(row, throughEdges, rowHeight)
@@ -1205,6 +1253,7 @@ export function graphRowPathsByRow(
                   departure?.origins ? 'start' : 'short',
                   departure?.align,
                   departure?.radius,
+                  departure?.cubicRatio,
                 )
               : origin !== undefined
                 ? graphTransferPath(
@@ -1215,19 +1264,32 @@ export function graphRowPathsByRow(
                     'finish',
                     entry?.align,
                     entry?.radius,
+                    entry?.cubicRatio,
                   )
-                : graphTransitionPath(
-                    edge.from,
-                    edge.to,
-                    startY,
-                    endY,
-                    compactionRatio,
-                    speed(rowIndex - step, edge.from),
-                    speed(rowIndex, edge.to),
-                    radius ??
-                      isolatedCompactionRadius ??
-                      straightenedRadii.get(throughRouteIndices[edgeIndex] ?? -1),
-                  ),
+                : delayPacket && edge.from !== edge.to
+                  ? graphTransitionPath(
+                      edge.from,
+                      edge.to,
+                      centerY,
+                      endY,
+                      compactionRatio,
+                      0,
+                      0,
+                      undefined,
+                      startY,
+                    )
+                  : graphTransitionPath(
+                      edge.from,
+                      edge.to,
+                      startY,
+                      endY,
+                      compactionRatio,
+                      speed(rowIndex - step, edge.from),
+                      speed(rowIndex, edge.to),
+                      radius ??
+                        isolatedCompactionRadius ??
+                        straightenedRadii.get(throughRouteIndices[edgeIndex] ?? -1),
+                    ),
           minY: Math.min(startY, endY),
           maxY: Math.max(startY, endY),
           working: edge.working ?? false,
@@ -1409,51 +1471,22 @@ export function layoutGitGraphWithState(
       (!seededWorkingRoute.workingRouteHead && seededWorkingRoute.sha === workingHeadSha)),
   )
   if (seededWorkingRoute && !hasCurrentWorkingRoute) {
-    const {
-      reserved: _reserved,
-      workingRoute: _workingRoute,
-      workingReservation: _workingReservation,
-      ...ordinaryPath
-    } = seededWorkingRoute
+    const { reserved: _reserved, workingRoute: _workingRoute, ...ordinaryPath } = seededWorkingRoute
     lanes[seededWorkingRouteLane] = ordinaryPath
   }
-  if (workingCommit && !hasCurrentWorkingRoute) {
+  if (workingCommit && workingRouteConfirmed && !hasCurrentWorkingRoute) {
     const headLane = workingHeadSha ? lanes.findIndex((path) => path?.sha === workingHeadSha) : -1
-    const reservationLane = graphWorkingReservationLane(lanes)
-    const existingReservation = reservationLane >= 0 ? lanes[reservationLane] : undefined
-    const canReuseReservation = existingReservation?.sha === (workingHeadSha ?? '')
-    const trackedHead =
-      headLane >= 0
-        ? lanes[headLane]!
-        : canReuseReservation
-          ? existingReservation!
-          : { sha: workingHeadSha ?? '', colorLane: nextGraphColorLane(lanes) }
-    const wasWorkingReservation = Boolean(trackedHead.workingReservation)
-    const colorLane =
-      workingRouteConfirmed && wasWorkingReservation
-        ? nextGraphColorLane(lanes)
-        : trackedHead.colorLane
-    const {
-      workingRoute: _workingRoute,
-      workingReservation: _workingReservation,
-      ...trackedPath
-    } = trackedHead
-    // Reserve lane zero for the dirty worktree even when this query cannot
-    // confirm its HEAD ancestry. Only a confirmed exact route is tagged as a
-    // working route; an unconfirmed reservation does not consume a graph color.
-    const headPath = {
-      ...trackedPath,
-      sha: workingHeadSha ?? '',
-      colorLane,
-      reserved: true as const,
-      ...(workingRouteConfirmed
-        ? { workingRoute: true as const, workingRouteHead: workingHeadSha }
-        : { workingReservation: true as const }),
+    const trackedHead = lanes[headLane] ?? {
+      sha: workingHeadSha!,
+      colorLane: nextGraphColorLane(lanes),
     }
-    const lanesToRemove = new Set<number>()
-    if (headLane >= 0) lanesToRemove.add(headLane)
-    if (reservationLane >= 0) lanesToRemove.add(reservationLane)
-    lanes = [headPath, ...lanes.filter((_, index) => !lanesToRemove.has(index))]
+    const headPath = {
+      ...trackedHead,
+      reserved: true as const,
+      workingRoute: true as const,
+      workingRouteHead: workingHeadSha,
+    }
+    lanes = [headPath, ...lanes.filter((_, index) => index !== headLane)]
     if (lanes.length > GRAPH_MAX_LANES) {
       truncated = true
       lanes = lanes.slice(0, GRAPH_MAX_LANES)
@@ -1718,19 +1751,21 @@ export function layoutGitGraphWithState(
     colorLane,
     incoming: false,
     incomingEdges: [],
-    // Keep a muted open continuation when HEAD is not confirmed in the
-    // current range. It ends at the page edge and carries no target SHA.
-    edges: [
-      {
-        from: lane,
-        to: hasWorkingRoute ? routeLane : lane,
-        colorLane,
-        dashed: false,
-        ...(hasWorkingRoute ? { toSha: displayWorkingParentSha } : {}),
-        working: true,
-        fromNode: true,
-      },
-    ],
+    // A seeded first-parent lane can already be older than the worktree parent.
+    edges:
+      hasWorkingRoute && !(hasCurrentWorkingRoute && seededWorkingRoute?.sha !== workingHeadSha)
+        ? [
+            {
+              from: lane,
+              to: routeLane,
+              colorLane,
+              dashed: false,
+              toSha: displayWorkingParentSha,
+              working: true,
+              fromNode: true,
+            },
+          ]
+        : [],
     width: Math.max(
       lane + 1,
       hasWorkingRoute ? routeLane + 1 : 0,

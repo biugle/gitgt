@@ -741,9 +741,7 @@ SHA and parent IDs only, capped at 10,000 commits and one quarter of the existin
 view replays lane/color state from that seed so the target page matches full-history placement, then
 releases the seed. In a dirty view the replay also carries the checked-out HEAD route through its real
 first-parent ancestry, so the working row and later pages keep lane zero when that route reaches the
-page boundary. If the seed cannot confirm that ancestry, lane zero remains an open muted continuation
-without a target SHA; it is not treated as proof of a route. If either bound is exceeded, it keeps the
-existing continuation boundary and does not fabricate a commit or parent edge.
+page boundary. A page without confirmed HEAD ancestry uses the resident history lanes.
 
 Branch labels are compressed first; extreme overflow may collect trailing branches separately from tags. Each counter's hover lists complete
 omitted names on separate lines. The counter has a distinct bordered surface and semibold foreground
@@ -915,19 +913,11 @@ even when that is a remote tip and checked-out HEAD appears later. A single-bran
 at its tip. With uncommitted changes, the `*` row is a future synthetic display node at lane 0. When the
 query scope contains the checked-out HEAD path, reserve that real ancestry in lane 0 and shift independent
 histories right without changing their relative order or colors. Middle-page seeds and continuation replay
-carry a separate lane-0 reservation and confirmed first-parent route identity. When ancestry is not confirmed,
-draw a muted open continuation to the page edge without a target SHA, and keep independent histories to its
-right with their relative order and colors unchanged. Promote the reservation to a real route only when the
-exact HEAD path appears in the page or seed; join only at that HEAD node or its exact parent edge. If the route
-ended in the seed, keep the open continuation and do not reconnect it to unrelated history. A partial search
+carry the actual first-parent identity. The worktree connector ends at HEAD. A partial search
 reserves the baseline only when its exact SHA appears in the result. Oldest-first reverses displayed rows while
 keeping the same SHA-to-lane mapping.
 
-The working-tree `*` row is a presentation marker, not a Git commit or parent edge. In newest-first history,
-its muted lane-0 line always continues to the page edge. When the exact HEAD ancestry is confirmed, it follows
-that route through intermediate rows and ends at the loaded HEAD node or exact parent edge, without a long
-diagonal across parallel histories. If the scope or seed cannot confirm the route, the line stays open at the
-page edge without a target SHA; no history is fetched just to draw it.
+The working-tree `*` row is a presentation marker, not a Git commit or parent edge. The newest page shows it on the left. A missing HEAD route leaves the marker disconnected.
 Oldest-first places the marker after the newest commit on the final query page and mirrors its HEAD route. Both orders share path colors and lane assignments. Search hides the marker. SourceTree's observed `origin/uat` lane 0 comes from a clean history view; the future-node rule is
 GitGT behavior and is not a SourceTree dirty-view observation. Branches and tags remain labels attached to
 commit SHAs and never add lanes. Multiple refs on one SHA share its node, and merge commits preserve their

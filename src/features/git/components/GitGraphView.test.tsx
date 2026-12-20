@@ -1225,7 +1225,7 @@ it('keeps history position after detached checkout and omits the return-branch b
     vi.unstubAllGlobals()
   }
 })
-it('draws an open dirty worktree continuation when the selected history excludes HEAD', async () => {
+it('shows a disconnected working row when the selected history excludes HEAD', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
     'ResizeObserver',
@@ -1329,11 +1329,9 @@ it('draws an open dirty worktree continuation when the selected history excludes
       host.querySelector('[role="row"][aria-selected]'),
     )
     expect(futureNode.dataset.gitLane).toBe('0')
-    expect(firstSideNode.dataset.gitLane).toBe('1')
+    expect(firstSideNode.dataset.gitLane).toBe('0')
     expect(host.querySelector(`circle[data-git-sha="${head}"]`)).toBeNull()
-    expect(workingPath.getAttribute('d')).toBe(
-      `M ${graphLaneX(0)} 14 L ${graphLaneX(0)} ${(commits.length + 1) * 28}`,
-    )
+    expect(workingPath).toBeNull()
   } finally {
     await act(async () => renderer.unmount())
     host.remove()
@@ -2371,7 +2369,8 @@ it('uses a located page lane seed instead of restarting its graph at lane zero',
     })
     expect(node.getAttribute('data-git-lane')).toBe('1')
     const workingPath = host.querySelector<SVGPathElement>('[data-git-graph-path="edge:*:0"]')
-    expect(workingPath?.getAttribute('d')).toBe(`M ${graphLaneX(0)} 14 L ${graphLaneX(0)} 56`)
+    expect(workingPath).toBeNull()
+    expect(host.querySelector('circle[data-git-sha="*"]')).toBeNull()
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

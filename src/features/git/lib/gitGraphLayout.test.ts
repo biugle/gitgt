@@ -313,9 +313,8 @@ it('keeps an open worktree continuation separate from unconfirmed history paths'
     graphRowPaths(rows, false, rowHeight).find((path) => path.id === 'edge:*:0')!
 
   expect(workingRow.lane).toBe(0)
-  expect(workingRow.edges[0]).toMatchObject({ from: 0, to: 0, working: true, fromNode: true })
-  expect(workingRow.edges[0]).not.toHaveProperty('toSha')
-  expect(selectedTip.lane).toBe(1)
+  expect(workingRow.edges).toEqual([])
+  expect(selectedTip.lane).toBe(0)
   expect(selectedTip.colorLane).toBe(0)
   expect(graphWorkingLane(state.lanes)).toBe(-1)
   expect(graphHasWorkingRouteForHead(state.lanes, head)).toBe(false)
@@ -329,19 +328,7 @@ it('keeps an open worktree continuation separate from unconfirmed history paths'
   ).toBe(false)
 
   for (const rowHeight of [22, 28, 36]) {
-    const path = markerPath(state.rows, rowHeight)
-    expect(path).toMatchObject({
-      working: true,
-      startLane: 0,
-      endLane: 0,
-      startY: rowHeight / 2,
-      endY: state.rows.length * rowHeight,
-      fromSha: '*',
-    })
-    expect(path).not.toHaveProperty('toSha')
-    expect(path.d).toBe(
-      `M ${graphLaneX(0)} ${rowHeight / 2} L ${graphLaneX(0)} ${state.rows.length * rowHeight}`,
-    )
+    expect(markerPath(state.rows, rowHeight)).toBeUndefined()
   }
 
   const replay = layoutGitGraphWithState(
@@ -359,10 +346,10 @@ it('keeps an open worktree continuation separate from unconfirmed history paths'
   const replayWorkingRow = replay.rows.find((row) => row.commit.sha === '*')!
   const replayPath = markerPath(replay.rows, 28)
 
-  expect(replay.rows.find((row) => row.commit.sha === 'next-selected-tip')?.lane).toBe(1)
+  expect(replay.rows.find((row) => row.commit.sha === 'next-selected-tip')?.lane).toBe(0)
   expect(graphWorkingLane(replay.lanes)).toBe(-1)
-  expect(replayWorkingRow.edges[0]).not.toHaveProperty('toSha')
-  expect(replayPath.endY).toBe(replay.rows.length * 28)
+  expect(replayWorkingRow.edges).toEqual([])
+  expect(replayPath).toBeUndefined()
 
   const oldHeadState = layoutGitGraphWithState(
     [commit('*', ['old-head']), commit('old-head', ['old-base'])],
@@ -392,10 +379,10 @@ it('keeps an open worktree continuation separate from unconfirmed history paths'
 
   expect(graphWorkingLane(changedHeadState.lanes)).toBe(-1)
   expect(graphHasWorkingRouteForHead(changedHeadState.lanes, 'new-head')).toBe(false)
-  expect(changedWorkingRow.edges[0]).not.toHaveProperty('toSha')
+  expect(changedWorkingRow.edges).toEqual([])
   expect(
     graphRowPaths(changedHeadState.rows, false, 28).find((path) => path.id === 'edge:*:0'),
-  ).toMatchObject({ startLane: 0, endLane: 0, working: true })
+  ).toBeUndefined()
 })
 it('continues the reserved worktree lane to the page edge until HEAD is resident', () => {
   const sideHistory = Array.from({ length: 240 }, (_, index) =>
@@ -2008,7 +1995,7 @@ it('starts a bounded history page on its first resident lane and marks continuat
 it('keeps the future commit left of interleaved remote tips in both date directions', () => {
   const parents = [18, 7, 21, 5, 6, 9, 10, 21, 21, 12, 22, 14, 21, 19, 21, 21, 21, 23, 24]
   const page = parents.map((parent, index) => commit(String(index + 1), [String(parent)]))
-  const columns = [1, 2, 3, 4, 4, 4, 2, 5, 4, 2, 6, 2, 7, 2, 8, 9, 10, 1, 2]
+  const columns = [0, 1, 2, 3, 3, 3, 1, 4, 3, 1, 5, 1, 6, 1, 7, 8, 9, 0, 1]
   for (const ascending of [false, true]) {
     const rows = layoutGitGraphWithState(
       [commit('*', ['outside']), ...(ascending ? [...page].reverse() : page)],
@@ -2026,6 +2013,6 @@ it('keeps the future commit left of interleaved remote tips in both date directi
     expect(marker.commit.sha).toBe('*')
     expect(marker.lane).toBe(0)
     expect(page.map((c) => rows.find((row) => row.commit.sha === c.sha)?.lane)).toEqual(columns)
-    expect(marker.edges).toMatchObject([{ from: 0, to: 0, working: true }])
+    expect(marker.edges).toEqual([])
   }
 })

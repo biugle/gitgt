@@ -10,6 +10,16 @@ Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script
 contracts, Rust formatting/check/tests, desktop production build/budget and website build/budget
 sequentially. Do not run Rust and TypeScript gates concurrently.
 
+### 2026-12-20 Worktree endpoints and aligned cubic bends
+
+Replayed 30,678 ds-web commits and the working row. At 22, 28 and 36 CSS px, both directions
+produced matching path IDs, colors and command sequences for all 92,037 row/density pairs.
+The checked-out HEAD occupied lane zero. At 28 px, 0bbb3448 and 53c5e52e had four and six
+outer cubic shifts. The eight paths at 3bc00198, three at ac0c2557 and fourteen at 4a276ce9
+used the next resident row to finish the bend. SourceTree showed the working row on the
+left of newer remote tips in the same repository under All Branches and Date Order.
+Regression cases cover split cubic tangents, clearance and replay on both sides of HEAD.
+
 ### 2026-12-20 History paging and desktop recovery
 
 The sequential macOS source gate passed 648 frontend, 50 script and 267 native tests.
