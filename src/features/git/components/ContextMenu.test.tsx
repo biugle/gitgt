@@ -122,3 +122,103 @@ it('keeps paged menus searchable and keyboard reachable beyond the first page', 
     vi.unstubAllGlobals()
   }
 })
+
+it('keeps a history menu open during detail-pane scrolling and closes on history scrolling', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div'),
+    history = document.createElement('div'),
+    detail = document.createElement('div')
+  document.body.append(host, history, detail)
+  const renderer = createRoot(host),
+    close = vi.fn()
+  try {
+    await act(async () =>
+      renderer.render(
+        <ContextMenu
+          x={20}
+          y={20}
+          scrollBoundary={history}
+          onClose={close}
+          items={[{ label: 'action', onClick: () => {} }]}
+        />,
+      ),
+    )
+    await act(async () => detail.dispatchEvent(new Event('scroll')))
+    expect(close).not.toHaveBeenCalled()
+    expect(document.querySelector('[role="menu"]')).not.toBeNull()
+    await act(async () => history.dispatchEvent(new Event('scroll')))
+    expect(close).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    history.remove()
+    detail.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each(['detail', 'history', 'ancestor', 'menu', 'escape', 'outside', 'resize', 'default'])(
+  'preserves context-menu dismissal and disposal for %s events',
+  async (source) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.createElement('div'),
+      outer = document.createElement('div'),
+      history = document.createElement('div'),
+      detail = document.createElement('div'),
+      close = vi.fn()
+    outer.append(history, detail)
+    document.body.append(host, outer)
+    const renderer = createRoot(host)
+    let mounted = true
+    try {
+      await act(async () =>
+        renderer.render(
+          <ContextMenu
+            x={20}
+            y={20}
+            scrollBoundary={source === 'default' ? undefined : history}
+            onClose={close}
+            items={[{ label: 'action', onClick: () => {} }]}
+          />,
+        ),
+      )
+      const dispatch = () => {
+        if (source === 'escape')
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        else if (source === 'outside')
+          detail.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+        else if (source === 'resize') window.dispatchEvent(new Event('resize'))
+        else
+          (source === 'history'
+            ? history
+            : source === 'ancestor'
+              ? outer
+              : source === 'menu'
+                ? document.querySelector('[data-context-menu]')!
+                : detail
+          ).dispatchEvent(new Event('scroll'))
+      }
+      await act(async () => {
+        await Promise.resolve()
+        dispatch()
+      })
+      expect(close).toHaveBeenCalledTimes(['detail', 'menu'].includes(source) ? 0 : 1)
+      await act(async () => renderer.unmount())
+      mounted = false
+      close.mockClear()
+      // A removed menu must release every global dismissal listener.
+      await act(async () => {
+        history.dispatchEvent(new Event('scroll'))
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        detail.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+        window.dispatchEvent(new Event('resize'))
+      })
+      expect(close).not.toHaveBeenCalled()
+    } finally {
+      if (mounted) await act(async () => renderer.unmount())
+      host.remove()
+      outer.remove()
+      vi.unstubAllGlobals()
+    }
+  },
+)

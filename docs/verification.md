@@ -30,6 +30,64 @@ English and Chinese notes now cover the same worktree, graph, persistence and li
 The configured version is 0.1.16 and its release tag already exists. This review keeps that version
 and tag intact. Publishing a subsequent release requires a new version under the release workflow.
 
+## Aligned transfer shoulders and history menus — 2026-12-21
+
+The sequential source gate passed 651 frontend tests, 50 script tests and 267 native tests.
+A replay of 30,678 ds-web commits plus the working row matched path identity, color and command
+sequences between both date directions at three densities (92,037 row/density pairs).
+Isolated transfers now share the incoming boundary and complete in one row with tangent short
+shoulders. Regression properties check common shoulder coordinates, ordered spacing, page cuts
+and crossings. A context-menu regression checks that unrelated detail scrolling leaves the menu
+open while its owning history scroll closes it. Desktop initial/total gzip measured
+40,667/506,980 bytes. Changes remain local for user acceptance.
+
+## Compact fan horizons and baseline regression — 2026-12-21
+
+Reviewed the history/menu changes against the actual published `v0.1.16` tag. The
+current changes remain in graph geometry and the history menu's scroll ownership;
+Git command contracts and mutation handling are unchanged by this patch. Default
+newest-first and explicit remembered oldest-first remain covered by navigation tests.
+The sequential `pnpm verify` gate passed 660 frontend tests in 116 files, 50 script
+tests and 267 Rust tests (six opt-in cases were not rerun in this pass). Production
+desktop initial/total gzip: 40,672/507,024 bytes; website: 45,634 bytes, all within budgets.
+
+Replayed 30,678 real commits plus the working row in both directions at 22/28/36 px:
+92,037 row/density pairs preserve path identity, colors and command sequences.
+Equal one-lane packets use parallel cubics. Dense isolated transfers finish on the
+fan's node horizon, then continue vertically, including a single survivor or an
+unrelated new outer tip in the next row. Regression properties check aligned
+shoulders, monotone ordered centerlines and real endpoints; dense colored strokes
+may overlap as requested. Occupied destinations keep their existing route.
+Menu coverage includes asynchronous detail scroll, owning and ancestor scroll,
+internal menu scroll, Escape, outside click, resize, default unscoped callers and
+listener disposal after unmount.
+
+Cleaned previous generated outputs and rebuilt the macOS Dev app using pinned
+pnpm 10.20.0. Strict local ad-hoc signature verification passed. In the restarted
+native app, searched and double-clicked into full history for `03ea4999` and
+`53c5e52e`; visually checked aligned half-row fan horizons and uniform narrow
+cubics. The first right-click on an unselected row opened its menu, which remained
+open after asynchronous detail resolution and a detail-diff scroll. Escape closed
+it normally. The app remains open on `53c5e52e` in newest-first full history for
+user acceptance. These changes remain local; no release was published.
+
+## Shared shoulder polish — 2026-12-21
+
+Replayed the actual `ac0c2557` and `d9c4f00e` neighborhoods and all 30,678
+ds-web commits plus the working row at 22/28/36 px in both directions. The
+92,037 row/density pairs preserved path IDs, colors and command sequences.
+The compact fan and survivor packet retain common start and finish horizontals;
+one span-limited radius now reaches at most 1 CSS px to soften their shared
+shoulders. Existing geometry properties cover lane order, crossing count,
+seams and endpoints across both date directions and row heights.
+
+The sequential `pnpm verify` gate passed 660 frontend tests in 116 files, 50
+script tests and 267 Rust tests (six opt-in cases ignored). Production desktop
+initial/total gzip was 40,667/507,045 bytes, and website gzip was 45,634
+bytes, all within configured budgets. Default newest-first history and explicit
+oldest-first preference remained covered by the navigation suites. The Dev app
+was rebuilt and restarted for acceptance after this gate.
+
 ## Complete source gate
 
 Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script tests, runtime

@@ -8,6 +8,8 @@
 
 ## Git
 
+- Keep equally spaced one-lane packets curved. Compact isolated outer transfers into the incoming fan’s half-row, aligning both shoulder horizons before continuing vertically. Use one span-limited shoulder radius up to 1 px for the whole mixed bundle, preserving lane order where colored strokes overlap. Keep history context menus open while asynchronous detail panes scroll.
+
 - Prevent overlapping history pages after a bottom jump, deduplicate working paths in one pass and skip unused ref indices and oversized layout reads.
 
 - Mirror working-tree routes and commit colors in oldest-first history. Show uncommitted changes after the newest commit, use parallel cubics for isolated one-lane shifts and delay separated merge bundles when clearance allows.
@@ -23,7 +25,7 @@
 - Keep the uncommitted `*` node and its active HEAD route on lane 0 across first pages, bounded middle-page seeds and continuation replay. If HEAD is outside the current page while its real first-parent route is still active, the muted connector continues straight to the page edge; if only a duplicate side-branch parent edge is resident, it stays on lane 0 and does not cross or terminate on that branch lane.
 - Keep history lines straight between short, aligned corners when neighboring commits both merge and split multiple paths.
 - Prefer shared shoulders of at most 0.5 CSS px for multi-lane fan-ins, and straighten only when the full bundle clears neighboring routes; use a larger radius only when it passes the same avoidance checks, and preserve the whole fan's curves at page edges or when any route is blocked.
-- Prefer rounded shoulders of at most 0.5 CSS px and straight spans for isolated, parallel lane compaction, including one-lane shifts, only with both adjacent rows present and lane order, node clearance, incoming corridors, and a 2 px minimum gap proven safe; retain the current curve at page edges or when clearance is uncertain.
+- Prefer rounded shoulders of at most 0.5 CSS px and straight spans for isolated, parallel lane compaction, for multi-lane shifts, only with both adjacent rows present and lane order, node clearance, incoming corridors, and a 2 px minimum gap proven safe; retain the current curve at page edges or when clearance is uncertain.
 - In dense interleaved graph rows, straighten only complete outside route groups that pass per-path crossing and clearance checks; keep blocked fan-in and compaction routes on their existing curves.
 - Generate theme-aware graph lane colors only when the lazy Git view mounts, keeping the graph palette out of shell startup assets.
 - Keep history column measurements, tooltips, and working-row navigation aligned across search, sorting, resizing, and automatic reset.

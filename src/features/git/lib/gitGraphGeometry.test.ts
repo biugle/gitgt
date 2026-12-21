@@ -237,7 +237,7 @@ it('keeps nested compaction ordered through a page cut, a viewport cut and a dir
   }
 })
 
-it('opens the perpendicular gap at the tightest part of a parallel bundle without moving endpoints', () => {
+it('compacts a wide packet by the node horizon while preserving lane order and endpoints', () => {
   const branches = arms(24)
   const data = [
     commit('start', ...branches),
@@ -261,7 +261,7 @@ it('opens the perpendicular gap at the tightest part of a parallel bundle withou
       expect(
         shifts.every((p) => p.startLane - p.endLane === 8 && p.colorLane === p.startLane),
       ).toBe(true)
-      expect(shifts.map((path) => path.d.replace(/[ .\d-]/g, ''))).toEqual(Array(15).fill('MLC'))
+      expect(shifts.map((path) => path.d.replace(/[ .\d-]/g, ''))).toEqual(Array(15).fill('MQLQL'))
       const sign = Math.sign(shifts[0].endY - shifts[0].startY)
       let minimumPerpendicularGap = Infinity
       for (let step = 1; step < 100; step++) {
@@ -280,10 +280,19 @@ it('opens the perpendicular gap at the tightest part of a parallel bundle withou
           minimumPerpendicularGap = Math.min(minimumPerpendicularGap, gap / Math.hypot(1, slope))
         }
       }
-      const originalSpacing =
-        GRAPH_LANE_WIDTH / Math.hypot(1, (8 * GRAPH_LANE_WIDTH) / (height * (1 - 0.38)))
-      expect(minimumPerpendicularGap).toBeGreaterThan(2)
-      expect(minimumPerpendicularGap).toBeGreaterThan(1.15 * originalSpacing)
+      // Dense bundles deliberately share the fan's short half-row. Colored
+      // strokes may overlap; their centerlines must remain ordered and each
+      // track must already be vertical on the node's horizontal line.
+      expect(minimumPerpendicularGap).toBeGreaterThan(0)
+      for (const path of shifts) {
+        const center = (path.startY + path.endY) / 2
+        for (const progress of [0.5, 0.75, 1])
+          expect(graphPathXAtY(path, path.startY + sign * height * progress)).toBeCloseTo(
+            graphLaneX(path.endLane),
+            4,
+          )
+        expect(compactRoute(path, undefined, true).ys.at(-1)).toBe(sign * center)
+      }
     }
   }
 })
@@ -360,36 +369,6 @@ const examples = [
 // The artificial boundary is on the line, not an extra bend. Q controls are
 // shared in y and retain their order in x unless two endpoints really swap.
 function compactRoute(first: GraphLinePath, last?: GraphLinePath, aligned = false) {
-  if (last && !aligned && !last.toSha) {
-    expect(first.d.replace(/[ .\d-]/g, '')).toBe('MLC')
-    expect(last.d.replace(/[ .\d-]/g, '')).toBe('MCL')
-    const coords = (p: GraphLinePath) =>
-      p.d
-        .split(' ')
-        .filter((t) => !/^[MLC]$/.test(t))
-        .map(Number)
-    const a = coords(first),
-      b = coords(last)
-    const x = graphLaneX(first.startLane),
-      end = graphLaneX(last.endLane)
-    const sign = Math.sign(first.endY - first.startY)
-    expect(last.colorLane).toBe(first.colorLane)
-    expect(last.startLane).toBe(first.endLane)
-    expect(a.slice(-2)).toEqual(b.slice(0, 2))
-    expect(a.slice(-2)).toEqual([(x + end) / 2, first.endY])
-    expect(a[6] + b[2]).toBe(x + end)
-    expect(a[7] + b[3]).toBeCloseTo(2 * first.endY, 6)
-    expect([a[0], a[2], a[4], b[4], b[6], b[8]]).toEqual([x, x, x, end, end, end])
-    expect([a[1], a[3], b[7], b[9]]).toEqual([
-      first.startY,
-      (first.startY + first.endY) / 2,
-      (last.startY + last.endY) / 2,
-      last.endY,
-    ])
-    const ys = [...a, ...b].filter((_, i) => i % 2).map((y) => sign * y)
-    expect(ys).toEqual([...ys].sort((u, v) => u - v))
-    return { controls: [x, a[6], b[2], end], ys }
-  }
   const parse = (p: GraphLinePath) =>
     p.d
       .split(' ')
@@ -416,12 +395,26 @@ function compactRoute(first: GraphLinePath, last?: GraphLinePath, aligned = fals
     expect(Math.abs(cutX - (a.at(-2)! * (1 - t) + b[0] * t))).toBeLessThan(0.000501)
     if (!last.toSha) expect(b.splice(-2)).toEqual([end, last.endY])
     a.push(...b)
-  } else expect(first.d.replace(/[ .\d-]/g, '')).toBe(fan || aligned ? 'MQLQ' : 'MLQLQ')
+  } else {
+    const compact = first.d.replace(/[ .\d-]/g, '') === 'MQLQL'
+    expect(first.d.replace(/[ .\d-]/g, '')).toBe(
+      compact ? 'MQLQL' : fan || aligned ? 'MQLQ' : 'MLQLQ',
+    )
+    if (compact) expect(a.splice(-2)).toEqual([end, first.endY])
+  }
   if (!fan && !aligned) expect(a.splice(0, 2)).toEqual([begin, first.startY])
   const [x, y, c1, u, p, v, q, w, c2, z, x2, y2] = a
   expect([x, c1, c2, x2]).toEqual([begin, begin, end, end])
   expect(y).toBeCloseTo(fan || aligned ? first.startY : (first.startY + first.endY) / 2, 6)
-  expect(y2).toBe(last ? (last.toSha ? last.endY : (last.startY + last.endY) / 2) : first.endY)
+  expect(y2).toBe(
+    last
+      ? last.toSha
+        ? last.endY
+        : (last.startY + last.endY) / 2
+      : first.d.endsWith(` L ${end} ${first.endY}`)
+        ? (first.startY + first.endY) / 2
+        : first.endY,
+  )
   const ys = [y, u, v, w, z, y2].map((n) => direction * n)
   expect(ys).toEqual([...ys].sort((a, b) => a - b))
   expect([x, p, q, x2]).toEqual([x, p, q, x2].sort((a, b) => b - a))
@@ -576,7 +569,7 @@ it('synchronizes adjacent joins and preserves single wide bundles, lane identity
             compactRoute(p, next, true)
             return []
           }
-          return [compactRoute(p, next, second.length > 0)]
+          return [second.length ? compactRoute(p, next, true) : compactRoute(p, undefined, true)]
         })
         const arrivals = fans.map((p) => compactRoute(p))
         // Include fan vs. fan and fan vs. survivor crossings. A change in
@@ -758,7 +751,7 @@ it('snaps both fans to the row midpoint, irrespective of their spans or destinat
   }
 })
 
-it('moves a narrow parallel packet in step with the fan and lands halfway to the next commit', () => {
+it('moves a narrow parallel packet in step with both fan shoulder horizons', () => {
   for (const count of [10, 24, 64]) {
     for (const width of [2, 3]) {
       const seed = arms(count).map((name, colorLane) => ({
@@ -784,6 +777,7 @@ it('moves a narrow parallel packet in step with the fan and lands halfway to the
           expect(tail.every((p) => p.startLane === p.endLane && !p.d.includes(' Q '))).toBe(true)
           const first = compactRoute(packet[0], undefined, true)
           expect(first.ys[0]).toBe(compactRoute(fan[0]).ys[0])
+          expect(first.ys.at(-1)).toBe(compactRoute(fan[0]).ys.at(-1))
           for (const [i, path] of packet.entries()) {
             const line = compactRoute(path, undefined, true)
             expect(line.ys).toEqual(first.ys)
@@ -1019,7 +1013,7 @@ it('uses straight spans for isolated compaction and retains curves across the co
   expect(crossing?.d).not.toContain(' Q ')
 })
 
-it('uses parallel cubics for one-lane compaction and preserves curves when an incoming corridor overlaps', () => {
+it('keeps equal narrow packets curved and ordered beside a fan or occupied corridor', () => {
   const safe = {
     commit: commit('merge', 'base'),
     lane: 0,
@@ -1049,10 +1043,20 @@ it('uses parallel cubics for one-lane compaction and preserves curves when an in
         path.id.startsWith('through:'),
       )
       expect(safePaths).toHaveLength(2)
+      const shoulderY = (path: GraphLinePath) =>
+        path.d
+          .split(' ')
+          .filter((t) => !/^[MCQL]$/.test(t))
+          .map(Number)
+          .filter((_, i) => i % 2)
+      expect(shoulderY(safePaths[0])).toEqual(shoulderY(safePaths[1]))
       for (const path of safePaths) {
-        expect(path.d.replace(/[ .\d-]/g, '')).toBe('MLC')
+        expect(path.d.replace(/[ .\d-]/g, '')).toBe('MC')
         const center = (path.startY + path.endY) / 2
-        expect(graphPathXAtY(path, center)).toBe(graphLaneX(path.startLane))
+        expect(graphPathXAtY(path, center)).toBeCloseTo(
+          (graphLaneX(path.startLane) + graphLaneX(path.endLane)) / 2,
+          3,
+        )
       }
 
       const routes = safePaths.map((path) => ({
@@ -1200,6 +1204,7 @@ it('uses one clear shoulder radius across the real 03ea and 50a0 fan-ins', () =>
           ],
         ),
       ],
+      compact: true,
       incomingLanes: [2, 6, 9, 10, 14, 15, 19],
       incomingColors: [2, 7, 11, 12, 16, 3, 19],
       straightThrough: [3, 4, 5, 7, 8, 11, 12, 13, 16, 17, 18, 20, 21],
@@ -1298,6 +1303,7 @@ it('uses one clear shoulder radius across the real 03ea and 50a0 fan-ins', () =>
           true,
         ),
       ],
+      compact: false,
       incomingLanes: [1, 11, 12, 14, 18, 20],
       incomingColors: [1, 17, 20, 3, 19, 22],
       straightThrough: [2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 15, 16, 17, 19, 21],
@@ -1326,7 +1332,7 @@ it('uses one clear shoulder radius across the real 03ea and 50a0 fan-ins', () =>
     return crossings
   }
 
-  for (const { rows, incomingLanes, incomingColors, straightThrough } of fixtures) {
+  for (const { rows, incomingLanes, incomingColors, straightThrough, compact } of fixtures) {
     const row = rows[1]
     expect(row.incomingEdges.map((edge) => edge.from)).toEqual(incomingLanes)
     expect(row.incomingEdges.map((edge) => edge.colorLane)).toEqual(incomingColors)
@@ -1337,7 +1343,10 @@ it('uses one clear shoulder radius across the real 03ea and 50a0 fan-ins', () =>
         const fan = incomingLanes.map((from) => route(paths, 'incoming', row.commit.sha, from))
         expect(fan.every((path) => shape(path) === 'MQLQ')).toBe(true)
         expect(new Set(fan.map(shoulderRadius)).size).toBe(1)
-        expect(shoulderRadius(fan[0])).toBeCloseTo(0.5, 3)
+        // Every member uses the same shoulder clock. The radius may grow
+        // toward one pixel when the fan has room, then shrinks for wide spans.
+        expect(shoulderRadius(fan[0])).toBeGreaterThanOrEqual(0.5)
+        expect(shoulderRadius(fan[0])).toBeLessThanOrEqual(1)
         expect(fan.map((path) => path.startLane)).toEqual(incomingLanes)
         expect(
           fan.every((path) => path.endLane === row.lane && path.toSha === row.commit.sha),
@@ -1345,7 +1354,9 @@ it('uses one clear shoulder radius across the real 03ea and 50a0 fan-ins', () =>
         const startSlopes = fan.map((path) => segment(path).startSlope)
         expect(startSlopes.every((slope) => Math.abs(slope - startSlopes[0]) <= 0.001)).toBe(true)
         for (const from of straightThrough)
-          expect(shape(route(paths, 'through', row.commit.sha, from))).toBe('MQLQ')
+          expect(shape(route(paths, 'through', row.commit.sha, from)), row.commit.sha).toBe(
+            compact ? 'MQLQL' : 'MQLQ',
+          )
       }
     }
 
@@ -1571,6 +1582,47 @@ it('rejects the entire joined profile when a track in the right bundle loses its
         3,
       )
       expect(Math.abs(shape.endSlope - segment(target).startSlope)).toBeLessThanOrEqual(0.001)
+    }
+  }
+})
+
+it('aligns dense fan shoulders with one surviving route or an unrelated new outer tip', () => {
+  for (const width of [2, 6, 12]) {
+    for (const survivors of [1, 4, 8]) {
+      const seed = Array.from({ length: width + survivors + 1 }, (_, colorLane) => ({
+        sha: colorLane <= width ? 'merge' : `side-${colorLane}`,
+        colorLane,
+      }))
+      for (const nextSha of ['base', 'new-outer-tip']) {
+        for (const ascending of [false, true]) {
+          const commits = [commit('merge', 'base'), commit(nextSha, 'root')]
+          const { rows } = layoutGitGraphWithState(
+            ascending ? [...commits].reverse() : commits,
+            ascending,
+            false,
+            true,
+            seed,
+          )
+          for (const height of [22, 28, 36]) {
+            const index = rows.findIndex((row) => row.commit.sha === 'merge')
+            const paths = graphRowPathsByRow(rows, ascending, height)[index]
+            const fan = paths.filter(
+              (path) => path.toSha === 'merge' && path.startLane !== path.endLane,
+            )
+            const through = paths.filter(
+              (path) => path.id.startsWith('through:') && path.startLane !== path.endLane,
+            )
+            expect(through).toHaveLength(survivors)
+            const horizon = compactRoute(fan[0]).ys
+            for (const path of through) {
+              const route = compactRoute(path, undefined, true)
+              expect(route.ys).toEqual(horizon)
+              const center = (path.startY + path.endY) / 2
+              expect(graphPathXAtY(path, center)).toBeCloseTo(graphLaneX(path.endLane), 4)
+            }
+          }
+        }
+      }
     }
   }
 })

@@ -3116,7 +3116,13 @@ export function GitGraphView({
         />
       ) : null}
       {menu ? (
-        <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />
+        <ContextMenu
+          scrollBoundary={table.current ?? undefined}
+          x={menu.x}
+          y={menu.y}
+          items={menuItems}
+          onClose={() => setMenu(null)}
+        />
       ) : null}
       {tagsDialog && metadata ? (
         <GitTagsDialog

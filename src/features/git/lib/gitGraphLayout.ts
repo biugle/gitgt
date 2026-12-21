@@ -218,7 +218,6 @@ function graphHasCompactionContinuation(
 type GraphTransfer = {
   targets: Map<number, number>
   origins?: Map<number, number>
-  cubicRatio?: number
   align?: boolean
   radius?: number
 }
@@ -412,16 +411,17 @@ function graphTransfer(
     moved.set(edge.to, edge)
     span = Math.max(span, edge.from - edge.to)
   }
-  if (targets.size < 2) return
+  if (!targets.size) return
 
-  // Without an empty corridor, finish by the midpoint. A wider transfer
-  // would squeeze the diagonals together; leave its existing path alone.
+  // A following straight row can confirm the survivor lanes even when a
+  // new tip starts outside them. Its dot must not occupy a destination.
   const clearNext =
     next &&
     !next.nodeOmitted &&
-    next.lane < Math.min(...targets.values()) &&
+    !Array.from(targets.values()).includes(next.lane) &&
     !next.incomingEdges.length &&
     next.edges.every((edge) => edge.from === edge.to)
+  if (targets.size === 1 && !clearNext) return
   if (!next || (!clearNext && (next.lane !== row.lane || !next.incoming || next.incomingWorking))) {
     return !sweeping && span <= 3 ? { targets } : undefined
   }
@@ -462,14 +462,20 @@ function graphTransfer(
   )
     return { targets, align: true }
 
-  // No second fan: the outer bundle owns the full center-to-center interval.
-  // Keep the first fan short so its widest ray does not hug the node for many lanes.
-  if (clearNext) {
-    const ratio = graphBendRatio(row.edges, rowHeight)
-    if (graphCubicFits(span, rowHeight, ratio))
-      return { targets, origins, cubicRatio: ratio, radius: GRAPH_PREFERRED_STRAIGHTENING_RADIUS }
-    if (next.lane !== row.lane) return !sweeping && span <= 3 ? { targets } : undefined
-  }
+  // An empty next row permits a single compact transfer with the same
+  // departure shoulder as the incoming fan. Finish in this row.
+  if (clearNext)
+    return {
+      targets,
+      align: true,
+      radius: Math.min(
+        // One shared shoulder clock for both the arrivals and the survivor
+        // packet. A full pixel softens dense joins without the staggered
+        // per-route fillets that made these bundles look braided.
+        1,
+        graphJoinRadius(row, targets, rowHeight),
+      ),
+    }
 
   // On consecutive joins, use the same start line as the first fan but
   // keep the second join at its real node. Unpaired wide sweeps stay put.
@@ -500,7 +506,6 @@ function graphTransferPath(
   part: 'start' | 'finish' | 'node' | 'short' | 'fan',
   align = false,
   sharedRadius?: number,
-  cubicRatio?: number,
 ) {
   const x = graphLaneX(from)
   const end = graphLaneX(to)
@@ -508,9 +513,9 @@ function graphTransferPath(
   const entering = part === 'finish' || part === 'node'
   const center = (startY + endY) / 2
   const begin = part === 'fan' || align ? startY : center
-  const stop = part === 'finish' ? center : endY
+  const stop = part === 'finish' || (part === 'short' && align) ? center : endY
   const rowHeight = Math.abs(endY - startY) * (part === 'node' ? 2 : 1)
-  const h = part === 'short' ? Math.abs(endY - begin) : rowHeight * (align ? 1.5 : 1)
+  const h = part === 'short' ? Math.abs(stop - begin) : rowHeight * (align ? 1.5 : 1)
   const radius = sharedRadius ?? graphFilletRadius(h)
   const r = sign * radius
   // Round the shared displacement, not two absolute points on opposite
@@ -518,17 +523,6 @@ function graphTransferPath(
   const offset = Math.round(((end - x) * radius * 1000) / (h - 2 * radius)) / 1000
   const point = (x: number, y: number) =>
     `${Math.round(x * 1000) / 1000} ${Math.round(y * 1000) / 1000}`
-  // Split the center-to-center cubic exactly at t=1/2 (de Casteljau).
-  // Reflect the same rounded handles so both buckets agree on position and slope.
-  if (cubicRatio !== undefined && (part === 'start' || part === 'finish')) {
-    const mid = (x + end) / 2
-    const quarter = (end - x) / 4
-    const handle = (sign * Math.round(rowHeight * cubicRatio * 500)) / 1000
-    const tangent = (sign * Math.round(rowHeight * (1 - cubicRatio) * 250)) / 1000
-    return entering
-      ? `M ${point(mid, startY)} C ${point(mid + quarter, startY + tangent)} ${point(end, center - handle)} ${point(end, center)} L ${point(end, endY)}`
-      : `M ${point(x, startY)} L ${point(x, center)} C ${point(x, center + handle)} ${point(mid - quarter, endY - tangent)} ${point(mid, endY)}`
-  }
   // A raised pair crosses the bucket cut one row into its shared
   // 1½-row span. Split the already-rounded straight segment there.
   const cut = align
@@ -552,7 +546,6 @@ function graphTransitionPath(
   startSpeed = 0,
   endSpeed = 0,
   radius?: number,
-  stemY?: number,
 ) {
   const startX = graphLaneX(from)
   const endX = graphLaneX(to)
@@ -582,8 +575,7 @@ function graphTransitionPath(
     const y2 = (endY * 1000 - sign * 2 * handle) / 1000
     return `M ${startX} ${startY} Q ${firstControlX} ${firstControlY} ${x1} ${y1} L ${x2} ${y2} Q ${secondControlX} ${secondControlY} ${endX} ${endY}`
   }
-  const stem = stemY === undefined ? '' : `M ${startX} ${stemY} L `
-  return `${stem || 'M '}${startX} ${startY} C ${firstControlX} ${firstControlY} ${secondControlX} ${secondControlY} ${endX} ${endY}`
+  return `M ${startX} ${startY} C ${firstControlX} ${firstControlY} ${secondControlX} ${secondControlY} ${endX} ${endY}`
 }
 
 type GraphTransitionSpec = {
@@ -1253,7 +1245,6 @@ export function graphRowPathsByRow(
                   departure?.origins ? 'start' : 'short',
                   departure?.align,
                   departure?.radius,
-                  departure?.cubicRatio,
                 )
               : origin !== undefined
                 ? graphTransferPath(
@@ -1264,32 +1255,19 @@ export function graphRowPathsByRow(
                     'finish',
                     entry?.align,
                     entry?.radius,
-                    entry?.cubicRatio,
                   )
-                : delayPacket && edge.from !== edge.to
-                  ? graphTransitionPath(
-                      edge.from,
-                      edge.to,
-                      centerY,
-                      endY,
-                      compactionRatio,
-                      0,
-                      0,
-                      undefined,
-                      startY,
-                    )
-                  : graphTransitionPath(
-                      edge.from,
-                      edge.to,
-                      startY,
-                      endY,
-                      compactionRatio,
-                      speed(rowIndex - step, edge.from),
-                      speed(rowIndex, edge.to),
-                      radius ??
-                        isolatedCompactionRadius ??
-                        straightenedRadii.get(throughRouteIndices[edgeIndex] ?? -1),
-                    ),
+                : graphTransitionPath(
+                    edge.from,
+                    edge.to,
+                    startY,
+                    endY,
+                    compactionRatio,
+                    speed(rowIndex - step, edge.from),
+                    speed(rowIndex, edge.to),
+                    radius ??
+                      isolatedCompactionRadius ??
+                      straightenedRadii.get(throughRouteIndices[edgeIndex] ?? -1),
+                  ),
           minY: Math.min(startY, endY),
           maxY: Math.max(startY, endY),
           working: edge.working ?? false,

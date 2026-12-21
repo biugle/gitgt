@@ -29,6 +29,8 @@ type Props = {
   y: number
   items: MenuItem[]
   onClose: () => void
+  /** Only this scrolling surface and its ancestors can move the menu anchor. */
+  scrollBoundary?: Element
   /** Long reference lists scroll instead of running off the screen */
   maxHeight?: number
   minWidth?: number
@@ -48,6 +50,7 @@ export function ContextMenu({
   y,
   items,
   onClose,
+  scrollBoundary,
   maxHeight,
   minWidth,
   width,
@@ -140,6 +143,12 @@ export function ContextMenu({
       }
     }
     const scroll = (event: Event) => {
+      if (
+        scrollBoundary &&
+        event.target instanceof Element &&
+        !event.target.contains(scrollBoundary)
+      )
+        return
       if (event.target instanceof Element && !event.target.closest('[data-context-menu]')) onClose()
     }
     window.addEventListener('resize', onClose)
@@ -153,7 +162,7 @@ export function ContextMenu({
       document.removeEventListener('mousedown', onDown, true)
       document.removeEventListener('keydown', onKey, true)
     }
-  }, [onClose, anchor, dismissOnHorizontalArrow])
+  }, [onClose, anchor, dismissOnHorizontalArrow, scrollBoundary])
 
   return createPortal(
     <div
