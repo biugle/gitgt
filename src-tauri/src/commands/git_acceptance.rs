@@ -688,6 +688,16 @@ fn ds_web_native_worktree_lifecycle_and_guards() {
             .sync_tabs(owner, std::slice::from_ref(&default.path))
             .unwrap();
     }
+    let canonical_default = crate::paths::canon(Path::new(&default.path)).unwrap();
+    let read = Arc::new(git_graph::GitReadJob {
+        owner: "acceptance-window-2".into(),
+        root: canonical_default.to_string_lossy().into_owned(),
+        cancel: AtomicBool::new(false),
+    });
+    state
+        .git_reads
+        .lock()
+        .insert("acceptance-worktree-read".into(), read.clone());
     let dirty = Path::new(&default.path).join(local_file);
     let mut text = std::fs::read_to_string(&dirty).unwrap();
     text.push_str("\n// isolated worktree acceptance\n");
@@ -706,6 +716,7 @@ fn ds_web_native_worktree_lifecycle_and_guards() {
     assert!(!Path::new(&default.path).exists());
     assert!(state.tab_roots().is_empty());
     assert_eq!(state.open_roots().len(), 1);
+    assert!(read.cancel.load(std::sync::atomic::Ordering::Relaxed));
     std::fs::write(
         Path::new(&custom.path).join("gitgt-worktree.txt"),
         "worktree commit\n",
@@ -738,5 +749,5 @@ fn ds_web_native_worktree_lifecycle_and_guards() {
     );
     state.release_window("acceptance-main");
     assert!(state.open_roots().is_empty());
-    fixture.report(json!({"defaultUuidName":true,"customNameBranchPath":true,"mainAndLockedDeletionRejected":true,"removedFromBothWindows":true,"dirtyRemovalDefaultRejected":true,"explicitForceRemoval":true,"staleHeadDeletionRejected":true,"independentCommitDoesNotChangeMainHead":true,"allLinkedWorktreesRemoved":true,"grantsReleased":true}));
+    fixture.report(json!({"defaultUuidName":true,"customNameBranchPath":true,"mainAndLockedDeletionRejected":true,"removedFromBothWindows":true,"openWorktreeDeletionCancelsPendingReads":true,"dirtyRemovalDefaultRejected":true,"explicitForceRemoval":true,"staleHeadDeletionRejected":true,"independentCommitDoesNotChangeMainHead":true,"allLinkedWorktreesRemoved":true,"grantsReleased":true}));
 }
