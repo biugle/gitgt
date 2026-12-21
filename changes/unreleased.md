@@ -2,6 +2,8 @@
 
 ## Desktop
 
+- Release update-install preparation when its owner closes during status publishing or native preparation, without creating a late timer or starting the installer.
+
 - Retry unsaved settings with the latest edits, wait for repository tasks before quit or restart and ignore stale download progress.
 
 ## Git

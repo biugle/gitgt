@@ -1,6 +1,6 @@
 # Performance contract
 
-All production budgets live in `app.config.json`; the limits are 39 KiB for initial JS/CSS, 512 KiB for total runtime JS/CSS and five direct runtime dependencies. Isolated development packages may use up to twice the startup JS/CSS budget; this exception is selected only by the development build profile and does not affect production checks. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
+All production budgets live in `app.config.json`; the limits are 40 KiB for initial JS/CSS, 512 KiB for total runtime JS/CSS and five direct runtime dependencies. Isolated development packages may use up to twice the startup JS/CSS budget; this exception is selected only by the development build profile and does not affect production checks. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
 
 ## Startup and view lifetime
 

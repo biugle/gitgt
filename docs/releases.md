@@ -28,6 +28,13 @@ runner certificate store. Partially configured signing groups fail instead of si
 unsigned package. Unsigned OS packages can show platform warnings. No personal access token is required;
 the workflow uses GitHub's scoped `GITHUB_TOKEN`.
 
+## Current hardware acceptance
+
+As of 2026-12-21, the user reports passing real-device acceptance on Apple Silicon Mac (M-series),
+Intel Mac and Windows. This updates the current functional platform status in
+[verification](verification.md#current-platform-acceptance). Preserve historical records with their
+original scope. Signed two-version upgrade and notarization records require their own build details.
+
 ## Local packages and window acceptance
 
 `pnpm app:dev` and `pnpm app:build` await host configuration before launching Tauri. A source check or

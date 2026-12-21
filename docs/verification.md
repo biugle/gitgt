@@ -4,6 +4,32 @@ GitGT checks its own implementation. Prior results from source projects do not e
 acceptance. This record separates source gates, actual Git behavior, OS UI and package integrity
 from unrun installation and upgrade checks.
 
+## Current platform acceptance
+
+On 2026-12-21 the user confirmed hardware acceptance passed on Mac M-series (Apple Silicon),
+Intel Mac and Windows. These are user-executed functional acceptance results. Historical entries
+below retain the checks performed at their recorded revisions. They do not supersede this update.
+Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
+
+## Delivery review — 2026-12-21
+
+Rebased onto `b9a6971`, including its worktree-read cancellation acceptance case. Reviewed
+history layout/navigation, status/ref refresh concurrency, settings persistence and shutdown,
+update ownership/install barriers, bounded native reads and the release pipeline. Fixed owner
+closure while waiting for queued status publication or native install preparation. Two regressions
+exercise public install calls and assert no installer, confirmation or late 60-second timer remains.
+
+`pnpm check:ai` passed six synchronized skills and reported no Knip candidates. The sequential
+`pnpm verify` gate passed 650 frontend tests in 116 files, 50 script tests and 267 Rust tests.
+Desktop initial/total gzip measured 40,671/507,192 bytes within 40,960/524,288 limits.
+Website gzip measured 45,634/49,152 bytes. The existing Vite native-config migration warnings remain.
+All five isolated ds-web acceptance cases passed, including the incoming cross-window read
+cancellation case. Isolated OpenPGP signing also passed. The source repository snapshot was
+identical after the run. Disposable fixtures were removed.
+English and Chinese notes now cover the same worktree, graph, persistence and lifecycle changes.
+The configured version is 0.1.16 and its release tag already exists. This review keeps that version
+and tag intact. Publishing a subsequent release requires a new version under the release workflow.
+
 ## Complete source gate
 
 Run `rtk proxy pnpm verify`. It executes formatting, TypeScript, frontend/script tests, runtime

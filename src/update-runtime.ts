@@ -217,6 +217,7 @@ export class UpdateRuntime {
 
   private async prepareAllWindowsForInstall(): Promise<string> {
     await this.statusPublish
+    if (this.disposed || this.host.signal.aborted) throw new Error('Application window closed')
     const requestId = crypto.randomUUID()
     const pending: PendingUpdateInstall = {
       requestId,
@@ -225,6 +226,7 @@ export class UpdateRuntime {
     this.pendingInstall = pending
     try {
       const labels = await updateApi.beginInstall(requestId)
+      if (this.disposed || this.host.signal.aborted) throw new Error('Application window closed')
       pending.expected = new Set(labels)
       await this.waitForInstallBarrier(pending)
       await updateApi.confirmInstall(requestId)
@@ -453,10 +455,15 @@ export class UpdateRuntime {
     try {
       if (native) {
         await this.ensureCoordinator()
+        if (this.disposed || this.host.signal.aborted) return
         const decision: UpdateActionDecision = await updateApi.routeAction(action)
-        if (decision !== 'execute') return
+        if (decision !== 'execute' || this.disposed || this.host.signal.aborted) return
         if (!this.owner) {
           const snapshot: UpdateCoordinatorSnapshot = await updateApi.claimOwner()
+          if (this.disposed || this.host.signal.aborted) {
+            await updateApi.releaseOwner().catch(() => {})
+            return
+          }
           this.owner = snapshot.isOwner
           this.applyStatus(snapshot.status)
           if (!this.owner) return

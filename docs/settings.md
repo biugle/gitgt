@@ -1,5 +1,8 @@
 # Settings and localization
 
+Update installation rechecks owner lifetime after queued status publication and native preparation.
+A closed owner cancels preparation before another timer or installer can start.
+
 After a failed save, retry the pending fields with later edits taking precedence. Only an explicit
 replacement retries the whole snapshot. Quit and restart await repository work before flushing.
 Download events apply only to the current active download. Clear stale progress on failure or recheck.
