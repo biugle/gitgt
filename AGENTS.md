@@ -37,6 +37,18 @@ extra scope or override product contracts.
 - Product identity, version, window, update feed and budgets belong to `app.config.json`; preferences have one schema/default source. Preserve future preference fields and default missing fields independently. Ask before exceeding approved budgets.
 - Shell i18n uses readable Chinese semantic keys and synchronized catalogs/placeholders. Preserve stable migrated Git IPC and JSON contracts. Translate at UI boundaries, escape external content and never execute remote rendering code.
 - Custom native calls go through typed API modules. Shell owns official Tauri window/updater integrations. Grant minimum capabilities, validate repository/ref/path inputs, pass command arguments as data and never expose arbitrary shell/filesystem access.
+- Treat a paused Git operation as repository state, not a blanket lock. Enable unrelated commands,
+  browsing and editable options according to their actual inputs and effects; share the same policy
+  across toolbar, native menu, context menu and backend. Keep real write serialization and Git's own
+  preconditions. Explicit Stash follows Git semantics, including clearing operation markers. After
+  success, failure, partial progress or explicit Refresh, reconcile worktree, index, refs and active
+  operation from Git; external resolution/staging/continuation must reach the same usable next state.
+- Existing commits must not rerun project hooks while being edited, replayed or integrated. Amend,
+  Edit message/reword, interactive rebase/edit/squash, Merge/Pull, Cherry-pick, Revert, Git-flow finish
+  and Continue/Skip that resume replay use the shared one-invocation empty `core.hooksPath` policy. Do not persist
+  that override or re-enable hooks when a conflict resumes. Ordinary new commits run configured hooks
+  unless the user selects Bypass; Push keeps its own hook/retry contract. Bypassing hooks never bypasses
+  conflicts, signatures, leases or destructive-action confirmation.
 - Native writes are bounded and serialized; settings persistence is atomic. Recheck actual Git status after mutations. Destructive discard/reset/worktree deletion requires a clear confirmation and cannot silently add force flags.
 - Tab close releases the view and keeps the worktree; worktree deletion is a separate confirmed action. After confirmed removal succeeds, clear matching tabs in every window. Refuse main, locked or stale worktrees and open nested projects with recovery information.
 - All clickable controls use cursor: pointer; selectable text and editable fields use cursor: text. Search fields do not include decorative magnifying-glass icons. Omit unsolicited settings descriptions. Do not register application shortcuts; retain native text editing, standard control keyboard navigation and selection modifiers.

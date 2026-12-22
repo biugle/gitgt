@@ -179,7 +179,7 @@ pub fn git_conflict_preview(
     let job = git_graph::read_job(&state, &window, &root, &request_id)?;
     let target = crate::state::resolve_in_root(&root_path, &rel)?;
     crate::state::assert_inside(&root_path, &target)?;
-    if !git::read_status(&root_path)?
+    if !git::read_status_cancel(&root_path, Some(&job.job.cancel))?
         .conflicts
         .iter()
         .any(|file| file.path == rel)

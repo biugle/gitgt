@@ -1,20 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  api,
-  errorCode,
-  type GitConflictPreview as Preview,
-  type GitConflictSelection,
-} from '../lib/ipc'
-import { reportGitError } from '../lib/gitErrors'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { GitConflictPreview as Preview, GitConflictSelection } from '../lib/ipc'
 import { copyText } from '../lib/clipboard'
 import { useT } from '../i18n'
 import { ContextMenu } from './ContextMenu'
 import { conflictContext, conflictDiff } from '../lib/conflictDiff'
 import { settingsButton } from './SettingsControls'
 export default function GitConflictPreview({
-  root,
-  rel,
-  epoch,
+  data,
+  refreshing,
   patch,
   initialScrollTop = 0,
   onScrollPosition,
@@ -25,9 +18,8 @@ export default function GitConflictPreview({
   incomingLabel,
   onResolve,
 }: {
-  root: string
-  rel: string
-  epoch: number
+  data: Preview | null
+  refreshing: boolean
   initialScrollTop?: number
   onScrollPosition?: (top: number) => void
   patch: string
@@ -40,9 +32,7 @@ export default function GitConflictPreview({
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number; text: string } | null>(null)
   const t = useT(),
-    [data, setData] = useState<Preview | null>(null),
-    [running, setRunning] = useState(false),
-    [refreshing, setRefreshing] = useState(true)
+    [running, setRunning] = useState(false)
   const rootNode = useRef<HTMLDivElement>(null),
     scrollPosition = useRef(initialScrollTop),
     pendingScroll = useRef<{
@@ -87,27 +77,6 @@ export default function GitConflictPreview({
     return pieces.length ? pieces.join('') : (fragment.textContent ?? '')
   }
   const diff = useMemo(() => conflictDiff(patch), [patch])
-  useEffect(() => {
-    let alive = true
-    const id = `conflict-preview:${crypto.randomUUID()}`
-    setRefreshing(true)
-    setMenu(null)
-    void api
-      .gitConflictPreview(root, rel, id)
-      .then((value) => {
-        if (alive) setData(value)
-      })
-      .catch((error) => {
-        if (alive && errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
-      })
-      .finally(() => {
-        if (alive) setRefreshing(false)
-      })
-    return () => {
-      alive = false
-      void api.gitCancelRead(id).catch(() => {})
-    }
-  }, [root, rel, epoch])
   const resolve = async (strategy: 'ours' | 'theirs' | 'both', id: string) => {
     if (!data || locked || running || refreshing) return
     const node = rootNode.current

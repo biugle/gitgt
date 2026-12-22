@@ -1,3 +1,4 @@
+import { gitActionEnabled } from './lib/gitActionAvailability'
 import { VirtualList } from './components/VirtualList'
 import { gitOperationLabel } from './lib/gitOperationLabel'
 import { FileIconSprite } from './components/FileIcon'
@@ -781,6 +782,7 @@ export function GitWorkspace({
     return () => window.removeEventListener('git:graph-jump', locate)
   }, [root])
   const [refreshing, setRefreshing] = useState(false)
+  const refreshQueued = useRef(false)
   const refreshRunning = useRef(false),
     mounted = useRef(true)
   useEffect(() => {
@@ -790,14 +792,20 @@ export function GitWorkspace({
     }
   }, [])
   const refreshNow = useCallback(async () => {
-    if (refreshRunning.current) return
+    if (refreshRunning.current) {
+      refreshQueued.current = true
+      return
+    }
     refreshRunning.current = true
     setRefreshing(true)
-    await Promise.allSettled([
-      useGit.getState().refresh(root, true),
-      useGit.getState().loadBranches(root, true),
-      new Promise((resolve) => setTimeout(resolve, 500)),
-    ])
+    do {
+      refreshQueued.current = false
+      await Promise.allSettled([
+        useGit.getState().refresh(root, true),
+        useGit.getState().loadBranches(root, true),
+        new Promise((resolve) => setTimeout(resolve, 500)),
+      ])
+    } while (refreshQueued.current && mounted.current)
     refreshRunning.current = false
     if (mounted.current) {
       // Porcelain can stay M/U after an external edit; an explicit refresh must reread its preview.
@@ -856,17 +864,16 @@ export function GitWorkspace({
           if (!current?.operation) setPullDialog(true)
           break
         case 'push':
-          if (!current?.operation) setRepositoryDialog('push')
+          setRepositoryDialog('push')
           break
         case 'fetch':
           setFetchDialog(true)
           break
         case 'branch':
-          if (current?.head && !current.operation) setRepositoryDialog('branches')
+          if (current?.head) setRepositoryDialog('branches')
           break
         case 'stash':
-          if (!current?.operation)
-            setWorkflow({ kind: 'stash', root, current: current?.branch ?? '' })
+          setWorkflow({ kind: 'stash', root, current: current?.branch ?? '' })
           break
         case 'clear-stash':
           setCleanup('stashes')
@@ -875,7 +882,7 @@ export function GitWorkspace({
           setCleanup('tags')
           break
         case 'sync-tags':
-          if (current?.isRepo && !current.operation) setTagSync(true)
+          if (current?.isRepo) setTagSync(true)
           break
         case 'clear-branches':
           setCleanup('branches')
@@ -885,7 +892,7 @@ export function GitWorkspace({
           break
         case 'apply-stash':
         case 'pop':
-          if (!current?.operation) void applyPreviousStash(root)
+          void applyPreviousStash(root)
           break
         case 'reset-all':
         case 'reset':
@@ -975,15 +982,9 @@ export function GitWorkspace({
           break
         case 'mark-resolved':
           if (current?.conflicts.length)
-            void branchMutation(
+            void git.markResolved(
               root,
-              'resolve-conflict',
-              () =>
-                api.gitMarkResolved(
-                  root,
-                  current.conflicts.map((file) => file.path),
-                ),
-              true,
+              current.conflicts.map((file) => file.path),
             )
           break
         case 'remote':
@@ -1116,66 +1117,55 @@ export function GitWorkspace({
           branch: target,
         }),
     })
-  const toolbar: { action: string; icon: IconName; label: string; disabled?: boolean }[] = [
+  const toolbar: { action: string; icon: IconName; label: string }[] = [
     { action: 'commit', icon: 'plus', label: t('git.graph.commitLabel') },
     {
       action: 'pull',
       icon: 'git-pull',
       label: t('git.graph.pullLabel'),
-      disabled: Boolean(busy || status?.operation),
     },
     {
       action: 'push',
       icon: 'git-push',
       label: t('git.graph.pushLabel'),
-      disabled: Boolean(busy || status?.operation),
     },
     {
       action: 'fetch',
       icon: 'git-fetch',
       label: t('git.graph.fetchLabel'),
-      disabled: Boolean(busy),
     },
     {
       action: 'branch',
       icon: 'git',
       label: t('git.graph.branchLabel'),
-      disabled: Boolean(busy || status?.operation || !status?.head),
     },
     {
       action: 'stash',
       icon: 'git-stash',
       label: t('git.graph.stashLabel'),
-      disabled: Boolean(busy || status?.operation) || !changed,
     },
     {
       action: 'reset',
       icon: 'rotate-ccw',
       label: t('git.graph.resetLabel'),
-      disabled: Boolean(busy || !status?.head),
     },
     {
       action: 'refresh',
       icon: 'refresh',
       label: t('git.graph.refreshLabel'),
-      disabled: Boolean(busy),
     },
     {
       action: 'tag',
       icon: 'git-tag',
       label: t('git.graph.tagLabel'),
-      disabled: Boolean(busy || !status?.head),
     },
     {
       action: 'worktree',
       icon: 'structure',
       label: t('git.worktree'),
-      disabled: Boolean(busy || !status?.head),
     },
   ]
   useEffect(() => {
-    const ready = Boolean(status?.isRepo && !busy),
-      operation = Boolean(status?.operation)
     const labels = Object.fromEntries([
       ['commit', t('git.graph.commitLabel')],
       ['pull', t('git.graph.pullLabel')],
@@ -1244,37 +1234,7 @@ export function GitWorkspace({
         'command-history',
       ].map((id) => [
         `${id === 'worktree' ? 'shell' : 'git'}:${id}`,
-        id === 'command-history'
-          ? Boolean(status?.isRepo)
-          : id === 'continue'
-            ? ready && operation && !status?.conflicts.length
-            : id === 'skip'
-              ? ready && Boolean(status?.operation?.canSkip)
-              : id === 'abort'
-                ? ready && operation
-                : [
-                      'conflicts',
-                      'resolve-ours',
-                      'resolve-theirs',
-                      'resolve-both',
-                      'mark-resolved',
-                    ].includes(id)
-                  ? ready && Boolean(status?.conflicts.length)
-                  : id === 'stash'
-                    ? ready && !operation && changed
-                    : [
-                          'commit',
-                          'reset',
-                          'reset-all',
-                          'refresh',
-                          'repair',
-                          'git-settings',
-                          'fetch',
-                          'flow',
-                          'lfs',
-                        ].includes(id)
-                      ? ready
-                      : ready && !operation,
+        gitActionEnabled(id, status, busy, changed),
       ]),
     )
     window.dispatchEvent(new CustomEvent('gitgt:menu-state', { detail: { root, labels, enabled } }))
@@ -1375,7 +1335,7 @@ export function GitWorkspace({
               title={item.label}
               aria-label={item.label}
               aria-pressed={item.action === 'commit' ? page === 'files' : undefined}
-              disabled={item.disabled}
+              disabled={!gitActionEnabled(item.action, status, busy, changed)}
               onClick={(event) => {
                 if (item.action === 'reset') {
                   const rect = event.currentTarget.getBoundingClientRect()
@@ -1866,7 +1826,7 @@ export function GitWorkspace({
                     ? [
                         {
                           label: t('git.stash.previous'),
-                          disabled: Boolean(busy || status?.operation),
+                          disabled: Boolean(busy),
                           onClick: () => void applyPreviousStash(root),
                         },
                       ]
@@ -1890,7 +1850,7 @@ export function GitWorkspace({
             ...(['apply', 'delete'] as const).map((action) => ({
               label: t(action === 'apply' ? 'git.stash.apply' : 'git.stash.delete'),
               danger: action === 'delete',
-              disabled: Boolean(busy || status?.operation),
+              disabled: Boolean(busy),
               onClick: () => {
                 void performStashAction(root, stashMenu.entry, action).then((ok) => {
                   if (ok) setStashRevision((value) => value + 1)

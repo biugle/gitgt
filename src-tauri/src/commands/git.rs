@@ -745,9 +745,10 @@ fn read_pending_message(gitdir: &Path, kind: &str) -> String {
         "rebase" => vec![
             gitdir.join("rebase-merge/message"),
             gitdir.join("MERGE_MSG"),
-            gitdir.join("rebase-apply/msg"),
             gitdir.join("rebase-apply/final-commit"),
+            gitdir.join("rebase-apply/msg"),
         ],
+        "am" => vec![gitdir.join("rebase-apply/final-commit")],
         // In sequencer mode (cherry-pick / revert queue) the message may land here too
         _ => vec![
             gitdir.join("MERGE_MSG"),
@@ -777,12 +778,12 @@ fn read_pending_message(gitdir: &Path, kind: &str) -> String {
 }
 
 /// Before `--continue`, write the message the user edited back into git's own message file.
-/// A failure here does not affect the operation (git still continues with the original message).
-fn write_pending_message(gitdir: &Path, kind: &str, message: &str) {
+/// Refuse to continue if the edited message cannot be persisted.
+fn write_pending_message(gitdir: &Path, kind: &str, message: &str) -> AppResult<()> {
     let path = if kind == "rebase" && gitdir.join("rebase-merge").is_dir() {
         gitdir.join("rebase-merge/message")
-    } else if kind == "rebase" && gitdir.join("rebase-apply").is_dir() {
-        gitdir.join("rebase-apply/msg")
+    } else if matches!(kind, "rebase" | "am") && gitdir.join("rebase-apply").is_dir() {
+        gitdir.join("rebase-apply/final-commit")
     } else {
         gitdir.join("MERGE_MSG")
     };
@@ -790,7 +791,8 @@ fn write_pending_message(gitdir: &Path, kind: &str, message: &str) {
     if !text.ends_with('\n') {
         text.push('\n');
     }
-    let _ = std::fs::write(path, text);
+    crate::paths::write_atomic(&path, text.as_bytes())?;
+    Ok(())
 }
 
 /// Convert a repo-relative path to a workspace-relative one; when the workspace is only a
@@ -858,7 +860,10 @@ pub fn git_status(
 pub(super) fn read_status(root_path: &Path) -> AppResult<GitStatus> {
     read_status_cancel(root_path, None)
 }
-fn read_status_cancel(root_path: &Path, cancel: Option<&AtomicBool>) -> AppResult<GitStatus> {
+pub(super) fn read_status_cancel(
+    root_path: &Path,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<GitStatus> {
     if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
         return Err(AppError::c("git.readCancelled"));
     }
@@ -2260,18 +2265,7 @@ pub(super) fn commit_with_options(
             .env("GIT_AUTHOR_NAME", &identity.name)
             .env("GIT_AUTHOR_EMAIL", &identity.email);
     }
-    if options.sign {
-        let config = super::git_signing::read(Some(&root_str), None)?;
-        if !config.ready {
-            return Err(AppError::c("git.signingNotConfigured"));
-        }
-        if config.format == "openpgp" && config.program.is_empty() {
-            command.args([
-                "-c",
-                &format!("gpg.program={}", super::git_signing::gpg_program("")),
-            ]);
-        }
-    }
+    super::git_signing::configure_command(&mut command, &root_str, options.sign)?;
     let mut args = Vec::new();
     if let Some(hook_bypass) = &hook_bypass {
         hook_bypass.prepend_to(&mut args);
@@ -2442,7 +2436,6 @@ pub fn git_stash(
     if message.is_none() && identity.is_none() && !keep_index.unwrap_or(false) {
         return stash_push(&root_path);
     }
-    ensure_no_operation(&root_path.to_string_lossy())?;
     let mut args: Vec<String> = Vec::new();
     if let Some(identity) = identity {
         super::git_ui::validate_identity(&identity)?;
@@ -2475,7 +2468,6 @@ pub fn git_stash(
 /// silently hides newly created files is more surprising than git's own default.
 pub(super) fn stash_push(root: &Path) -> AppResult<String> {
     let root_str = root.to_string_lossy().to_string();
-    ensure_no_operation(&root_str)?;
     let (ok, text) = mutation_text(&root_str, &["stash", "push"])?;
     if !ok {
         return Err(AppError::new(text.trim().to_string()));
@@ -2492,7 +2484,6 @@ pub fn git_stash_pop(
     let _write = crate::state::begin_git_write()?;
     let _guard = STASH_LOCK.lock();
     let root_path = state.authorize(&root)?;
-    ensure_no_operation(&root_path.to_string_lossy())?;
     if let Some(sha) = sha {
         return stash_pop_selected(&root_path, &sha);
     }
@@ -2500,7 +2491,6 @@ pub fn git_stash_pop(
 }
 
 pub(super) fn stash_pop_selected(root: &Path, sha: &str) -> AppResult<String> {
-    ensure_no_operation(&root.to_string_lossy())?;
     if !matches!(sha.len(), 40 | 64) || !sha.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(AppError::c("git.stashMissing"));
     }
@@ -2589,7 +2579,6 @@ pub fn git_stash_action(
 }
 pub(super) fn stash_action(root: &str, sha: &str, action: &str) -> AppResult<String> {
     require_work_repo(&root)?;
-    ensure_no_operation(&root)?;
     let selector = stash_selector(&root, &sha)?;
     let args = match action {
         "apply" => vec!["stash", "apply", &sha],
@@ -2773,7 +2762,6 @@ pub fn git_push(
 }
 fn push_current(root: &Path, retry_snapshot: Option<&str>) -> AppResult<String> {
     let root_str = root.to_string_lossy().to_string();
-    ensure_no_operation(&root_str)?;
     let (_, local) =
         run_text_with_timeout(&root_str, &["symbolic-ref", "--quiet", "--short", "HEAD"])?;
     let local = local.trim();
@@ -2841,7 +2829,6 @@ pub(super) fn run_push(
     };
     let key = snapshot().ok();
     if let Some(expected) = retry {
-        ensure_no_operation(root)?;
         if key.as_deref() != Some(expected) {
             return Err(AppError::c("git.graphChanged"));
         }
@@ -3728,11 +3715,20 @@ impl OneShotHooksBypass {
     }
 }
 
+#[derive(Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContinueOptions {
+    pub sign: Option<bool>,
+    #[serde(default)]
+    pub sign_off: bool,
+}
+
 fn continue_git_operation(
     root_path: &Path,
     message: Option<&str>,
     identity: Option<super::git_ui::GitIdentity>,
     hook_policy: HookPolicy,
+    options: Option<&ContinueOptions>,
 ) -> AppResult<String> {
     let root_str = root_path.to_string_lossy().to_string();
     let paths = repo_paths(&root_str)?.ok_or_else(|| AppError::c("git.notRepo"))?;
@@ -3743,8 +3739,52 @@ fn continue_git_operation(
         None
     };
 
-    if let Some(text) = message.filter(|text| !text.trim().is_empty()) {
-        write_pending_message(&paths.gitdir, &op.kind, text.trim());
+    if let Some(identity) = &identity {
+        super::git_ui::validate_identity(identity)?;
+    }
+    let mut command = git_cmd(&root_str);
+    if let Some(sign) = options.and_then(|options| options.sign) {
+        super::git_signing::configure_command(&mut command, &root_str, sign)?;
+        command.args([
+            "-c",
+            if sign {
+                "commit.gpgsign=true"
+            } else {
+                "commit.gpgsign=false"
+            },
+        ]);
+        // Rebase reloads signing from its own saved options rather than commit.gpgsign.
+        // Update only this active operation's option; repository/global config is untouched.
+        if op.kind == "rebase" {
+            let directory = if paths.gitdir.join("rebase-merge").is_dir() {
+                "rebase-merge"
+            } else {
+                "rebase-apply"
+            };
+            let option = paths.gitdir.join(directory).join("gpg_sign_opt");
+            if sign {
+                crate::paths::write_atomic(&option, b"-S\n")?;
+            } else if option.exists() {
+                std::fs::remove_file(option)?;
+            }
+        }
+    }
+    let mut pending = message
+        .filter(|text| !text.trim().is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| read_pending_message(&paths.gitdir, &op.kind));
+    if options.is_some_and(|options| options.sign_off) {
+        let signer = match &identity {
+            Some(identity) => identity.clone(),
+            None => super::git_ui::read_identity(&root_str)?.effective,
+        };
+        let trailer = format!("Signed-off-by: {} <{}>", signer.name, signer.email);
+        if !pending.lines().any(|line| line == trailer) {
+            pending = format!("{}\n\n{trailer}\n", pending.trim_end());
+        }
+    }
+    if !pending.trim().is_empty() {
+        write_pending_message(&paths.gitdir, &op.kind, &pending)?;
     }
 
     let args: Vec<&str> = match op.kind.as_str() {
@@ -3776,7 +3816,11 @@ fn continue_git_operation(
         hook_bypass.prepend_to(&mut owned);
     }
     owned.extend(args.into_iter().map(str::to_owned));
-    let mut command = git_cmd(&root_str);
+    if op.kind == "am" {
+        if let Some(sign) = options.and_then(|options| options.sign) {
+            owned.push(if sign { "--gpg-sign" } else { "--no-gpg-sign" }.into());
+        }
+    }
     if op.kind == "rebase" {
         super::git_graph_actions::configure_rebase_editor(&mut command, &paths.gitdir)?;
     }
@@ -3799,6 +3843,7 @@ pub fn git_continue(
     message: Option<String>,
     identity: Option<super::git_ui::GitIdentity>,
     skip_hooks: Option<bool>,
+    options: Option<ContinueOptions>,
 ) -> AppResult<super::git_history::CommitResult> {
     let _write = crate::state::begin_git_write()?;
     let root_path = state.authorize(&root)?;
@@ -3811,6 +3856,7 @@ pub fn git_continue(
         } else {
             HookPolicy::Preserve
         },
+        options.as_ref(),
     )?;
     Ok(super::git_history::committed(
         &app,
@@ -3840,17 +3886,24 @@ pub fn git_abort(state: State<'_, AppState>, root: String) -> AppResult<String> 
 pub fn git_skip(state: State<'_, AppState>, root: String) -> AppResult<String> {
     let _write = crate::state::begin_git_write()?;
     let root_path = state.authorize(&root)?;
+    skip_git_operation(&root_path)
+}
+
+fn skip_git_operation(root_path: &Path) -> AppResult<String> {
     let root_str = root_path.to_string_lossy().to_string();
     let paths = repo_paths(&root_str)?.ok_or_else(|| AppError::c("git.notRepo"))?;
     let op = detect_operation(&paths.gitdir).ok_or_else(|| AppError::c("git.noOperation"))?;
     if !op.can_skip {
         return Err(AppError::c("git.mergeCannotSkip"));
     }
-    let args = vec![op.kind.as_str(), "--skip"];
-    let (ok, text) = run_with_timeout(&root_str, &args, Duration::from_secs(120))?;
-    if !ok {
-        return Err(AppError::new(text.trim().to_string()));
-    }
+    let args = [op.kind.as_str(), "--skip"];
+    // Skipping can immediately replay more existing commits, just like --continue.
+    let text = run_with_timeout_and_hook_detection(
+        &root_str,
+        &args,
+        Duration::from_secs(120),
+        HookPolicy::BypassOnce,
+    )?;
     super::git_graph_actions::cleanup_rebase_plan(&paths.gitdir);
     Ok(text.trim().to_string())
 }
@@ -4747,7 +4800,7 @@ mod tests {
         );
 
         let hook_error =
-            continue_git_operation(&repo.root, None, None, HookPolicy::Preserve).unwrap_err();
+            continue_git_operation(&repo.root, None, None, HookPolicy::Preserve, None).unwrap_err();
         assert_eq!(
             hook_error.params.get("failedHook").map(String::as_str),
             Some("true")
@@ -4763,6 +4816,7 @@ mod tests {
             Some("Edited merge message"),
             None,
             HookPolicy::BypassOnce,
+            None,
         )
         .unwrap();
         assert!(read_status(&repo.root).unwrap().operation.is_none());
@@ -4868,6 +4922,7 @@ mod tests {
             Some(&status.pending_message),
             None,
             HookPolicy::BypassOnce,
+            None,
         )
         .unwrap();
         assert!(read_status(&repo.root).unwrap().operation.is_none());
@@ -5026,28 +5081,309 @@ mod tests {
     }
 
     #[test]
-    fn stash_is_blocked_during_a_conflicted_merge_and_available_after_abort() {
+    fn stash_uses_native_operation_semantics_and_independent_drop_remains_available() {
+        for kind in ["merge", "cherry-pick", "revert", "rebase", "am"] {
+            let repo = conflicted_operation(kind);
+            let before = repo.read("shared.txt");
+            if kind != "am" {
+                assert!(stash_push(&repo.root).is_err());
+                assert_eq!(repo.read("shared.txt"), before);
+                assert_eq!(read_status(&repo.root).unwrap().conflicts.len(), 1);
+            }
+            repo.write("shared.txt", "resolved\n");
+            repo.git(&["add", "shared.txt"]);
+            stash_push(&repo.root).unwrap();
+            assert_eq!(stash_count(&repo.root).unwrap(), 1);
+            let status = read_status(&repo.root).unwrap();
+            assert!(status.conflicts.is_empty());
+            if matches!(kind, "rebase" | "am") {
+                assert_eq!(status.operation.unwrap().kind, kind);
+            } else {
+                assert!(status.operation.is_none());
+            }
+            let sha = repo.git(&["rev-parse", "refs/stash"]);
+            super::stash_action(repo.path(), sha.trim(), "delete").unwrap();
+            assert_eq!(stash_count(&repo.root).unwrap(), 0);
+        }
+    }
+
+    fn conflicted_operation(kind: &str) -> TestRepo {
         let repo = TestRepo::new();
+        repo.git(&["branch", "-m", "main"]);
         repo.write("shared.txt", "base\n");
-        repo.commit();
-        let initial_branch = repo.git(&["branch", "--show-current"]);
+        repo.commit_with("base");
         repo.git(&["switch", "-c", "incoming"]);
         repo.write("shared.txt", "incoming\n");
-        repo.commit();
-        repo.git(&["switch", initial_branch.trim()]);
+        repo.commit_with("incoming");
+        let incoming = repo.git(&["rev-parse", "HEAD"]);
+        let patch = if kind == "am" {
+            Some(repo.git(&["format-patch", "-1", "--stdout"]))
+        } else {
+            None
+        };
+        repo.git(&["switch", "main"]);
         repo.write("shared.txt", "current\n");
-        repo.commit();
-        let (ok, _) = run_text(repo.path(), &["merge", "incoming"]).unwrap();
-        assert!(!ok);
+        repo.commit_with("current");
+        let args = match kind {
+            "merge" => vec!["merge", "incoming"],
+            "cherry-pick" => vec!["cherry-pick", incoming.trim()],
+            "revert" => vec!["revert", incoming.trim()],
+            "rebase" => vec!["rebase", "incoming"],
+            "rebase-apply" => vec!["rebase", "--apply", "incoming"],
+            "am" => {
+                repo.write(".git/patch", patch.as_deref().unwrap());
+                vec!["am", ".git/patch"]
+            }
+            _ => unreachable!(),
+        };
+        assert!(!run_text(repo.path(), &args).unwrap().0);
         assert_eq!(
-            stash_push(&repo.root).unwrap_err().code,
-            "git.mergeInProgress"
+            read_status(&repo.root).unwrap().operation.unwrap().kind,
+            if kind == "rebase-apply" {
+                "rebase"
+            } else {
+                kind
+            }
         );
+        repo
+    }
 
-        repo.git(&["merge", "--abort"]);
-        repo.write("shared.txt", "ordinary work\n");
-        stash_push(&repo.root).unwrap();
-        assert_eq!(stash_count(&repo.root).unwrap(), 1);
+    #[test]
+    fn continue_options_apply_signoff_identity_message_and_explicit_unsigned_across_operations() {
+        for kind in [
+            "merge",
+            "cherry-pick",
+            "rebase",
+            "rebase-apply",
+            "revert",
+            "am",
+        ] {
+            for sign_off in [false, true] {
+                let repo = conflicted_operation(kind);
+                repo.write("shared.txt", "resolved\n");
+                repo.git(&["add", "shared.txt"]);
+                repo.git(&["config", "commit.gpgsign", "true"]);
+                repo.git(&["config", "gpg.program", "gitgt-missing-signing-program"]);
+                if kind.starts_with("rebase") {
+                    let directory = if kind == "rebase" {
+                        "rebase-merge"
+                    } else {
+                        "rebase-apply"
+                    };
+                    repo.write(&format!(".git/{directory}/gpg_sign_opt"), "-S\n");
+                }
+                let identity = super::super::git_ui::GitIdentity {
+                    name: "Temporary".into(),
+                    email: "temporary@example.invalid".into(),
+                };
+                continue_git_operation(
+                    &repo.root,
+                    Some("Edited operation message"),
+                    Some(identity),
+                    HookPolicy::BypassOnce,
+                    Some(&super::ContinueOptions {
+                        sign: Some(false),
+                        sign_off,
+                    }),
+                )
+                .unwrap();
+                let status = read_status(&repo.root).unwrap();
+                assert!(status.operation.is_none(), "{kind}");
+                assert!(status.conflicts.is_empty());
+                let message = repo.git(&["log", "-1", "--format=%B"]);
+                assert!(
+                    message.starts_with("Edited operation message"),
+                    "{kind}: {message}"
+                );
+                assert_eq!(
+                    message.contains("Signed-off-by: Temporary <temporary@example.invalid>"),
+                    sign_off,
+                    "{kind}: {message}"
+                );
+                assert_eq!(
+                    repo.git(&["log", "-1", "--format=%cn <%ce>"]).trim(),
+                    "Temporary <temporary@example.invalid>"
+                );
+                assert_eq!(repo.git(&["config", "commit.gpgsign"]).trim(), "true");
+            }
+        }
+    }
+
+    #[test]
+    fn selected_signing_failure_keeps_every_operation_recoverable_without_unsigned_fallback() {
+        for kind in [
+            "merge",
+            "cherry-pick",
+            "rebase",
+            "rebase-apply",
+            "revert",
+            "am",
+        ] {
+            let repo = conflicted_operation(kind);
+            repo.write("shared.txt", "resolved\n");
+            repo.git(&["add", "shared.txt"]);
+            repo.git(&["config", "gpg.format", "openpgp"]);
+            repo.git(&["config", "user.signingkey", "missing-key"]);
+            repo.git(&["config", "gpg.program", "gitgt-missing-signing-program"]);
+            let head = repo.git(&["rev-parse", "HEAD"]);
+            assert!(
+                continue_git_operation(
+                    &repo.root,
+                    Some("Signed operation"),
+                    None,
+                    HookPolicy::BypassOnce,
+                    Some(&super::ContinueOptions {
+                        sign: Some(true),
+                        sign_off: false
+                    })
+                )
+                .is_err(),
+                "{kind}"
+            );
+            assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+            assert_eq!(
+                read_status(&repo.root).unwrap().operation.unwrap().kind,
+                if kind == "rebase-apply" {
+                    "rebase"
+                } else {
+                    kind
+                }
+            );
+            assert_eq!(repo.read("shared.txt"), "resolved\n");
+        }
+    }
+
+    #[test]
+    fn selected_ssh_signature_is_verifiable_for_each_continuation_backend() {
+        for kind in [
+            "merge",
+            "cherry-pick",
+            "rebase",
+            "rebase-apply",
+            "revert",
+            "am",
+        ] {
+            let repo = conflicted_operation(kind);
+            repo.write("shared.txt", "resolved\n");
+            repo.git(&["add", "shared.txt"]);
+            let key = repo.root.join(".git/signing-key");
+            assert!(crate::proc::command("ssh-keygen")
+                .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+                .arg(&key)
+                .output()
+                .unwrap()
+                .status
+                .success());
+            repo.git(&["config", "gpg.format", "ssh"]);
+            repo.git(&["config", "user.signingkey", key.to_str().unwrap()]);
+            let public = std::fs::read_to_string(key.with_extension("pub")).unwrap();
+            let allowed = repo.root.join(".git/allowed-signers");
+            std::fs::write(&allowed, format!("tests@example.invalid {public}")).unwrap();
+            let before = repo.git(&["config", "--local", "--list"]);
+            continue_git_operation(
+                &repo.root,
+                Some("Signed operation"),
+                None,
+                HookPolicy::BypassOnce,
+                Some(&super::ContinueOptions {
+                    sign: Some(true),
+                    sign_off: true,
+                }),
+            )
+            .unwrap();
+            repo.git(&[
+                "-c",
+                &format!("gpg.ssh.allowedSignersFile={}", allowed.display()),
+                "verify-commit",
+                "HEAD",
+            ]);
+            assert!(read_status(&repo.root).unwrap().operation.is_none());
+            assert_eq!(repo.git(&["config", "--local", "--list"]), before);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skip_replays_remaining_commits_without_rerunning_hooks_or_changing_configuration() {
+        use std::os::unix::fs::PermissionsExt;
+        for kind in ["cherry-pick", "rebase", "am"] {
+            let repo = TestRepo::new();
+            repo.git(&["branch", "-m", "main"]);
+            repo.write("file", "base\n");
+            repo.commit_with("base");
+            let base = repo.git(&["rev-parse", "HEAD"]);
+            repo.git(&["switch", "-c", "incoming"]);
+            repo.write("file", "incoming\n");
+            repo.commit_with("first replay");
+            repo.write("next.txt", "remaining commit\n");
+            repo.commit_with("second replay");
+            let range = format!("{}..incoming", base.trim());
+            let patch = repo.git(&["format-patch", "--stdout", &range]);
+            repo.git(&["switch", "main"]);
+            repo.write("file", "current\n");
+            repo.commit_with("main");
+            repo.write(".git/patch", &patch);
+            let args = match kind {
+                "cherry-pick" => vec!["cherry-pick", &range],
+                "rebase" => vec!["rebase", "incoming"],
+                _ => vec!["am", ".git/patch"],
+            };
+            assert!(!run_text(repo.path(), &args).unwrap().0);
+            std::fs::create_dir_all(repo.root.join(".git/no-hooks")).unwrap();
+            for hook in [
+                "pre-commit",
+                "prepare-commit-msg",
+                "pre-applypatch",
+                "post-applypatch",
+                "post-rewrite",
+            ] {
+                let path = repo.root.join(".git/no-hooks").join(hook);
+                std::fs::write(
+                    &path,
+                    "#!/bin/sh\nprintf x >> .git/no-hooks/invoked\nexit 1\n",
+                )
+                .unwrap();
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
+            }
+            let before = repo.git(&["config", "--local", "--list"]);
+            super::skip_git_operation(&repo.root).unwrap();
+            assert!(
+                read_status(&repo.root).unwrap().operation.is_none(),
+                "{kind}"
+            );
+            assert_eq!(repo.read("next.txt"), "remaining commit\n");
+            assert!(!repo.root.join(".git/no-hooks/invoked").exists(), "{kind}");
+            assert_eq!(repo.git(&["config", "--local", "--list"]), before);
+        }
+    }
+
+    #[test]
+    fn independent_push_does_not_change_conflict_content_index_or_operation() {
+        for kind in ["merge", "cherry-pick", "rebase", "revert"] {
+            let repo = conflicted_operation(kind);
+            let remote = TestRepo::new();
+            remote.git(&["config", "receive.denyCurrentBranch", "ignore"]);
+            repo.git(&["remote", "add", "origin", remote.path()]);
+            repo.git(&["push", "-u", "origin", "main"]);
+            let before = repo.read("shared.txt");
+            if kind == "rebase" {
+                assert_eq!(
+                    push_current(&repo.root, None).unwrap_err().code,
+                    "git.noUpstream"
+                );
+            } else {
+                push_current(&repo.root, None).unwrap();
+                super::super::git_ui::force_push(repo.path(), None).unwrap();
+            }
+            let status = read_status(&repo.root).unwrap();
+            assert_eq!(status.operation.unwrap().kind, kind);
+            assert_eq!(status.conflicts.len(), 1);
+            assert_eq!(repo.read("shared.txt"), before);
+            assert_eq!(
+                repo.git(&["rev-parse", "refs/heads/main"]).trim(),
+                remote.git(&["rev-parse", "refs/heads/main"]).trim()
+            );
+        }
     }
 
     #[test]

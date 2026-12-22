@@ -1,3 +1,4 @@
+import { useGitConflictPreview } from '../lib/useGitConflictPreview'
 import { useRepositoryView } from '../lib/repositoryView'
 import { DEFAULT_REPOSITORY_VIEW } from '../../../shared/repository-views'
 import { gitFileMenu } from '../lib/gitFileMenu'
@@ -294,6 +295,12 @@ export function GitFilesPage({ root }: { root: string }) {
     () => new Set(status?.conflicts.map((file) => file.path) ?? []),
     [status?.conflicts],
   )
+  const selectedConflict = status?.conflicts.find((file) => file.path === chosen?.file.path)
+  const conflictPreview = useGitConflictPreview(root, selectedConflict, epoch)
+  const readyConflicts = useMemo(
+    () => new Set(conflictPreview.ready && selectedConflict ? [selectedConflict.path] : []),
+    [conflictPreview.ready, selectedConflict],
+  )
   const staged = useMemo(
     () =>
       [
@@ -386,7 +393,10 @@ export function GitFilesPage({ root }: { root: string }) {
       const own = chosen.staged ? allStaged : allChanges,
         other = chosen.staged ? allChanges : allStaged
       const matching = own.find((file) => file.path === chosen.file.path)
-      if (matching) return
+      if (matching) {
+        if (matching !== chosen.file) setChosen({ file: matching, staged: chosen.staged })
+        return
+      }
       const moved = other.find((file) => file.path === chosen.file.path)
       if (moved) {
         setChosen({ file: moved, staged: !chosen.staged })
@@ -587,18 +597,14 @@ export function GitFilesPage({ root }: { root: string }) {
                 label: t('标记为已解决'),
                 disabled: locked,
                 onClick: () =>
-                  void branchMutation(
-                    root,
-                    'resolve-conflict',
-                    () =>
-                      api.gitMarkResolved(
-                        root,
-                        selection.staged === menu.staged && selection.paths.includes(menu.file.path)
-                          ? selection.paths.filter((path) => conflictPaths.has(path))
-                          : [menu.file.path],
-                      ),
-                    true,
-                  ),
+                  void useGit
+                    .getState()
+                    .markResolved(
+                      root,
+                      selection.staged === menu.staged && selection.paths.includes(menu.file.path)
+                        ? selection.paths.filter((path) => conflictPaths.has(path))
+                        : [menu.file.path],
+                    ),
               },
               {
                 label: t('git.regenerateMarkers'),
@@ -690,7 +696,7 @@ export function GitFilesPage({ root }: { root: string }) {
       : t(amend ? 'git.amendCommit' : 'git.commit'),
     submitLabel =
       forcePush && shouldPushAfterCommit && !operation ? t('git.forceCommit') : baseLabel,
-    showPushMarker = shouldPushAfterCommit && !operation,
+    showPushMarker = shouldPushAfterCommit,
     emptyMessage = !message.trim()
   const firstPushReady =
     !shouldPushAfterCommit ||
@@ -701,7 +707,7 @@ export function GitFilesPage({ root }: { root: string }) {
     !locked &&
     !pendingIndex &&
     !status.conflicts.length &&
-    (operation || !sign || signing?.ready) &&
+    (!sign || signing?.ready) &&
     (operation ? !emptyMessage : true) &&
     (operation || amend || status.staged.length) &&
     (operation || firstPushReady),
@@ -732,7 +738,18 @@ export function GitFilesPage({ root }: { root: string }) {
       reportGitError({ code: 'git.graphChanged' }, root, t('git.push'))
       return
     }
-    const remote = snapshot.remotes.find((item) => item.name === remoteName)
+    const remote = snapshot.remotes.find(
+      (item) =>
+        item.name ===
+        (remoteName ||
+          snapshot.defaultPushRemote ||
+          snapshot.remotes.find((item) => item.name === 'origin')?.name ||
+          (snapshot.remotes.length === 1 ? snapshot.remotes[0].name : '')),
+    )
+    if (!remote && snapshot.remotes.length > 1) {
+      window.dispatchEvent(new CustomEvent('gitgt:git-action', { detail: 'push' }))
+      return
+    }
     const local = snapshot.refs.find((ref) => ref.kind === 'local' && ref.name === branch)
     if (!remote || !local) {
       reportGitError({ code: remote ? 'git.graphChanged' : 'git.noRemote' }, root, t('git.push'))
@@ -771,8 +788,7 @@ export function GitFilesPage({ root }: { root: string }) {
     )
       return
     if (
-      !operation &&
-      (amend || (forcePush && shouldPushAfterCommit)) &&
+      ((!operation && amend) || (forcePush && shouldPushAfterCommit)) &&
       !(await useUi.getState().confirm({
         title: forcePush && shouldPushAfterCommit ? t('git.forceCommit') : t('git.amendOption'),
         message:
@@ -783,6 +799,13 @@ export function GitFilesPage({ root }: { root: string }) {
       return
     const git = useGit.getState()
     const finish = async () => {
+      // A successful continue can stop at an edit or another step; only finish/push after Git ends it.
+      const refreshed = useGit.getState().statuses[root]
+      if (
+        operation &&
+        (!refreshed || refreshed.error || refreshed.operation || refreshed.conflicts.length)
+      )
+        return
       saveGitFilesNavigation(root, {
         ...navigation.current,
         message: '',
@@ -797,15 +820,27 @@ export function GitFilesPage({ root }: { root: string }) {
       setSignOff(false)
       setSign(false)
       if (shouldPushAfterCommit) {
-        if (untrackedBranch && currentBranchName)
-          await pushNewBranch(currentBranchName, activeFirstPushPlan?.remote ?? '', forcePush)
+        const completedBranch = operation
+          ? useGit
+              .getState()
+              .branches[root]?.branches.find((branch) => branch.current && branch.kind === 'local')
+          : currentBranch
+        if (completedBranch && !completedBranch.upstream && operation && !currentBranch) {
+          // Rebase hid the restored branch: let the user opt into first-push tracking explicitly.
+          window.dispatchEvent(new CustomEvent('gitgt:git-action', { detail: 'push' }))
+        } else if (completedBranch && !completedBranch.upstream)
+          await pushNewBranch(
+            completedBranch.name,
+            activeFirstPushPlan?.branch === completedBranch.name ? activeFirstPushPlan.remote : '',
+            forcePush,
+          )
         else if (forcePush) await git.forcePush(root)
         else await git.push(root)
       }
       setForcePush(false)
     }
     const success = operation
-      ? await git.continueOperation(root, message)
+      ? await git.continueOperation(root, message, { bypassHooks: true, sign, signOff })
       : await git.commit(
           root,
           message,
@@ -925,6 +960,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   tree={stagedTree}
                   selected={selection.staged ? new Set(selection.paths) : new Set()}
                   conflicts={conflictPaths}
+                  readyConflicts={readyConflicts}
                   staged
                   disabled={locked}
                   onSelect={(file, event, visible) => select(file, true, event, visible)}
@@ -986,6 +1022,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   tree={changesTree}
                   selected={!selection.staged ? new Set(selection.paths) : new Set()}
                   conflicts={conflictPaths}
+                  readyConflicts={readyConflicts}
                   staged={false}
                   disabled={locked}
                   onSelect={(file, event, visible) => select(file, false, event, visible)}
@@ -1040,24 +1077,37 @@ export function GitFilesPage({ root }: { root: string }) {
               {chosen && conflictPaths.has(chosen.file.path) ? (
                 <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line-soft px-3 py-2 text-xs">
                   <Icon name="warning" size={15} className="text-conflict" />
-                  <span className="text-conflict">{t('git.pendingConflict')}</span>
+                  <span className="text-conflict">
+                    {t(
+                      conflictPreview.ready
+                        ? '冲突内容已处理，待标记已解决'
+                        : 'git.pendingConflict',
+                    )}
+                  </span>
                   <button
                     className={settingsButton}
                     disabled={locked}
+                    onClick={() => void useGit.getState().markResolved(root, [chosen.file.path])}
+                  >
+                    {t('git.markResolved')}
+                  </button>
+                  <button
+                    className={settingsButton}
+                    disabled={locked || loading || conflictPreview.refreshing}
                     onClick={() => void resolve(chosen.file, 'ours')}
                   >
                     {currentSideLabel}
                   </button>
                   <button
                     className={settingsButton}
-                    disabled={locked}
+                    disabled={locked || loading || conflictPreview.refreshing}
                     onClick={() => void resolve(chosen.file, 'theirs')}
                   >
                     {incomingSideLabel}
                   </button>
                   <button
                     className={settingsButton}
-                    disabled={locked}
+                    disabled={locked || loading || conflictPreview.refreshing}
                     onClick={() => void resolve(chosen.file, 'both')}
                   >
                     {t('git.resolveBoth')}
@@ -1116,9 +1166,8 @@ export function GitFilesPage({ root }: { root: string }) {
                 <Suspense fallback={<span>{t('diff.loading')}</span>}>
                   <GitConflictPreview
                     key={`${root}:${chosen.file.path}`}
-                    root={root}
-                    rel={chosen.file.path}
-                    epoch={epoch}
+                    data={conflictPreview.data}
+                    refreshing={conflictPreview.refreshing}
                     patch={patch}
                     initialScrollTop={scrollPosition.current.diff}
                     onScrollPosition={(top) => {
@@ -1218,7 +1267,7 @@ export function GitFilesPage({ root }: { root: string }) {
               <Checkbox
                 checked={forcePush ? true : pushChecked}
                 label={pushControlLabel}
-                disabled={locked || Boolean(operation)}
+                disabled={locked}
                 onChange={(checked) => setPushChoice(checked, true)}
               />
               <span className="min-w-0 truncate" title={pushControlTitle}>
@@ -1296,19 +1345,25 @@ export function GitFilesPage({ root }: { root: string }) {
               {t('git.amendOption')}
             </span>
           </label>
-          <label
-            className={`flex h-8 min-w-0 items-center gap-2 text-xs ${locked || operation || amend ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-          >
-            <Checkbox
-              checked={amend || skipHooks}
-              label={t('git.skipHooksOption')}
-              disabled={locked || Boolean(operation) || amend}
-              onChange={setSkipHooks}
-            />
-            <span className="truncate" title={t('git.skipHooksOption')}>
-              {t('git.skipHooksOption')}
+          {operation ? (
+            <span className="min-w-0 truncate text-xs text-muted" title={t('已有提交自动跳过钩子')}>
+              {t('已有提交自动跳过钩子')}
             </span>
-          </label>
+          ) : (
+            <label
+              className={`flex h-8 min-w-0 items-center gap-2 text-xs ${locked || amend ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+            >
+              <Checkbox
+                checked={amend || skipHooks}
+                label={t('git.skipHooksOption')}
+                disabled={locked || amend}
+                onChange={setSkipHooks}
+              />
+              <span className="truncate" title={t('git.skipHooksOption')}>
+                {t('git.skipHooksOption')}
+              </span>
+            </label>
+          )}
           {operation ? (
             <>
               <button
@@ -1365,32 +1420,36 @@ export function GitFilesPage({ root }: { root: string }) {
               disabled: locked || Boolean(operation),
               onClick: () => setAmend((value) => !value),
             },
-            {
-              label: t('git.skipHooksOption'),
-              checked: skipHooks || amend,
-              disabled: locked || Boolean(operation) || amend,
-              onClick: () => setSkipHooks((value) => !value),
-            },
+            ...(!operation
+              ? [
+                  {
+                    label: t('git.skipHooksOption'),
+                    checked: skipHooks || amend,
+                    disabled: locked || amend,
+                    onClick: () => setSkipHooks((value) => !value),
+                  },
+                ]
+              : []),
             {
               label: t('git.signCommit'),
               description: signing?.ready
                 ? t('git.signing.configured')
                 : signingError || t('git.signing.notConfigured'),
               checked: sign,
-              disabled: locked || Boolean(operation) || !signing?.ready,
+              disabled: locked || !signing?.ready,
               onClick: () => setSign((value) => !value),
             },
             {
               label: t('git.signOffOption'),
               checked: signOff,
-              disabled: locked || Boolean(operation),
+              disabled: locked,
               onClick: () => setSignOff((value) => !value),
             },
             {
               label: t('git.forceCommitOption'),
               danger: true,
               checked: forcePush,
-              disabled: locked || Boolean(operation),
+              disabled: locked,
               onClick: () => {
                 setForcePush((value) => !value)
                 setPushChoice(true, false)

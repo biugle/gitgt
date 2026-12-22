@@ -596,3 +596,67 @@ it('shows an independently selected detached HEAD while keeping local branches a
   expect(host.querySelector('[title="main"]')).not.toBeNull()
   expect(host.querySelector('[title="feature"]')).not.toBeNull()
 })
+
+it.each(['merge', 'cherry-pick', 'rebase', 'revert', 'am'] as const)(
+  'keeps independent toolbar and native menu actions available during %s conflicts',
+  async (kind) => {
+    const status = useGit.getState().statuses[root]!
+    useGit.setState({
+      statuses: {
+        [root]: {
+          ...status,
+          operation: { kind, label: kind, canSkip: kind !== 'merge' },
+          conflicts: [{ path: 'file.txt', status: 'UU' }],
+        },
+      },
+    })
+    const menus: Record<string, boolean>[] = []
+    const capture = (event: Event) => menus.push((event as CustomEvent).detail.enabled)
+    window.addEventListener('gitgt:menu-state', capture)
+    try {
+      await act(async () =>
+        renderer.render(
+          <GitWorkspace root={root} name="Demo" onWorktree={() => {}} onSettings={() => {}} />,
+        ),
+      )
+      for (const action of ['stash', 'push', 'branch', 'fetch', 'refresh', 'tag']) {
+        expect(
+          host.querySelector<HTMLButtonElement>(`[data-git-action="${action}"]`)!.disabled,
+          action,
+        ).toBe(false)
+        expect(menus.at(-1)![`git:${action}`], action).toBe(true)
+      }
+      for (const action of ['continue', 'pull', 'undo'])
+        expect(menus.at(-1)![`git:${action}`], action).toBe(false)
+      expect(menus.at(-1)!['git:apply-stash']).toBe(true)
+      expect(menus.at(-1)!['git:clear-stash']).toBe(true)
+      await act(async () =>
+        host.querySelector<HTMLButtonElement>('[data-git-action="stash"]')!.click(),
+      )
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+        t('git.stashChanges'),
+      )
+    } finally {
+      window.removeEventListener('gitgt:menu-state', capture)
+    }
+  },
+)
+
+it('queues an explicit refresh requested while an earlier refresh is pending', async () => {
+  vi.useFakeTimers()
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Demo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const refresh = vi.mocked(useGit.getState().refresh)
+  const initialCalls = refresh.mock.calls.length
+  const button = host.querySelector<HTMLButtonElement>('[data-git-action="refresh"]')!
+  const epoch = useTabs.getState().diffEpoch[root] ?? 0
+  await act(async () => button.click())
+  await act(async () => button.click())
+  await act(async () => vi.advanceTimersByTimeAsync(500))
+  expect(refresh).toHaveBeenCalledTimes(initialCalls + 2)
+  await act(async () => vi.advanceTimersByTimeAsync(500))
+  expect(useTabs.getState().diffEpoch[root]).toBe(epoch + 1)
+})

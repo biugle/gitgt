@@ -781,6 +781,8 @@ export const zhCN: Record<string, string> = {
   'git.resolveAllCurrent': '全部应用当前侧',
   'git.resolveAllIncoming': '全部应用传入侧',
   'git.resolveAllBoth': '全部同时保留',
+  已有提交自动跳过钩子: '已有提交自动跳过钩子',
+  '冲突内容已处理，待标记已解决': '冲突内容已处理，待标记已解决',
   'git.pendingConflict': '待解决冲突',
   'git.conflictRebaseSides': '变基中，阶段 2（ours）是目标分支；阶段 3（theirs）是正在重放的提交。',
   'git.pushAfterCommit': '立即推送更改',

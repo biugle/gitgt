@@ -1034,7 +1034,8 @@ export const api = {
     message: string | null,
     identity?: GitIdentity | null,
     skipHooks = true,
-  ) => invoke<GitCommitResult>('git_continue', { root, message, identity, skipHooks }),
+    options?: { sign?: boolean; signOff?: boolean },
+  ) => invoke<GitCommitResult>('git_continue', { root, message, identity, skipHooks, options }),
   gitAbort: (root: string) => invoke<string>('git_abort', { root }),
   gitSkip: (root: string) => invoke<string>('git_skip', { root }),
   gitConflictReset: (root: string, rel: string) =>

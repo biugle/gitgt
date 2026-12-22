@@ -447,6 +447,12 @@ complete time tooltips. Branch chooser rows prioritize complete timestamps befor
 
 ## Current interaction details
 
+A paused Git operation does not dim unrelated actions or lock editable signing/push options.
+The commit composer shows automatic hook bypass as status text during history continuation;
+ordinary new commits retain their Bypass checkbox. Conflict banners distinguish remaining conflict
+content from content awaiting explicit index resolution in every diff layout. Refresh reflects
+external staging/continuation and never stages content itself.
+
 Sidebar local-branch double-click and context-menu Checkout execute directly without a confirmation
 dialog. Single-click still locates history. Footer/shared branch pickers, their context menus, history
 and tag checkout keep their existing confirmation behavior. Native Git validation and errors remain.

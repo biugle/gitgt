@@ -11,6 +11,7 @@ export function GitStatusFiles({
   tree,
   selected,
   conflicts,
+  readyConflicts,
   staged,
   disabled,
   onSelect,
@@ -27,6 +28,7 @@ export function GitStatusFiles({
   tree: boolean
   selected: Set<string>
   conflicts: Set<string>
+  readyConflicts?: Set<string>
   staged: boolean
   disabled: boolean
   onSelect: (
@@ -219,7 +221,15 @@ export function GitStatusFiles({
                     />
                     <span
                       className={`git-file-marker git-file-status ${conflict ? 'text-conflict' : fileStatusClass(file.status)}`}
-                      aria-label={conflict ? t('git.pendingConflict') : file.status}
+                      aria-label={
+                        conflict
+                          ? t(
+                              readyConflicts?.has(row.path)
+                                ? '冲突内容已处理，待标记已解决'
+                                : 'git.pendingConflict',
+                            )
+                          : file.status
+                      }
                     >
                       {conflict ? (
                         <Icon name="warning" size={15} />
@@ -254,7 +264,11 @@ export function GitStatusFiles({
                 </span>
                 {file && conflict ? (
                   <span className="shrink-0 text-2xs text-conflict">
-                    {t('git.pendingConflict')}
+                    {t(
+                      readyConflicts?.has(row.path)
+                        ? '冲突内容已处理，待标记已解决'
+                        : 'git.pendingConflict',
+                    )}
                   </span>
                 ) : null}
                 {file ? (

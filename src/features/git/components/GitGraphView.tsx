@@ -1,3 +1,4 @@
+import { gitActionEnabled } from '../lib/gitActionAvailability'
 import { normalizeRecentSearches } from '../../../shared/saved-searches'
 import { formatTime } from '../../../shared/date-format'
 import { absoluteTime } from '../lib/format'
@@ -2129,7 +2130,7 @@ export function GitGraphView({
             {
               label: t('git.graph.pushLabel'),
               icon: 'git-push' as const,
-              disabled: Boolean(busy || status?.operation),
+              disabled: !gitActionEnabled('push', status, busy, hasWorking),
               run: () => setRepositoryDialog('push'),
             },
             {
@@ -2141,13 +2142,13 @@ export function GitGraphView({
             {
               label: t('git.graph.branchLabel'),
               icon: 'git' as const,
-              disabled: Boolean(busy || status?.operation || !metadata?.head),
+              disabled: !gitActionEnabled('branch', status, busy, hasWorking),
               run: () => setRepositoryDialog('branches'),
             },
             {
               label: t('git.graph.stashLabel'),
               icon: 'git-stash' as const,
-              disabled: Boolean(busy || status?.operation) || !hasWorking,
+              disabled: !gitActionEnabled('stash', status, busy, hasWorking),
               run: () =>
                 setWorkflowDialog({ kind: 'stash', root, current: metadata?.branch ?? '' }),
             },

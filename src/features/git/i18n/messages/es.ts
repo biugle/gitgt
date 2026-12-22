@@ -846,6 +846,8 @@ export const es: Record<string, string> = {
   'git.resolveAllCurrent': 'Lado actual para todos',
   'git.resolveAllIncoming': 'Lado entrante para todos',
   'git.resolveAllBoth': 'Conservar ambos para todos',
+  已有提交自动跳过钩子: 'Los hooks se omiten automáticamente para commits existentes',
+  '冲突内容已处理，待标记已解决': 'Contenido resuelto; marca el archivo como resuelto',
   'git.pendingConflict': 'Resuelve antes de confirmar',
   'git.conflictRebaseSides':
     'Durante un rebase, stage 2 (ours) es la rama de destino y stage 3 (theirs) es el commit que se reproduce.',

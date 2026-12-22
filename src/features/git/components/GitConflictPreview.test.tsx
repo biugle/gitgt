@@ -1,7 +1,22 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import GitConflictPreview from './GitConflictPreview'
+import ConflictContent from './GitConflictPreview'
+import { useGitConflictPreview } from '../lib/useGitConflictPreview'
+const file = { path: 'file', status: 'UU' }
+function GitConflictPreview({
+  root,
+  rel: _rel,
+  epoch,
+  ...props
+}: Omit<Parameters<typeof ConflictContent>[0], 'data' | 'refreshing'> & {
+  root: string
+  rel: string
+  epoch: number
+}) {
+  const preview = useGitConflictPreview(root, file, epoch)
+  return <ConflictContent {...props} data={preview.data} refreshing={preview.refreshing} />
+}
 import { api } from '../lib/ipc'
 it('targets only the chosen conflict block with its file fingerprint and cancels reads on close', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

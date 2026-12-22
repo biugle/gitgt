@@ -836,6 +836,8 @@ export const ja: Record<string, string> = {
   'git.resolveAllCurrent': 'すべて現在側を使用',
   'git.resolveAllIncoming': 'すべて入力側を使用',
   'git.resolveAllBoth': 'すべて両方を保持',
+  已有提交自动跳过钩子: '既存のコミットではフックを自動的にスキップ',
+  '冲突内容已处理，待标记已解决': '内容は解決済みです。解決済みとしてマークしてください',
   'git.pendingConflict': 'コミット前に競合を解決',
   'git.conflictRebaseSides':
     'リベース中、stage 2 (ours) は移動先ブランチ、stage 3 (theirs) は再適用中のコミットです。',

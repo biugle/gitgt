@@ -46,7 +46,7 @@ that notice.
 
 ## Staging and commits
 
-File status has staged and unstaged collections, list/tree layouts, selected-file diff and commit editor. Each action runs against the active repository directory. Git state is reloaded after staging, unstaging, discarding, resolving and committing; UI state does not substitute for actual index status. Amend, author override, sign-off and bypass-hook options retain the migrated native contracts. Amend automatically bypasses project hooks for its one Git invocation because it rewrites an existing commit; ordinary new commits run configured hooks unless the user explicitly selects Bypass commit hooks. When after-commit Push is enabled, the commit action adds a bold `(Push)` marker using the button's contrasting foreground color. Selecting Amend shows a warning-colored dashed border; selecting Bypass commit hooks shows a danger-colored dashed border. When both are selected, the left half of the border is warning-colored and the right half is danger-colored. These markers apply only while the action will create a commit, not while it continues an active Git operation.
+File status has staged and unstaged collections, list/tree layouts, selected-file diff and commit editor. Each action runs against the active repository directory. Git state is reloaded after staging, unstaging, discarding, resolving and committing; UI state does not substitute for actual index status. Amend, author override, sign-off and bypass-hook options retain the migrated native contracts. Amend automatically bypasses project hooks for its one Git invocation because it rewrites an existing commit; ordinary new commits run configured hooks unless the user explicitly selects Bypass commit hooks. When after-commit Push is enabled, the commit action adds a bold `(Push)` marker using the button's contrasting foreground color. Selecting Amend shows a warning-colored dashed border; selecting Bypass commit hooks shows a danger-colored dashed border. When both are selected, the left half of the border is warning-colored and the right half is danger-colored. Amend/bypass borders apply only to ordinary commits; the Push marker also describes the selected push after an active operation finishes.
 
 Ordinary nonempty commits do not ask for an extra confirmation. An empty or whitespace-only message keeps the Commit action enabled and requires a confirmation; only the confirmed native request passes Git's `--allow-empty-message` option. Continuing an active Git operation still requires its operation message. Existing Amend and Force push confirmations remain in effect.
 
@@ -100,7 +100,7 @@ target. Raw command transcripts and Git output are not display-normalized. Other
 refs and IPC values keep their full machine form.
 Operations that rewrite or integrate existing commits skip project hooks by default. This covers
 interactive rebase actions (edit, reword, squash and replay), history-graph Merge/Rebase/Revert/
-Cherry-pick, branch Merge/Pull, Git-flow finish and continuing a pending commit-producing Git
+Cherry-pick, branch Merge/Pull, Git-flow finish and continuing or skipping within a pending commit-producing Git
 operation. Each Git invocation receives a temporary empty `core.hooksPath`; it does not change
 repository, global or system configuration. Ordinary new commits and unrelated Git operations keep
 the configured hook behavior. When an already-running or externally started operation fails a
@@ -115,9 +115,13 @@ explicit retry on a confirmed blocking hook failure. Revalidate the commit statu
 IDs or the push source, destination, URL and original lease before retrying. Keep the message, options
 and any post-commit push choice. Do not replay partial multi-step operations or guess from stderr.
 
-Stash remains unavailable while an operation is active because a partially merged index and its
-operation metadata cannot be safely treated as an ordinary worktree snapshot. Completing or aborting
-the operation restores the usual Stash action. Merge is local and never implies Push.
+A paused operation does not disable independent actions. Toolbar/native menus share one availability
+policy: Push, Fetch, Stash, branch browsing, tags and configuration remain accessible; Pull and
+history rewrites retain their actual operation preconditions. Actual running writes still serialize.
+Stash save/apply/drop uses Git's normal behavior and errors. In particular, successful `stash push`
+can clear merge/cherry-pick/revert markers; the app neither blocks that user choice nor restores old
+markers afterwards. Refresh actual status on failure or success, including partial application.
+Merge is local and never implies Push.
 
 Git subprocesses normalize color and path quoting only for that invocation, disable optional index
 locks, and keep editor prompts non-interactive. They preserve the configured credential helper and,
@@ -151,7 +155,14 @@ working repository”; Git's `safe.bareRepository` setting is never overridden.
 Explicit toolbar/menu Refresh invalidates the active preview even when Git's porcelain status and
 branch tips are identical: external edits can remain M or U. This preserves the unchanged status
 snapshot optimization while rereading selected text/image/conflict content. Automatic status-only
-schedules do not unconditionally reload previews or clear diff-line selections.
+schedules do not unconditionally reload previews or clear diff-line selections. Repeated explicit
+Refresh requests queue a final status/ref reread instead of being dropped. Conflict content is read
+for the selected file in every layout through one cancellable, bounded preview owner. If markers are
+gone but the index is still unmerged, show “Content resolved; mark as resolved” with an explicit
+Mark as resolved action. Refresh itself never stages files. External staging removes conflict warnings;
+external continuation/abort clears the operation UI. Selected-path metadata is replaced by the latest
+status entry, and late preview responses cannot restore a resolved warning. The preview is released
+when no conflict is selected or the view closes.
 Successful Fetch also invalidates history for tag/source-only updates. Background Fetch avoids a
 second invalidation when the branch refresh already changed the graph epoch.
 Creating or deleting tags explicitly invalidates history even when no branch tip moved.
@@ -277,9 +288,20 @@ The system Git/signing agent owns key availability and unlock prompts.
 Sign commit is separate from Signed-off-by. It is disabled without a configured key/supported format.
 The backend rechecks effective configuration immediately before the commit. An explicit selected
 signature uses --gpg-sign; an ordinary commit uses --no-gpg-sign even when commit.gpgsign is enabled
-externally. A signing failure never retries unsigned, and keeps the draft/index available. The app does
-not override signing of merge/rebase continuation commands; per-commit options are disabled during
-those operations and Git's operation settings apply.
+externally. A signing failure never retries unsigned, and keeps the draft/index available. The app applies
+continuation choices explicitly. Sign commit and Signed-off-by remain editable during an
+active operation. The selected signature is applied through per-command configuration and, for
+Rebase, its active saved signing option; AM uses its supported continuation flag. No repository/global
+signing configuration is changed. Signed-off-by is added once to the current pending message using
+the effective temporary/project identity. Edited messages use each backend's actual message file,
+including AM/apply-based Rebase, and failed message writes stop visibly.
+
+History edits/integration/continuation, including Skip that replays remaining commits, use the one-invocation hook bypass. During continuation
+the composer displays this automatic policy instead of an ineffective disabled Bypass checkbox;
+ordinary new commits keep their Bypass option. Amend remains distinct from continuing an operation.
+After-commit Push/Force push remain editable. A continue that pauses again retains the draft/options
+and does not push. Only refreshed status proving the operation ended permits the post-operation push;
+use the restored branch/upstream, first-push remote selection and the existing lease confirmation.
 
 ## Current interaction refinements
 

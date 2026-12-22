@@ -839,6 +839,8 @@ export const en: Record<string, string> = {
   'git.resolveAllCurrent': 'Use current side for all',
   'git.resolveAllIncoming': 'Use incoming side for all',
   'git.resolveAllBoth': 'Keep both sides for all',
+  已有提交自动跳过钩子: 'Hooks are skipped automatically for existing commits',
+  '冲突内容已处理，待标记已解决': 'Content resolved; mark as resolved',
   'git.pendingConflict': 'Resolve before committing',
   'git.conflictRebaseSides':
     'During rebase, stage 2 (ours) is the target branch. Stage 3 (theirs) is the commit being replayed.',

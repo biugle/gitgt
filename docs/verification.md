@@ -11,6 +11,39 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## Conflict recovery and independent actions — 2026-12-22
+
+The complete sequential `pnpm verify` passed: 116 frontend suites / 680 tests, 50 script tests,
+Rust formatting/checks and 272 native tests passed; six opt-in native cases were ignored by that
+gate. The isolated OpenPGP/key-metadata case was then run explicitly and passed. The five
+real-history-copy acceptance cases were not run in this pass.
+
+Regression coverage includes external content edits with unchanged porcelain status, external
+staging/completion, both diff layouts, repeated explicit refreshes, late preview cancellation,
+independent toolbar/native-menu actions and retaining drafts/options without an early push.
+Disposable Git repositories cover native Stash marker semantics, independent upstream pushes,
+message/identity/sign-off and explicit signing choices for Merge, Cherry-pick, Revert, AM and
+both Rebase backends. All six continuation paths produced verifiable SSH signatures; signing
+failures retained recoverable operation state. A restored branch without an upstream opens first-push
+selection instead of silently configuring tracking.
+
+Existing history-hook behavior passed its Amend, reword/interactive rebase, Merge/Pull,
+Cherry-pick/Revert, Git-flow and continuation regressions. Review found Skip could replay remaining
+commits outside that policy; it now uses the same invocation-only bypass. A three-operation native
+property verifies the remaining commit is produced without firing hooks or changing configuration.
+Ordinary new-commit hooks and Push hook/retry behavior remain covered separately.
+
+Reviewed selected-preview ownership, request cancellation (including the native status probe),
+late replies, current-status reconciliation, write serialization and error/partial-progress paths.
+There is one bounded selected conflict snapshot, released on selection/view disposal; no new polling
+or retained conflict-content cache was added.
+
+Production desktop initial/total JS/CSS gzip measured 40,668/508,401 bytes against 40,960/524,288
+limits. Website JS/CSS gzip measured 45,634/49,152 bytes; screenshots 484,630/1,048,576 bytes.
+Existing Vite chunk-size and future native-config-loader warnings remain nonblocking.
+This was source/native-Git acceptance on macOS, without a GUI relaunch, Windows GUI, installer or
+signed two-version-upgrade run. No version, tag or release was changed.
+
 ## Delivery review — 2026-12-21
 
 Rebased onto `b9a6971`, including its worktree-read cancellation acceptance case. Reviewed

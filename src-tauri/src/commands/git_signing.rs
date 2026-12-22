@@ -245,6 +245,24 @@ pub(super) fn read(root: Option<&str>, cancel: Option<&AtomicBool>) -> AppResult
         ready,
     })
 }
+/// Validate explicit signing and resolve its program without changing commit policy.
+pub(super) fn configure_command(
+    command: &mut std::process::Command,
+    root: &str,
+    sign: bool,
+) -> AppResult<()> {
+    if sign {
+        let config = read(Some(root), None)?;
+        if !config.ready {
+            return Err(AppError::c("git.signingNotConfigured"));
+        }
+        if config.format == "openpgp" && config.program.is_empty() {
+            command.args(["-c", &format!("gpg.program={}", gpg_program(""))]);
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command(async)]
 pub fn git_signing_config(
     state: State<'_, AppState>,

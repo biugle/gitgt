@@ -828,6 +828,8 @@ export const ko: Record<string, string> = {
   'git.resolveAllCurrent': '모두 현재 쪽 적용',
   'git.resolveAllIncoming': '모두 들어오는 쪽 적용',
   'git.resolveAllBoth': '모두 양쪽 유지',
+  已有提交自动跳过钩子: '기존 커밋의 훅을 자동으로 건너뜁니다',
+  '冲突内容已处理，待标记已解决': '내용을 해결했습니다. 해결됨으로 표시하세요',
   'git.pendingConflict': '커밋 전에 충돌 해결',
   'git.conflictRebaseSides':
     '리베이스 중 stage 2 (ours)는 대상 브랜치이며 stage 3 (theirs)는 다시 적용하는 커밋입니다.',

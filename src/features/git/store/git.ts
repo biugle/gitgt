@@ -261,10 +261,11 @@ type State = {
   continueOperation: (
     root: string,
     message: string,
-    options?: { bypassHooks?: boolean },
+    options?: { bypassHooks?: boolean; sign?: boolean; signOff?: boolean },
   ) => Promise<boolean>
   abortOperation: (root: string, options?: { skipConfirmation?: boolean }) => Promise<boolean>
   skipOperation: (root: string) => Promise<boolean>
+  markResolved: (root: string, paths: string[]) => Promise<boolean>
   resetConflict: (root: string, rel: string) => Promise<void>
   pull: (root: string) => Promise<void>
   pullSelection: (root: string, request: GitPullSelection) => Promise<boolean>
@@ -807,6 +808,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
           message.trim() ? message : null,
           commitIdentity(root),
           options?.bypassHooks ?? true,
+          options && { sign: options.sign, signOff: options.signOff },
         ),
       true,
       true,
@@ -829,6 +831,8 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       .getState()
       .confirm({ title: t('git.menu.skip'), message: t('git.menu.skip'), danger: true })) &&
     (await branchMutation(root, 'skip', () => api.gitSkip(root), true)),
+  markResolved: (root, paths) =>
+    branchMutation(root, 'resolve-conflict', () => api.gitMarkResolved(root, paths), true),
   resetConflict: async (root, rel) => {
     if (
       !(await useUi.getState().confirm({

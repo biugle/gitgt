@@ -8,6 +8,9 @@
 
 ## Git
 
+- Refresh conflict content, index markers and operation state together after internal or external resolution; queue repeated refreshes and ignore stale previews. Offer explicit Mark as resolved when content is ready but the index remains unmerged.
+- Keep independent Stash, Push, browsing and signing/push choices usable during paused operations. Follow native Stash semantics, carry signing/sign-off into continuation, preserve drafts through another pause and push only after completion. Cover Skip that replays remaining commits through the existing one-command hook bypass. Retain and regress automatic one-command hook bypass for existing-commit edits/integration/continuation, and document the project-wide rules.
+
 - Keep equally spaced one-lane packets curved. Compact isolated outer transfers into the incoming fan’s half-row, aligning both shoulder horizons before continuing vertically. Use one span-limited shoulder radius up to 1 px for the whole mixed bundle, preserving lane order where colored strokes overlap. Keep history context menus open while asynchronous detail panes scroll.
 
 - Prevent overlapping history pages after a bottom jump, deduplicate working paths in one pass and skip unused ref indices and oversized layout reads.

@@ -630,7 +630,7 @@ describe('Git file status workflow', () => {
     await act(async () => renderer.render(<GitFilesPage root={otherRepository} />))
     expect(host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)?.checked).toBe(true)
   })
-  it('marks push, amend, and bypass states on the commit action without carrying them into an operation', async () => {
+  it('keeps Push visible during continuation while excluding Amend styling', async () => {
     status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }
     await render()
 
@@ -693,7 +693,9 @@ describe('Git file status workflow', () => {
         },
       })
     })
-    expect(pushMarker()).toBeNull()
+    expect(pushMarker()?.textContent).toBe(`(${t('git.push')})`)
+    expect(push.disabled).toBe(false)
+    expect(host.textContent).toContain(t('已有提交自动跳过钩子'))
     expect(submit.classList.contains('git-button-amend')).toBe(false)
     expect(submit.classList.contains('git-button-bypass')).toBe(false)
   })
@@ -1006,3 +1008,222 @@ it.each(['commit', 'push', 'forcePush'] as const)(
     }
   },
 )
+
+it.each(['unified', 'split'] as const)(
+  'refreshes conflict readiness and index status in %s view',
+  async (diffView) => {
+    gitFilesNavigation.set(repository, {
+      message: '',
+      amend: false,
+      skipHooks: false,
+      signOff: false,
+      push: true,
+      tree: false,
+      search: '',
+      width: 0.42,
+      upper: 0.48,
+      diffView,
+    })
+    status = {
+      ...blank(),
+      operation: { kind: 'cherry-pick', label: 'cherry-pick', canSkip: true },
+      pendingMessage: 'pick',
+      conflicts: [{ path: 'file.txt', status: 'UU' }],
+    }
+    await render()
+    const content = 'externally resolved content\n'
+    vi.mocked(api.gitConflictPreview).mockResolvedValue({
+      fingerprint: 'edited',
+      blocks: [],
+      trailing: content,
+      truncated: false,
+    })
+    const snapshot = useGit.getState().statuses[repository]
+    await act(async () => useTabs.getState().bump(repository))
+    expect(useGit.getState().statuses[repository]).toBe(snapshot)
+    expect(host.textContent).toContain(t('冲突内容已处理，待标记已解决'))
+    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    expect(submit.disabled).toBe(true)
+    const mark = vi.spyOn(api, 'gitMarkResolved').mockImplementation(async () => {
+      status = { ...status, conflicts: [], staged: [{ path: 'file.txt', status: 'M' }] }
+    })
+    const button = [...host.querySelectorAll('button')].find(
+      (item) => item.textContent === t('git.markResolved'),
+    )!
+    await click(button)
+    expect(mark).toHaveBeenCalledWith(repository, ['file.txt'])
+    expect(host.textContent).not.toContain(t('冲突内容已处理，待标记已解决'))
+    expect(host.querySelector('.git-file-status')?.textContent).toBe('M')
+    expect(submit.disabled).toBe(false)
+    expect(useGit.getState().statuses[repository].conflicts).toEqual([])
+  },
+)
+
+it.each(['merge', 'cherry-pick', 'rebase', 'revert', 'am'] as const)(
+  'allows options during %s conflicts, forwards them on continue, and pushes only after completion',
+  async (kind) => {
+    status = {
+      ...blank(),
+      operation: { kind, label: kind, canSkip: kind !== 'merge' },
+      pendingMessage: 'continued message',
+      conflicts: [{ path: 'file.txt', status: 'UU' }],
+    }
+    vi.mocked(api.gitSigningConfig).mockResolvedValue({
+      format: 'ssh',
+      key: 'key',
+      program: '',
+      ready: true,
+    })
+    const push = vi.spyOn(useGit.getState(), 'push').mockResolvedValue(undefined)
+    const force = vi.spyOn(useGit.getState(), 'forcePush').mockResolvedValue(true)
+    let completed = false
+    const continued = vi
+      .spyOn(useGit.getState(), 'continueOperation')
+      .mockImplementation(async () => {
+        status = { ...status, conflicts: [], operation: completed ? null : status.operation }
+        useGit.setState({ statuses: { [repository]: status } })
+        return true
+      })
+    vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+    await render()
+    const bypass = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('git.skipHooksOption')}"]`,
+    )!
+    const pushChoice = host.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('git.pushAfterCommit')}"]`,
+    )!
+    expect(bypass).toBeNull()
+    expect(host.textContent).toContain(t('已有提交自动跳过钩子'))
+    expect(pushChoice.disabled).toBe(false)
+    await click(
+      [...host.querySelectorAll('button')].find(
+        (item) => item.textContent?.trim() === t('git.commitOptions'),
+      )!,
+    )
+    for (const label of ['git.signCommit', 'git.signOffOption', 'git.forceCommitOption'] as const) {
+      const option = [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].find(
+        (item) => item.textContent?.includes(t(label)),
+      )
+      expect(option, label).toBeDefined()
+      expect(option!.disabled).toBe(false)
+      await click(option!)
+      if (label !== 'git.forceCommitOption')
+        await click(
+          [...host.querySelectorAll('button')].find(
+            (item) => item.textContent?.trim() === t('git.commitOptions'),
+          )!,
+        )
+    }
+    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    expect(submit.disabled).toBe(true)
+    status = { ...status, conflicts: [], staged: [{ path: 'file.txt', status: 'M' }] }
+    await act(async () => useGit.setState({ statuses: { [repository]: status } }))
+    await click(submit)
+    expect(continued).toHaveBeenLastCalledWith(repository, 'continued message', {
+      bypassHooks: true,
+      sign: true,
+      signOff: true,
+    })
+    expect(force).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+    expect(host.querySelector<HTMLInputElement>('textarea')!.value).toBe('continued message')
+    completed = true
+    await click(submit)
+    expect(force).toHaveBeenCalledOnce()
+    expect(push).not.toHaveBeenCalled()
+  },
+)
+
+it.each(['merge', 'cherry-pick', 'rebase', 'revert', 'am'] as const)(
+  'refreshes externally staged and completed %s state without modifying the index',
+  async (kind) => {
+    status = {
+      ...blank(),
+      operation: { kind, label: kind, canSkip: kind !== 'merge' },
+      pendingMessage: 'operation message',
+      conflicts: [{ path: 'file.txt', status: 'UU' }],
+    }
+    const mark = vi.spyOn(api, 'gitMarkResolved').mockResolvedValue(undefined)
+    await render()
+    status = { ...status, conflicts: [], staged: [{ path: 'file.txt', status: 'M' }] }
+    await act(async () => useGit.getState().refresh(repository, true))
+    expect(host.querySelector('.git-file-status')?.textContent).toBe('M')
+    expect(host.textContent).not.toContain(t('git.pendingConflict'))
+    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false)
+    status = { ...status, operation: null, pendingMessage: '', staged: [], head: 'b'.repeat(40) }
+    await act(async () => useGit.getState().refresh(repository, true))
+    expect(host.querySelector('.git-file-status')).toBeNull()
+    expect(host.querySelector('textarea')!.value).toBe('')
+    expect(mark).not.toHaveBeenCalled()
+    expect(api.gitStage).not.toHaveBeenCalled()
+  },
+)
+
+it('ignores a late conflict preview after an external index resolution refresh', async () => {
+  status = { ...blank(), conflicts: [{ path: 'file.txt', status: 'UU' }] }
+  let finish!: (value: Awaited<ReturnType<typeof api.gitConflictPreview>>) => void
+  vi.mocked(api.gitConflictPreview).mockImplementation(
+    () => new Promise((resolve) => (finish = resolve)),
+  )
+  await render()
+  status = { ...status, conflicts: [], staged: [{ path: 'file.txt', status: 'M' }] }
+  await act(async () => useGit.getState().refresh(repository, true))
+  await act(async () =>
+    finish({ fingerprint: 'old', blocks: [], trailing: 'old content', truncated: false }),
+  )
+  expect(host.textContent).not.toContain(t('冲突内容已处理，待标记已解决'))
+  expect(host.querySelector('.git-file-status')?.textContent).toBe('M')
+  expect(api.gitCancelRead).toHaveBeenCalledWith(expect.stringContaining('conflict-preview:'))
+})
+
+it('asks for a first-push target after rebase restores a branch that had no upstream', async () => {
+  status = {
+    ...blank(),
+    branch: '(detached)',
+    operation: { kind: 'rebase', label: 'rebase', canSkip: true },
+    pendingMessage: 'rebase message',
+    staged: [{ path: 'file.txt', status: 'M' }],
+  }
+  const push = vi.spyOn(useGit.getState(), 'push').mockResolvedValue(undefined)
+  const force = vi.spyOn(useGit.getState(), 'forcePush').mockResolvedValue(true)
+  const selection = vi
+    .spyOn(api, 'gitPushSelection')
+    .mockResolvedValue({ output: '', trackingError: null })
+  vi.spyOn(useGit.getState(), 'continueOperation').mockImplementation(async () => {
+    status = { ...blank() }
+    useGit.setState({
+      statuses: { [repository]: status },
+      branches: {
+        [repository]: {
+          current: 'main',
+          detached: false,
+          branches: [
+            {
+              name: 'main',
+              kind: 'local',
+              current: true,
+              upstream: '',
+              sha: status.head,
+              time: 1,
+              subject: 'tip',
+            },
+          ],
+        },
+      },
+    })
+    return true
+  })
+  const choosePush = vi.fn()
+  window.addEventListener('gitgt:git-action', choosePush)
+  try {
+    await render()
+    await click(host.querySelector('button[type="submit"]'))
+    expect(choosePush).toHaveBeenCalledOnce()
+    expect((choosePush.mock.calls[0][0] as CustomEvent).detail).toBe('push')
+    expect(push).not.toHaveBeenCalled()
+    expect(force).not.toHaveBeenCalled()
+    expect(selection).not.toHaveBeenCalled()
+  } finally {
+    window.removeEventListener('gitgt:git-action', choosePush)
+  }
+})
