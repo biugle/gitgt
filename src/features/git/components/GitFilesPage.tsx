@@ -440,7 +440,11 @@ export function GitFilesPage({ root }: { root: string }) {
         }
       })
       .catch((error) => {
-        if (alive && errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
+        if (!alive) return
+        // A failed refresh must not re-enable hunk actions on the previous patch.
+        setPatch('')
+        setSkipped(false)
+        if (errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
       })
       .finally(() => {
         if (alive) {

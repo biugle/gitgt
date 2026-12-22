@@ -72,7 +72,10 @@ The hero introduces elegant repository organization and the GitGT · Git Turbo s
 
 Product content includes ten feature groups and six FAQs, explicitly explaining system Git and
 optional Git LFS requirements, on-demand architecture, icons, updates, preference transfer and
-window management. README.md and README.en.md are product introductions with one light and one dark
+window management. The same eight locale catalogs describe the optional macOS menu bar, hunk and
+line staging, changed-line Blame, the aligned graph and invocation-scoped Git hook recovery.
+The website's public download metadata always comes from a real published release or an explicit
+local acceptance build. README.md and README.en.md are product introductions with one light and one dark
 capture each; setup, build, Vercel and release instructions belong in docs/development.md.
 
 Website visits first read `/api/github-release`, which fetches the current published `downloads.json`

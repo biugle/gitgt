@@ -22,12 +22,7 @@ import { useTabs } from './tabs'
 import { t } from '../i18n'
 import defaults from '../lib/gitPreferenceDefaults.json'
 import { forgetGitGraph, jumpToGitCommit } from '../lib/gitGraphState'
-import {
-  canRetryStandaloneHookFailure,
-  paramsOf,
-  logGitError,
-  reportGitError,
-} from '../lib/gitErrors'
+import { paramsOf, logGitError, reportGitError } from '../lib/gitErrors'
 import { dispatchGitActionOperation, type GitActionOperation } from '../lib/gitActionTriggers'
 import type { GitLineSelection } from '../lib/gitLineSelection'
 type GitPullSelection = Omit<Parameters<typeof api.gitPullSelection>[1], 'identity'>
@@ -711,12 +706,10 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
         true,
         true,
         (error) => {
-          const status = get().statuses[root]
           reportGitError(error, root, gitOperationLabel('commit', t), {
+            standaloneOperation: 'commit',
             retryHookFailure:
-              mayOfferBypass &&
-              paramsOf(error).retrySnapshot &&
-              canRetryStandaloneHookFailure(status)
+              mayOfferBypass && paramsOf(error).retrySnapshot
                 ? async () => {
                     const ok = await attemptCommit(
                       {
@@ -961,8 +954,9 @@ function pushMutation(
       (error) => {
         const key = paramsOf(error).retrySnapshot
         reportGitError(error, root, gitOperationLabel(action, t), {
+          standaloneOperation: 'push',
           retryHookFailure:
-            !snapshot && key && canRetryStandaloneHookFailure(useGit.getState().statuses[root])
+            !snapshot && key
               ? async () => {
                   const ok = await attempt(key)
                   if (ok) onRetry?.()

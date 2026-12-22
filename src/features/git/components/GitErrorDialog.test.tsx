@@ -242,6 +242,47 @@ it('offers hook bypass before Return only for a continuable hook failure', async
     })
     expect(host.querySelector(`button[aria-label="${bypassLabel}"]`)).toBeNull()
     expect(retry).not.toHaveBeenCalled()
+
+    // A hook failure from an independent push must never continue or abort a paused operation.
+    const pending = { ...activeStatus, conflicts: [{ path: 'file.ts', status: 'UU' }] }
+    for (const status of [activeStatus, pending]) {
+      await act(async () => {
+        useGit.setState({ statuses: { [root]: status } })
+        useUi.getState().showGitFailure({
+          startedAt: 1765300000000,
+          message: 'pre-push refused',
+          root,
+          operation: 'Push',
+          command: 'git push origin topic',
+          exitCode: '1',
+          truncated: false,
+          hookFailure: true,
+          standaloneOperation: 'push',
+          retryHookFailure: retry,
+        })
+      })
+      expect(host.querySelector(`button[aria-label="${returnLabel}"]`)).toBeNull()
+      const button = host.querySelector<HTMLButtonElement>(`button[aria-label="${bypassLabel}"]`)!
+      await act(async () => button.click())
+      expect(useUi.getState().gitFailure).toBeNull()
+    }
+    expect(retry).toHaveBeenCalledTimes(2)
+    expect(continueOperation).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      useUi.getState().showGitFailure({
+        startedAt: 1765300000000,
+        message: 'push refused without a retry snapshot',
+        root,
+        operation: 'Push',
+        command: 'git push origin topic',
+        exitCode: '1',
+        truncated: false,
+        hookFailure: true,
+        standaloneOperation: 'push',
+      })
+    })
+    expect(host.querySelector(`button[aria-label="${bypassLabel}"]`)).toBeNull()
+    expect(host.querySelector(`button[aria-label="${returnLabel}"]`)).toBeNull()
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

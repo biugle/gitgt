@@ -21,7 +21,16 @@ rtk proxy pnpm verify     # 完整源码检查，顺序执行
 
 `pnpm app:dev` 自动使用开发身份；优化后的开发包使用 `pnpm app:build:dev`。两者可以同时运行，单实例范围和前端存储相互独立。实际选中的 Git 仓库和系统 Git 配置仍然共享，不会复制身份或绕过 Git 锁；开发测试应使用独立仓库。
 
-本地启动或重启验收前，先清理上次生成的 `dist/`、`site-dist/` 和 `src-tauri/target/**/bundle/`，包括旧 `.app` 与安装包；再按本轮代码重新构建。保留源码、用户数据和 Rust 编译缓存，不清空整个 `target/`。
+本地启动或重启验收前，先正常退出上次启动的 GitGT/GitGT Dev 与相关本地预览服务，再运行清理命令并构建当前源码。
+
+```sh
+rtk proxy pnpm clean:generated
+rtk proxy pnpm app:build:dev -- --bundles app
+```
+
+`clean:generated` 只清理仓库自有的 `dist/`、`site-dist/`、`site/.generated/` 和原生默认、目标架构及开发目标目录中的 `debug/bundle/`、`release/bundle/`，覆盖旧 `.app`、DMG、NSIS 安装包及本地官网下载 ZIP。它跳过符号链接，保留编译缓存、源码、手工保存的 `artifacts/`、发布历史和用户数据，不递归扫描 Cargo 的依赖或增量目录。自定义 `CARGO_TARGET_DIR` 下的产物由相应构建者管理。
+
+`app:dev` 使用独立开发身份；`app:build:dev` 禁止生成更新归档。测试使用系统临时目录或隔离仓库，并在完成或失败时清理；成功创建的手动验收镜像由验收者按 [Git 验收说明](../changes/git-acceptance.md) 删除。正式发布工作流保留本次必要的签名包及校验文件。官网本地验收 ZIP 仅在 `.generated/dev` 下，正式构建使用独立 `.generated/build` 目录。
 
 ## 构建与产物
 

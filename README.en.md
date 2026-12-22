@@ -9,15 +9,15 @@ GitGT is a lightweight Git desktop client for macOS and Windows. Manage reposito
 ## Why GitGT
 
 - **Lightweight architecture**: uses the system WebView and installed Git. Git views load on demand, long lists are virtualized, and inactive projects release history, diffs and images. Reads are cancellable and bounded; writes retain Git validation and lock protection.
-- **Repositories and windows**: two rows of groups and project tabs support dragging, pinning and ordering. Switch projects in one window, or open a project or a whole group in its own window.
-- **Everyday Git workflows**: stage, commit, fetch, pull, push, branches, tags, stashes, merge, rebase, cherry-pick, reset, submodules and subtrees.
-- **History and diffs**: preserve Git date order and real parent links in stable lanes; long sections stay straight, fork and merge turns stay short and aligned, and constrained routes keep safe obstacle-avoiding curves. Choose among three graph densities, filter and navigate branch tips, and follow file history across renames. Compare text, images and SVGs; resolve individual or remaining conflict blocks.
+- **Repositories and windows**: two rows of groups and project tabs support dragging, pinning and ordering. Switch projects in one window, or open a project or a whole group in its own window. The optional macOS menu bar item offers ten monochrome presets and direct project, terminal and folder access.
+- **Everyday Git workflows**: stage, commit, fetch, pull, push, branches, tags, stashes, merge, rebase, cherry-pick, reset, submodules and subtrees. New commits run configured project hooks by default; existing-commit rewrites and integration bypass them per invocation, with explicit recovery for confirmed blocking hook failures.
+- **History and diffs**: preserve Git date order and real parent links in stable lanes, with aligned straight groups and short curves for clear, uniform transitions. Choose among three graph densities, navigate and filter branches, inspect distinct authors and committers, and follow renamed files. Stage hunks or selected lines in unified and side-by-side diffs, highlight changes in Blame, compare text, images and SVGs, and resolve individual or remaining conflict blocks.
 - **File-type icons**: recognize common source, configuration, document, image and archive formats at a glance. Unknown types have a clear fallback, with change status shown separately.
 - **Parallel worktrees**: suggested branch names and directories, retained worktrees after tab close and easy reopening. Git-flow, optional Git LFS and macOS Quick Look are available when needed.
 - **Refined UI and UX**: aligned controls, rounded surfaces, smooth branch navigation and fast project switching across both systems and light/dark themes.
 - **Appearance and languages**: light/dark themes, 21 local palettes and separate interface/diff fonts. Choose shell and Git operation languages independently.
 - **One-step preference transfer**: export and import app preferences, optionally including safe common Git settings. Include Git name/email, common text, groups and same-system scripts. Project paths, SSH, credentials and signing keys are excluded.
-- **Automatic updates**: optionally check for new releases automatically, then download, verify and install with a single restart action.
+- **Automatic updates**: check for releases at launch and automatically download and verify signatures by default. Confirm installation and restart in the app, with automatic downloads configurable in Settings.
 
 ## See the interface
 
@@ -39,7 +39,7 @@ Open an existing repository, clone one or create a repository, then organize pro
 
 ## Learn more
 
-[Product specification](docs/spec.md) · [Commit graph specification](docs/git-graph.md) · [Development and builds](docs/development.md) · [Releases](docs/releases.md) · [Website deployment](docs/website.md) · [Architecture](docs/architecture.md)
+[Product specification](docs/spec.md) · [Git behavior and hooks](docs/git.md) · [Commit graph specification](docs/git-graph.md) · [Development and builds](docs/development.md) · [Releases](docs/releases.md) · [Website deployment](docs/website.md) · [Hardware and source verification](docs/verification.md) · [Architecture](docs/architecture.md)
 
 GitGT is licensed under [MIT](LICENSE). Third-party sources and required notices are in [NOTICE.md](NOTICE.md).
 

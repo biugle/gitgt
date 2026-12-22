@@ -4,7 +4,7 @@ export const catalog = {
     'A small native shell uses system WebView and Git. Git views load on demand, lists are virtualized, and reads are cancellable and bounded. Inactive projects release heavy data while Git writes finish safely.',
   冲突处理: 'Resolve with context',
   冲突处理说明:
-    'Review normal changes alongside conflict blocks. Choose current, incoming or both for one block or the remaining conflicts.',
+    'Resolve conflict blocks using current, incoming or both sides. Existing-commit rewrites bypass project hooks for that invocation; new commits run hooks by default, with an explicit retry when a blocking hook is confirmed.',
   个性外观: 'Make it yours',
   个性外观说明:
     '21 local palettes, light/dark themes and a refined UI with aligned controls and smooth navigation. Separate interface/diff fonts and eight languages.',
@@ -25,7 +25,7 @@ export const catalog = {
     'Transfer app/Git preferences, name/email, common text and groups. Same-system scripts can be imported; projects, paths, credentials and keys stay local.',
   自由窗口: 'Your choice of windows',
   自由窗口说明:
-    'Keep projects in one window, or open a project or an entire group in a separate window.',
+    'Manage projects in one window or separate windows. On macOS, the optional menu bar icon opens projects, terminals and folders directly.',
   导航: 'Navigation',
   查看仓库: 'View source on GitHub',
   仓库收藏数: 'GitHub Stars: {count}',
@@ -97,7 +97,7 @@ export const catalog = {
     'Two rows of tabs keep projects organized. Reorder, move between groups or open a separate window.',
   暂存与历史: 'Changes and history',
   暂存历史说明:
-    'Review and stage changes, commit, and follow file history across renames. The history graph preserves Git date order and real parent links in stable lanes: long sections stay straight, fork and merge turns stay short and aligned, and constrained routes keep their obstacle-avoiding curves. Choose from three densities.',
+    'Stage hunks or selected lines in unified and side-by-side diffs, highlight changes in Blame, and follow renamed files. The graph keeps real parent links in stable lanes, with aligned straight groups and short curves for clear, uniform transitions. Choose from three densities.',
   并行工作区: 'Parallel worktrees',
   并行工作区说明:
     'Keep parallel worktrees and reopen closed tabs. Optional Git-flow and installed Git LFS tools load only when opened.',

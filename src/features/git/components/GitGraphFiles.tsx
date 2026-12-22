@@ -7,7 +7,7 @@ import type { GitFile } from '../lib/ipc'
 import { gitFileRows, gitFileRowPadding, gitFileTreeMinWidth } from '../lib/gitGraphFiles'
 import { currentLocale } from '../i18n'
 import { Icon } from './Icon'
-import { FileIcon, fileStatusClass } from './FileIcon'
+import { FileIcon, fileStatusClass, isConflictFileStatus } from './FileIcon'
 
 export function GitGraphFiles({
   files,
@@ -106,8 +106,15 @@ export function GitGraphFiles({
                   <>
                     <span
                       className={`git-file-marker git-file-status ${fileStatusClass(row.file.status)}`}
+                      aria-label={row.file.status}
                     >
-                      {row.file.status}
+                      {isConflictFileStatus(row.file.status) ? (
+                        <Icon name="warning" size={14} />
+                      ) : row.file.status === '?' ? (
+                        'A'
+                      ) : (
+                        row.file.status
+                      )}
                     </span>
                     <span className="git-file-marker w-[14px]">
                       <FileIcon name={row.path} status={row.file.status} size={14} />

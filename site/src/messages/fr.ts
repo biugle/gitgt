@@ -5,7 +5,7 @@ export const catalog: Record<Key, string> = {
     'Une petite interface native utilise les WebView et Git du système. Les vues se chargent à la demande, les listes sont virtualisées et les lectures sont limitées et annulables. Les projets inactifs libèrent leurs données lourdes, tandis que les écritures Git se terminent en sécurité.',
   冲突处理: 'Résoudre avec le contexte',
   冲突处理说明:
-    'Consultez les modifications normales avec les conflits. Choisissez la version actuelle, entrante ou les deux par bloc, ou pour les conflits restants.',
+    'Résolvez les conflits par bloc, en choisissant la version actuelle, entrante ou les deux. La réécriture de commits existants ignore les hooks du projet pour cette exécution ; les nouveaux commits les exécutent par défaut, avec un nouvel essai explicite si un hook bloquant est confirmé.',
   个性外观: 'À votre façon',
   个性外观说明:
     '21 palettes locales, thèmes clairs/sombres et interface soignée avec commandes alignées et navigation fluide. Polices distinctes et huit langues.',
@@ -26,7 +26,7 @@ export const catalog: Record<Key, string> = {
     'Transférez préférences app/Git, nom/e-mail, textes et groupes. Scripts importés sur le même système ; projets, chemins, identifiants et clés restent locaux.',
   自由窗口: 'Des fenêtres à votre convenance',
   自由窗口说明:
-    'Regroupez les projets ou ouvrez un projet ou un groupe entier dans une fenêtre séparée.',
+    'Gérez les projets dans une fenêtre ou dans des fenêtres séparées. Sur macOS, l’icône facultative de la barre des menus ouvre directement les projets, terminaux et dossiers.',
   导航: 'Navigation',
   查看仓库: 'Voir le code sur GitHub',
   仓库收藏数: 'GitHub Stars : {count}',
@@ -98,7 +98,7 @@ export const catalog: Record<Key, string> = {
     'Deux rangées d’onglets pour réorganiser, changer de groupe ou ouvrir une fenêtre séparée.',
   暂存与历史: 'Modifications et historique',
   暂存历史说明:
-    'Examinez, indexez et validez les changements. L’historique conserve l’ordre Git par date et les vrais liens entre parents dans des voies stables : les longs segments restent droits, les virages de bifurcation et de fusion restent courts et alignés, et les courbes d’évitement sont conservées lorsque l’espace manque. Trois densités et le suivi des renommages sont disponibles.',
+    'Indexez un bloc ou les lignes sélectionnées dans les différences unifiées et côte à côte, mettez les changements en évidence dans Blame et suivez les renommages. Le graphe conserve les liens de parenté réels dans des voies stables, avec des groupes de droites alignés et de courtes courbes pour les transitions uniformes et dégagées. Trois densités sont disponibles.',
   并行工作区: 'Worktrees parallèles',
   并行工作区说明:
     'Conserver les arbres de travail parallèles. Git-flow et Git LFS installé séparément se chargent à la demande.',

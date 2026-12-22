@@ -1,4 +1,4 @@
-import { FileIcon, fileStatusClass } from './FileIcon'
+import { FileIcon, fileStatusClass, isConflictFileStatus } from './FileIcon'
 import { Icon } from './Icon'
 import type { GitFile } from '../lib/ipc'
 
@@ -23,7 +23,13 @@ export function GitFilePreviewTitle({
         className={`git-file-marker git-file-status ${fileStatusClass(status)}`}
         aria-label={status}
       >
-        {status.includes('U') ? <Icon name="warning" size={14} /> : status === '?' ? 'A' : status}
+        {isConflictFileStatus(status) ? (
+          <Icon name="warning" size={14} />
+        ) : status === '?' ? (
+          'A'
+        ) : (
+          status
+        )}
       </span>
       <span className="git-file-marker w-[14px]">
         <FileIcon name={path} size={14} />

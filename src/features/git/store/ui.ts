@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { StandaloneHookOperation } from '../lib/gitErrors'
 import { notify, type NoticeKind } from '../../../shared/notice'
 export type ConfirmDetail =
   string | { label: string; tone?: 'default' | 'remote' | 'added' | 'updated' | 'removed' }
@@ -27,6 +28,7 @@ type Failure = {
   exitCode: string
   truncated: boolean
   hookFailure?: boolean
+  standaloneOperation?: StandaloneHookOperation
   retryHookFailure?: () => Promise<boolean>
 }
 type UiState = {

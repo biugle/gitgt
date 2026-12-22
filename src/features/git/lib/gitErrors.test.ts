@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import * as logApi from '../../../lib/error-log-api'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
-import { reportGitError } from './gitErrors'
+import { canRetryStandaloneHookFailure, reportGitError } from './gitErrors'
+import type { GitStatus } from './ipc'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -70,4 +71,35 @@ it('does not log normal abandoned Git reads', () => {
   reportGitError({ code: 'git.readCancelled', params: {} }, '/repo')
   expect(log).not.toHaveBeenCalled()
   expect(show).not.toHaveBeenCalled()
+})
+
+it('requires fresh valid status for retry and keeps push independent from a paused sequencer', () => {
+  const clean: GitStatus = {
+    isRepo: true,
+    branch: 'main',
+    head: 'a',
+    ahead: 0,
+    behind: 0,
+    staged: [],
+    changes: [],
+    untracked: [],
+    conflicts: [],
+    operation: null,
+    pendingMessage: '',
+    error: null,
+  }
+  expect(canRetryStandaloneHookFailure(undefined, 'push')).toBe(false)
+  for (const kind of ['merge', 'rebase', 'cherry-pick', 'revert', 'am'] as const) {
+    const active: GitStatus = { ...clean, operation: { kind, label: kind, canSkip: true } }
+    expect(canRetryStandaloneHookFailure(active, 'commit')).toBe(false)
+    expect(canRetryStandaloneHookFailure(active, 'push')).toBe(true)
+    expect(
+      canRetryStandaloneHookFailure(
+        { ...active, conflicts: [{ path: 'file', status: 'UU' }] },
+        'push',
+      ),
+    ).toBe(true)
+  }
+  expect(canRetryStandaloneHookFailure(clean, 'commit')).toBe(true)
+  expect(canRetryStandaloneHookFailure({ ...clean, isRepo: false }, 'push')).toBe(false)
 })

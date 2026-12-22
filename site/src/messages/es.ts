@@ -5,7 +5,7 @@ export const catalog: Record<Key, string> = {
     'Una pequeña interfaz nativa usa WebView y Git del sistema. Las vistas se cargan bajo demanda, las listas se virtualizan y las lecturas tienen límites y se pueden cancelar. Los proyectos inactivos liberan datos pesados y las escrituras de Git terminan de forma segura.',
   冲突处理: 'Resolver con contexto',
   冲突处理说明:
-    'Revisa los cambios normales junto a los conflictos. Elige el contenido actual, entrante o ambos por bloque o para los conflictos restantes.',
+    'Resuelve conflictos por bloques, eligiendo el contenido actual, entrante o ambos. Al reescribir commits existentes se omiten los hooks del proyecto solo en esa ejecución; los nuevos commits los ejecutan por defecto, con un reintento explícito si se confirma un hook bloqueante.',
   个性外观: 'A tu manera',
   个性外观说明:
     '21 paletas locales, temas claros/oscuros y una interfaz cuidada con controles alineados y navegación fluida. Fuentes independientes y ocho idiomas.',
@@ -25,7 +25,7 @@ export const catalog: Record<Key, string> = {
     'Transfiere preferencias de app/Git, nombre/correo, textos y grupos. Scripts solo entre sistemas iguales; proyectos, rutas, credenciales y claves quedan locales.',
   自由窗口: 'Ventanas a tu medida',
   自由窗口说明:
-    'Gestiona proyectos en una ventana o abre un proyecto o grupo en una ventana independiente.',
+    'Gestiona proyectos en una ventana o en ventanas independientes. En macOS, el icono opcional de la barra de menús abre proyectos, terminales y carpetas directamente.',
   导航: 'Navegación',
   查看仓库: 'Ver código en GitHub',
   仓库收藏数: 'GitHub Stars: {count}',
@@ -97,7 +97,7 @@ export const catalog: Record<Key, string> = {
     'Dos filas de pestañas para ordenar proyectos, cambiar grupos o abrir otra ventana.',
   暂存与历史: 'Cambios e historial',
   暂存历史说明:
-    'Revisa, prepara y confirma cambios. El historial conserva el orden de Git por fecha y los vínculos reales con los padres en carriles estables: los tramos largos son rectos, los giros de bifurcaciones y fusiones son cortos y alineados, y mantiene las curvas de desvío cuando falta espacio. Ofrece tres densidades y seguimiento de renombres.',
+    'Prepara bloques o líneas seleccionadas en las diferencias unificadas y en paralelo, resalta los cambios en Blame y sigue los renombres. El gráfico conserva los padres reales en carriles estables, con grupos de rectas alineados y curvas cortas para transiciones uniformes con espacio suficiente. Ofrece tres densidades.',
   并行工作区: 'Worktrees paralelos',
   并行工作区说明:
     'Conservar árboles de trabajo paralelos. Git-flow y Git LFS instalado por separado se cargan al abrirlos.',

@@ -1216,6 +1216,40 @@ it.each(['merge', 'cherry-pick', 'rebase', 'revert', 'am'] as const)(
   },
 )
 
+it.each(['unified', 'split'] as const)(
+  'clears outdated hunk actions after a failed same-file refresh in %s view',
+  async (diffView) => {
+    gitFilesNavigation.set(repository, {
+      message: '',
+      amend: false,
+      skipHooks: false,
+      signOff: false,
+      push: true,
+      tree: false,
+      search: '',
+      width: 0.42,
+      upper: 0.48,
+      diffView,
+    })
+    status = { ...blank(), changes: [{ path: 'file.txt', status: 'M' }] }
+    await render()
+    expect(host.querySelector('[data-diff-header]')).not.toBeNull()
+    expect(host.querySelector('[data-diff-side="new"]')?.textContent).toBe('new')
+    vi.mocked(api.gitDiffFull).mockRejectedValueOnce(new Error('read failed'))
+    await act(async () => useTabs.getState().bump(repository))
+    expect(host.querySelector('[data-diff-header]')).toBeNull()
+    expect(host.querySelector('[data-diff-text]')).toBeNull()
+    vi.mocked(api.gitDiffFull).mockResolvedValueOnce({
+      patch: '@@ -1 +1 @@\n-old\n+fresh\n',
+      binary: false,
+      truncated: false,
+    })
+    await act(async () => useTabs.getState().bump(repository))
+    expect(host.querySelector('[data-diff-side="new"]')?.textContent).toBe('fresh')
+    expect(host.querySelector('[data-diff-header]')).not.toBeNull()
+  },
+)
+
 it('ignores a late conflict preview after an external index resolution refresh', async () => {
   status = { ...blank(), conflicts: [{ path: 'file.txt', status: 'UU' }] }
   let finish!: (value: Awaited<ReturnType<typeof api.gitConflictPreview>>) => void

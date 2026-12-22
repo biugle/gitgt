@@ -23,6 +23,14 @@ it('preserves selectable paths and highlights only the extension or the complete
       expect(host.querySelector('.select-text')?.textContent).toBe(path)
       expect(host.querySelector('.select-text')?.getAttribute('title')).toBe(path)
     }
+    for (const status of ['U', 'UU', 'AA', 'DD', 'AU', 'UA', 'DU', 'UD']) {
+      await act(async () =>
+        renderer.render(<GitFilePreviewTitle file={{ path: 'file.txt', status }} />),
+      )
+      const marker = host.querySelector(`[aria-label="${status}"]`)
+      expect(marker?.classList).toContain('text-conflict')
+      expect(marker?.querySelector('svg')).not.toBeNull()
+    }
   } finally {
     await act(async () => renderer.unmount())
     vi.unstubAllGlobals()

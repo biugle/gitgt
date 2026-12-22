@@ -115,6 +115,52 @@ explicit retry on a confirmed blocking hook failure. Revalidate the commit statu
 IDs or the push source, destination, URL and original lease before retrying. Keep the message, options
 and any post-commit push choice. Do not replay partial multi-step operations or guess from stderr.
 
+### Hook execution and recovery contract
+
+| Entry point                                                                | Default hook execution                                                                             | Explicit recovery / continuation                                                                                                                              |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ordinary new Commit, including an optional after-commit Push               | Run repository hooks. The Commit Bypass checkbox can opt out for this command.                     | On a confirmed blocking failure, retry the same commit once with its message, identity, signature, sign-off, staged object IDs and after-commit choice.       |
+| Amend, Edit message / reword and interactive Rebase (edit, squash, replay) | One temporary empty `core.hooksPath` for each Git command.                                         | Keep an active sequencer and its draft if Git pauses.                                                                                                         |
+| Merge, Pull integration, Cherry-pick, Revert, Git-flow finish              | One temporary empty `core.hooksPath` for each history integration command.                         | Reconcile actual index, refs and operation state on success, failure or partial progress.                                                                     |
+| Continue an active Merge, Rebase, Cherry-pick, Revert or AM                | Bypass is checked by default. An explicit opt-out runs the configured hooks for that continuation. | Preserve message, identity, signing, sign-off and selected push options through another pause.                                                                |
+| Skip a sequencer commit                                                    | Bypass for that Git invocation, including any remaining replay.                                    | Git determines the next state; no fabricated completion.                                                                                                      |
+| Ordinary / first / selected / force-with-lease Push                        | Run the configured pre-push hook; this is independent of the Commit Bypass choice.                 | A confirmed blocking failure and matching push snapshot allow a single explicit retry, retaining the remote, source, destination, refspec and original lease. |
+| Fetch, checkout, branch creation and other independent commands            | Preserve native Git behavior.                                                                      | Git errors remain visible; clearing a paused operation requires its own applicable action.                                                                    |
+
+The shared native `OneShotHooksBypass` creates a unique empty directory with private permissions on
+Unix, passes `-c core.hooksPath=<directory>` as separate arguments to Git, and removes the directory
+when the invocation finishes. No repository/global setting is rewritten. The override applies to
+hooks only; Git's index checks, conflict checks, signature verification, remote rejection, lease and
+destructive-action confirmation remain in effect. Pull and Git-flow can issue several Git commands;
+each commit-producing integration receives its own temporary scope.
+
+When a command opts into hook detection and the caller has not set `GIT_TRACE2_EVENT`, GitGT
+captures Trace2 on stderr. It correlates `child_start` with `child_exit` using the session and child
+IDs, requiring a nonzero exit from a recognized blocking hook (`pre-commit`, `prepare-commit-msg`,
+`commit-msg`, `pre-merge-commit`, `applypatch-msg`, `pre-applypatch`, `pre-rebase`, `pre-push`, or
+the `prepared` phase of `reference-transaction`) and a failed Git command. Ignored post-hook
+failures, incomplete traces, missing evidence and ordinary non-hook errors do not enable a bypass.
+Trace records and pending hooks are bounded; parsed diagnostics are removed from stderr while the
+original human-readable hook/Git output is retained in the command transcript. A caller-owned
+Trace2 destination remains untouched. Detection does not depend on hook manager names or message
+keywords.
+
+The error dialog distinguishes the originating operation. Commit retry requires an idle,
+conflict-free repository and a matching post-failure index/branch fingerprint. Push may remain
+available during a paused sequencer, but only its own snapshot-checked retry is offered after a
+blocking pre-push failure. A failed independent Commit or Push cannot use the error dialog to
+continue or abort an unrelated sequencer. An identified continuable hook failure offers **Bypass
+hooks and continue** before **Return** when status confirms an active operation without unresolved
+conflicts. The action is explicit, never an automatic retry. A missing retry snapshot or unreadable
+status leaves the original error available and prevents an unsupported bypass. The backend still
+rechecks Git state before performing a write.
+
+For interactive rebase, the initial private plan file is scoped to the command lifetime; the
+sequence editor writes the recovery copy inside Git's `rebase-merge` directory before changing
+the todo list. Git removes this state on success or an external abort/continue that ends the
+operation. The previous root-marker format remains readable for matching legacy rebase state.
+An unrelated later rebase cannot inherit a current-format recovery plan.
+
 A paused operation does not disable independent actions. Toolbar/native menus share one availability
 policy: Push, Fetch, Stash, branch browsing, tags and configuration remain accessible; Pull and
 history rewrites retain their actual operation preconditions. Actual running writes still serialize.
@@ -326,7 +372,9 @@ Group headers are excluded from row selection and copying. Row selection stays w
 selecting a different hunk starts a new selection even with Ctrl/Command/Shift. File-status headers
 expose stage, unstage or discard for complete hunks, switching in place to selected-line actions
 when their own changed rows are selected. Both scopes use the existing line-application contract
-and discard confirmation. Stage/unstage actions and their section-wide equivalents use foreground
+and discard confirmation. Keep old content non-mutating while refreshing the same file, and clear
+its patch and hunk actions if the fresh read fails. A subsequent successful read restores the live
+preview. Stage/unstage actions and their section-wide equivalents use foreground
 text; discard uses danger text. Tree rows reserve readable filename space based on the deepest
 expanded row and scroll horizontally as needed, while flat lists preserve their truncated layout. Both panes preserve the shared virtual row geometry and independent horizontal scroll.
 Blame retains the bounded complete target file and original attribution, highlighting changed

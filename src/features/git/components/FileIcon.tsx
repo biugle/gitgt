@@ -1,7 +1,9 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import icons from '../lib/file-icons.json'
+export const isConflictFileStatus = (status?: string) =>
+  Boolean(status?.includes('U') || status === 'AA' || status === 'DD')
 export const fileStatusClass = (status?: string) =>
-  status?.includes('U')
+  isConflictFileStatus(status)
     ? 'text-conflict'
     : status === 'A' || status === '?'
       ? 'text-info'

@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     io::Write,
-    path::Path,
+    path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 use tauri::{State, Window};
@@ -886,6 +886,35 @@ pub fn git_execute_rebase(
     execute_rebase_plan(&path, plan)
 }
 
+const REBASE_RECOVERY_PLAN: &str = "rebase-merge/gitgt-rebase-plan.json";
+
+struct InitialRebasePlan(PathBuf);
+impl Drop for InitialRebasePlan {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn write_private_rebase_plan(path: &Path, data: &[u8]) -> AppResult<()> {
+    if data.len() > limits().rebase_plan_bytes {
+        return Err(AppError::c("git.outputLimit"));
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut output = options.open(path)?;
+    if let Err(error) = output.write_all(data).and_then(|_| output.flush()) {
+        drop(output);
+        let _ = std::fs::remove_file(path);
+        return Err(error.into());
+    }
+    Ok(())
+}
+
 fn execute_rebase_plan(path: &Path, mut plan: RebasePlan) -> AppResult<String> {
     let root = path.to_string_lossy().into_owned();
     clean(&path, &plan.head)?;
@@ -967,32 +996,22 @@ fn execute_rebase_plan(path: &Path, mut plan: RebasePlan) -> AppResult<String> {
         .1
         .trim()
         .into();
+    let gitdir = Path::new(&plan.gitdir);
+    // Discard the previous format's marker only after validating that no operation is active.
+    cleanup_rebase_plan(gitdir);
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let file =
-        Path::new(&plan.gitdir).join(format!("gitgt-rebase-{}-{stamp}.json", std::process::id()));
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
+    let file = gitdir.join(format!("gitgt-rebase-{}-{stamp}.json", std::process::id()));
     let data = serde_json::to_vec(&plan).map_err(|_| AppError::c("git.rebasePlanChanged"))?;
-    if data.len() > limits().rebase_plan_bytes {
-        return Err(AppError::c("git.outputLimit"));
-    }
-    let mut output = options.open(&file)?;
-    output.write_all(&data)?;
-    output.flush()?;
-    drop(output);
+    write_private_rebase_plan(&file, &data)?;
+    let initial_plan = InitialRebasePlan(file);
     let executable = command_quote(&std::env::current_exe()?);
     let mut args = interactive_rebase_args(&plan);
     let mut command = git::git_cmd(&root);
     command
-        .env("GITGT_GIT_PLAN", &file)
+        .env("GITGT_GIT_PLAN", &initial_plan.0)
         .env(
             "GIT_SEQUENCE_EDITOR",
             format!("{executable} --gitgt-git-sequence-editor"),
@@ -1001,13 +1020,6 @@ fn execute_rebase_plan(path: &Path, mut plan: RebasePlan) -> AppResult<String> {
             "GIT_EDITOR",
             format!("{executable} --gitgt-git-message-editor"),
         );
-    std::fs::write(
-        Path::new(&plan.gitdir).join("gitgt-rebase-plan"),
-        file.file_name()
-            .ok_or_else(|| AppError::c("git.rebasePlanChanged"))?
-            .to_string_lossy()
-            .as_bytes(),
-    )?;
     // Keep the command transcript literal while distinguishing a message-only rewrite.
     let command = if is_message_only_rebase(&plan) {
         StreamCommand::Reword(&mut command)
@@ -1040,7 +1052,7 @@ fn is_message_only_rebase(plan: &RebasePlan) -> bool {
             .all(|entry| matches!(entry.action.as_str(), "pick" | "reword"))
 }
 
-fn plan_file(gitdir: &Path) -> AppResult<Option<std::path::PathBuf>> {
+fn legacy_plan_file(gitdir: &Path) -> AppResult<Option<std::path::PathBuf>> {
     let marker = gitdir.join("gitgt-rebase-plan");
     if !marker.exists() {
         return Ok(None);
@@ -1063,7 +1075,31 @@ pub(super) fn configure_rebase_editor(
     command: &mut std::process::Command,
     gitdir: &Path,
 ) -> AppResult<()> {
-    if let Some(file) = plan_file(gitdir)? {
+    if !gitdir.join("rebase-merge").is_dir() {
+        return Ok(());
+    }
+    let state_plan = gitdir.join(REBASE_RECOVERY_PLAN);
+    let file = if state_plan.is_file() {
+        Some(state_plan)
+    } else if let Some(legacy) = legacy_plan_file(gitdir)? {
+        // Previous releases kept the recovery marker outside Git's rebase directory. Only
+        // recover a legacy plan whose original head and branch still identify this operation.
+        let plan: RebasePlan = serde_json::from_slice(&std::fs::read(&legacy)?)
+            .map_err(|_| AppError::c("git.rebasePlanChanged"))?;
+        let state = gitdir.join("rebase-merge");
+        let orig_head = std::fs::read_to_string(state.join("orig-head")).unwrap_or_default();
+        let head_name = std::fs::read_to_string(state.join("head-name")).unwrap_or_default();
+        if orig_head.trim() == plan.head
+            && head_name.trim() == format!("refs/heads/{}", plan.branch)
+        {
+            Some(legacy)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if let Some(file) = file {
         command
             .args(["-c", "rebase.abbreviateCommands=false"])
             .env("GITGT_GIT_PLAN", file)
@@ -1081,7 +1117,7 @@ pub(super) fn cleanup_rebase_plan(gitdir: &Path) {
     if gitdir.join("rebase-merge").exists() || gitdir.join("rebase-apply").exists() {
         return;
     }
-    if let Ok(Some(file)) = plan_file(gitdir) {
+    if let Ok(Some(file)) = legacy_plan_file(gitdir) {
         let _ = std::fs::remove_file(file);
     }
     let _ = std::fs::remove_file(gitdir.join("gitgt-rebase-plan"));
@@ -1247,7 +1283,13 @@ fn apply_editor(file: &Path, target: &Path, mode: &str) -> AppResult<()> {
         return Ok(());
     }
     let original = std::fs::read_to_string(target)?;
-    std::fs::write(target, transform_todo(&original, &plan)?)?;
+    let updated = transform_todo(&original, &plan)?;
+    // Git owns the lifetime of this directory, including an external --abort or --continue.
+    // Store recovery data before changing the todo so a stopped replay can reopen safely.
+    let recovery = gitdir.join(REBASE_RECOVERY_PLAN);
+    let data = serde_json::to_vec(&plan).map_err(|_| AppError::c("git.rebasePlanChanged"))?;
+    write_private_rebase_plan(&recovery, &data)?;
+    std::fs::write(target, updated)?;
     Ok(())
 }
 
@@ -1274,6 +1316,65 @@ mod tests {
         std::fs::write(&done, "reword abc123 message\n").unwrap();
         assert!(!should_abort_unstarted_rebase(&gitdir, &ordinary_error));
         std::fs::remove_dir_all(gitdir).unwrap();
+    }
+
+    #[test]
+    fn recovery_plan_is_scoped_to_git_rebase_state_and_external_abort() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("file", "base\n");
+        let base = repo.commit("base");
+        repo.git(&["switch", "-c", "topic"]);
+        repo.write("file", "topic\n");
+        let topic = repo.commit("topic");
+        repo.git(&["switch", "main"]);
+        repo.write("file", "main\n");
+        repo.commit("main");
+        repo.git(&["switch", "topic"]);
+        let gitdir = repo.root.join(".git");
+        let start = || {
+            let (ok, _) = git::run_text(repo.path(), &["rebase", "main"]).unwrap();
+            assert!(!ok && gitdir.join("rebase-merge").is_dir());
+        };
+        start();
+        let plan = RebasePlan {
+            root: repo.path().into(),
+            gitdir: gitdir.to_string_lossy().into_owned(),
+            head: topic.clone(),
+            branch: "topic".into(),
+            base,
+            order: vec![topic.clone()],
+            entries: vec![RebaseEntry {
+                sha: topic.clone(),
+                subject: "topic".into(),
+                parents: vec![],
+                time: 0,
+                action: "reword".into(),
+                message: Some("updated".into()),
+                segment: 0,
+            }],
+        };
+        let initial_path = gitdir.join("gitgt-rebase-test-initial.json");
+        write_private_rebase_plan(&initial_path, &serde_json::to_vec(&plan).unwrap()).unwrap();
+        let initial = InitialRebasePlan(initial_path.clone());
+        let todo = gitdir.join("rebase-merge/gitgt-test-todo");
+        std::fs::write(&todo, format!("pick {topic} topic\n")).unwrap();
+        apply_editor(&initial.0, &todo, "--gitgt-git-sequence-editor").unwrap();
+        drop(initial);
+        assert!(!initial_path.exists());
+        let recovery = gitdir.join(REBASE_RECOVERY_PLAN);
+        assert!(recovery.is_file());
+        let mut command = git::git_cmd(repo.path());
+        configure_rebase_editor(&mut command, &gitdir).unwrap();
+        assert!(command
+            .get_envs()
+            .any(|(key, value)| key == "GITGT_GIT_PLAN" && value == Some(recovery.as_os_str())));
+        repo.git(&["rebase", "--abort"]);
+        assert!(!recovery.exists());
+        start();
+        let mut command = git::git_cmd(repo.path());
+        configure_rebase_editor(&mut command, &gitdir).unwrap();
+        assert!(!command.get_envs().any(|(key, _)| key == "GITGT_GIT_PLAN"));
+        repo.git(&["rebase", "--abort"]);
     }
 
     #[test]

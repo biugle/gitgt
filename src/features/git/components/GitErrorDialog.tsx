@@ -10,6 +10,7 @@ import { blockEscapeDismissal } from './dialogBackdrop'
 import { formatTimestamp } from '../../../shared/date-format'
 import { useGit } from '../store/git'
 import { canRetryStandaloneHookFailure } from '../lib/gitErrors'
+import type { GitStatus } from '../lib/ipc'
 
 export function GitErrorDialog() {
   const t = useT()
@@ -30,42 +31,36 @@ export function GitErrorDialog() {
     return () => window.removeEventListener('keydown', key, true)
   }, [failure, close])
   if (!failure) return null
-  const canReturn = Boolean(
-    !failure.retryHookFailure &&
-    !status?.error &&
-    status?.isRepo &&
-    status.operation &&
-    !status.conflicts.length,
-  )
-  const canRetryHookFailure = Boolean(
-    failure.hookFailure && failure.retryHookFailure && canRetryStandaloneHookFailure(status),
-  )
+  const canRecoverOperation = (current: GitStatus | undefined) =>
+    Boolean(
+      !failure.standaloneOperation &&
+      !failure.retryHookFailure &&
+      !current?.error &&
+      current?.isRepo &&
+      current.operation &&
+      !current.conflicts.length,
+    )
+  const canRetry = (current: GitStatus | undefined) =>
+    Boolean(
+      failure.hookFailure &&
+      failure.retryHookFailure &&
+      canRetryStandaloneHookFailure(current, failure.standaloneOperation),
+    )
+  const canReturn = canRecoverOperation(status)
+  const canRetryHookFailure = canRetry(status)
   const returnFromOperation = async () => {
     const currentStatus = failure.root ? useGit.getState().statuses[failure.root] : undefined
-    if (
-      !failure.root ||
-      !currentStatus?.isRepo ||
-      !currentStatus.operation ||
-      currentStatus.conflicts.length
-    )
-      return
+    if (!failure.root || !canRecoverOperation(currentStatus)) return
     if (await abortOperation(failure.root, { skipConfirmation: true })) close()
   }
   const bypassHooksAndContinue = async () => {
     if (!failure.root || !failure.hookFailure) return
     const currentStatus = useGit.getState().statuses[failure.root]
-    const canContinueCurrentOperation = Boolean(
-      !failure.retryHookFailure &&
-      !currentStatus?.error &&
-      currentStatus?.isRepo &&
-      currentStatus.operation &&
-      !currentStatus.conflicts.length,
-    )
-    const continued = canContinueCurrentOperation
+    const continued = canRecoverOperation(currentStatus)
       ? await continueOperation(failure.root, currentStatus?.pendingMessage ?? '', {
           bypassHooks: true,
         })
-      : failure.retryHookFailure && canRetryStandaloneHookFailure(currentStatus)
+      : canRetry(currentStatus)
         ? await failure.retryHookFailure?.()
         : false
     if (continued && useUi.getState().gitFailure === failure) close()

@@ -11,6 +11,58 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+| Target                         | User-confirmed functional hardware acceptance | Latest source review                                                                 |
+| ------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| macOS Apple Silicon (M-series) | Passed, 2026-12-21                            | Source gate rerun on arm64 macOS 15.7.9                                              |
+| macOS Intel                    | Passed, 2026-12-21                            | Previous hardware confirmation retained; current Intel GUI/installer was not rerun   |
+| Windows                        | Passed, 2026-12-21                            | Previous hardware confirmation retained; current Windows GUI/installer was not rerun |
+
+## Release readiness and code review — 2026-12-22
+
+Compared the current source against published remote tag `v0.1.16` (the configured application
+version is still 0.1.16). Reviewed the graph's topology and geometry decisions, paging and cancelled
+reads, Git operation recovery, index/branch/ref reconciliation, command output and hook detection,
+menu/diff state, workspace and update ownership, dependency reachability and build artifact paths.
+The focused fixes in this pass separate standalone Commit/Push failures from sequencer recovery,
+including a blocked Push during an active conflicted operation; keep interactive rebase recovery
+data within Git's own rebase state directory after the sequence editor; and correctly identify
+both-added and both-deleted unmerged paths in the history list/preview. A final same-file diff
+refresh check also found that failed reads could re-enable outdated hunk actions; both unified
+and split previews now release that patch and resume only after a new successful read.
+All six synchronized skills passed, and both advisory and strict Knip runs reported zero candidates.
+Preserved the documented logo generator, Windows icon generator, acceptance tools and referenced
+graph review evidence. Added `pnpm clean:generated` with tests for build profiles, cache preservation,
+external symlinks and idempotence; removed two obsolete isolated fixture directories.
+Also removed 73 obsolete local diagnostic, capture and review-script files. Two earlier source
+backups were retained outside the repository because their exact file contents could not all be
+reconstructed from reachable Git objects.
+
+The complete sequential `pnpm verify` passed 703 frontend tests in 118 suites, 51 script tests,
+Rust formatting/checks and 277 native tests. All six opt-in native tests were then run explicitly
+and passed. Five large-history tests used an independent synthetic 1,000-commit / 5,002-ref /
+2,001-tag repository and local mirror; worktree, conflict, rebase, selected-line, commit, tag and
+paging checks completed. OpenPGP used an isolated disposable keyring. The before/after preparation
+snapshots matched, the synthetic source's working tree remained clean after testing, and both
+fixtures and keyring were cleaned.
+
+After the final diff-refresh fix, the complete affected frontend/script gate passed again, now
+with 705 frontend tests in 118 suites and 51 script tests. The native source and website had not
+changed since their successful complete gate. The strict Knip check was rerun on the final source.
+
+Final production desktop initial/total JS/CSS gzip measured 40,950/513,761 bytes against the
+40,960/524,288-byte limits. Website JS/CSS gzip was 46,444/49,152 bytes and screenshots
+484,630/1,048,576 bytes. Existing Vite chunk-size and native-config-loader migration warnings
+remain nonblocking. Eight-language catalog checks, release/runtime contracts and the bilingual
+release-note length check passed. The English and Chinese notes, README, website copy, graph and
+hook behavior documentation and development cleanup workflow were reconciled with the current
+source. No version, tag, signing credentials or publication were changed by this review.
+
+Before final acceptance, ran `clean:generated` and built a fresh 9.42 MiB macOS Dev `.app`.
+Strict local ad-hoc signature verification passed and the rebuilt app was launched on the current
+Apple Silicon host. Only its current native bundle and desktop build output remain; site-generated
+outputs, superseded bundles and disposable test directories were absent. This is a local Dev
+launch for user acceptance, separate from a signed release package or a new Intel/Windows GUI run.
+
 ## Commit attribution and command history — 2026-12-22
 
 The sequential `pnpm verify` gate passed 691 frontend tests in 116 suites, 50 script tests, Rust

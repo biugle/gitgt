@@ -35,6 +35,13 @@ Intel Mac and Windows. This updates the current functional platform status in
 [verification](verification.md#current-platform-acceptance). Preserve historical records with their
 original scope. Signed two-version upgrade and notarization records require their own build details.
 
+For subsequent source preflight, compare against the latest actual published semantic tag. A
+configuration version equal to an existing published tag cannot identify a new release; version
+selection and `release:prepare` belong to an explicitly authorized release. Full source gates,
+user-confirmed functional hardware testing, signed package verification and upgrade acceptance
+are recorded independently. The local acceptance cleanup command is documented in
+[development](development.md#运行与开发); obtain fresh packages for a new acceptance run.
+
 ## Local packages and window acceptance
 
 `pnpm app:dev` and `pnpm app:build` await host configuration before launching Tauri. A source check or

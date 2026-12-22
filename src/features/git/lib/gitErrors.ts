@@ -20,10 +20,17 @@ function detailsOf(error: unknown, root: string, operation: string) {
   return { clean, message, repository, exitCode, params, operation: clean(operation) }
 }
 
-/** A standalone retry is safe only after a successful status read confirms no sequencer is active. */
-export function canRetryStandaloneHookFailure(status: GitStatus | undefined): boolean {
+export type StandaloneHookOperation = 'commit' | 'push'
+
+/** Push is independent of the sequencer; a new commit requires a conflict-free idle repository. */
+export function canRetryStandaloneHookFailure(
+  status: GitStatus | undefined,
+  operation: StandaloneHookOperation = 'commit',
+): boolean {
   return Boolean(
-    status?.isRepo && !status.error && status.operation === null && status.conflicts.length === 0,
+    status?.isRepo &&
+    !status.error &&
+    (operation === 'push' || (status.operation === null && status.conflicts.length === 0)),
   )
 }
 
@@ -56,7 +63,10 @@ export function reportGitError(
   error: unknown,
   root = '',
   operation = '',
-  options?: { retryHookFailure?: () => Promise<boolean> },
+  options?: {
+    standaloneOperation?: StandaloneHookOperation
+    retryHookFailure?: () => Promise<boolean>
+  },
 ) {
   // Read cancellations are normal when a view is abandoned and are not failures to retain.
   if (errorCode(error) === 'git.readCancelled') return
@@ -73,6 +83,7 @@ export function reportGitError(
     exitCode,
     truncated: message.length > budget.gitErrorChars(),
     hookFailure: params.failedHook === 'true',
+    standaloneOperation: options?.standaloneOperation,
     retryHookFailure: params.failedHook === 'true' ? options?.retryHookFailure : undefined,
   })
 }
