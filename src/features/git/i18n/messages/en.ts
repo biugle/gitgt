@@ -319,6 +319,8 @@ export const en: Record<string, string> = {
   'git.graph.graph': 'Graph',
   'git.graph.message': 'Description',
   'git.graph.author': 'Author',
+  'git.graph.committer': 'Committer',
+  'git.graph.commitDate': 'Commit date',
   'git.graph.date': 'Date',
   'git.graph.empty': 'No matching commits',
   'git.graph.working': 'Uncommitted changes',

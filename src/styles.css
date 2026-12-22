@@ -228,7 +228,7 @@
     outline-offset: 1px;
   }
   [data-context-menu] [data-menu-index]:focus-visible {
-    outline-offset: -1px;
+    outline-offset: -2px;
   }
   h1:focus,
   main:focus {

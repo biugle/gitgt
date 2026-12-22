@@ -1,6 +1,6 @@
 import { VirtualList } from './VirtualList'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { api, errorCode, type GitFile, type GitStashEntry } from '../lib/ipc'
+import { api, errorCode, type GitFile, type GitGraphDetail, type GitStashEntry } from '../lib/ipc'
 import { budget } from '../lib/memoryBudget'
 import { useGit } from '../store/git'
 import { useUi } from '../store/ui'
@@ -9,6 +9,7 @@ import { reportGitError } from '../lib/gitErrors'
 import { absoluteTime } from '../lib/format'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitGraphFiles } from './GitGraphFiles'
+import { GitCommitAttribution } from './GitCommitAttribution'
 import { GitPatchPreview } from './GitPatchPreview'
 import { Icon } from './Icon'
 import { settingsButton } from './SettingsControls'
@@ -38,6 +39,7 @@ export function GitStashBrowser({
     [loading, setLoading] = useState(false),
     [running, setRunning] = useState(false),
     [reload, setReload] = useState(0),
+    [detail, setDetail] = useState<{ root: string; commit: GitGraphDetail } | null>(null),
     [files, setFiles] = useState<StashFile[]>([]),
     [file, setFile] = useState(''),
     [patch, setPatch] = useState(''),
@@ -128,6 +130,7 @@ export function GitStashBrowser({
   useEffect(() => {
     const version = ++fileVersion.current
     cancel()
+    setDetail(null)
     setFiles([])
     setFile('')
     setPatch('')
@@ -139,6 +142,7 @@ export function GitStashBrowser({
       void read((id) => api.gitGraphDetail(root, id, selected))
         .then((detail) => {
           if (version !== fileVersion.current) return
+          setDetail({ root, commit: detail })
           sources.current = [
             { sha: selected, parent: detail.parents[0] ?? null },
             ...(detail.parents[2] ? [{ sha: detail.parents[2], parent: null }] : []),
@@ -309,6 +313,11 @@ export function GitStashBrowser({
                 </button>
               ) : null}
             </div>
+            {detail?.root === root && detail.commit.sha === selected ? (
+              <div className="max-h-24 shrink-0 overflow-auto border-b border-line px-3 py-2 text-xs">
+                <GitCommitAttribution root={root} commit={detail.commit} />
+              </div>
+            ) : null}
             <GitGraphFiles
               files={files.map((item) => item.file)}
               revision={chosen?.source.sha ?? selected}

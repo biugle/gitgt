@@ -9,7 +9,8 @@ import { useUi } from '../store/ui'
 import { t } from '../i18n'
 
 vi.mock('../store/git', () => ({
-  useGit: (select: (state: { busy: null }) => unknown) => select({ busy: null }),
+  useGit: (select: (state: { busy: null; identities: object }) => unknown) =>
+    select({ busy: null, identities: {} }),
   branchMutation: vi.fn(async (_root: string, _action: string, run: () => Promise<void>) => {
     await run()
     return true
@@ -172,6 +173,16 @@ it('previews an old file revision at its historical name and cancels reads on cl
   const diff = vi
     .spyOn(api, 'gitGraphDiff')
     .mockResolvedValue({ patch: '', binary: false, truncated: false })
+  const detail = vi.spyOn(api, 'gitGraphDetail').mockResolvedValue({
+    ...entry,
+    time: 2,
+    authorTime: 1,
+    committer: entry.author,
+    committerEmail: entry.email,
+    body: '',
+    labels: [],
+    labelsTruncated: false,
+  })
   const cancel = vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
   const view = await mount(
     <GitFileHistoryDialog root="/fixture" rel="new.txt" revision={null} onClose={() => {}} />,
@@ -185,8 +196,16 @@ it('previews an old file revision at its historical name and cancels reads on cl
       entry.parents[0],
       'old.txt',
     )
+    expect(detail).toHaveBeenCalledWith(
+      '/fixture',
+      expect.stringMatching(/^file-history-detail:/),
+      entry.sha,
+    )
+    expect(view.host.textContent).toContain(t('git.graph.commitDate'))
+    expect(view.host.textContent).not.toContain(t('git.graph.committer'))
   } finally {
     await view.close()
   }
   expect(cancel).toHaveBeenCalledWith(expect.stringMatching(/^file-diff:/))
+  expect(cancel).toHaveBeenCalledWith(expect.stringMatching(/^file-history-detail:/))
 })

@@ -222,6 +222,10 @@ Deleting one or more selected local tags records the validated Git transaction o
 
 The native recorder sits on the shared Git process runner, commit runner, project Git-configuration runner and saved Git Actions runner. Each repository uses a separate hashed path under the application config directory. Commands and each output stream are byte-capped, ANSI sequences are stripped, and common URL user info, sensitive command options and authorization headers are redacted before persistence. The JSON reader, in-memory project LRU and pending atomic-write queue are bounded by `gitUiLimits.json`; writes are coalesced off the Git operation path. The feature is local application data and is not synced or exported as project configuration. Commands typed into a separately launched system terminal are not captured; no shell hook or background terminal watcher is installed.
 
+A message-only interactive rebase is labeled Edit message in command history. Its recorded command
+still shows the actual Git rebase invocation. Plans that also reorder, squash, drop or stop at
+commits use the Rebase label.
+
 Git command history is separate from the app-wide `error.log`: it keeps user operation commands,
 output streams and results per repository. When a Git operation fails, `error.log` may record the
 software failure's operation, repository, exit code and sanitized error message, but it does not copy
@@ -317,6 +321,20 @@ SHA, commit subject/body and repository paths support double-click copying; path
 Blame-row hover details start with the commit's local date/time in the accent color, followed by SHA,
 author and summary. Working-tree lines retain their working-tree label without a fabricated timestamp.
 
+Selected commit, file-history and stash details show the author and author date. They show the
+committer when the name or email differs from the author's and the commit date when its timestamp
+differs from the author date. The selected history commit shows the SHA, parent links, author and
+author date in that order. Author and author date appear as plain lines. A distinct committer or
+commit date adds one line with a label followed immediately by its value. Author text uses the
+same case-insensitive effective repository email match as the
+history table, which displays and sorts by commit time. File history reads attribution for the
+selected SHA and cancels that read on selection or view change. The history branch filter uses
+accent text for Current branch and the checked-out local branch, foreground emphasis for All
+branches and lighter foreground emphasis for All local branches and their remote branches.
+The source filter uses foreground emphasis for All sources and lighter emphasis for source names.
+The branch, ref and context menus fully reveal focused rows within their own scroll area and draw
+the focus outline inside the row, including the first and last options.
+
 Delete, discard, stage/unstage and ignore use the complete selected file set, preserving staged vs
 worktree selection. The unified Reset All action removes untracked new files with Git's `clean -fd`, aborts unfinished
 operations and keeps the current attached branch or returns to the recent branch when detached.
@@ -408,6 +426,11 @@ rewrite or remove any part of the format. Editing a regular commit still loads i
 Dropping a selected squash group drops every member, preventing orphaned squash actions. The Edit checkbox
 marks Git's pause-to-edit action. Double-clicking a commit row or squash-group row opens its message in
 the editor. Reset returns the original range.
+
+The interactive rebase command overrides `rebase.autoSquash` and `rebase.updateRefs` for that
+invocation. Explicit squash actions come from the confirmed plan, and Git updates the branch being
+organized without automatically moving other local branches. Ordinary rebase uses the Git settings
+for its own invocation.
 
 Worktree creation proposes a repository-prefixed, millisecond-timestamp name, a current-branch-prefixed
 new branch (or `worktree_<timestamp>` when no current branch is available) and a read-only destination

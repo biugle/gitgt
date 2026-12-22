@@ -116,7 +116,7 @@ When Left opens a project or branch context menu from the keyboard, focus its fi
 Up/Down moves through actions and Enter activates the focused action. In group deletion confirmation,
 align each project-count tag to the right edge of its row.
 Context menus opened from a project row stay inside the chooser's modal surface so the chooser remains
-visible. A group context menu places an Open repository submenu above Open project
+visible. A group context menu places an Open existing repository submenu above Open project
 folder, with Open all first and that group's known projects below it. Open all proceeds in recent order
 and reports when the workspace tab limit prevents opening the remainder.
 
@@ -302,10 +302,10 @@ Dropdowns measure the trigger and their content rather than guessing an offset. 
 flip above when the lower space is insufficient, and retain an 8px viewport edge. Long menus scroll
 within the chosen space. Right-click menus use the pointer. Native/fallback dialog popups convert
 viewport coordinates to the actual fixed containing block; React menus remain in their owning modal
-for accessibility. Scrollable shared-menu options draw keyboard focus inside their row so the first and
-last options remain visible; repository menus already use an inset focus border, and enhanced selects
-keep focus on their padded trigger while marking the active option. Scroll/resize dismiss transient
-menus and disposal removes observers/listeners.
+for accessibility. Shared-menu options draw the full keyboard focus outline inside the row. When a
+row receives focus, the menu scrolls just enough to expose the entire row, including at the first and
+last positions. Enhanced selects keep focus on their padded trigger while marking the active option.
+Scroll/resize dismiss transient menus and disposal removes observers/listeners.
 
 The local sidebar stays compact without a bottom search input. Branch search and operations live in
 the shared shared branch dialog, opened from the status-bar branch name or all-branches row.

@@ -331,6 +331,8 @@ export const fr: Record<string, string> = {
   'git.graph.graph': 'Graphe',
   'git.graph.message': 'Description',
   'git.graph.author': 'Auteur',
+  'git.graph.committer': 'Validateur',
+  'git.graph.commitDate': 'Date de validation',
   'git.graph.date': 'Date',
   'git.graph.empty': 'Aucun commit correspondant',
   'git.graph.working': 'Modifications non validées',

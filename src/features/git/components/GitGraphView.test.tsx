@@ -19,6 +19,7 @@ import {
   previewGitBranch,
 } from '../lib/gitGraphState'
 import { graphLaneX } from '../lib/gitGraphLayout'
+import { absoluteTime } from '../lib/format'
 import { t } from '../i18n'
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }))
@@ -231,9 +232,29 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     expect(
       tagsFilter.compareDocumentPosition(densityPicker) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+    expect(sourcePicker.querySelector('.text-fg-emphasis')?.textContent).toBe(
+      t('git.graph.allSources'),
+    )
+    await act(async () => sourcePicker.click())
+    const sourceMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
+    expect(sourceMenu.querySelector('.text-fg-emphasis')?.textContent).toBe(
+      t('git.graph.allSources'),
+    )
+    expect(
+      [...sourceMenu.querySelectorAll<HTMLButtonElement>('button.text-fg-emphasis-light')].map(
+        (option) => option.title,
+      ),
+    ).toEqual(['origin', 'upstream'])
+    await act(async () => sourcePicker.click())
     const scopePickerClass = scopePicker.className
     await act(async () => scopePicker.click())
     const scopeMenu = document.querySelector<HTMLElement>('[data-context-menu]')!
+    expect(scopeMenu.querySelector('button.text-fg-emphasis')?.getAttribute('title')).toBe(
+      t('git.graph.all'),
+    )
+    expect(scopeMenu.querySelector('button.text-fg-emphasis-light')?.getAttribute('title')).toBe(
+      t('git.graph.related'),
+    )
     expect(scopeMenu.style.width).toBe('400px')
     expect(scopePicker.className).toBe(scopePickerClass)
     const longBranchOption = [...scopeMenu.querySelectorAll<HTMLButtonElement>('button')].find(
@@ -2546,7 +2567,9 @@ it('copies only rendered graph labels and shows every reference for the selected
   vi.spyOn(api, 'gitGraphDetail').mockResolvedValue({
     ...commit,
     body: '',
-    authorTime: 1000,
+    authorTime: commitTime,
+    committer: commit.author,
+    committerEmail: commit.email,
     labels: allLabels,
     labelsTruncated: false,
   })
@@ -2563,6 +2586,9 @@ it('copies only rendered graph labels and shows every reference for the selected
       item.textContent?.includes(commit.subject),
     )!
     expect(row.lastElementChild?.classList.contains('text-fg-emphasis-light')).toBe(true)
+    expect(host.querySelector('span[title="origin"].text-fg-emphasis-light')?.textContent).toBe(
+      'origin',
+    )
     expect(row.querySelector('[data-git-graph-cell]')).not.toBeNull()
     const graphNode = [...host.querySelectorAll<SVGCircleElement>('circle[data-git-sha]')].find(
       (node) => node.dataset.gitSha === commit.sha,
@@ -2582,7 +2608,14 @@ it('copies only rendered graph labels and shows every reference for the selected
         expect(api.gitGraphDetail).toHaveBeenCalledWith(root, expect.any(String), commit.sha, true),
       ),
     )
-    expect(host.querySelector('p.mt-1.text-fg-emphasis')).not.toBeNull()
+    expect(
+      [...host.querySelectorAll('[data-commit-attribution] p.text-fg-emphasis')].map(
+        (date) => date.textContent,
+      ),
+    ).toEqual([absoluteTime(commitTime)])
+    expect(host.querySelector('[data-commit-attribution]')?.textContent).not.toContain(
+      t('git.graph.committer'),
+    )
     const detailLabels = host.querySelector<HTMLElement>('[data-graph-labels]')!
     const referenceTags = [...detailLabels.querySelectorAll<HTMLElement>('[data-graph-label-kind]')]
     expect(referenceTags.map((label) => label.textContent)).toEqual(
@@ -3340,7 +3373,9 @@ it('refreshes selected commit references across checkout, fetch and manual reloa
   const detail = (labels: GitGraphLabel[]) => ({
     ...commit,
     body: 'merge body',
-    authorTime: commit.time,
+    authorTime: commit.time - 60,
+    committer: 'Editor',
+    committerEmail: 'editor@example.invalid',
     labels,
     labelsTruncated: false,
   })
@@ -3348,7 +3383,12 @@ it('refreshes selected commit references across checkout, fetch and manual reloa
     roots: [{ id: root, name: 'Refresh labels', isGitRepo: true }],
     activeRootId: root,
   })
-  useGit.setState({ busy: null, statuses: {}, identities: {} })
+  const identity = { name: 'Configured author', email: ' AUTHOR@EXAMPLE.INVALID ' }
+  useGit.setState({
+    busy: null,
+    statuses: {},
+    identities: { [root]: { global: identity, effective: identity, useGlobal: false } },
+  })
   vi.spyOn(useGit.getState(), 'refresh').mockResolvedValue(undefined)
   const readPage = vi.fn(async () => page)
   vi.spyOn(api, 'gitGraphPage').mockImplementation(readPage)
@@ -3390,6 +3430,27 @@ it('refreshes selected commit references across checkout, fetch and manual reloa
     )!
     await act(async () => row.click())
     expect(labels()).toEqual(['main', 'origin/main'])
+    const attribution = host.querySelector('[data-commit-attribution]')!
+    expect([...attribution.children].map((value) => value.textContent)).toEqual([
+      `${commit.author} <${commit.email}>`,
+      absoluteTime(commit.time - 60),
+      `${t('git.graph.committer')}: Editor <editor@example.invalid>`,
+      `${t('git.graph.commitDate')}: ${absoluteTime(commit.time)}`,
+    ])
+    const author = attribution.firstElementChild!
+    expect(author.classList.contains('text-accent')).toBe(true)
+    const parentLinks = attribution.parentElement!.previousElementSibling!
+    expect(parentLinks.textContent).toBe(`${t('git.graph.parent')}:bbbbbbbbcccccccc`)
+    expect(parentLinks.previousElementSibling?.textContent).toBe(commit.sha)
+    await act(async () => useGit.setState({ identities: {} }))
+    expect(author.classList.contains('text-accent')).toBe(false)
+    await act(async () => button(t('git.graph.graph')).click())
+    const accentOptions = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[data-menu-tone="accent"]')].map(
+        (option) => option.title,
+      )
+    expect(accentOptions()).toEqual([t('git.graph.current'), 'topic'])
+    await act(async () => button(t('git.graph.graph')).click())
     await act(async () => button(t('git.graph.parent')).click())
     await act(async () =>
       [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')]
@@ -3402,6 +3463,9 @@ it('refreshes selected commit references across checkout, fetch and manual reloa
     reads.mockResolvedValue(detail([head, main, remote]))
     await refresh(() => host.querySelector<HTMLButtonElement>('[data-complete-checkout]')!.click())
     expect(labels()).toEqual(['HEAD', 'main', 'origin/main'])
+    await act(async () => button(t('git.graph.graph')).click())
+    expect(accentOptions()).toEqual([t('git.graph.current'), 'main'])
+    await act(async () => button(t('git.graph.graph')).click())
 
     // Fetch updates a remote ref hidden in the row. The selected SHA does not change.
     page = { ...page, snapshot: 'fetch' }

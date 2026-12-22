@@ -1,3 +1,4 @@
+import type { TFunction } from '../i18n'
 import type { MessageKey } from '../i18n/types'
 import type { GitCommandHistoryEntry } from './ipc'
 
@@ -226,6 +227,10 @@ export function historyOperation(
   record: Pick<GitCommandHistoryEntry, 'command' | 'operationType'>,
 ) {
   return record.operationType || operationForCommand(record.command)
+}
+
+export function historyOperationLabel(operation: string, t: TFunction): string {
+  return operation === 'reword' ? t('git.rebase.message') : operation.toUpperCase()
 }
 
 export function commandSummary(command: string): string {

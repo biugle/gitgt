@@ -29,9 +29,9 @@ it('routes title tools through existing actions and places the new-window action
   items.find((item: { label: string }) => item.label === translate('en', '全屏')).action()
   expect(action).toHaveBeenLastCalledWith('shell:fullscreen')
   const openRepositories = items.find(
-    (item: { label: string }) => item.label === 'Open repository',
+    (item: { label: string }) => item.label === 'Open existing repository',
   )!
-  expect(openRepositories.label).toBe('Open repository')
+  expect(openRepositories.label).toBe('Open existing repository')
   openRepositories.action()
   expect(action).toHaveBeenLastCalledWith('shell:repositories')
   items.find((item: { label: string }) => item.label === 'Hide application').action()

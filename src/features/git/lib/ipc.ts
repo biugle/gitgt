@@ -208,6 +208,8 @@ export type GitGraphLabel = {
 export type GitGraphDetail = GitGraphCommit & {
   body: string
   authorTime: number
+  committer?: string
+  committerEmail?: string
   labels: GitGraphLabel[]
   labelsTruncated: boolean
 }

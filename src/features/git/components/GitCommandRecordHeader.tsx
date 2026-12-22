@@ -3,6 +3,7 @@ import { useLocale, useT } from '../i18n'
 import {
   commandResultKey,
   commandSummary,
+  historyOperationLabel,
   operationTone,
   type CommandResultKind,
 } from '../lib/gitCommandHistory'
@@ -64,7 +65,7 @@ export function GitCommandRecordHeader({
           className={`inline-flex h-5 shrink-0 items-center rounded border px-1.5 text-[10px] font-bold tracking-wide ${operationToneClass[tone]}`}
           title={operationType}
         >
-          {operationType.toUpperCase()}
+          {historyOperationLabel(operationType, t)}
         </span>
       ) : null}
       {summary ? (

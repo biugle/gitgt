@@ -63,7 +63,7 @@ export const catalog: RepositoryCatalog = {
   重命名: 'Rename',
   删除分组: 'Remove group',
   新增仓库: 'Add repository',
-  打开仓库: 'Open repository',
+  打开仓库: 'Open existing repository',
   打开全部: 'Open all',
   打开仓库数量已达上限: 'The open project limit is reached; remaining projects were not opened.',
   打开本地仓库: 'Open local repository',

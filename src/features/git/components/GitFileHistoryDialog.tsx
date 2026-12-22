@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { api, errorCode, type GitFileHistoryEntry } from '../lib/ipc'
+import { api, errorCode, type GitFileHistoryEntry, type GitGraphDetail } from '../lib/ipc'
 import { reportGitError } from '../lib/gitErrors'
 import { useT } from '../i18n'
 import { GitToolDialog } from './GitToolDialog'
 import { VirtualList } from './VirtualList'
 import { GitPatchPreview } from './GitPatchPreview'
+import { GitCommitAttribution } from './GitCommitAttribution'
 import { settingsButton } from './SettingsControls'
 import { ContextMenu } from './ContextMenu'
 import { gitFileMenu } from '../lib/gitFileMenu'
@@ -34,6 +35,7 @@ export default function GitFileHistoryDialog({
   const [diff, setDiff] = useState<{ patch: string; binary: boolean; truncated: boolean } | null>(
     null,
   )
+  const [detail, setDetail] = useState<{ root: string; commit: GitGraphDetail } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; entry: GitFileHistoryEntry } | null>(
     null,
   )
@@ -76,20 +78,30 @@ export default function GitFileHistoryDialog({
   }, [root, rel, revision])
   useEffect(() => {
     setDiff(null)
+    setDetail(null)
     if (!selected) return
     let alive = true
     const id = `file-diff:${crypto.randomUUID()}`
+    const detailId = `file-history-detail:${crypto.randomUUID()}`
+    const report = (error: unknown) => {
+      if (alive && errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
+    }
     void api
       .gitGraphDiff(root, id, selected.sha, selected.parents[0] ?? null, selected.path)
       .then((value) => {
         if (alive) setDiff(value)
       })
-      .catch((error) => {
-        if (alive && errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
+      .catch(report)
+    void api
+      .gitGraphDetail(root, detailId, selected.sha)
+      .then((commit) => {
+        if (alive) setDetail({ root, commit })
       })
+      .catch(report)
     return () => {
       alive = false
       void api.gitCancelRead(id).catch(() => {})
+      void api.gitCancelRead(detailId).catch(() => {})
     }
   }, [root, selected])
   return (
@@ -161,6 +173,11 @@ export default function GitFileHistoryDialog({
             {selected.previousPath ? `${selected.previousPath} → ` : ''}
             {selected.path}
           </span>
+        </div>
+      ) : null}
+      {detail?.root === root && detail.commit.sha === selected?.sha ? (
+        <div className="max-h-24 shrink-0 overflow-auto px-2 py-1 text-xs">
+          <GitCommitAttribution root={root} commit={detail.commit} />
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1 overflow-hidden rounded border border-line">

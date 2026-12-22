@@ -324,6 +324,8 @@ export const es: Record<string, string> = {
   'git.graph.graph': 'Gráfico',
   'git.graph.message': 'Descripción',
   'git.graph.author': 'Autor',
+  'git.graph.committer': 'Confirmador',
+  'git.graph.commitDate': 'Fecha de confirmación',
   'git.graph.date': 'Fecha',
   'git.graph.empty': 'No hay commits coincidentes',
   'git.graph.working': 'Cambios sin confirmar',

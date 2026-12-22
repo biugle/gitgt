@@ -316,6 +316,8 @@ export const ko: Record<string, string> = {
   'git.graph.graph': '그래프',
   'git.graph.message': '설명',
   'git.graph.author': '작성자',
+  'git.graph.committer': '커미터',
+  'git.graph.commitDate': '커밋 시간',
   'git.graph.date': '날짜',
   'git.graph.empty': '일치하는 커밋이 없습니다',
   'git.graph.working': '커밋되지 않은 변경',

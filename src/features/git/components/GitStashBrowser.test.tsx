@@ -28,6 +28,8 @@ const setup = async (entries: GitStashEntry[], initialSelection?: string) => {
     email: 'author@example.com',
     time: 1,
     authorTime: 1,
+    committer: 'Stash committer',
+    committerEmail: 'stash@example.invalid',
     body: '',
     labels: [],
     labelsTruncated: false,
@@ -77,6 +79,8 @@ it('selects the first stash by default and places clear in the header', async ()
   const { host, restore } = await setup(entries)
   try {
     const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!
+    expect(dialog.textContent).toContain('Stash committer <stash@example.invalid>')
+    expect(dialog.textContent).not.toContain(t('git.graph.commitDate'))
     const apply = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.textContent === t('git.stash.apply'),
     )!

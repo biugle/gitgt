@@ -10,7 +10,7 @@ export type MenuItem =
       description?: string
       shortcut?: string
       danger?: boolean
-      tone?: 'accent' | 'success' | 'warning' | 'danger'
+      tone?: 'accent' | 'emphasis' | 'emphasis-light' | 'success' | 'warning' | 'danger'
       disabled?: boolean
       /** Checkable item: state is exposed as an aria-pressed toggle. */
       checked?: boolean
@@ -230,17 +230,16 @@ export function ContextMenu({
         event.preventDefault()
         pendingFocus.current = index
         const node = scrollRef.current
-        if (node && virtual) {
-          const top = index * 28
-          if (top < node.scrollTop || top + 28 > node.scrollTop + node.clientHeight)
-            node.scrollTop = top
-          previousScroll.current = node.scrollTop
-          setScrollTop(node.scrollTop)
-        }
         const target = ref.current?.querySelector<HTMLButtonElement>(`[data-menu-index="${index}"]`)
         if (target) {
           target.focus({ preventScroll: true })
           pendingFocus.current = null
+        } else if (node && virtual) {
+          // Mount the destination before focusing it; the focus handler uses the real row bounds.
+          const top = index * 28
+          node.scrollTop = top
+          previousScroll.current = node.scrollTop
+          setScrollTop(node.scrollTop)
         }
       }}
     >
@@ -264,6 +263,19 @@ export function ContextMenu({
         ref={scrollRef}
         className="min-h-0 overflow-y-auto"
         style={{ maxHeight: maxHeight ? maxHeight - (searchLabel ? 36 : 0) : undefined }}
+        onFocus={(event) => {
+          const row = event.target.closest('[data-menu-index]')
+          if (!row) return
+          const viewport = event.currentTarget
+          const bounds = viewport.getBoundingClientRect()
+          const item = row.getBoundingClientRect()
+          const scale = bounds.height / viewport.offsetHeight || 1
+          // Scroll only this menu, including rows with separators or multiline descriptions.
+          if (item.top < bounds.top)
+            viewport.scrollTop -= Math.ceil((bounds.top - item.top) / scale)
+          else if (item.bottom > bounds.bottom)
+            viewport.scrollTop += Math.ceil((item.bottom - bounds.bottom) / scale)
+        }}
         onScroll={(event) => {
           const node = event.currentTarget,
             downward = node.scrollTop > previousScroll.current
@@ -288,11 +300,15 @@ export function ContextMenu({
               const tone = item.danger ? 'danger' : item.tone
               const toneClasses = {
                 accent: 'text-accent',
+                emphasis: 'text-fg-emphasis',
+                'emphasis-light': 'text-fg-emphasis-light',
                 success: 'text-success',
                 warning: 'text-warning',
                 danger: 'text-danger',
               }
               const toneClass = toneClasses[tone ?? 'accent']
+              const checkToneClass =
+                tone && tone !== 'emphasis' && tone !== 'emphasis-light' ? toneClass : 'text-accent'
               const iconToneClass = item.iconTone ? toneClasses[item.iconTone] : ''
               const selectionClass = tone === 'danger' ? 'bg-danger/10' : 'bg-row-selected'
               return (
@@ -338,7 +354,7 @@ export function ContextMenu({
                   </span>
                   {item.checked !== undefined ? (
                     <span
-                      className={`flex h-3 w-3 shrink-0 items-center justify-center ${tone ? toneClass : 'text-accent'}`}
+                      className={`flex h-3 w-3 shrink-0 items-center justify-center ${checkToneClass}`}
                     >
                       {item.checked ? <Icon name="check" size={11} /> : null}
                     </span>

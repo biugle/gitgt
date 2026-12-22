@@ -177,11 +177,11 @@ pub struct CommandRecorder {
     completed: bool,
 }
 
-/// Only the validated caller knows the purpose of a ref transaction. Never
-/// inspect, store, or infer it from stdin (also used by maintenance commands).
+/// The validated caller supplies intent when the Git command alone cannot identify it.
 pub(super) enum StreamCommand<'a> {
     Automatic(&'a mut Command),
     LocalTagDelete(&'a mut Command),
+    Reword(&'a mut Command),
 }
 
 impl<'a> From<&'a mut Command> for StreamCommand<'a> {
@@ -195,12 +195,22 @@ impl<'a> StreamCommand<'a> {
         match self {
             Self::Automatic(command) => command_history_operation(command),
             Self::LocalTagDelete(_) => (!is_suppressed()).then_some("tag"),
+            Self::Reword(_) => (!is_suppressed()).then_some("reword"),
+        }
+    }
+
+    pub(super) fn command_mut(&mut self) -> &mut Command {
+        match self {
+            Self::Automatic(command) | Self::LocalTagDelete(command) | Self::Reword(command) => {
+                command
+            }
         }
     }
 
     pub(super) fn start(self, root: &str) -> (&'a mut Command, Option<CommandRecorder>) {
         let operation = self.operation();
-        let (Self::Automatic(command) | Self::LocalTagDelete(command)) = self;
+        let (Self::Automatic(command) | Self::LocalTagDelete(command) | Self::Reword(command)) =
+            self;
         let log = operation.and_then(|kind| start_record(root, command_display(command), kind));
         (command, log)
     }
@@ -1130,6 +1140,7 @@ mod tests {
             (vec!["diff", "--cached", "--name-status"], None),
             (vec!["rev-parse", "--show-toplevel"], None),
             (vec!["log", "--format=%H", "-n", "100"], None),
+            (vec!["show", "-s", "--format=%cn%x00%ce", "HEAD"], None),
             (vec!["for-each-ref", "--format=%(refname)"], None),
             (vec!["config", "--global", "user.name"], None),
             (vec!["branch", "--list", "feature/*"], None),
@@ -1159,6 +1170,24 @@ mod tests {
             command.args(args.iter().copied());
             assert_eq!(operation_type(&command), expected, "git {:?}", args);
         }
+    }
+
+    #[test]
+    fn reword_uses_validated_intent_without_changing_the_git_command() {
+        let mut command = Command::new("git");
+        command.args(["rebase", "-i", "--rebase-merges", "base"]);
+        let original = command_display(&command);
+        assert_eq!(
+            StreamCommand::Reword(&mut command).operation(),
+            Some("reword")
+        );
+        assert_eq!(command_display(&command), original);
+        assert_eq!(
+            StreamCommand::from(&mut command).operation(),
+            Some("rebase")
+        );
+        let _quiet = suppress();
+        assert_eq!(StreamCommand::Reword(&mut command).operation(), None);
     }
 
     #[test]

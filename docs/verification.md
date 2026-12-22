@@ -11,6 +11,27 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## Commit attribution and command history — 2026-12-22
+
+The sequential `pnpm verify` gate passed 691 frontend tests in 116 suites, 50 script tests, Rust
+formatting/checks and 274 native tests, with six opt-in native cases ignored. Production desktop
+initial/total JS and CSS gzip were 40,676/509,265 bytes within the 40,960/524,288-byte limits.
+Website JS/CSS gzip and screenshots were 45,634 and 484,630 bytes, within their budgets.
+
+A real Git reword in a disposable repository preserved the original author and author date while
+recording a different committer and later commit date. Regression tests cover the selected graph
+commit, file-history and stash attribution, the reword history label and literal Git transcript,
+read cancellation, accent text after the checked-out branch changes, and whole-row focus visibility
+at both edges of a scrollable menu. With autosquash and branch updates enabled in a disposable
+repository, interactive rebase applied the planned squash and reword, kept an unrelated fixup
+commit separate and left the other local branch pointing to its original tip. A read-only check
+of the reported commit confirmed that both the identities and timestamps differ in the Git object.
+
+The rebuilt macOS Dev app displayed both identities and dates for the reported commit. The history
+filter showed accent text for Current branch and the checked-out branch, and the commit context
+menu displayed both revised Simplified Chinese actions. Windows UI and installer acceptance were
+outside this run.
+
 ## Conflict recovery and independent actions — 2026-12-22
 
 The complete sequential `pnpm verify` passed: 116 frontend suites / 680 tests, 50 script tests,

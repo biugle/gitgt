@@ -64,8 +64,8 @@ tab. Switching groups restores the most recently used open tab in that group eve
 remembered project that no longer exists stays in the tab list; attempting to open it reports the
 failure and returns to Welcome without blocking other group tabs. Confirmed Worktree removal closes
 any open views, removes its tab, recent and Git-view preference records, and cancels its pending reads.
-The active repository name, its right-click menu, the File menu's Open repository action, Git footer
-path and the project-tab + menu's Open repository action share one searchable known-project list;
+The active repository name, its right-click menu, the File menu's Open existing repository action, Git footer
+path and the project-tab + menu's Open existing repository action share one searchable known-project list;
 Up/Down selects a result and Enter opens it. The chooser supports batch project deletion and separately
 confirmed local-folder deletion, then synchronizes workspace views. Group management is available from
 the welcome footer, group-row action and File/title context menus. It lists all groups, protects Default

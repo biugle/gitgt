@@ -1974,7 +1974,12 @@ export function GitWorkspace({
         {tool === 'flow' ? <GitFlowDialog root={root} onClose={() => setTool(null)} /> : null}
         {tool === 'lfs' ? <GitLfsDialog root={root} onClose={() => setTool(null)} /> : null}
         {fileHistory ? (
-          <GitFileHistoryDialog root={root} {...fileHistory} onClose={() => setFileHistory(null)} />
+          <GitFileHistoryDialog
+            key={JSON.stringify([root, fileHistory.rel, fileHistory.revision])}
+            root={root}
+            {...fileHistory}
+            onClose={() => setFileHistory(null)}
+          />
         ) : null}
       </Suspense>
       <GitShellDialogs />

@@ -550,8 +550,8 @@ fn stream_inner<'a, T: Send + 'static>(
     Ok(output)
 }
 /// Mutation logs are presentation data, not structured results: drain them without failing a successful write.
-pub(super) fn run_mutation_timeout(
-    command: &mut Command,
+pub(super) fn run_mutation_timeout<'a>(
+    command: impl Into<StreamCommand<'a>>,
     root: &str,
     args: &[String],
     cancel: Option<&AtomicBool>,
@@ -570,8 +570,8 @@ pub(super) fn run_mutation_timeout(
 }
 /// Capture the Git-reported hook identity for operations that may stop in a continuable state.
 /// A caller-owned Trace2 target is left untouched and therefore disables this extra capture.
-pub(super) fn run_mutation_timeout_with_hook_detection(
-    command: &mut Command,
+pub(super) fn run_mutation_timeout_with_hook_detection<'a>(
+    command: impl Into<StreamCommand<'a>>,
     root: &str,
     args: &[String],
     seconds: u64,
@@ -579,7 +579,8 @@ pub(super) fn run_mutation_timeout_with_hook_detection(
     if std::env::var_os("GIT_TRACE2_EVENT").is_some() {
         return run_mutation_timeout(command, root, args, None, seconds);
     }
-    command.env("GIT_TRACE2_EVENT", "2");
+    let mut command = command.into();
+    command.command_mut().env("GIT_TRACE2_EVENT", "2");
     stream_inner(
         command,
         root,
@@ -1617,6 +1618,8 @@ pub struct GraphDetail {
     pub email: String,
     pub time: i64,
     pub author_time: i64,
+    pub committer: String,
+    pub committer_email: String,
     pub subject: String,
     pub body: String,
     pub labels: Vec<GraphLabel>,
@@ -1763,29 +1766,37 @@ pub fn git_graph_detail(
         .into_owned();
     valid_sha(&sha)?;
     let guard = read_job(&state, &window, &root, &request_id)?;
+    let cancel = &guard.job.cancel;
+    let mut detail = read_graph_detail(&root, &sha, Some(cancel))?;
+    if include_labels.unwrap_or(false) {
+        (detail.labels, detail.labels_truncated) = graph_labels(&root, &sha, cancel)?;
+    }
+    Ok(detail)
+}
+
+pub(super) fn read_graph_detail(
+    root: &str,
+    sha: &str,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<GraphDetail> {
     let data = bounded(
-        &root,
+        root,
         &strings(&[
             "show",
             "--no-show-signature",
             "-s",
-            "--format=%H%x00%P%x00%an%x00%ae%x00%ct%x00%at%x00%s%x00%b",
-            &sha,
+            "--format=%H%x00%P%x00%an%x00%ae%x00%ct%x00%at%x00%cn%x00%ce%x00%s%x00%b",
+            sha,
             "--",
         ]),
         64 * 1024,
-        Some(&guard.job.cancel),
+        cancel,
     )?;
     let text = String::from_utf8_lossy(&data);
-    let parts: Vec<_> = text.splitn(8, '\0').collect();
-    if parts.len() != 8 {
+    let parts: Vec<_> = text.splitn(10, '\0').collect();
+    if parts.len() != 10 {
         return Err(AppError::c("git.readFailed"));
     }
-    let (labels, labels_truncated) = if include_labels.unwrap_or(false) {
-        graph_labels(&root, &sha, &guard.job.cancel)?
-    } else {
-        (Vec::new(), false)
-    };
     Ok(GraphDetail {
         sha: parts[0].into(),
         parents: parts[1].split_whitespace().map(String::from).collect(),
@@ -1793,10 +1804,12 @@ pub fn git_graph_detail(
         email: parts[3].into(),
         time: parts[4].parse().unwrap_or(0),
         author_time: parts[5].parse().unwrap_or(0),
-        subject: parts[6].into(),
-        body: parts[7].trim_end().into(),
-        labels,
-        labels_truncated,
+        committer: parts[6].into(),
+        committer_email: parts[7].into(),
+        subject: parts[8].into(),
+        body: parts[9].trim_end().into(),
+        labels: Vec::new(),
+        labels_truncated: false,
     })
 }
 #[derive(Serialize)]

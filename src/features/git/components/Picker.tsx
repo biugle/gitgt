@@ -6,6 +6,7 @@ type PickerOption = {
   id: string
   label: string
   description?: string
+  tone?: 'accent' | 'emphasis' | 'emphasis-light'
   contextItems?: MenuItem[]
 }
 
@@ -68,6 +69,7 @@ export function Picker({
   const items: MenuItem[] = menuOptions.map((option) => ({
     label: option.label,
     description: option.description,
+    tone: option.tone,
     checked: option.id === value,
     onClick: () => {
       if (option.id !== value) onPick(option.id)

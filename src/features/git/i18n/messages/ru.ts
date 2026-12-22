@@ -321,6 +321,8 @@ export const ru: Record<string, string> = {
   'git.graph.graph': 'Граф',
   'git.graph.message': 'Описание',
   'git.graph.author': 'Автор',
+  'git.graph.committer': 'Коммитер',
+  'git.graph.commitDate': 'Дата коммита',
   'git.graph.date': 'Дата',
   'git.graph.empty': 'Подходящие коммиты не найдены',
   'git.graph.working': 'Незакоммиченные изменения',

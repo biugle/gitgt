@@ -1472,9 +1472,9 @@ it('opens the shared project picker from the plus menu and preserves it under a 
     ...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]'),
   ][0]!
   expect(first.textContent).toBe('New group')
-  expect(first.nextElementSibling?.textContent).toBe('Open repository')
+  expect(first.nextElementSibling?.textContent).toBe('Open existing repository')
   ;[...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]')]
-    .find((button) => button.textContent === 'Open repository')!
+    .find((button) => button.textContent === 'Open existing repository')!
     .click()
   await vi.waitFor(() => expect(document.querySelector('[data-project-search]')).not.toBeNull())
   expect(document.querySelectorAll('[data-project]')).toHaveLength(2)
@@ -1560,7 +1560,7 @@ it('offers all and individual group projects above folder actions and opens all 
   await vi.waitFor(() => expect(document.querySelector('.repository-menu')).not.toBeNull())
   const openRepositories = [
     ...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]'),
-  ].find((button) => button.textContent === 'Open repository')!
+  ].find((button) => button.textContent === 'Open existing repository')!
   expect(openRepositories).toBeTruthy()
   const folder = [
     ...document.querySelectorAll<HTMLButtonElement>('.repository-menu [data-menu]'),
@@ -1573,7 +1573,7 @@ it('offers all and individual group projects above folder actions and opens all 
     expect(document.querySelectorAll('.repository-menu').length).toBeGreaterThan(1),
   )
   const activeMenu = [...document.querySelectorAll<HTMLElement>('.repository-menu')].at(-1)!
-  expect(activeMenu.querySelector('h2')?.textContent).toBe('Open repository')
+  expect(activeMenu.querySelector('h2')?.textContent).toBe('Open existing repository')
   expect(activeMenu.textContent).toContain('Open all')
   expect(activeMenu.textContent).toContain('one')
   expect(activeMenu.textContent).toContain('two')

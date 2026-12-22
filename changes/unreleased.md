@@ -2,12 +2,16 @@
 
 ## Desktop
 
+- Rename the known-repository chooser to “Open existing repository” across all supported languages.
 - Release update-install preparation when its owner closes during status publishing or native preparation, without creating a late timer or starting the installer.
 
 - Retry unsaved settings with the latest edits, wait for repository tasks before quit or restart and ignore stale download progress.
 
 ## Git
 
+- Show differences in committer identity and date on compact lines in commit, file-history and stash details. Show parent links immediately below the commit SHA and highlight authors matching the repository identity. Label message-only rewrites in command history and distinguish active branches and scope choices in the history filters. Use consistent Chinese labels for cherry-picking and resetting a branch to a commit.
+- Keep shared menu focus outlines entirely inside their rows and scroll focused options fully into view.
+- Keep interactive rebase squash and branch updates within the confirmed scope, even when Git is configured to autosquash or update other branches.
 - Keep the original Bypass checkbox and menu item during operation continuation, checked by default and freely reversible. Honor the selected value, retain it across refresh/view restoration, and remove the extra policy notice.
 
 - Allow branch creation and checkout with compatible local changes. Show Git’s own error when checkout would overwrite files.

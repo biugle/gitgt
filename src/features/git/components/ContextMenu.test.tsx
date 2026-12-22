@@ -8,8 +8,59 @@ import { ContextMenu } from './ContextMenu'
 it('keeps keyboard focus rings inside scrollable menu rows', () => {
   const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
   expect(styles).toMatch(
-    /\[data-context-menu\]\s+\[data-menu-index\]:focus-visible\s*\{\s*outline-offset:\s*-1px;\s*\}/,
+    /\[data-context-menu\]\s+\[data-menu-index\]:focus-visible\s*\{\s*outline-offset:\s*-2px;\s*\}/,
   )
+})
+
+it('reveals the entire focused row at either edge of a scrollable menu', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  const renderer = createRoot(host)
+  document.body.append(host)
+  try {
+    await act(async () =>
+      renderer.render(
+        <ContextMenu
+          x={20}
+          y={20}
+          maxHeight={60}
+          focusFirstOnOpen
+          onClose={() => {}}
+          items={[
+            { label: 'First', description: 'A multiline option', onClick: () => {} },
+            { type: 'separator' },
+            { label: 'Last', onClick: () => {} },
+          ]}
+        />,
+      ),
+    )
+    const [first, last] = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')]
+    const viewport = first.parentElement!.parentElement!.parentElement!
+    const height = 50
+    Object.defineProperty(viewport, 'offsetHeight', { value: height })
+    vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 20, 200, height))
+    vi.spyOn(first, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(10, 20 - viewport.scrollTop, 200, 36),
+    )
+    vi.spyOn(last, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(10, 65 - viewport.scrollTop, 200, 28),
+    )
+    for (const [key, focused, top] of [
+      ['End', last, 23],
+      ['Home', first, 0],
+    ] as const) {
+      await act(async () =>
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })),
+      )
+      expect(document.activeElement).toBe(focused)
+      expect(viewport.scrollTop).toBe(top)
+    }
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
 })
 
 it('uses pointer cursors on enabled rows and disabled cursors on every disabled row', async () => {

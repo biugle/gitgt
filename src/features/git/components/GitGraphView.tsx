@@ -79,6 +79,7 @@ import { GitRepositoryDialog } from './GitRepositoryDialog'
 import { GitTagsDialog } from './GitTagsDialog'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import { GitCommitHistory } from './GitCommitHistory'
+import { GitCommitAttribution, gitAuthorClass } from './GitCommitAttribution'
 import { GitSettings } from './GitSettings'
 import { isImagePath } from '../lib/gitImages'
 const GitImagePreview = lazy(() => import('./GitImagePreview'))
@@ -263,7 +264,7 @@ export function GitGraphView({
     window.addEventListener('gitgt:palette', refresh)
     return () => window.removeEventListener('gitgt:palette', refresh)
   }, [])
-  const identityEmail = useGit((s) => s.identities[root]?.effective.email?.trim().toLowerCase())
+  const identityEmail = useGit((s) => s.identities[root]?.effective.email)
   const density = useSettings((s) => s.graphDensity),
     ROW_HEIGHT = { compact: 22, default: 28, comfortable: 36 }[density]
   const t = useT()
@@ -491,8 +492,7 @@ export function GitGraphView({
   const selectedContent = detail?.root === root && detail.data.sha === selected ? detail.data : null
   const selectedFullDetail = detail?.snapshot === snapshot ? selectedContent : null
   const selectedDetail =
-    selectedContent ??
-    (selectedCommit ? { ...selectedCommit, body: '', authorTime: selectedCommit.time } : null)
+    selectedContent ?? (selectedCommit ? { ...selectedCommit, body: '' } : null)
   const selectedParent = selectedDetail?.parents.includes(parent ?? '')
     ? parent
     : (selectedDetail?.parents[0] ?? null)
@@ -2313,6 +2313,7 @@ export function GitGraphView({
               searchable
               className={dropdown}
               value={remoteSource}
+              valueClassName={remoteSource ? 'text-fg-emphasis-light' : 'text-fg-emphasis'}
               onPick={(value) => {
                 gitGraphJumpTargets.delete(root)
                 gitGraphJumpRefs.delete(root)
@@ -2321,12 +2322,19 @@ export function GitGraphView({
                 rememberView({ remoteSource: value })
               }}
               options={[
-                { id: '', label: t('git.graph.allSources') },
-                ...sources.map((name) => ({ id: name, label: name })),
+                { id: '', label: t('git.graph.allSources'), tone: 'emphasis' },
+                ...sources.map((name) => ({
+                  id: name,
+                  label: name,
+                  tone: 'emphasis-light' as const,
+                })),
               ]}
             />
           ) : sources.length === 1 ? (
-            <span className="max-w-[160px] truncate text-xs text-muted" title={sources[0]}>
+            <span
+              className="max-w-[160px] truncate text-xs text-fg-emphasis-light"
+              title={sources[0]}
+            >
               {sources[0]}
             </span>
           ) : null}
@@ -2382,12 +2390,13 @@ export function GitGraphView({
               if (sameScopeQuery) setReload((revision) => revision + 1)
             }}
             options={[
-              { id: 'all', label: t('git.graph.all') },
-              { id: 'related', label: t('git.graph.related') },
-              { id: 'current', label: t('git.graph.current') },
+              { id: 'all', label: t('git.graph.all'), tone: 'emphasis' },
+              { id: 'related', label: t('git.graph.related'), tone: 'emphasis-light' },
+              { id: 'current', label: t('git.graph.current'), tone: 'accent' },
               ...(metadata?.branches ?? (branch ? [branch] : [])).map((name) => ({
                 id: `branch:${name}`,
                 label: name,
+                tone: name === metadata?.branch ? ('accent' as const) : undefined,
                 contextItems: [
                   {
                     label: t('git.copyBranchName'),
@@ -2711,7 +2720,7 @@ export function GitGraphView({
                         {row.commit.sha.slice(0, 8)}
                       </span>
                       <span
-                        className={`truncate px-2 ${identityEmail && row.commit.email.trim().toLowerCase() === identityEmail ? 'text-accent font-medium' : ''}`}
+                        className={`truncate px-2 ${gitAuthorClass(row.commit.email, identityEmail)}`}
                         title={`${row.commit.author} <${row.commit.email}>`}
                       >
                         {row.commit.author}{' '}
@@ -2902,10 +2911,6 @@ export function GitGraphView({
                   <span className="text-fg">{selectedDetail.sha.slice(0, 8)}</span>
                   {selectedDetail.sha.slice(8)}
                 </p>
-                <p className="mt-2 break-words">
-                  {selectedDetail.author} &lt;{selectedDetail.email}&gt;
-                </p>
-                <p className="mt-1 text-fg-emphasis">{date(selectedDetail.time)}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-1">
                   <span className="text-muted">{t('git.graph.parent')}:</span>
                   {selectedDetail.parents.map((sha) => (
@@ -2919,6 +2924,9 @@ export function GitGraphView({
                       {sha.slice(0, 8)}
                     </button>
                   ))}
+                </div>
+                <div className="mt-2">
+                  <GitCommitAttribution root={root} commit={selectedContent ?? selectedDetail} />
                 </div>
                 {selectedFullDetail ? (
                   <div

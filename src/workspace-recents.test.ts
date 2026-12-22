@@ -8,7 +8,7 @@ describe('known repository picker', () => {
   it('shows a compact result list and an accessible close control in the title row', () => {
     const dialog = document.createElement('dialog')
     dialog.innerHTML =
-      '<form><h2>Open repository</h2><div class="repository-dialog-body"></div><button type="submit">Open</button></form>'
+      '<form><h2>Open existing repository</h2><div class="repository-dialog-body"></div><button type="submit">Open</button></form>'
     document.body.append(dialog)
     const form = dialog.querySelector('form')!
     const close = vi.fn()
@@ -37,7 +37,7 @@ describe('known repository picker', () => {
     expect(closeButton.getAttribute('aria-label')).toBe('Close')
     expect(closeButton.title).toBe('Close')
     expect(closeButton.closest('.all-repositories-heading')?.querySelector('h2')?.textContent).toBe(
-      'Open repository',
+      'Open existing repository',
     )
     expect(form.querySelector('.all-repositories button')).not.toBeNull()
     expect(form.querySelector('.repository-group-name')?.textContent).toBe('Default')

@@ -41,7 +41,7 @@ it('opens the newest command, allows multiple rows, selects a single-row mode, a
   applyLocale('en')
   const root = '/command-history-ui-test'
   const older = record('older', 1765200000000, 'git rebase --abort', 'rebase')
-  const latest = record('latest', 1765300000000, 'git pull origin main', 'pull')
+  const latest = record('latest', 1765300000000, 'git rebase -i --rebase-merges HEAD~2', 'reword')
   vi.spyOn(api, 'gitCommandHistory').mockResolvedValue([older, latest])
 
   const host = document.createElement('div')
@@ -62,8 +62,8 @@ it('opens the newest command, allows multiple rows, selects a single-row mode, a
     expect(latestToggle.getAttribute('aria-expanded')).toBe('true')
     expect(olderToggle.getAttribute('aria-expanded')).toBe('false')
     expect(host.querySelectorAll('[data-command-record-details]')).toHaveLength(1)
-    expect(records[0].textContent).toContain('PULL')
-    expect(records[0].textContent).toContain('git pull origin main')
+    expect(records[0].textContent).toContain(t('git.rebase.message'))
+    expect(records[0].textContent).toContain(latest.command)
     expect(records[0].textContent).toContain(t('git.commandHistory.success'))
     expect(records[1].textContent).toContain(t('git.commandHistory.aborted'))
 

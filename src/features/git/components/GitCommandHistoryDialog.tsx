@@ -10,6 +10,7 @@ import {
   commandResultKey,
   commandResultKind,
   historyOperation,
+  historyOperationLabel,
   type CommandResultKind,
 } from '../lib/gitCommandHistory'
 import { reportGitError } from '../lib/gitErrors'
@@ -97,7 +98,10 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
     { id: 'all', label: t('git.commandHistory.allOperations') },
     ...[...operationTypes]
       .sort((left, right) => left.localeCompare(right))
-      .map((operationType) => ({ id: operationType, label: operationType.toUpperCase() })),
+      .map((operationType) => ({
+        id: operationType,
+        label: historyOperationLabel(operationType, t),
+      })),
   ]
   const resultOptions = [
     { id: 'all', label: t('git.commandHistory.allResults') },
@@ -473,7 +477,7 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
                 const detailsId = `git-command-record-${record.id}`
                 const copyRecord = () => {
                   const fields = [
-                    `${formatTimestamp(record.startedAt, locale)} · ${operationType.toUpperCase()} · ${t(commandResultKey(result))}`,
+                    `${formatTimestamp(record.startedAt, locale)} · ${historyOperationLabel(operationType, t)} · ${t(commandResultKey(result))}`,
                     `$ ${record.command}`,
                     record.stdout ? `${t('git.commandHistory.output')}:\n${record.stdout}` : '',
                     record.stderr ? `${t('git.commandHistory.errors')}:\n${record.stderr}` : '',

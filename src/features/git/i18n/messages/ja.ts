@@ -321,6 +321,8 @@ export const ja: Record<string, string> = {
   'git.graph.graph': 'グラフ',
   'git.graph.message': '説明',
   'git.graph.author': '作者',
+  'git.graph.committer': 'コミッター',
+  'git.graph.commitDate': 'コミット日時',
   'git.graph.date': '日時',
   'git.graph.empty': '一致するコミットはありません',
   'git.graph.working': '未コミットの変更',

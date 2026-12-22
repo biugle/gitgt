@@ -252,7 +252,7 @@ pub fn build(
                 labels,
                 "shell:repositories",
                 "open_repositories",
-                "Open repository",
+                "Open existing repository",
                 true,
                 None,
             )?,

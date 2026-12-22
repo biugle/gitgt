@@ -39,6 +39,7 @@ const labels: Record<string, string> = {
   worktree: 'git.worktree',
   merge: 'git.graph.merge',
   rebase: 'git.graph.rebase',
+  reword: 'git.rebase.message',
   'cherry-pick': 'git.graph.pick',
   reset: 'git.graph.resetLabel',
 }

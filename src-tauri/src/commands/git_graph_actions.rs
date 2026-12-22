@@ -1,6 +1,7 @@
 //! History mutations use full commit IDs, a fresh HEAD guard and a small recovery reference.
 use super::{
     git,
+    git_command_history::StreamCommand,
     git_graph::{
         bounded, hash_output, limits, read_job, run_mutation_timeout,
         run_mutation_timeout_with_hook_detection, strings, valid_sha,
@@ -498,15 +499,16 @@ pub fn git_history_action(
 
 /// Run a history rewrite or integration with a one-command empty hooks path.
 /// Replaying committed changes must not let project hooks stop the operation halfway through.
-fn run_history_mutation(
-    command: &mut std::process::Command,
+fn run_history_mutation<'a>(
+    command: impl Into<StreamCommand<'a>>,
     root: &str,
     args: &mut Vec<String>,
     seconds: u64,
 ) -> AppResult<Vec<u8>> {
     let hook_bypass = git::OneShotHooksBypass::new()?;
     hook_bypass.prepend_to(args);
-    command.args(&*args);
+    let mut command = command.into();
+    command.command_mut().args(&*args);
     run_mutation_timeout_with_hook_detection(command, root, args, seconds)
 }
 
@@ -840,6 +842,30 @@ fn command_quote(path: &Path) -> String {
     format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
 }
 
+fn interactive_rebase_args(plan: &RebasePlan) -> Vec<String> {
+    // The confirmed plan owns squash and branch scope. Config overrides also work on
+    // older Git versions that do not recognize --no-update-refs.
+    let mut args = strings(&[
+        "-c",
+        "rebase.abbreviateCommands=false",
+        "-c",
+        "rebase.autoSquash=false",
+        "-c",
+        "rebase.updateRefs=false",
+        "-c",
+        &format!("core.abbrev={}", plan.head.len()),
+        "rebase",
+        "-i",
+        "--rebase-merges",
+    ]);
+    args.push(if plan.base.is_empty() {
+        "--root".into()
+    } else {
+        plan.base.clone()
+    });
+    args
+}
+
 fn should_abort_unstarted_rebase(gitdir: &Path, error: &AppError) -> bool {
     !error.params.contains_key("failedHook")
         && gitdir.join("rebase-merge").exists()
@@ -963,20 +989,7 @@ fn execute_rebase_plan(path: &Path, mut plan: RebasePlan) -> AppResult<String> {
     output.flush()?;
     drop(output);
     let executable = command_quote(&std::env::current_exe()?);
-    let mut args = vec![
-        "-c".into(),
-        "rebase.abbreviateCommands=false".into(),
-        "-c".into(),
-        format!("core.abbrev={}", plan.head.len()),
-        "rebase".into(),
-        "-i".into(),
-        "--rebase-merges".into(),
-    ];
-    if plan.base.is_empty() {
-        args.push("--root".into());
-    } else {
-        args.push(plan.base.clone());
-    }
+    let mut args = interactive_rebase_args(&plan);
     let mut command = git::git_cmd(&root);
     command
         .env("GITGT_GIT_PLAN", &file)
@@ -995,9 +1008,14 @@ fn execute_rebase_plan(path: &Path, mut plan: RebasePlan) -> AppResult<String> {
             .to_string_lossy()
             .as_bytes(),
     )?;
-    // The one-shot hook override, output, timeout and helper cleanup belong to this operation.
+    // Keep the command transcript literal while distinguishing a message-only rewrite.
+    let command = if is_message_only_rebase(&plan) {
+        StreamCommand::Reword(&mut command)
+    } else {
+        StreamCommand::from(&mut command)
+    };
     let result = run_history_mutation(
-        &mut command,
+        command,
         &root,
         &mut args,
         limits().operation_timeout_seconds,
@@ -1011,6 +1029,15 @@ fn execute_rebase_plan(path: &Path, mut plan: RebasePlan) -> AppResult<String> {
     }
     cleanup_rebase_plan(Path::new(&plan.gitdir));
     result.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn is_message_only_rebase(plan: &RebasePlan) -> bool {
+    plan.entries.iter().map(|entry| &entry.sha).eq(&plan.order)
+        && plan.entries.iter().any(|entry| entry.action == "reword")
+        && plan
+            .entries
+            .iter()
+            .all(|entry| matches!(entry.action.as_str(), "pick" | "reword"))
 }
 
 fn plan_file(gitdir: &Path) -> AppResult<Option<std::path::PathBuf>> {
@@ -1721,16 +1748,22 @@ mod tests {
         let base = repo.commit("base");
         repo.git(&["checkout", "-qb", "feature"]);
         repo.write("feature", "feature");
-        let feature = repo.commit("feature");
+        repo.commit("feature");
+        repo.git(&["commit", "--amend", "--no-edit", "--date=@1700000000 +0000"]);
+        let feature = head(repo.path()).unwrap();
+        repo.write("feature", "fixup content");
+        let unsquashed = repo.commit("fixup! feature");
         repo.git(&["checkout", "-q", "main"]);
         repo.write("main", "main");
         let main = repo.commit("main");
+        repo.write("followup", "followup");
+        let followup = repo.commit("followup");
         repo.git(&["merge", "--no-ff", "--no-edit", "feature"]);
         let merge = head(repo.path()).unwrap();
         let gitdir = repo.root.join(".git");
         let entries = vec![
             RebaseEntry {
-                sha: main,
+                sha: main.clone(),
                 subject: "main".into(),
                 parents: vec![base.clone()],
                 time: 0,
@@ -1739,12 +1772,30 @@ mod tests {
                 segment: 0,
             },
             RebaseEntry {
-                sha: feature,
+                sha: followup,
+                subject: "followup".into(),
+                parents: vec![main],
+                time: 0,
+                action: "pick".into(),
+                message: None,
+                segment: 0,
+            },
+            RebaseEntry {
+                sha: feature.clone(),
                 subject: "feature".into(),
                 parents: vec![base.clone()],
                 time: 0,
                 action: "reword".into(),
                 message: Some("feature renamed\n\nFull body preserved.\n\nSigned-off-by: Test User <test@example.invalid>".into()),
+                segment: 1,
+            },
+            RebaseEntry {
+                sha: unsquashed.clone(),
+                subject: "fixup! feature".into(),
+                parents: vec![feature.clone()],
+                time: 0,
+                action: "pick".into(),
+                message: None,
                 segment: 1,
             },
             RebaseEntry {
@@ -1757,7 +1808,7 @@ mod tests {
                 segment: 2,
             },
         ];
-        let plan = RebasePlan {
+        let mut plan = RebasePlan {
             root: repo.path().into(),
             gitdir: gitdir.to_string_lossy().into_owned(),
             head: merge,
@@ -1766,6 +1817,20 @@ mod tests {
             order: entries.iter().map(|entry| entry.sha.clone()).collect(),
             entries,
         };
+        assert!(is_message_only_rebase(&plan));
+        plan.entries.swap(0, 1);
+        assert!(!is_message_only_rebase(&plan));
+        plan.entries.swap(0, 1);
+        plan.entries[0].action = "edit".into();
+        assert!(!is_message_only_rebase(&plan));
+        plan.entries[0].action = "pick".into();
+        plan.entries[1].action = "squash".into();
+        plan.entries[1].message = Some("Explicit squash".into());
+        assert!(!is_message_only_rebase(&plan));
+        repo.git(&["config", "user.name", "History Editor"]);
+        repo.git(&["config", "user.email", "editor@example.invalid"]);
+        repo.git(&["config", "rebase.autoSquash", "true"]);
+        repo.git(&["config", "rebase.updateRefs", "true"]);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -1799,9 +1864,7 @@ mod tests {
                 std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
             }
         }
-        let mut args = strings(&["-c", "rebase.abbreviateCommands=false", "-c"]);
-        args.push(format!("core.abbrev={}", plan.head.len()));
-        args.extend(strings(&["rebase", "-i", "--rebase-merges", &base]));
+        let mut args = interactive_rebase_args(&plan);
         let mut command = git::git_cmd(repo.path());
         command
             .env("GITGT_GIT_PLAN", &file)
@@ -1820,6 +1883,34 @@ mod tests {
         assert!(repo
             .git(&["log", "--format=%B"])
             .contains("feature renamed\n\nFull body preserved.\n\nSigned-off-by: Test User <test@example.invalid>"));
+        assert_eq!(
+            repo.git(&["show", "-s", "--format=%s", "HEAD^2"]).trim(),
+            "fixup! feature"
+        );
+        assert_eq!(
+            repo.git(&["show", "-s", "--format=%s", "HEAD^1"]).trim(),
+            "Explicit squash"
+        );
+        assert_eq!(repo.git(&["rev-parse", "HEAD^1^"]).trim(), base);
+        assert_eq!(repo.git(&["show", "HEAD^1:followup"]), "followup");
+        assert_eq!(
+            repo.git(&["rev-parse", "refs/heads/feature"]).trim(),
+            unsquashed
+        );
+        for key in ["rebase.autoSquash", "rebase.updateRefs"] {
+            assert_eq!(repo.git(&["config", "--get", key]).trim(), "true");
+        }
+        let rewritten = repo.git(&["rev-parse", "HEAD^2^"]);
+        let detail =
+            super::super::git_graph::read_graph_detail(repo.path(), rewritten.trim(), None)
+                .unwrap();
+        assert_eq!(detail.author, "GitGT tests");
+        assert_eq!(detail.email, "tests@example.invalid");
+        assert_eq!(detail.author_time, 1_700_000_000);
+        assert_eq!(detail.committer, "History Editor");
+        assert_eq!(detail.committer_email, "editor@example.invalid");
+        assert!(detail.time > detail.author_time);
+        assert_eq!(detail.subject, "feature renamed");
         assert!(repo.root.join("feature").exists());
         assert!(repo.root.join("main").exists());
         #[cfg(unix)]
