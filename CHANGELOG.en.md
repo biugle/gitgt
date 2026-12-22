@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.1.17
+
+## Desktop and reliability
+
+- Add an optional macOS menu bar item with ten monochrome icon presets. Open projects, project terminals and project folders from the same deduplicated, active-first and recent-first list across windows. Reuse New Window, Clone, Open Local, Settings, Restart, Fullscreen, Update and Quit actions.
+- Rename the known-repository chooser to “Open existing repository” in every supported language. Preserve literal ampersands in Dock project names, wait for native-menu translations, keep menu focus outlines visible at both ends, and unify the light-emphasis tone of the sidebar, today's commit dates and memory indicator.
+- Check for updates at launch and when Settings opens; reuse successful checks for five minutes. Share one updater owner, signed payload, automatic-download preference and progress across windows. Wait for settings, Git and Actions tasks before install, quit or restart. Preserve downloaded data when preparation is blocked, release abandoned install barriers, ignore stale progress and retry unsaved settings with the latest edits. macOS removes the previous staged app after installation; Windows cleans only this app's stale updater temporary directories.
+- Functional hardware acceptance on Apple Silicon Mac (M-series), Intel Mac and Windows was confirmed by the user on 2026-12-21. The verification record distinguishes that confirmation from subsequent source checks and signed installer/upgrade acceptance.
+
+## Git history and graph
+
+- Default unsaved history views to newest-first, retaining explicit oldest-first preferences. Both directions share real parent links, path identities and colors. Place the working `*` row at the newest end in lane zero, following the exact checked-out HEAD route even through a bounded middle-page seed; never attach it to a duplicate side-branch parent or fabricate a connection outside the query.
+- Reclaim released lanes for surviving paths in order before allocating new outer parents. Align confirmed fan-in and compaction groups to the real commit grid using short shared shoulders (up to 1 CSS px) and straight spans, including interleaved arrivals, unequal shifts, single-arrival cases and adjacent forks. A clear, contiguous equal-shift group can share a short half-row cubic only after the mathematical spacing test. Other confirmed groups retain straight alignment; independent fan-ins use bounded shoulders and evidence-based clearance, and page edges use conservative routing. Generate the 20-color theme-aware palette only when Git mounts.
+- Prevent page overlap after jumping to the bottom, deduplicate working paths in one pass, skip unused ref indices and oversized layout reads, and keep graph and history columns aligned across search, sorting and resizing. Double-click a search result to locate it in full history; unrelated detail-pane scrolling keeps the history context menu open.
+- Show distinct committer identity and commit date only when they differ from author information, place parent references directly below the SHA, highlight the repository's effective author, and record message-only history rewrites. Distinguish current branches, all-branch scopes and remote sources with appropriate emphasis; improve the Chinese cherry-pick and branch-reset labels.
+
+## Git changes and operations
+
+- Group unified and split previews by actual patch hunks with line ranges. Each hunk switches between whole-hunk and its own selected-line actions; keep text copying and partial staging. Blame highlights changed lines in the complete bounded target file. Preview titles share aligned status markers, file icons, emphasized extensions and conflict indicators, including both-added and both-deleted files. Hide empty commit references. Tree lists align root folders with checkboxes and support deep horizontal scrolling; emphasize stage/unstage actions.
+- Allow branch creation and checkout with compatible local changes, leaving overwrite checks to Git. Keep interactive rebase squash and branch updates within the confirmed scope even if autosquash or updateRefs is configured. Scope the recovery plan to Git's active rebase state so an external abort cannot leave it attached to a later rebase.
+- Reconcile conflict content, index markers, refs and operation state after internal and external resolution. Queue repeated refreshes, ignore stale results and clear an outdated diff when its same-file refresh fails. Offer Mark as resolved when the content is ready but the index is unmerged. Keep independent Stash, Push, browsing and signing/push choices usable during paused operations, preserve drafts through another pause and push only after completion.
+- Default Amend, Edit message, interactive rebase, Merge/Pull integration, Cherry-pick, Revert, Git-flow finish, Continue and Skip to a one-command empty hooks path. The continuation checkbox can explicitly opt out. New commits and pushes run their configured hooks by default. Trace2-confirmed blocking failures offer a single snapshot-checked retry for the originating commit/push or an explicit operation continuation; a failed independent push cannot continue or abort another operation. Preserve signing, identity, messages and force-with-lease protection.
+- Add Commit, Checkout, Stash, Cherry-pick and Add tag Actions triggers, with a three-event limit and completion-aware branch matching. Compact the trigger editor, normalize branch input after one idle second, align fields and preserve pending trigger work across suspension. Release busy state on completion, invalidate stale Reset All previews and prevent old-project errors from replacing the active view. Record explicit local tag deletion attempts without keeping transaction input.
+- Allow confirmed removal of open linked worktrees and clear associated tabs, recents and view settings in every window only after Git succeeds. Protect main, locked, stale and open nested projects; compare canonical and equivalent Windows path spellings to release matching views and reads. Explain Git's safe-bare-repository refusal without changing security configuration.
+
+## Delivery
+
+- Add the reusable clean-generated command for acceptance restarts. Remove generated desktop/site outputs, local preview archives and native bundle directories while retaining source, user data, manually stored artifacts and compiler caches.
+- Synchronize the bilingual README, eight website locales, graph geometry, Git hook/recovery contracts, developer workflow and hardware verification records with the current source.
+
+- chore(release): prepare v0.1.17 and finalize delivery review (fcdc85b)
+- feat: add macOS menu bar and refine Git diff workflows (16c237b)
+- fix(git-graph): align compact paths and refine uniform curves (e220fc5)
+- fix(git): refine history details and honor rebase plans (4121ecd)
+- Feat(git): fix some bug (bb99bb3)
+- fix(git): restore conflict recovery and independent actions (ab00dbc)
+- feat(graph): Polish history graph shoulders and stabilize context menus (d1f99a8)
+- fix(updater): cancel preparation when its owning window closes (50ab94c)
+- test(git): cover open worktree removal cleanup (b9a6971)
+- fix(graph): anchor working changes to HEAD and align cubic lane shifts (0f49152)
+- fix: bound history reads, retry pending settings and ignore stale update progress (42f7401)
+- fix(graph): mirror worktree history and stabilize colors and merge geometry (d8056a5)
+- fix: align history lanes, clean up removed worktrees and coordinate updates across windows (60f950a)
+- fix: handle Windows worktree path aliases (7476ef9)
+- Docs: update some diff (a4c72ac)
+- fix(ui): refine history and action controls (d17ad13)
+- docs(verification): record graph branch restart (5e07f27)
+- docs(git): record graph and worktree delivery (d63c95d)
+- fix(worktree): refuse removal while views remain open (ec73762)
+- fix(graph): straighten safe lane routes (6b8680e)
+- chore(graph): remove superseded review artifacts (f3f66e5)
+- fix(git-graph): restore double-click search navigation (8d3b9e5)
+- feat(graph): polish history geometry, lane colors and layout (89cc3cd)
+- fix(ui): refresh live tooltips without losing formatted labels (35cdc79)
+- fix(git): record explicit local tag deletion attempts (27e663b)
+- fix(workspace): preserve native menu labels and explain Git open errors (44d3497)
+- perf(build): avoid repeated type checking and verify asset budgets (8bb462f)
+- docs(qa): archive graph review and replay evidence (6c3440f)
+
 ## 0.1.16
 
 - Git Actions add event/project multi-select and semicolon-separated branch matching for `PUSH`, `PULL` and `FETCH` triggers; branch-name whitespace is trimmed on blur. Selections are bounded with actionable overflow feedback; manual prompts or serialized automatic runs and per-Action output overrides are supported. Enabled triggers expand advanced settings by default, and a help tip explains uniqueness and trigger scope. Manual prompt duration defaults to 10 seconds, accepts 1–99 seconds, and the field fits three digits. Actions and project environment settings are shared by a main project and its worktrees; renaming a project in GitGT changes only its label. The Actions dropdown appears only in the main workspace toolbar, including in history. Trigger prompts stay anchored to the Actions button and remain open on outside clicks until timeout or an explicit button, advanced settings scroll without compressing fields, and the output toggle no longer has a separate reset button. Branch context menus now offer Pull for local branches and Fetch for remote branches.
