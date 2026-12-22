@@ -513,14 +513,21 @@ one row-bounded path per real lane change. Keep isolated bends and vertical tang
 When two or more tracks keep moving left together across adjacent rows, continue their motion
 through the shared boundary instead of stopping there. Match the slope on both sides without
 moving the row boundary, adding lanes or staggering individual tracks. Use a single cubic Bézier
-for ordinary turns. For eligible transfers, use a straight diagonal between two short quadratic
-Bézier corners. At fully matched consecutive dense joins, align the turns from vertical at the
-midpoint between adjacent commit rows. Both fans share a radius and still end at their own nodes.
-For an unblocked interior fan-in, give every incoming path the same short shoulder radius and a
-straight middle section; retain the ordinary curve when approach slopes differ, a through lane
-occupies the corridor, or the adjacent row is missing.
+for conservative row-local routing where a shared transfer cannot be confirmed.
+Visual order governs a confirmed group. Align its start and finish on horizontal commit-grid levels,
+including the left commit center. Minority paths follow the group's timing even with unequal shifts
+or interleaved arrivals. Reclaim released lanes for surviving paths before placing new outer parents.
+Use a straight diagonal between two short quadratic Bézier corners. Prefer one shared half-row for
+incoming paths and compaction when the next row confirms the target lane or actual commit node.
+After the turn, continue vertically. Minimize the transition and number of bends.
+A short cubic is an exception for a single arrival and a contiguous group of equal, same-direction
+shifts with clear corridors, no lateral departure at the node and a proven minimum spacing.
+Use the same cubic profile for the entire group. If any condition fails, the confirmed group keeps
+its aligned straight spans and short shoulders. At matched consecutive dense joins, share the
+shoulder clock where possible and let each fan reach its actual node.
 Split a diagonal at the row boundary without adding a bend or changing the logical lanes. Each
-bundle shares one vertical profile. When space is tight, allow local overlap while keeping every
+bundle shares one vertical profile. Derive routing from topology, lanes, row geometry and mathematical
+clearance. When space is tight, allow local overlap while keeping every
 real node endpoint and lane color. Draw the muted working route first as an underlay from the lane-0
 `*` marker to the exact HEAD path. When a real path joins that lane, carry its existing color over the
 remaining muted segments to HEAD; subsequent joins add overlays in stable graph order, so each covers

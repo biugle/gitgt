@@ -209,7 +209,18 @@ it('keeps nested compaction ordered through a page cut, a viewport cut and a dir
         // The preceding join already released one lane; this node consumes three.
         expect([compact.length, enter.length, leave.length]).toEqual([count - 4, 2, 3])
         expect(leave.map((path) => path.toSha)).toEqual(['b5', 'b6', 'b9'])
-        for (const bundle of [compact, enter, leave]) {
+        const aligned = compact.every((path) => path.d.replace(/[ .\d-]/g, '') === 'MQLQL')
+        if (aligned) {
+          const horizon = compactRoute(enter[0]).ys
+          for (const path of enter) expect(compactRoute(path).ys).toEqual(horizon)
+          for (const path of compact)
+            expect(compactRoute(path, undefined, true).ys).toEqual(horizon)
+          for (const t of [0.05, 0.3, 0.5, 0.7, 0.95]) {
+            const xs = compact.map((p) => graphPathXAtY(p, p.startY + (p.endY - p.startY) * t))
+            expect(xs.every((x, i) => !i || x > xs[i - 1])).toBe(true)
+          }
+        }
+        for (const bundle of aligned ? [leave] : [compact, enter, leave]) {
           const curves = bundle.map(curve)
           expect(new Set(curves.map((c) => c.ratio)).size).toBe(1)
           for (const t of [0.05, 0.3, 0.5, 0.7, 0.95]) {
@@ -790,7 +801,7 @@ it('moves a narrow parallel packet in step with both fan shoulder horizons', () 
   }
 })
 
-it('finishes a short transfer halfway to the next commit at a page edge or occupied lane', () => {
+it('finishes a short transfer within a half-row at a page edge or a continuing node', () => {
   const seed = ['a', 'a', 'a', 'd', 'e', 'f'].map((sha, colorLane) => ({ sha, colorLane }))
   for (const data of [[commit('a', 'b')], [commit('a', 'b'), commit('d', 'x')]]) {
     for (const ascending of [false, true]) {
@@ -807,7 +818,7 @@ it('finishes a short transfer halfway to the next commit at a page edge or occup
           (p) => !p.toSha && p.startLane !== p.endLane,
         )
         expect(moves).toHaveLength(3)
-        moves.forEach((p) => compactRoute(p))
+        moves.forEach((p) => compactRoute(p, undefined, data.length > 1))
       }
     }
   }
@@ -1013,7 +1024,7 @@ it('uses straight spans for isolated compaction and retains curves across the co
   expect(crossing?.d).not.toContain(' Q ')
 })
 
-it('keeps equal narrow packets curved and ordered beside a fan or occupied corridor', () => {
+it('compresses equal narrow packets beside a fan while retaining ordered spacing', () => {
   const safe = {
     commit: commit('merge', 'base'),
     lane: 0,
@@ -1027,21 +1038,20 @@ it('keeps equal narrow packets curved and ordered beside a fan or occupied corri
     ],
     width: 7,
   }
-  const obstructed = {
+  const unconfirmed = {
     ...safe,
-    incomingEdges: [{ from: 5, to: 0, colorLane: 5, dashed: false, toNode: true }],
     edges: [
       safe.edges[0],
-      { from: 4, to: 3, colorLane: 3, dashed: false },
-      { from: 5, to: 4, colorLane: 4, dashed: false },
+      { from: 5, to: 4, colorLane: 7, dashed: false },
+      { from: 6, to: 5, colorLane: 8, dashed: false },
     ],
   }
 
   for (const ascending of [false, true]) {
     for (const height of [22, 28, 36]) {
-      const safePaths = interiorRowPaths(safe, ascending, height).filter((path) =>
-        path.id.startsWith('through:'),
-      )
+      const paths = interiorRowPaths(safe, ascending, height)
+      const fan = paths.find((path) => path.id.startsWith('incoming:'))!
+      const safePaths = paths.filter((path) => path.id.startsWith('through:'))
       expect(safePaths).toHaveLength(2)
       const shoulderY = (path: GraphLinePath) =>
         path.d
@@ -1051,12 +1061,9 @@ it('keeps equal narrow packets curved and ordered beside a fan or occupied corri
           .filter((_, i) => i % 2)
       expect(shoulderY(safePaths[0])).toEqual(shoulderY(safePaths[1]))
       for (const path of safePaths) {
-        expect(path.d.replace(/[ .\d-]/g, '')).toBe('MC')
+        expect(compactRoute(path, undefined, true).ys).toEqual(compactRoute(fan).ys)
         const center = (path.startY + path.endY) / 2
-        expect(graphPathXAtY(path, center)).toBeCloseTo(
-          (graphLaneX(path.startLane) + graphLaneX(path.endLane)) / 2,
-          3,
-        )
+        expect(graphPathXAtY(path, center)).toBeCloseTo(graphLaneX(path.endLane), 3)
       }
 
       const routes = safePaths.map((path) => ({
@@ -1071,11 +1078,11 @@ it('keeps equal narrow packets curved and ordered beside a fan or occupied corri
         expect(gap / Math.hypot(1, slope)).toBeGreaterThan(2)
       }
 
-      const obstructedPaths = interiorRowPaths(obstructed, ascending, height).filter((path) =>
+      const unconfirmedPaths = interiorRowPaths(unconfirmed, ascending, height).filter((path) =>
         path.id.startsWith('through:'),
       )
-      expect(obstructedPaths).toHaveLength(2)
-      expect(obstructedPaths.every((path) => path.d.includes(' C '))).toBe(true)
+      expect(unconfirmedPaths).toHaveLength(2)
+      expect(unconfirmedPaths.every((path) => path.d.includes(' C '))).toBe(true)
     }
   }
 })
@@ -1303,7 +1310,7 @@ it('uses one clear shoulder radius across the real 03ea and 50a0 fan-ins', () =>
           true,
         ),
       ],
-      compact: false,
+      compact: true,
       incomingLanes: [1, 11, 12, 14, 18, 20],
       incomingColors: [1, 17, 20, 3, 19, 22],
       straightThrough: [2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 15, 16, 17, 19, 21],
@@ -1619,6 +1626,212 @@ it('aligns dense fan shoulders with one surviving route or an unrelated new oute
               expect(route.ys).toEqual(horizon)
               const center = (path.startY + path.endY) / 2
               expect(graphPathXAtY(path, center)).toBeCloseTo(graphLaneX(path.endLane), 4)
+            }
+          }
+        }
+      }
+    }
+  }
+})
+
+it('reclaims the fan lanes for existing outer paths before departing to a new parent', () => {
+  for (const width of [2, 3, 6]) {
+    for (const survivors of [1, 3]) {
+      // Like the lm-express-base merge, a stationary path lies between the
+      // node and the arrivals. A preceding merge starts an outer survivor.
+      const seed = [
+        { sha: 'preceding', colorLane: 0 },
+        { sha: 'join', colorLane: 1 },
+        { sha: 'stationary', colorLane: 2 },
+        ...Array.from({ length: width }, (_, index) => ({
+          sha: 'join',
+          colorLane: index + 3,
+        })),
+        ...Array.from({ length: survivors - 1 }, (_, index) => ({
+          sha: `outer-${index}`,
+          colorLane: width + 3 + index,
+        })),
+      ]
+      const commits = [
+        commit('preceding', 'previous-parent', 'last-survivor'),
+        commit('join', 'first-parent', 'new-side-parent'),
+        commit('stationary', 'stationary-parent', 'new-side-parent'),
+        commit('new-side-parent', 'side-root'),
+        commit('last-survivor', 'survivor-root'),
+      ]
+      for (const ascending of [false, true]) {
+        const { rows, lanes } = layoutGitGraphWithState(
+          ascending ? [...commits].reverse() : commits,
+          ascending,
+          false,
+          true,
+          seed,
+        )
+        const index = rows.findIndex((row) => row.commit.sha === 'join')
+        const row = rows[index]
+        const through = row.edges.filter((edge) => !edge.fromNode && edge.from !== edge.to)
+        const parents = row.edges.filter((edge) => edge.fromNode)
+        expect(through.map((edge) => edge.to)).toEqual(
+          Array.from({ length: survivors }, (_, offset) => 3 + offset),
+        )
+        expect(parents.map(({ toSha, to }) => [toSha, to])).toEqual([
+          ['first-parent', 1],
+          ['new-side-parent', 3 + survivors],
+        ])
+        expect(rows.find((row) => row.commit.sha === 'new-side-parent')?.lane).toBe(3 + survivors)
+        expect(rows.find((row) => row.commit.sha === 'last-survivor')?.lane).toBe(2 + survivors)
+        for (const height of [22, 28, 36]) {
+          const paths = graphRowPathsByRow(rows, ascending, height)[index]
+          const fan = paths.filter((p) => p.toSha === 'join' && p.startLane !== p.endLane)
+          const outer = paths.filter(
+            (p) => p.id.startsWith('through:') && p.startLane !== p.endLane,
+          )
+          expect(outer).toHaveLength(survivors)
+          for (const path of outer) {
+            expect(compactRoute(path, undefined, true).ys).toEqual(compactRoute(fan[0]).ys)
+            const centerY = (path.startY + path.endY) / 2
+            expect(graphPathXAtY(path, centerY)).toBeCloseTo(graphLaneX(path.endLane), 4)
+            expect(graphPathXAtY(path, (centerY + path.endY) / 2)).toBeCloseTo(
+              graphLaneX(path.endLane),
+              4,
+            )
+          }
+        }
+        const prefix = layoutGitGraphWithState(commits.slice(0, 2), false, false, true, seed)
+        const continued = layoutGitGraphWithState(
+          commits.slice(2),
+          false,
+          false,
+          true,
+          prefix.lanes,
+        )
+        expect(continued.lanes).toEqual(lanes)
+      }
+    }
+  }
+})
+
+it('aligns interleaved arrivals and unequal survivor shifts on one node horizon', () => {
+  const examples = [
+    { count: 11, arrivals: [2, 6, 8], next: 'first-parent', depart: false },
+    { count: 9, arrivals: [4, 5], next: 'track-1', depart: false },
+    { count: 9, arrivals: [3, 4, 6], next: 'track-2', depart: true },
+    { count: 10, arrivals: [3, 4, 5, 6, 7, 9], next: 'side-parent', depart: true },
+    { count: 12, arrivals: [3, 7, 8, 9, 11], next: 'track-2', depart: true },
+    { count: 7, arrivals: [4], next: 'track-1', depart: false },
+    { count: 10, arrivals: [3, 7, 9], next: 'track-6', depart: false },
+    { count: 13, arrivals: [4, 9, 10], next: 'track-2', depart: 'track-12' },
+  ]
+  for (const { count, arrivals, next, depart } of examples) {
+    for (const prefix of [0, 2]) {
+      const seed = [
+        ...Array.from({ length: prefix }, (_, index) => ({
+          sha: `prefix-${index}`,
+          colorLane: index,
+        })),
+        ...Array.from({ length: count }, (_, index) => ({
+          sha: index === 0 || arrivals.includes(index) ? 'join' : `track-${index}`,
+          colorLane: prefix + index,
+        })),
+      ]
+      const commits = [
+        commit(
+          'join',
+          'first-parent',
+          ...(depart ? [depart === true ? 'side-parent' : depart] : []),
+        ),
+        commit(next, 'next-parent', depart === true ? 'side-parent' : 'next-side'),
+      ]
+      for (const ascending of [false, true]) {
+        const { rows } = layoutGitGraphWithState(
+          ascending ? [...commits].reverse() : commits,
+          ascending,
+          false,
+          true,
+          seed,
+        )
+        const index = rows.findIndex((row) => row.commit.sha === 'join')
+        if (depart === true) {
+          expect(rows[index].edges.find((edge) => edge.toSha === 'side-parent')?.to).toBe(
+            prefix + count - arrivals.length,
+          )
+        }
+        if (typeof depart === 'string') {
+          expect(rows[index].edges.find((edge) => edge.toSha === depart)?.to).toBe(
+            prefix + count - arrivals.length - 1,
+          )
+        }
+        for (const height of [22, 28, 36]) {
+          const paths = graphRowPathsByRow(rows, ascending, height)[index]
+          const fan = paths.filter((p) => p.toSha === 'join' && p.startLane !== p.endLane)
+          const through = paths.filter(
+            (p) => p.id.startsWith('through:') && p.startLane !== p.endLane,
+          )
+          expect(fan).toHaveLength(arrivals.length)
+          expect(through.length).toBeGreaterThan(0)
+          const reference = compactRoute(fan[0]).ys
+          for (const path of fan) expect(compactRoute(path).ys).toEqual(reference)
+          for (const path of through) {
+            expect(compactRoute(path, undefined, true).ys).toEqual(reference)
+            const centerY = (path.startY + path.endY) / 2
+            expect(graphPathXAtY(path, centerY)).toBeCloseTo(graphLaneX(path.endLane), 4)
+          }
+          const survivors = paths.filter((p) => p.id.startsWith('through:'))
+          for (const progress of [0, 0.1, 0.25, 0.4, 0.5, 0.75, 1]) {
+            const xs = survivors.map((p) =>
+              graphPathXAtY(p, p.startY + (p.endY - p.startY) * progress),
+            )
+            expect(xs.every((x, i) => i === 0 || x > xs[i - 1])).toBe(true)
+          }
+        }
+      }
+    }
+  }
+})
+
+it('uses one short cubic for a clear uniform group and keeps its commit horizon', () => {
+  for (const prefix of [0, 2, 7]) {
+    for (const count of [1, 2, 7, 24]) {
+      const seed = [
+        ...Array.from({ length: prefix }, (_, index) => `prefix-${index}`),
+        'join',
+        'join',
+        ...Array.from({ length: count }, (_, index) => `track-${index}`),
+      ].map((sha, colorLane) => ({ sha, colorLane }))
+      for (const depart of [false, true]) {
+        const commits = [
+          commit('join', 'parent', ...(depart ? [`track-${count - 1}`] : [])),
+          commit('parent', 'next'),
+        ]
+        for (const ascending of [false, true]) {
+          const { rows } = layoutGitGraphWithState(
+            ascending ? [...commits].reverse() : commits,
+            ascending,
+            false,
+            true,
+            seed,
+          )
+          const index = ascending ? 1 : 0
+          for (const height of [2, 22, 28, 36]) {
+            const paths = graphRowPathsByRow(rows, ascending, height)[index]
+            const group = paths
+              .filter((p) => p.startLane !== p.endLane && !p.fromSha && !p.overlay)
+              .sort((a, b) => a.startLane - b.startLane)
+            expect(group).toHaveLength(count + 1)
+            const fan = group[0]
+            const curve = !depart && height > 2
+            expect(fan.d.replace(/[ .\d-]/g, '')).toBe(curve ? 'MC' : 'MQLQ')
+            for (const path of group.slice(1)) {
+              expect(path.d.replace(/[ .\d-]/g, '')).toBe(curve ? 'MCL' : 'MQLQL')
+              expect(graphPathXAtY(path, fan.endY)).toBeCloseTo(graphLaneX(path.endLane), 4)
+              expect(graphPathXAtY(path, path.endY)).toBeCloseTo(graphLaneX(path.endLane), 4)
+            }
+            for (let step = 0; step <= 20; step++) {
+              const y = fan.startY + ((fan.endY - fan.startY) * step) / 20
+              const xs = group.map((path) => graphPathXAtY(path, y))
+              for (let i = 1; i < xs.length; i++) {
+                expect(xs[i] - xs[i - 1]).toBeCloseTo(GRAPH_LANE_WIDTH, 4)
+              }
             }
           }
         }

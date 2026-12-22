@@ -1000,12 +1000,20 @@ continues vertically; a real lane change uses one row-bounded path.
 Tangents stay vertical at real nodes, straight runs and isolated turns. Every parent edge retains its real target SHA. An additional parent edge reuses the
 leftmost active lane for that exact SHA when one exists, while other duplicate parent lanes remain separate until
 the actual parent node; page continuation preserves their lane and color state. After paths reach a real node,
-remaining lanes compact left without changing their order or colors; a moved path
-uses one row-bounded curve, while unchanged lanes stay straight. Every incoming path ends at the center of its
+remaining lanes compact left without changing their order or colors. When a multi-lane arrival
+releases at least two lanes, existing surviving paths take the reclaimed corridor before new
+untracked side parents receive outer lanes. Unchanged lanes stay straight. Every incoming path ends at the center of its
 actual parent node. If the lane cap omits HEAD, keep the working marker and warning without drawing
 a connector to the overflow sentinel. An isolated bend retains its 0.38/0.62 profile. Group incoming,
 outgoing and compacting bends separately by row interval; each bundle shares the
-[vertical profile](git-graph.md), without per-edge staggering.
+[vertical profile](git-graph.md), without per-edge staggering. If the next row confirms the new
+lanes or a matching commit node, align incoming and compacting paths from the row boundary to the
+actual commit center, followed by vertical continuation. Prefer short shoulders and straight
+diagonals even when the group has interleaved arrivals or unequal shifts.
+A shared half-row cubic is reserved for a single arrival and a contiguous, equal-displacement
+group with clear corridors, no lateral departure and sufficient computed centerline spacing.
+If the group fails the conditions, use its common short-shoulder profile. All decisions use
+actual topology and row geometry rather than per-commit overrides.
 Where at least two tracks keep shifting left across adjacent resident rows, match their slope
 through the shared cut so the sweep continues. This includes a shift followed by an arrival,
 not an outgoing parent or working connector. A missing neighboring row contributes no slope.

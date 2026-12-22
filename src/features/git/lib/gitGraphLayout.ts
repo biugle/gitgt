@@ -220,6 +220,7 @@ type GraphTransfer = {
   origins?: Map<number, number>
   align?: boolean
   radius?: number
+  curveRatio?: number
 }
 
 const GRAPH_MIN_NORMAL_GAP = 2.01
@@ -400,29 +401,80 @@ function graphTransfer(
   sweeping: boolean,
   rowHeight: number,
 ): GraphTransfer | undefined {
-  if (row.incomingEdges.length < 2 || row.edges.length < 2) return
+  if (!row.incomingEdges.length || row.edges.length < 2) return
   const targets = new Map<number, number>()
   const moved = new Map<number, GraphEdge>()
+  const departures: GraphEdge[] = []
   let span = 0
   for (const edge of row.edges) {
     if (edge.from === edge.to) continue
-    if (edge.fromNode || edge.working || edge.to <= row.lane || edge.to > edge.from) return
+    if (edge.fromNode) {
+      departures.push(edge)
+      continue
+    }
+    if (edge.working || edge.to <= row.lane || edge.to > edge.from) return
     targets.set(edge.from, edge.to)
     moved.set(edge.to, edge)
     span = Math.max(span, edge.from - edge.to)
   }
   if (!targets.size) return
 
-  // A following straight row can confirm the survivor lanes even when a
-  // new tip starts outside them. Its dot must not occupy a destination.
+  // When the survivors keep their new lanes in the next row, the incoming
+  // fan and compaction can share one half-row even with interleaved arrivals.
+  // Use one progress function: ordered survivors stay ordered, while each
+  // terminating ray crosses only the tracks dictated by its endpoints.
+  const nextNode = next && moved.get(next.lane)
+  const reachesNextNode =
+    next && next.incoming && !next.incomingWorking && nextNode?.colorLane === next.colorLane
+  const compact =
+    !sweeping &&
+    next &&
+    !next.nodeOmitted &&
+    !next.incomingEdges.length &&
+    next.edges.filter(
+      (edge) =>
+        !edge.fromNode &&
+        edge.from === edge.to &&
+        moved.get(edge.from)?.colorLane === edge.colorLane,
+    ).length +
+      Number(Boolean(reachesNextNode)) ===
+      moved.size
+  if (compact) {
+    // Equal, contiguous paths can share a translated cubic within the same
+    // half-row when their entire corridor is ordered and clear.
+    const arrival = row.incomingEdges[0]
+    if (
+      row.incomingEdges.length === 1 &&
+      row.incoming &&
+      !row.incomingWorking &&
+      arrival.from - arrival.to === span &&
+      !departures.length &&
+      [...targets].every(([from, to]) => from - to === span) &&
+      Math.min(...targets.keys()) > arrival.from &&
+      Math.max(...targets.keys()) - arrival.from === targets.size &&
+      graphIncomingCorridorsStayOrdered(
+        row,
+        row.edges.filter((edge) => !edge.fromNode),
+      )
+    ) {
+      const height = rowHeight / 2
+      const curveRatio = graphBendRatio([arrival, ...moved.values()], height)
+      if (graphCubicFits(span, height, curveRatio)) return { targets, align: true, curveRatio }
+    }
+    return { targets, align: true, radius: Math.min(1, graphJoinRadius(row, targets, rowHeight)) }
+  }
+  if (row.incomingEdges.length < 2 || departures.length) return
+
+  // Straight continuation was already considered above. If its lanes
+  // cannot be confirmed, do not attempt a paired transfer into that row.
   const clearNext =
     next &&
     !next.nodeOmitted &&
     !Array.from(targets.values()).includes(next.lane) &&
     !next.incomingEdges.length &&
     next.edges.every((edge) => edge.from === edge.to)
-  if (targets.size === 1 && !clearNext) return
-  if (!next || (!clearNext && (next.lane !== row.lane || !next.incoming || next.incomingWorking))) {
+  if (targets.size === 1 || clearNext) return
+  if (!next || next.lane !== row.lane || !next.incoming || next.incomingWorking) {
     return !sweeping && span <= 3 ? { targets } : undefined
   }
 
@@ -462,21 +514,6 @@ function graphTransfer(
   )
     return { targets, align: true }
 
-  // An empty next row permits a single compact transfer with the same
-  // departure shoulder as the incoming fan. Finish in this row.
-  if (clearNext)
-    return {
-      targets,
-      align: true,
-      radius: Math.min(
-        // One shared shoulder clock for both the arrivals and the survivor
-        // packet. A full pixel softens dense joins without the staggered
-        // per-route fillets that made these bundles look braided.
-        1,
-        graphJoinRadius(row, targets, rowHeight),
-      ),
-    }
-
   // On consecutive joins, use the same start line as the first fan but
   // keep the second join at its real node. Unpaired wide sweeps stay put.
   // A pair with disjoint incoming lanes can wait until the first dot to
@@ -506,6 +543,7 @@ function graphTransferPath(
   part: 'start' | 'finish' | 'node' | 'short' | 'fan',
   align = false,
   sharedRadius?: number,
+  curveRatio?: number,
 ) {
   const x = graphLaneX(from)
   const end = graphLaneX(to)
@@ -514,6 +552,10 @@ function graphTransferPath(
   const center = (startY + endY) / 2
   const begin = part === 'fan' || align ? startY : center
   const stop = part === 'finish' || (part === 'short' && align) ? center : endY
+  if (curveRatio !== undefined) {
+    const tail = stop === endY ? '' : ` L ${end} ${endY}`
+    return graphTransitionPath(from, to, startY, stop, curveRatio) + tail
+  }
   const rowHeight = Math.abs(endY - startY) * (part === 'node' ? 2 : 1)
   const h = part === 'short' ? Math.abs(stop - begin) : rowHeight * (align ? 1.5 : 1)
   const radius = sharedRadius ?? graphFilletRadius(h)
@@ -1245,6 +1287,7 @@ export function graphRowPathsByRow(
                   departure?.origins ? 'start' : 'short',
                   departure?.align,
                   departure?.radius,
+                  departure?.curveRatio,
                 )
               : origin !== undefined
                 ? graphTransferPath(
@@ -1329,6 +1372,7 @@ export function graphRowPathsByRow(
                     'fan',
                     false,
                     departure.radius,
+                    departure.curveRatio,
                   )
                 : graphTransitionPath(
                     edge.from,
@@ -1558,6 +1602,12 @@ export function layoutGitGraphWithState(
     const consumedLanes = new Set(incomingLanes)
     const next: (GraphLaneState | null)[] = [...before]
     for (const from of incomingLanes) next[from] = null
+    // At a many-to-one arrival, recycle the released corridor for paths already
+    // passing through the node. New side parents can depart outside those paths.
+    const firstReleased = incomingLanes[1]
+    const preferOuterParent =
+      incomingLanes.length >= 3 &&
+      before.some((path, index) => path && index > firstReleased && !consumedLanes.has(index))
     const rawParentLanes: number[] = []
     if (commit.parentsTruncated || commit.parents.length > GRAPH_MAX_PARENTS_PER_COMMIT)
       truncated = true
@@ -1569,12 +1619,16 @@ export function layoutGitGraphWithState(
       // SourceTree does; only an untracked parent needs a new lane.
       const matchingParentLane =
         parentIndex === 0 ? -1 : next.findIndex((path) => path?.sha === parent)
+      const openLane = firstOpenGraphLane(next)
+      const outerLane = next.length
       const target =
         parentIndex === 0
           ? lane
           : matchingParentLane >= 0
             ? matchingParentLane
-            : firstOpenGraphLane(next)
+            : preferOuterParent && outerLane < GRAPH_MAX_LANES
+              ? outerLane
+              : openLane
       if (target >= GRAPH_MAX_LANES) {
         truncated = true
         rawParentLanes.push(-1)

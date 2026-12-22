@@ -1760,3 +1760,26 @@ controller/resource and five-minute cooldown, so multiple windows can check/down
 update; installation only waits for the initiating window's saves and Git work. The single-window
 flow is covered, but app-wide deduplication and an all-window install-idle barrier are not yet
 established. No commit or push was made.
+
+## Commit-graph alignment and short curves — 2026-12-22
+
+The accepted geometry uses a shared row-boundary-to-commit-center interval for confirmed incoming
+and compaction groups. Short shoulders and straight spans are the default. A contiguous group with
+a single incoming path, equal displacement, clear corridors and sufficient computed centerline
+spacing may share a cubic within the same interval. Surviving lanes retain their order and colors;
+new outer parents use the remaining capacity. The current [graph specification](git-graph.md)
+records the decision order, control parameters and spacing bound.
+
+The focused graph layout, geometry, history view and navigation suites passed 96/96.
+`pnpm typecheck` passed. Read-only date-order replay of two real reference histories (30,740 and
+9,332 rows), in both date directions and all three supported row heights, compared the final short
+curve change with the preceding accepted geometry. Only 39 rows used the new uniform-group curve
+profile (26 and 13 respectively), with identical remaining path geometry and logical layout.
+The nine previously requested alignment cases also remained identical.
+
+The source macOS Dev bundle rebuilt successfully (9.19 MiB), including the frontend asset budget
+check, and was relaunched. The user accepted the result. The full sequential release gate and
+other target platform GUI acceptance were outside this focused check.
+
+Before committing, `pnpm check` passed (116 frontend suites / 694 tests, 50 script tests,
+formatting, i18n, TypeScript and runtime contracts). Rust formatting also passed.

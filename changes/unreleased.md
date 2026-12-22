@@ -9,6 +9,8 @@
 
 ## Git
 
+- Reclaim the lanes released by a multi-lane join for surviving paths, including interleaved paths, before allocating new outer parents. Align incoming and compacting groups from the row boundary to the commit center when the next row confirms their destination, including single-arrival cases and a next-row commit on a moved lane.
+- Keep each confirmed group aligned with short shoulders up to 1 CSS px and straight spans, even with unequal shifts, interleaved arrivals or a neighboring fork. Use a shared half-row cubic only for contiguous, equal-shift groups with clear corridors and sufficient mathematical spacing; consolidate the redundant straight-continuation transfer.
 - Show differences in committer identity and date on compact lines in commit, file-history and stash details. Show parent links immediately below the commit SHA and highlight authors matching the repository identity. Label message-only rewrites in command history and distinguish active branches and scope choices in the history filters. Use consistent Chinese labels for cherry-picking and resetting a branch to a commit.
 - Keep shared menu focus outlines entirely inside their rows and scroll focused options fully into view.
 - Keep interactive rebase squash and branch updates within the confirmed scope, even when Git is configured to autosquash or update other branches.
@@ -18,11 +20,11 @@
 - Refresh conflict content, index markers and operation state together after internal or external resolution; queue repeated refreshes and ignore stale previews. Offer explicit Mark as resolved when content is ready but the index remains unmerged.
 - Keep independent Stash, Push, browsing and signing/push choices usable during paused operations. Follow native Stash semantics, carry signing/sign-off into continuation, preserve drafts through another pause and push only after completion. Cover Skip that replays remaining commits through the existing one-command hook bypass. Retain and regress automatic one-command hook bypass for existing-commit edits/integration/continuation, and document the project-wide rules.
 
-- Keep equally spaced one-lane packets curved. Compact isolated outer transfers into the incoming fan’s half-row, aligning both shoulder horizons before continuing vertically. Use one span-limited shoulder radius up to 1 px for the whole mixed bundle, preserving lane order where colored strokes overlap. Keep history context menus open while asynchronous detail panes scroll.
+- Keep history context menus open while asynchronous detail panes scroll.
 
 - Prevent overlapping history pages after a bottom jump, deduplicate working paths in one pass and skip unused ref indices and oversized layout reads.
 
-- Mirror working-tree routes and commit colors in oldest-first history. Show uncommitted changes after the newest commit, use parallel cubics for isolated one-lane shifts and delay separated merge bundles when clearance allows.
+- Mirror working-tree routes and commit colors in oldest-first history. Show uncommitted changes after the newest commit, with shared routing and lane colors in both date directions.
 - Offer a single snapshot-checked retry for ordinary commits and branch pushes blocked by local hooks. Preserve commit options and force-with-lease protection. Release the Actions busy state on completion and hold pending trigger work through view suspension.
 
 - Automatically bypass project hooks for history edits and integration operations, including Amend, interactive rebase, Merge/Pull, Cherry-pick, Revert, Git-flow finish and operation continuation, using a temporary empty `core.hooksPath` per Git invocation. Ordinary new commits keep running configured hooks. When Git Trace2 identifies a blocking hook failure in an already-active operation with conflicts resolved, offer a one-shot Bypass hooks and continue action before Return.
@@ -30,13 +32,11 @@
 - Simplify Git Actions trigger labels and validation feedback; align project and branch controls to localized label widths, place the branch count inside the full-width input, normalize branch input after one idle second, and compact the timeout field. Use one slightly softer light-emphasis tone for today's commit times, grouped-sidebar icons, and memory status while leaving primary emphasis and theme accent unchanged. Keep first and last options' keyboard focus borders visible in shared dropdowns.
 - Add Commit, Checkout, Stash, Cherry-pick and Add tag Action triggers, with a three-event limit and completion-aware branch matching. Invalidate Reset All previews when the active Git view changes, and keep late errors from an inactive repository out of the current project's UI.
 - Default every history view without a saved user choice to newest-first, including newly opened projects and worktrees; preserve oldest-first only when the user selected it.
-- Anchor working changes to checked-out HEAD and show the marker on the newest page in either order. Keep old history free of speculative worktree lines. Use aligned cubic bends for isolated lane shifts and matched adjacent rows with sufficient clearance.
+- Anchor working changes to checked-out HEAD and show the marker on the newest page in either order. Keep old history free of speculative worktree lines.
 - Polish the history graph with grouped, aligned diagonal turns and short rounded corners while preserving commit and parent identities. Use a theme-aware 20-color cycle starting with blue, purple, green, yellow, and cyan.
 - Keep the uncommitted `*` node and its active HEAD route on lane 0 across first pages, bounded middle-page seeds and continuation replay. If HEAD is outside the current page while its real first-parent route is still active, the muted connector continues straight to the page edge; if only a duplicate side-branch parent edge is resident, it stays on lane 0 and does not cross or terminate on that branch lane.
 - Keep history lines straight between short, aligned corners when neighboring commits both merge and split multiple paths.
-- Prefer shared shoulders of at most 0.5 CSS px for multi-lane fan-ins, and straighten only when the full bundle clears neighboring routes; use a larger radius only when it passes the same avoidance checks, and preserve the whole fan's curves at page edges or when any route is blocked.
-- Prefer rounded shoulders of at most 0.5 CSS px and straight spans for isolated, parallel lane compaction, for multi-lane shifts, only with both adjacent rows present and lane order, node clearance, incoming corridors, and a 2 px minimum gap proven safe; retain the current curve at page edges or when clearance is uncertain.
-- In dense interleaved graph rows, straighten only complete outside route groups that pass per-path crossing and clearance checks; keep blocked fan-in and compaction routes on their existing curves.
+- Outside confirmed half-row transfers, prefer shared shoulders up to 0.5 CSS px for clear independent fan-ins and compaction groups, with mathematical spacing and adjacent-row checks. Preserve conservative routing at page edges or when the corridor cannot be confirmed.
 - Generate theme-aware graph lane colors only when the lazy Git view mounts, keeping the graph palette out of shell startup assets.
 - Keep history column measurements, tooltips, and working-row navigation aligned across search, sorting, resizing, and automatic reset.
 - Selecting a history row keeps single-click behavior; double-click a search result to locate it in the full history.
