@@ -94,6 +94,10 @@ export function GitFilesPage({ root }: { root: string }) {
     [view, setView] = useState<'unified' | 'split' | 'blame'>(saved?.diffView ?? 'unified')
   const previewKey = `${root}\0${chosen?.file.path ?? ''}\0${chosen?.staged}:${view}`
   const operationMessage = useRef(saved?.operationMessage ?? '')
+  const [operationHooks, setOperationHooks] = useState(saved?.operationHooks)
+  useEffect(() => {
+    if (status && !status.operation) setOperationHooks(undefined)
+  }, [Boolean(status), status?.operation?.kind])
   const [message, setMessage] = useState(saved?.message ?? ''),
     [amend, setAmend] = useState(saved?.amend ?? false),
     [skipHooks, setSkipHooks] = useState(saved?.skipHooks ?? false),
@@ -238,6 +242,7 @@ export function GitFilesPage({ root }: { root: string }) {
   const navigation = useRef({
     message,
     operationMessage: operationMessage.current || undefined,
+    operationHooks,
     amend,
     skipHooks,
     signOff,
@@ -261,6 +266,7 @@ export function GitFilesPage({ root }: { root: string }) {
   navigation.current = {
     message,
     operationMessage: operationMessage.current || undefined,
+    operationHooks,
     amend,
     skipHooks,
     signOff,
@@ -691,6 +697,11 @@ export function GitFilesPage({ root }: { root: string }) {
       ]
     : []
   const operation = status?.operation,
+    bypassHooks = operation
+      ? operationHooks?.kind === operation.kind
+        ? operationHooks.skipHooks
+        : true
+      : amend || skipHooks,
     baseLabel = operation
       ? t(operationLabel[operation.kind])
       : t(amend ? 'git.amendCommit' : 'git.commit'),
@@ -698,6 +709,10 @@ export function GitFilesPage({ root }: { root: string }) {
       forcePush && shouldPushAfterCommit && !operation ? t('git.forceCommit') : baseLabel,
     showPushMarker = shouldPushAfterCommit,
     emptyMessage = !message.trim()
+  const setBypassHooks = (checked: boolean) => {
+    if (operation) setOperationHooks({ kind: operation.kind, skipHooks: checked })
+    else setSkipHooks(checked)
+  }
   const firstPushReady =
     !shouldPushAfterCommit ||
     !untrackedBranch ||
@@ -840,7 +855,7 @@ export function GitFilesPage({ root }: { root: string }) {
       setForcePush(false)
     }
     const success = operation
-      ? await git.continueOperation(root, message, { bypassHooks: true, sign, signOff })
+      ? await git.continueOperation(root, message, { bypassHooks, sign, signOff })
       : await git.commit(
           root,
           message,
@@ -1345,25 +1360,19 @@ export function GitFilesPage({ root }: { root: string }) {
               {t('git.amendOption')}
             </span>
           </label>
-          {operation ? (
-            <span className="min-w-0 truncate text-xs text-muted" title={t('已有提交自动跳过钩子')}>
-              {t('已有提交自动跳过钩子')}
+          <label
+            className={`flex h-8 min-w-0 items-center gap-2 text-xs ${locked || (!operation && amend) ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+          >
+            <Checkbox
+              checked={bypassHooks}
+              label={t('git.skipHooksOption')}
+              disabled={locked || (!operation && amend)}
+              onChange={setBypassHooks}
+            />
+            <span className="truncate" title={t('git.skipHooksOption')}>
+              {t('git.skipHooksOption')}
             </span>
-          ) : (
-            <label
-              className={`flex h-8 min-w-0 items-center gap-2 text-xs ${locked || amend ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-            >
-              <Checkbox
-                checked={amend || skipHooks}
-                label={t('git.skipHooksOption')}
-                disabled={locked || amend}
-                onChange={setSkipHooks}
-              />
-              <span className="truncate" title={t('git.skipHooksOption')}>
-                {t('git.skipHooksOption')}
-              </span>
-            </label>
-          )}
+          </label>
           {operation ? (
             <>
               <button
@@ -1420,16 +1429,12 @@ export function GitFilesPage({ root }: { root: string }) {
               disabled: locked || Boolean(operation),
               onClick: () => setAmend((value) => !value),
             },
-            ...(!operation
-              ? [
-                  {
-                    label: t('git.skipHooksOption'),
-                    checked: skipHooks || amend,
-                    disabled: locked || amend,
-                    onClick: () => setSkipHooks((value) => !value),
-                  },
-                ]
-              : []),
+            {
+              label: t('git.skipHooksOption'),
+              checked: bypassHooks,
+              disabled: locked || (!operation && amend),
+              onClick: () => setBypassHooks(!bypassHooks),
+            },
             {
               label: t('git.signCommit'),
               description: signing?.ready

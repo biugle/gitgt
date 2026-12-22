@@ -43,15 +43,20 @@ extra scope or override product contracts.
   preconditions. Explicit Stash follows Git semantics, including clearing operation markers. After
   success, failure, partial progress or explicit Refresh, reconcile worktree, index, refs and active
   operation from Git; external resolution/staging/continuation must reach the same usable next state.
-- Existing commits must not rerun project hooks while being edited, replayed or integrated. Amend,
+- Existing commits skip project hooks by default while being edited, replayed or integrated. Amend,
   Edit message/reword, interactive rebase/edit/squash, Merge/Pull, Cherry-pick, Revert, Git-flow finish
   and Continue/Skip that resume replay use the shared one-invocation empty `core.hooksPath` policy. Do not persist
-  that override or re-enable hooks when a conflict resumes. Ordinary new commits run configured hooks
+  that override or silently re-enable hooks when a conflict resumes. Keep an existing Bypass control
+  checked by default for continuation, allow an explicit opt-out and honor it for that invocation.
+  Ordinary new commits run configured hooks
   unless the user selects Bypass; Push keeps its own hook/retry contract. Bypassing hooks never bypasses
   conflicts, signatures, leases or destructive-action confirmation.
 - Native writes are bounded and serialized; settings persistence is atomic. Recheck actual Git status after mutations. Destructive discard/reset/worktree deletion requires a clear confirmation and cannot silently add force flags.
 - Tab close releases the view and keeps the worktree; worktree deletion is a separate confirmed action. After confirmed removal succeeds, clear matching tabs in every window. Refuse main, locked or stale worktrees and open nested projects with recovery information.
 - All clickable controls use cursor: pointer; selectable text and editable fields use cursor: text. Search fields do not include decorative magnifying-glass icons. Omit unsolicited settings descriptions. Do not register application shortcuts; retain native text editing, standard control keyboard navigation and selection modifiers.
+- Preserve the existing layout for scoped fixes and express defaults through existing editable
+  controls. Do not replace a checkbox with unsolicited policy notices, add explanatory rows or add
+  extra interactions when the user can already make the choice in place.
 - Match platform chrome, system language/theme, pointer/text/disabled cursors, keyboard focus and reduced motion. UI copy must explain actions, necessary state, errors, recovery and destructive consequences without repeating layout.
 - Every icon-only button must have an accessible action name and a hover/focus tooltip. Every ellipsized text must expose its complete text in a tooltip. Use the shared tooltip layer, including disabled controls and modal surfaces.
 - Keep website images, downloads, documentation and developer tooling outside the desktop bundle. Website screenshot motion runs only for visible/unattended configured images and pauses on interaction, hidden/offscreen state and reduced motion.

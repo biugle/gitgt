@@ -296,9 +296,12 @@ signing configuration is changed. Signed-off-by is added once to the current pen
 the effective temporary/project identity. Edited messages use each backend's actual message file,
 including AM/apply-based Rebase, and failed message writes stop visibly.
 
-History edits/integration/continuation, including Skip that replays remaining commits, use the one-invocation hook bypass. During continuation
-the composer displays this automatic policy instead of an ineffective disabled Bypass checkbox;
-ordinary new commits keep their Bypass option. Amend remains distinct from continuing an operation.
+History edits/integration/continuation, including Skip that replays remaining commits, default to the
+one-invocation hook bypass. The composer preserves the existing Bypass checkbox and menu item during
+continuation, defaults both to checked and honors an explicit opt-out for that invocation. Refresh,
+another pause and view restoration retain that operation's choice; it does not change ordinary
+new-commit defaults. No additional policy notice replaces the control. Amend remains distinct from
+continuing an operation.
 After-commit Push/Force push remain editable. A continue that pauses again retains the draft/options
 and does not push. Only refreshed status proving the operation ended permits the post-operation push;
 use the restored branch/upstream, first-push remote selection and the existing lease confirmation.
@@ -790,6 +793,11 @@ Reset All target selection reads full symbolic HEAD first, without scanning all 
 Clone planning is read-only: address discovery, choosing a directory and prefilled paths never create the destination. The explicit clone request validates all arguments and cancellation before creating missing parents and starting Git. Invalid/cancelled preflight creates no folder; an already-started failed clone retains its partial directory for user inspection.
 
 ## Checkout synchronization
+
+Branch creation accepts local changes. Creating and checking out a branch from HEAD or a selected
+commit, checking out under a new name and switching to an existing branch use Git's ordinary
+overwrite checks. Git preserves compatible staged, unstaged and untracked changes and reports
+any files that block the checkout.
 
 Sidebar local-branch double-click and context-menu Checkout execute without confirmation. Other
 branch checkout entries, including the footer and shared branch picker, require one explicit

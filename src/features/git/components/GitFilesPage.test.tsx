@@ -695,7 +695,9 @@ describe('Git file status workflow', () => {
     })
     expect(pushMarker()?.textContent).toBe(`(${t('git.push')})`)
     expect(push.disabled).toBe(false)
-    expect(host.textContent).toContain(t('已有提交自动跳过钩子'))
+    expect(bypass.checked).toBe(true)
+    expect(bypass.disabled).toBe(false)
+    expect(host.textContent).not.toContain('已有提交自动跳过钩子')
     expect(submit.classList.contains('git-button-amend')).toBe(false)
     expect(submit.classList.contains('git-button-bypass')).toBe(false)
   })
@@ -1059,9 +1061,13 @@ it.each(['unified', 'split'] as const)(
   },
 )
 
-it.each(['merge', 'cherry-pick', 'rebase', 'revert', 'am'] as const)(
-  'allows options during %s conflicts, forwards them on continue, and pushes only after completion',
-  async (kind) => {
+it.each(
+  (['merge', 'cherry-pick', 'rebase', 'revert', 'am'] as const).flatMap((kind) =>
+    [true, false].map((bypassHooks) => [kind, bypassHooks] as const),
+  ),
+)(
+  'allows options during %s with bypass=%s, forwards them on continue, and pushes only after completion',
+  async (kind, bypassHooks) => {
     status = {
       ...blank(),
       operation: { kind, label: kind, canSkip: kind !== 'merge' },
@@ -1092,14 +1098,28 @@ it.each(['merge', 'cherry-pick', 'rebase', 'revert', 'am'] as const)(
     const pushChoice = host.querySelector<HTMLInputElement>(
       `input[aria-label="${t('git.pushAfterCommit')}"]`,
     )!
-    expect(bypass).toBeNull()
-    expect(host.textContent).toContain(t('已有提交自动跳过钩子'))
+    expect(bypass.checked).toBe(true)
+    expect(bypass.disabled).toBe(false)
+    expect(host.textContent).not.toContain('已有提交自动跳过钩子')
     expect(pushChoice.disabled).toBe(false)
     await click(
       [...host.querySelectorAll('button')].find(
         (item) => item.textContent?.trim() === t('git.commitOptions'),
       )!,
     )
+    const hookOption = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button'),
+    ].find((item) => item.textContent?.includes(t('git.skipHooksOption')))!
+    expect(hookOption.disabled).toBe(false)
+    if (!bypassHooks) {
+      await click(hookOption)
+      expect(bypass.checked).toBe(false)
+      await click(
+        [...host.querySelectorAll('button')].find(
+          (item) => item.textContent?.trim() === t('git.commitOptions'),
+        )!,
+      )
+    }
     for (const label of ['git.signCommit', 'git.signOffOption', 'git.forceCommitOption'] as const) {
       const option = [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].find(
         (item) => item.textContent?.includes(t(label)),
@@ -1120,7 +1140,7 @@ it.each(['merge', 'cherry-pick', 'rebase', 'revert', 'am'] as const)(
     await act(async () => useGit.setState({ statuses: { [repository]: status } }))
     await click(submit)
     expect(continued).toHaveBeenLastCalledWith(repository, 'continued message', {
-      bypassHooks: true,
+      bypassHooks,
       sign: true,
       signOff: true,
     })
@@ -1227,3 +1247,41 @@ it('asks for a first-push target after rebase restores a branch that had no upst
     window.removeEventListener('gitgt:git-action', choosePush)
   }
 })
+
+it.each(['merge', 'cherry-pick', 'rebase', 'revert', 'am'] as const)(
+  'retains an explicit bypass opt-out for %s across refresh and view restoration without changing new-commit defaults',
+  async (kind) => {
+    status = {
+      ...blank(),
+      operation: { kind, label: kind, canSkip: kind !== 'merge' },
+      pendingMessage: 'operation message',
+    }
+    await render()
+    const checkbox = () =>
+      host.querySelector<HTMLInputElement>(`input[aria-label="${t('git.skipHooksOption')}"]`)!
+    expect(checkbox().checked).toBe(true)
+    await click(checkbox())
+    expect(checkbox().checked).toBe(false)
+    status = {
+      ...status,
+      pendingMessage: 'next paused commit',
+      staged: [{ path: 'file.txt', status: 'M' }],
+    }
+    await act(async () => useGit.getState().refresh(repository, true))
+    expect(checkbox().checked).toBe(false)
+    await act(async () => renderer.unmount())
+    renderer = createRoot(host)
+    await act(async () => renderer.render(<GitFilesPage root={repository} />))
+    expect(checkbox().checked).toBe(false)
+    status = { ...blank(), staged: [{ path: 'file.txt', status: 'M' }] }
+    await act(async () => useGit.setState({ statuses: { [repository]: status } }))
+    expect(checkbox().checked).toBe(false)
+    status = {
+      ...status,
+      operation: { kind, label: kind, canSkip: kind !== 'merge' },
+      pendingMessage: 'new operation',
+    }
+    await act(async () => useGit.setState({ statuses: { [repository]: status } }))
+    expect(checkbox().checked).toBe(true)
+  },
+)

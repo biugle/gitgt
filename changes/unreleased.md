@@ -8,6 +8,9 @@
 
 ## Git
 
+- Keep the original Bypass checkbox and menu item during operation continuation, checked by default and freely reversible. Honor the selected value, retain it across refresh/view restoration, and remove the extra policy notice.
+
+- Allow branch creation and checkout with compatible local changes. Show Git’s own error when checkout would overwrite files.
 - Refresh conflict content, index markers and operation state together after internal or external resolution; queue repeated refreshes and ignore stale previews. Offer explicit Mark as resolved when content is ready but the index remains unmerged.
 - Keep independent Stash, Push, browsing and signing/push choices usable during paused operations. Follow native Stash semantics, carry signing/sign-off into continuation, preserve drafts through another pause and push only after completion. Cover Skip that replays remaining commits through the existing one-command hook bypass. Retain and regress automatic one-command hook bypass for existing-commit edits/integration/continuation, and document the project-wide rules.
 

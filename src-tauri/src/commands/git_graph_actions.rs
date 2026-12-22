@@ -514,8 +514,11 @@ pub(super) fn execute_history_action(path: &Path, request: HistoryAction) -> App
     let root = path.to_string_lossy();
     valid_sha(&request.sha)?;
     valid_sha(&request.expected_head)?;
-    let require_clean = !matches!(request.action.as_str(), "tag" | "reset")
-        && !(request.action == "branch" && !request.checkout.unwrap_or(false));
+    // Let Git's non-forced checkout decide whether switching would overwrite local changes.
+    let require_clean = !matches!(
+        request.action.as_str(),
+        "branch" | "checkout-as" | "checkout" | "return" | "tag" | "reset"
+    );
     // Checkout resolves the confirmed target against current Git state; an unrelated HEAD
     // change while the graph refreshes cannot invalidate it. History rewrites keep their guard.
     guard(
@@ -1307,6 +1310,89 @@ mod tests {
         repo.git(&["update-ref", "refs/remotes/origin/review", &later]);
         assert!(remote_checkout_args(repo.path(), &sha, "another-review", &source).is_err());
     }
+    #[test]
+    fn branch_actions_preserve_local_changes_and_defer_overwrite_checks_to_git() {
+        use super::super::git_test_repo::TestRepo;
+
+        for (action, switches) in [
+            ("branch", false),
+            ("branch", true),
+            ("checkout-as", true),
+            ("checkout", true),
+            ("return", true),
+        ] {
+            for (same_head, edited_file) in
+                [(true, "changed"), (false, "shared"), (false, "changed")]
+            {
+                let repo = TestRepo::new();
+                repo.write("changed", "base\n");
+                repo.write("shared", "base\n");
+                let base = repo.commit("base");
+                repo.write("changed", "later\n");
+                let tip = repo.commit("later");
+                let target = if same_head { &tip } else { &base };
+                let existing_branch = matches!(action, "checkout" | "return");
+                if existing_branch {
+                    repo.git(&["branch", "review", target]);
+                }
+                repo.write(edited_file, "staged draft\n");
+                repo.git(&["add", "--", edited_file]);
+                repo.write(edited_file, "unstaged draft\n");
+                repo.write("untracked", "new draft\n");
+                let status = repo.git(&["status", "--porcelain"]);
+
+                let result = execute_history_action(
+                    &repo.root,
+                    HistoryAction {
+                        action: action.into(),
+                        sha: target.clone(),
+                        expected_head: tip.clone(),
+                        name: Some("review".into()),
+                        checkout: Some(switches),
+                        mode: None,
+                        mainline: None,
+                        identity: None,
+                        source: None,
+                        no_commit: None,
+                        include_source: None,
+                    },
+                );
+
+                let blocked = switches && !same_head && edited_file == "changed";
+                if blocked {
+                    let error = result.unwrap_err();
+                    assert!(error.params.contains_key("exitCode"), "{error}");
+                } else {
+                    result.unwrap();
+                }
+                let expected_branch = if switches && !blocked {
+                    "review"
+                } else {
+                    "main"
+                };
+                assert_eq!(branch(repo.path()).unwrap(), expected_branch);
+                if blocked && !existing_branch {
+                    assert!(repo.git(&["branch", "--list", "review"]).is_empty());
+                } else {
+                    assert_eq!(repo.git(&["rev-parse", "refs/heads/review"]).trim(), target);
+                }
+                assert_eq!(repo.git(&["status", "--porcelain"]), status);
+                assert_eq!(
+                    repo.git(&["show", &format!(":{edited_file}")]),
+                    "staged draft\n"
+                );
+                assert_eq!(
+                    std::fs::read_to_string(repo.root.join(edited_file)).unwrap(),
+                    "unstaged draft\n"
+                );
+                assert_eq!(
+                    std::fs::read_to_string(repo.root.join("untracked")).unwrap(),
+                    "new draft\n"
+                );
+            }
+        }
+    }
+
     #[test]
     fn checkout_ignores_unrelated_old_head_but_preserves_target_and_rewrite_guards() {
         let repo = super::super::git_test_repo::TestRepo::new();

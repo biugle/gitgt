@@ -2,6 +2,7 @@ import limits from './commitMessageLimits.json'
 export type GitFilesNavigation = {
   message: string
   operationMessage?: string
+  operationHooks?: { kind: import('./ipc').GitOperationKind; skipHooks: boolean }
   amend: boolean
   skipHooks: boolean
   signOff: boolean
