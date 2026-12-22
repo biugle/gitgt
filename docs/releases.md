@@ -102,6 +102,10 @@ when authorized.
    Rust format/check/tests and builds its desktop frontend before packaging; no native gate is skipped.
    macOS CI uses four compiler jobs, Windows uses two; reusable crate caches survive failed builds.
    Local compiler limits and release size/LTO settings remain unchanged.
+   Native tests use an explicit initial branch in disposable repositories. The release test step
+   also sets Git's initial branch to `main` for the process environment only, so an immutable older
+   tag can be verified on a runner whose system default is `master`. User Git configuration and
+   packaging commands remain independent of this test setting.
 3. Wait for every target. Verify every updater archive's minisign signature against the configured
    public key. Generate one `latest.json`, `downloads.json` and `SHA256SUMS.txt` from actual artifacts.
 4. Upload metadata, `releases.json`, `CHANGELOG.md` and `release-fragment.md`, then publish the draft.

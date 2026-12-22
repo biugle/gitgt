@@ -63,6 +63,20 @@ Apple Silicon host. Only its current native bundle and desktop build output rema
 outputs, superseded bundles and disposable test directories were absent. This is a local Dev
 launch for user acceptance, separate from a signed release package or a new Intel/Windows GUI run.
 
+## v0.1.17 release runner recovery — 2026-12-22
+
+Release run 51035488926 passed preparation, the shared source check and Windows x64, but its
+macOS Universal native test step failed two hook-recovery cases because a disposable fixture
+initialized the runner's default branch (`master`) and later switched to `main`. Reproduced both
+failures locally with `init.defaultBranch=master`. The unchanged tagged source passed all 277
+ordinary native tests with the test-only Git configuration `init.defaultBranch=main`. The main
+branch fixture now explicitly initializes `main`; with the host's default forced back to `master`,
+all 277 ordinary native tests passed again (six opt-in cases ignored in each run).
+
+The release workflow supplies the deterministic initial-branch setting for the native test step
+only, retaining both target gates and the original `v0.1.17` tag and source commit. The retry uses
+the unpublished draft's existing tag via the main workflow's manual dispatch.
+
 ## Commit attribution and command history — 2026-12-22
 
 The sequential `pnpm verify` gate passed 691 frontend tests in 116 suites, 50 script tests, Rust

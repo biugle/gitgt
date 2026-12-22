@@ -177,6 +177,11 @@ jobs:
         run: pnpm configure --version "${VERSION}" --repository "${GITHUB_REPOSITORY}" --updater-key "${PUBLIC_KEY}" --updates
       - run: pnpm check:rust
       - run: pnpm test:rust
+        env:
+          # Keep the test environment deterministic for immutable release tags as well as main.
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: init.defaultBranch
+          GIT_CONFIG_VALUE_0: main
       - uses: actions/download-artifact@v7
         with:
           name: release-history

@@ -4205,7 +4205,8 @@ mod tests {
             let repo = Self {
                 root: crate::paths::canon(&root).unwrap(),
             };
-            repo.git(&["init", "-q"]);
+            // Fixtures use a stable branch even when the host defaults to master or another name.
+            repo.git(&["init", "-q", "-b", "main"]);
             repo.git(&["config", "user.name", "GitGT tests"]);
             repo.git(&["config", "user.email", "tests@example.invalid"]);
             repo.git(&["config", "core.autocrlf", "false"]);
