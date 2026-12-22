@@ -146,3 +146,33 @@ test('workflow policy limits releases to version tags or explicit unpublished-ta
   )
   assert.throws(() => checkWorkflowTriggers(release, { ...website, outputDirectory: 'dist' }))
 })
+
+test('release and verification jobs cannot share test state or publishing authority', async () => {
+  const { checkWorkflowTriggers } = await import('./check-workflows.mjs')
+  const release = readFileSync('.github/workflows/release.yml', 'utf8')
+  const verify = readFileSync('.github/workflows/verify.yml', 'utf8')
+  const website = JSON.parse(readFileSync('vercel.json', 'utf8'))
+  checkWorkflowTriggers(release, website, verify)
+  for (const changed of [
+    release.replace('needs: [resolve, verify]', 'needs: resolve'),
+    release.replace('needs: prepare', 'needs: resolve'),
+    release.replace('key: release-', 'key: verify-'),
+    release.replace('      - run: pnpm install --frozen-lockfile', '      - run: pnpm test:rust'),
+    release.replace('ref: ${{ needs.resolve.outputs.source_sha }}', 'ref: main'),
+    release + '\n      GIT_CONFIG_COUNT: 1',
+    release + '\n      - run: pnpm clean:local',
+    release + '\n      - run: node scripts/development/lifecycle.mjs app',
+  ])
+    assert.throws(() => checkWorkflowTriggers(changed, website, verify))
+  for (const changed of [
+    verify.replace('contents: read', 'contents: write'),
+    verify.replace('ref: ${{ inputs.source_sha }}', 'ref: main'),
+    verify.replace('pnpm test:rust', 'pnpm build'),
+    verify.replace('windows-latest', 'ubuntu-latest'),
+    verify.replace('key: verify-', 'key: release-'),
+    verify + '\n      - uses: actions/upload-artifact@v6',
+    verify + '\n          cache: pnpm',
+    verify + '\n      - run: gh release create test',
+  ])
+    assert.throws(() => checkWorkflowTriggers(release, website, changed))
+})

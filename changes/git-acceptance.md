@@ -2,7 +2,7 @@
 
 Native tests create disposable repositories and verify actual Git objects, index entries, working files
 and process cleanup. They never use a user repository as a mutation target or push to a real remote.
-The complete source gate runs `pnpm verify`; actual OS windows, installers and signed upgrades are
+The complete local source gate runs `pnpm verify:local`; actual OS windows, installers and signed upgrades are
 separate acceptance checks. Current results and their limits are in [verification](../docs/verification.md).
 
 ## Optional large-history regression
@@ -11,10 +11,14 @@ separate acceptance checks. Current results and their limits are in [verificatio
 and test worktree. It preserves selected source history, refs, index and changed files, restricts writes
 to an owned local file remote, disables inherited hooks and compares the source before/after preparation.
 Only explicitly requested source paths are read. Test fixtures are removed by their owning cases.
+The tool prints the fixture root under `.local-acceptance/` by default. Run `pnpm clean:local` immediately
+after the optional cases finish to remove that fixture and temporary scripts/captures. Prepare fixtures
+after the acceptance session starts. If an explicit `--scratch` outside the project is used, remove
+that owned fixture root after testing.
 
 ```sh
 rtk proxy python3 scripts/git-acceptance-prepare.py /absolute/path/to/repository
-rtk proxy env GITGT_ACCEPTANCE_ROOT=/path/printed/by/the/prepare/tool cargo test --manifest-path src-tauri/Cargo.toml ds_web_ -- --ignored --test-threads=1
+rtk proxy env GITGT_ACCEPTANCE_ROOT=/path/printed/by/the/prepare/tool pnpm test:rust -- ds_web_ --ignored --test-threads=1
 ```
 
 The five legacy `ds_web_*` test names are stable developer selectors, not product identifiers. They

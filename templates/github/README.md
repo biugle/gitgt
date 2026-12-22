@@ -1,7 +1,7 @@
 # 仓库自动化
 
-当前只选定 `.github/workflows/release.yml`：推送 `v*` 标签才执行校验、三端打包、签名验证和正式发布。
-本目录保留一致参考副本。`workflows/ci.yml` 和 `dependabot.yml` 未启用。
+当前选定 `.github/workflows/release.yml` 与仅被调用的 `.github/workflows/verify.yml`。推送 `v*` 标签或显式恢复未发布标签时，先以只读权限验证该标签源码，随后在独立 runner 打包 macOS Universal 与 Windows x64、验签并发布。
+本目录保留一致参考副本。`workflows/ci.yml` 和 `dependabot.yml` 未启用；如启用 Check，它只调用共用验证工作流。
 
 官网由根目录 `vercel.json` 和 Vercel Git 集成部署，只允许 main 推送；没有官网 Actions 或 Pages 配置，
 无需 Vercel Token。导入仓库并绑定域名后即可使用。

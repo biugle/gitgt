@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs'
 
-export function checkWorkflowTriggers(release, website) {
+export function checkWorkflowTriggers(
+  release,
+  website,
+  verify = readFileSync('.github/workflows/verify.yml', 'utf8'),
+) {
   const trigger = release.match(/^on:\n([\s\S]*?)(?=^permissions:)/m)?.[1] ?? ''
   const triggerNames = Array.from(trigger.matchAll(/^  ([\w-]+):/gm), (match) => match[1])
   if (
@@ -37,7 +41,7 @@ export function checkWorkflowTriggers(release, website) {
   const recovery = release.match(
     /^          if \[\[ "\$\{GITHUB_EVENT_NAME\}" == "workflow_dispatch" \]\]; then\n([\s\S]*?)\n          else\n([\s\S]*?)\n          fi/m,
   )
-  const prepare = release.match(/^  prepare:\n([\s\S]*?)(?=^  source:)/m)?.[1] ?? ''
+  const prepare = release.match(/^  prepare:\n([\s\S]*?)(?=^  build:)/m)?.[1] ?? ''
   if (
     !release.includes('ref: ${{ github.ref }}') ||
     !recovery ||
@@ -51,8 +55,10 @@ export function checkWorkflowTriggers(release, website) {
       'RELEASE_SOURCE_SHA="${source_sha}" node scripts/release-notes.mjs "${version}"',
     ) ||
     !release.includes('tagName: ${{ needs.prepare.outputs.tag }}') ||
-    !release.includes('source_sha: ${{ steps.prepare.outputs.source_sha }}') ||
-    (release.match(/ref: \$\{\{ needs\.prepare\.outputs\.source_sha \}\}/g) ?? []).length !== 3
+    !release.includes('source_sha: ${{ steps.tag.outputs.source_sha }}') ||
+    !prepare.includes('ref: ${{ needs.resolve.outputs.source_sha }}') ||
+    !prepare.includes('source_sha: ${{ needs.resolve.outputs.source_sha }}') ||
+    (release.match(/ref: \$\{\{ needs\.prepare\.outputs\.source_sha \}\}/g) ?? []).length !== 2
   )
     throw new Error(
       'Manual dispatch must start or resume an unpublished tag and build its immutable commit',
@@ -82,15 +88,45 @@ export function checkWorkflowTriggers(release, website) {
     throw new Error('Stable publication must serialize semantic latest selection explicitly')
   if (release.includes('git push'))
     throw new Error('Release history must use non-forced bot API updates')
-  const shared = release.match(/^  source:\n([\s\S]*?)(?=^  build:)/m)?.[1] ?? ''
+  const source = verify.match(/^  source:\n([\s\S]*?)(?=^  native:)/m)?.[1] ?? ''
+  const native = verify.match(/^  native:\n([\s\S]*)/m)?.[1] ?? ''
+  const build = release.match(/^  build:\n([\s\S]*?)(?=^  publish:)/m)?.[1] ?? ''
+  const runners = (workflow) =>
+    [...workflow.matchAll(/^\s+(?:- )?os: (.+)$/gm)]
+      .map((match) => match[1])
+      .sort()
+      .join(',')
   if (
-    !release.includes('needs: [prepare, source]') ||
-    !release.includes('      - run: pnpm check:rust') ||
-    !release.includes('      - run: pnpm test:rust') ||
-    !shared.includes('      - run: pnpm check\n') ||
-    !shared.includes('      - run: pnpm site:build')
+    !release.includes('uses: ./.github/workflows/verify.yml') ||
+    /secrets: inherit/.test(release) ||
+    !/^  verify:\n    needs: resolve\n    uses: .*\n    with:\n      source_sha: \$\{\{ needs.resolve.outputs.source_sha \}\}/m.test(
+      release,
+    ) ||
+    !prepare.includes('needs: [resolve, verify]') ||
+    !build.includes('needs: prepare') ||
+    !source.includes('      - run: pnpm check\n') ||
+    !source.includes('      - run: pnpm build:assets') ||
+    !source.includes('      - run: pnpm site:build') ||
+    !native.includes('      - run: pnpm check:rust') ||
+    !native.includes('      - run: pnpm test:rust') ||
+    runners(native) !== runners(build) ||
+    (verify.match(/ref: \$\{\{ inputs\.source_sha \}\}/g) ?? []).length !== 2 ||
+    (verify.match(/persist-credentials: false/g) ?? []).length !== 2 ||
+    !/^permissions:\n  contents: read$/m.test(verify) ||
+    !/^on:\n  workflow_call:/m.test(verify) ||
+    /secrets:|secrets\.|contents: write|cache: pnpm|tauri-action|gh release|actions\/(?:upload|download)-artifact/.test(
+      verify,
+    ) ||
+    /pnpm (?:exec )?(?:check|test|verify|clean|app:dev|app:acceptance|app:build:dev|site:acceptance)(?:[:\s]|$)|GIT_CONFIG_|--development|VITE_GITGT_DEVELOPMENT|scripts\/(?:testing|development)\//.test(
+      release,
+    ) ||
+    !native.includes('key: verify-${{ matrix.os }}') ||
+    !native.includes('uses: ilammy/msvc-dev-cmd@v1') ||
+    !build.includes('key: release-${{ matrix.target }}')
   )
-    throw new Error('Release requires shared source checks and every target native gate')
+    throw new Error(
+      'Verification must gate every target from the same commit in separate read-only jobs, without sharing test state with packaging',
+    )
   if (
     !release.includes('node scripts/verify-public-release.mjs') ||
     !release.includes('name: Restore published history')
@@ -113,8 +149,11 @@ export function checkWorkflowTriggers(release, website) {
     throw new Error('Use Node 24 Actions and archive only after public release verification')
 }
 export function checkWorkflows() {
-  checkWorkflowTriggers(
-    readFileSync('.github/workflows/release.yml', 'utf8'),
-    JSON.parse(readFileSync('vercel.json', 'utf8')),
-  )
+  const release = readFileSync('.github/workflows/release.yml', 'utf8')
+  const verify = readFileSync('.github/workflows/verify.yml', 'utf8')
+  checkWorkflowTriggers(release, JSON.parse(readFileSync('vercel.json', 'utf8')), verify)
+  for (const [name, workflow] of Object.entries({ release, verify })) {
+    if (workflow !== readFileSync(`templates/github/workflows/${name}.yml`, 'utf8'))
+      throw new Error(`The ${name} workflow reference template has drifted`)
+  }
 }

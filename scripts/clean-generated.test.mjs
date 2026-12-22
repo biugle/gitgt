@@ -11,6 +11,7 @@ test('removes generated acceptance outputs while preserving caches, sources and 
     const outputs = [
       'dist',
       'site-dist',
+      '.local-acceptance',
       'site/.generated',
       'src-tauri/target/release/bundle',
       'src-tauri/target/universal-apple-darwin/release/bundle',

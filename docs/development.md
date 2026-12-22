@@ -9,7 +9,7 @@ rtk proxy pnpm install --frozen-lockfile
 rtk proxy pnpm dev        # 浏览器预览：http://127.0.0.1:1430
 rtk proxy pnpm app:dev    # 原生 GitGT Dev
 rtk proxy pnpm site:dev   # 官网预览：http://127.0.0.1:1432
-rtk proxy pnpm verify     # 完整源码检查，顺序执行
+rtk proxy pnpm verify:local # 完整源码检查，前后自动清理
 ```
 
 浏览器预览不能操作真实仓库。应用使用系统 Git CLI；凭据与 SSH 解锁仍由系统 Git、凭据管理器和代理管理。
@@ -19,18 +19,23 @@ rtk proxy pnpm verify     # 完整源码检查，顺序执行
 | 生产 | GitGT / `dev.gitgt.desktop`                 | 正式配置目录；默认 `src-tauri/target/`                             |
 | 开发 | GitGT Dev / `dev.gitgt.desktop.development` | 独立配置与 WebView 缓存；`src-tauri/target/development/`；禁用更新 |
 
-`pnpm app:dev` 自动使用开发身份；优化后的开发包使用 `pnpm app:build:dev`。两者可以同时运行，单实例范围和前端存储相互独立。实际选中的 Git 仓库和系统 Git 配置仍然共享，不会复制身份或绕过 Git 锁；开发测试应使用独立仓库。
+`pnpm app:dev` 自动使用开发身份；优化后的开发包使用 `pnpm app:build:dev`。生产版与开发版可以同时运行，单实例范围和前端存储相互独立。实际选中的 Git 仓库和系统 Git 配置仍然共享，不会复制身份或绕过 Git 锁；开发测试应使用独立仓库。
 
-本地启动或重启验收前，先正常退出上次启动的 GitGT/GitGT Dev 与相关本地预览服务，再运行清理命令并构建当前源码。
+本地开发与验收统一使用以下生命周期入口，执行前清理旧产物，进程正常退出、构建失败或中断后再次清理。提交前的完整检查也执行同样的清理流程。
 
 ```sh
-rtk proxy pnpm clean:generated
-rtk proxy pnpm app:build:dev -- --bundles app
+rtk proxy pnpm app:dev         # 源码 Dev 会话
+rtk proxy pnpm app:acceptance  # 当前宿主优化 Dev；Mac 直接启动 .app，Windows 直接启动 EXE
+rtk proxy pnpm site:acceptance # Mac 新建本地下载包并启动官网预览
+rtk proxy pnpm verify:local    # 完整 pnpm verify 门禁，前后清理
+rtk proxy pnpm clean:local     # 手工验收前/后、提交和 push 前独立清理
 ```
 
-`clean:generated` 只清理仓库自有的 `dist/`、`site-dist/`、`site/.generated/` 和原生默认、目标架构及开发目标目录中的 `debug/bundle/`、`release/bundle/`，覆盖旧 `.app`、DMG、NSIS 安装包及本地官网下载 ZIP。它跳过符号链接，保留编译缓存、源码、手工保存的 `artifacts/`、发布历史和用户数据，不递归扫描 Cargo 的依赖或增量目录。自定义 `CARGO_TARGET_DIR` 下的产物由相应构建者管理。
+`clean:local` 正常请求退出正在运行的 macOS GitGT Dev，等待退出后按配置中的应用名称与 Bundle ID 核验并移除 `/Applications`、`~/Applications` 中的开发包。Windows 对当前用户登记的精确开发产品使用其 NSIS 卸载程序；无法确认身份或正常结束应用时报告失败。正式安装的 GitGT、用户配置和 Git 仓库保留。`app:acceptance` 直接运行仓库内新构建的应用，不需要安装。手工验收安装器时须先 `clean:local` 再构建，完成后再次执行；自定义安装目录内的开发包使用正常卸载方式清理。
 
-`app:dev` 使用独立开发身份；`app:build:dev` 禁止生成更新归档。测试使用系统临时目录或隔离仓库，并在完成或失败时清理；成功创建的手动验收镜像由验收者按 [Git 验收说明](../changes/git-acceptance.md) 删除。正式发布工作流保留本次必要的签名包及校验文件。官网本地验收 ZIP 仅在 `.generated/dev` 下，正式构建使用独立 `.generated/build` 目录。
+`clean:generated` 是纯仓库清理入口，删除 `dist/`、`site-dist/`、`site/.generated/`、`.local-acceptance/` 和原生默认、目标架构及开发目标目录中的 `debug/bundle/`、`release/bundle/`，覆盖旧应用包、DMG、NSIS、官网 ZIP 和临时脚本、日志及截图。临时诊断脚本和可丢弃输出统一放入 `.local-acceptance/`，在会话启动后创建并在结束时清理。命令跳过符号链接，保留编译缓存、源码、手工保存的 `artifacts/`、发布历史和用户数据。手工导出的验收安装包及显式放在项目外的临时镜像由验收者在结束时删除；默认大历史夹具也存放于 `.local-acceptance/` 并自动清理。自定义 `CARGO_TARGET_DIR` 由相应构建者清理。
+
+`pnpm test` 与 `pnpm test:rust` 使用独立测试入口 `scripts/testing/`。每次测试建立临时目录与空 Git 全局配置、禁用系统配置并显式设置初始分支，移除继承的 Git 环境参数，退出时清理整个测试目录。测试配置只存在于测试子进程。手工大历史镜像按 [Git 验收说明](../changes/git-acceptance.md) 删除。正式发布只运行发布所需脚本，保留本次必要的签名包及校验文件。官网本地验收 ZIP 与正式构建使用独立生成目录。
 
 ## 构建与产物
 
@@ -55,12 +60,12 @@ macOS Universal 需要 `aarch64-apple-darwin` 和 `x86_64-apple-darwin` Rust tar
 
 ## 版本发布与更新
 
-只有推送 `vX.Y.Z` 标签触发两端打包和发版；分支、PR、定时或手动执行不发包。推送 main 通过 Vercel Git 集成部署官网，bot 只回写已发布日志和快照，不改版本或标签。
+推送 `vX.Y.Z` 标签或显式恢复未发布标签触发两端打包和发版；分支、PR、定时不发包。推送 main 通过 Vercel Git 集成部署官网，bot 只回写已发布日志和快照，不改版本或标签。
 
 1. 维护 `changes/unreleased.md`，运行 `rtk proxy pnpm release:prepare X.Y.Z` 同步版本与发布说明。
-2. 运行 `rtk proxy pnpm verify`，审阅后提交并推送 main。
+2. 运行 `rtk proxy pnpm verify:local`，审阅与 `clean:local` 后提交并推送 main。
 3. 推送已审阅的 `vX.Y.Z` 标签。
-4. Actions 共用前端与脚本检查，两端保留 Rust 检查并分别构建 macOS Universal、Windows x64 NSIS；两端齐全且更新签名验证成功后，才公开 Release。
+4. Actions 先在独立只读验证工作流运行前端/脚本与两端 Rust 门禁。校验通过后从同一标签 SHA 的全新 checkout 独立构建 macOS Universal、Windows x64 NSIS；两端齐全且验签成功后才公开 Release。
 5. 同一任务自动核验公开下载、更新清单、校验和及中英文日志。GitHub Actions bot 自动回写日志与官网快照，下次发布自动恢复已有公开历史，无需手动提交归档。
 
 更新密钥在项目外生成并安全备份。`GITGT_UPDATER_PUBLIC_KEY` 是公钥，`TAURI_SIGNING_PRIVATE_KEY` 是私钥，可选密码使用 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；后两者只能放入 Actions Secrets。更新签名与 Apple Developer ID、Windows Authenticode 证书是两套独立配置。当前生产配置已接入公钥；开发版不初始化更新器。
@@ -105,5 +110,4 @@ rtk proxy pnpm app:build -- --bundles app --config '{"bundle":{"createUpdaterArt
 ```
 
 This does not rewrite product configuration or disable the runtime updater. Release CI keeps updater
-archives enabled and signs them with its secrets. Preserve the current native app while cleaning
-obsolete local archives and frontend/site outputs.
+archives enabled and signs them with its secrets. Keep the current native app only during acceptance; run `pnpm clean:local` immediately after acceptance.

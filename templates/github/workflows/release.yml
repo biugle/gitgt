@@ -2,24 +2,70 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Start or resume an unpublished release for an existing immutable tag
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      source_sha: ${{ steps.tag.outputs.source_sha }}
+      version: ${{ steps.tag.outputs.version }}
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - id: tag
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${RELEASE_TAG}"
+          version="${tag#v}"
+          node --input-type=module -e 'import { validVersion } from "./scripts/versions.mjs"; if (!process.argv[1].startsWith("v") || !validVersion(process.argv[1].slice(1))) throw new Error("Invalid release tag")' "${tag}"
+          git fetch origin "refs/tags/${tag}:refs/tags/${tag}"
+          source_sha=$(git rev-parse "${tag}^{commit}")
+          [[ "$(git show "${source_sha}:app.config.json" | jq -r .version)" = "${version}" ]]
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+          echo "source_sha=${source_sha}" >> "${GITHUB_OUTPUT}"
+  verify:
+    needs: resolve
+    uses: ./.github/workflows/verify.yml
+    with:
+      source_sha: ${{ needs.resolve.outputs.source_sha }}
   prepare:
+    needs: [resolve, verify]
     permissions:
       contents: write
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.prepare.outputs.version }}
+      version: ${{ needs.resolve.outputs.version }}
+      tag: ${{ needs.resolve.outputs.tag }}
+      source_sha: ${{ needs.resolve.outputs.source_sha }}
       release_id: ${{ steps.prepare.outputs.release_id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
+          ref: ${{ needs.resolve.outputs.source_sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Restore published history
@@ -39,28 +85,41 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           UPDATER_KEY: ${{ secrets.GITGT_UPDATER_PUBLIC_KEY }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          RELEASE_SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
           SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         shell: bash
         run: |
           set -euo pipefail
-          node scripts/release-preflight.mjs
-          version="${GITHUB_REF_NAME#v}"
-          node scripts/release-notes.mjs "${version}"
-          if gh release view "${GITHUB_REF_NAME}" --json isDraft --jq '.isDraft == false' 2>/dev/null | grep -qx true; then
-            echo "::error::This version is already published; use a new tag"
-            exit 1
+          tag="${RELEASE_TAG}"
+          version="${tag#v}"
+          GITHUB_REF_NAME="${tag}" node scripts/release-preflight.mjs
+          source_sha="${RELEASE_SOURCE_SHA}"
+          [[ "$(git rev-parse HEAD)" = "${source_sha}" ]]
+          RELEASE_SOURCE_SHA="${source_sha}" node scripts/release-notes.mjs "${version}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            draft=$(gh release view "${tag}" --json isDraft --jq .isDraft 2>/dev/null || true)
+            if [[ "${draft}" == false ]]; then
+              echo "::error::This version is already published; use a new tag"
+              exit 1
+            elif [[ "${draft}" != true ]]; then
+              gh release create "${tag}" --draft --title "${tag}" --notes-file release-notes.md
+            fi
+          else
+            if gh release view "${tag}" --json isDraft --jq '.isDraft == false' 2>/dev/null | grep -qx true; then
+              echo "::error::This version is already published; use a new tag"
+              exit 1
+            fi
+            gh release view "${tag}" >/dev/null 2>&1 || gh release create "${tag}" --draft --title "${tag}" --notes-file release-notes.md
           fi
-          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 || gh release create "${GITHUB_REF_NAME}" --draft --title "${GITHUB_REF_NAME}" --notes-file release-notes.md
-          release_id=$(gh release view "${GITHUB_REF_NAME}" --json databaseId --jq .databaseId)
+          # Existing drafts already point at this immutable tag; rebuild assets without editing the release record.
+          release_id=$(gh release view "${tag}" --json databaseId --jq .databaseId)
           [[ "${release_id}" =~ ^[1-9][0-9]*$ ]]
-          gh api "repos/${GITHUB_REPOSITORY}/releases/${release_id}" --jq .draft | grep -qx true
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases/${release_id}/assets" --jq '.[].id' | while IFS= read -r asset_id; do
-            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${asset_id}"
+          gh release view "${tag}" --json assets --jq '.assets[].name' | while IFS= read -r asset_name; do
+            gh release delete-asset "${tag}" "${asset_name}" --yes
           done
-          gh release edit "${GITHUB_REF_NAME}" --draft --target "${GITHUB_SHA}" --notes-file release-notes.md
-          echo "version=${version}" >> "${GITHUB_OUTPUT}"
           echo "release_id=${release_id}" >> "${GITHUB_OUTPUT}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: release-history
           path: |
@@ -75,23 +134,10 @@ jobs:
             CHANGELOG.zh.md
           if-no-files-found: error
           retention-days: 14
-  source:
-    needs: prepare
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      - run: pnpm site:build
   build:
     permissions:
       contents: write
-    needs: [prepare, source]
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -113,9 +159,11 @@ jobs:
     env:
       CARGO_BUILD_JOBS: ${{ matrix.build_jobs }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: pnpm
@@ -137,7 +185,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: ${{ matrix.target }}
+          key: release-${{ matrix.target }}
           cache-workspace-crates: true
           cache-on-failure: true
       - env:
@@ -145,13 +193,16 @@ jobs:
           PUBLIC_KEY: ${{ secrets.GITGT_UPDATER_PUBLIC_KEY }}
         shell: bash
         run: pnpm configure --version "${VERSION}" --repository "${GITHUB_REPOSITORY}" --updater-key "${PUBLIC_KEY}" --updates
-      - run: pnpm check:rust
-      - run: pnpm test:rust
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: release-history
           path: .
       - run: pnpm exec prettier --write changes/releases.json CHANGELOG.md CHANGELOG.en.md CHANGELOG.zh.md
+      - name: Initialize Windows x64 build environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
       - name: Import Windows signing certificate
         id: winsign
         if: runner.os == 'Windows'
@@ -183,9 +234,9 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
-          tauriScript: node scripts/native.mjs
+          tauriScript: pnpm exec node scripts/native.mjs
           releaseId: ${{ needs.prepare.outputs.release_id }}
-          tagName: v${{ needs.prepare.outputs.version }}
+          tagName: ${{ needs.prepare.outputs.tag }}
           releaseDraft: true
           includeUpdaterJson: false
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ steps.winsign.outputs.args }}
@@ -198,12 +249,14 @@ jobs:
     needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
+      - uses: actions/download-artifact@v7
         with:
           name: release-history
           path: .
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - run: sudo apt-get update && sudo apt-get install -y minisign
@@ -231,7 +284,7 @@ jobs:
           fi
           VERIFY_LATEST="${latest}" node scripts/verify-public-release.mjs
       - name: Archive release metadata with bot
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         with:

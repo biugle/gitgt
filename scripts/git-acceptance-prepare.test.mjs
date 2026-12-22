@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,7 +16,7 @@ function run(command, args, options = {}) {
 }
 
 test('Git acceptance preparation works with explicit bare-repository trust', () => {
-  const testRoot = mkdtempSync(join(tmpdir(), 'gitgt-acceptance-prepare-test-'))
+  const testRoot = realpathSync(mkdtempSync(join(tmpdir(), 'gitgt-acceptance-prepare-test-')))
   const source = join(testRoot, 'source')
   let fixtureRoot
   try {
@@ -34,7 +34,7 @@ test('Git acceptance preparation works with explicit bare-repository trust', () 
     env[`GIT_CONFIG_KEY_${configCount}`] = 'safe.bareRepository'
     env[`GIT_CONFIG_VALUE_${configCount}`] = 'explicit'
     const python = process.platform === 'win32' ? 'python' : 'python3'
-    const result = spawnSync(python, [prepareScript, source], {
+    const result = spawnSync(python, [prepareScript, source, '--scratch', testRoot], {
       cwd: root,
       encoding: 'utf8',
       env,
@@ -42,6 +42,7 @@ test('Git acceptance preparation works with explicit bare-repository trust', () 
     assert.equal(result.status, 0, result.stderr || result.stdout)
     const manifest = JSON.parse(result.stdout)
     fixtureRoot = manifest.root
+    assert.ok(resolve(fixtureRoot).startsWith(resolve(testRoot) + sep))
 
     assert.equal(run('git', ['-C', manifest.repository, 'status', '--porcelain']), '')
     assert.equal(
@@ -49,7 +50,7 @@ test('Git acceptance preparation works with explicit bare-repository trust', () 
       manifest.origin,
     )
   } finally {
-    const tempRoot = resolve(tmpdir()) + sep
+    const tempRoot = realpathSync(tmpdir()) + sep
     for (const path of [fixtureRoot, testRoot]) {
       if (!path) continue
       const candidate = resolve(path)

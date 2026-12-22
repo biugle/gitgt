@@ -17,6 +17,24 @@ Specific OS versions, processor models and two-version signed-upgrade details we
 | macOS Intel                    | Passed, 2026-12-21                            | Previous hardware confirmation retained; current Intel GUI/installer was not rerun   |
 | Windows                        | Passed, 2026-12-21                            | Previous hardware confirmation retained; current Windows GUI/installer was not rerun |
 
+## Release isolation and local cleanup — 2026-12-22
+
+Separated tag verification from signing/packaging into independent read-only runners. Workflow
+contract regressions exercise immutable source pinning, required target gates, cache isolation,
+verification permissions and rejection of test or local cleanup commands in packaging. Test fixture
+configuration and temporary data use an invocation-owned directory removed on success or failure.
+
+On the Apple Silicon host, `pnpm verify:local` completed the full source gate, including 118 frontend
+suites / 705 tests, script tests, Rust format/check/tests, desktop and website build budgets. The local
+skill consistency and Knip checks passed with zero unused candidates after registering the dynamically
+discovered script-test entrypoints. Focused workflow and cleanup tests passed after the final changes.
+
+`pnpm app:acceptance` built and launched a 9.42 MiB ad-hoc-signed GitGT Dev bundle. The running
+application's Dev identifier and bundle path were confirmed and its strict signature check passed.
+Normal quit returned control to the lifecycle and removed the bundle and generated frontend output.
+The production installation was preserved. Windows uninstall and the redesigned signed release
+workflow require their actual target environments; no new publication was triggered by this change.
+
 ## Release readiness and code review — 2026-12-22
 
 Compared the current source against published remote tag `v0.1.16` (the configured application

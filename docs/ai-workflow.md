@@ -111,7 +111,7 @@ rtk proxy pnpm check:ai       # 本地 skill 一致性 + Knip 报告
 `knip.json` 显式补充 Vercel handlers、workflow 通过 `require` 调用的 archive bot，以及该 bot
 通过 `pathToFileURL` 加载的发布历史模块。package scripts、桌面/网站 HTML 入口、首屏
 bootstrap、Vite/Vitest 和 GitHub Actions 中直接调用的脚本由 Knip 识别；CSS import 也纳入分析。
-仅当外部调用方无法被 Knip 发现时，才显式加入 `entry`。明确保留以下检测例外：
+测试入口 `scripts/testing/run.mjs` 动态枚举 `scripts/*.test.mjs`，因此在 `entry` 显式声明这批实际执行的测试文件。仅当外部调用方无法被 Knip 发现时，才显式加入 `entry`。明确保留以下检测例外：
 
 - `@tauri-apps/cli`：`scripts/native.mjs` 通过固定 node_modules 路径调用原生 CLI。
 - `lipo`、`skillshare`：Apple 系统工具和开发者 CLI，非 npm binary。
@@ -122,7 +122,7 @@ bootstrap、Vite/Vitest 和 GitHub Actions 中直接调用的脚本由 Knip 识�
 ## CI、发布与开发资源
 
 AI skill 同步/一致性检查、Knip 报告和 UI 评审均不加入 Actions，不加入 CI 已使用的
-`pnpm check`、`pnpm verify`。现有标签、双平台构建、签名校验和自动归档流程保持其职责。
+`pnpm check`、`pnpm verify`。标签验证由只读 `verify.yml` 执行，正式签名打包使用独立 runner、缓存和发布元数据。本地验收、检查和清理按 [开发流程](development.md) 执行。
 本地显式 release 流程组合这些工具；相同源与配置上的成功检查不重复运行。
 
 开发 skills、许可证、同步配置与 CLI 不进入桌面或网站产物；Vite 开发服务器拒绝这些

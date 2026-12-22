@@ -82,8 +82,8 @@ and updates; they are not additional installers. Historical published packages r
 The selected `.github/workflows/release.yml` starts normal releases **only on pushed `v*` tags**.
 An explicit manual dispatch can start or resume an unpublished release for an existing version tag.
 It creates a draft only after checking the tag, signing configuration and bilingual notes; a published
-version is refused. Preparation uses the selected branch for updated workflow/release tooling while
-all builds and release records stay bound to the exact immutable tag commit. It never moves a tag.
+version is refused. The selected workflow resolves the tag and checks its product version. Verification, release notes,
+packaging and release records use the exact immutable tag commit, even for manual dispatch from main. It never moves a tag.
 Branch pushes, PRs and schedules do not build releases. Optional Check/Dependabot examples stay
 inactive.
 
@@ -93,25 +93,24 @@ or push. It composes the English summary with the actual tag-range commit subjec
 release-archive commits before formatting and validates both languages before changing version files.
 The final note limit is 16,000 characters per language, with a 512-character reserve for the release
 commit. Shorten the summaries before tagging when the preflight reports an overflow. Review
-`changes/unreleased.md`, run `pnpm verify`, then commit/push main and push the reviewed `vX.Y.Z` tag
+`changes/unreleased.md`, run `pnpm verify:local`, clean locally, then commit/push main and push the reviewed `vX.Y.Z` tag
 when authorized.
 
-1. Validate the version/key configuration, collect real notes and create a draft release.
-2. Build macOS Universal (Intel + Apple Silicon), Windows x64 NSIS.
-   A shared job runs TypeScript/script checks and the website build once. Each target keeps its
-   Rust format/check/tests and builds its desktop frontend before packaging; no native gate is skipped.
-   macOS CI uses four compiler jobs, Windows uses two; reusable crate caches survive failed builds.
-   Local compiler limits and release size/LTO settings remain unchanged.
-   Native tests use an explicit initial branch in disposable repositories. The release test step
-   also sets Git's initial branch to `main` for the process environment only, so an immutable older
-   tag can be verified on a runner whose system default is `master`. User Git configuration and
-   packaging commands remain independent of this test setting.
+1. Resolve the immutable tag SHA and validate the tag's product version. Call `verify.yml` with that
+   SHA. Source and macOS/Windows native jobs run with read-only permissions, no signing secrets,
+   isolated Git test config, separate Rust cache keys, fresh pnpm installations and no uploaded test artifacts. Tests remain release
+   gates; a failed check prevents draft preparation and signing.
+2. In fresh runners, restore published history and generate bilingual release metadata from the tag,
+   validate the signing configuration, create or resume the draft, and build macOS Universal and
+   Windows x64 NSIS. Packaging uses only release-owned history artifacts and a separate Rust cache;
+   never run test, Dev launch or local cleanup commands in this stage. macOS CI uses four compiler
+   jobs and Windows two. The Tauri build compiles the desktop frontend and native application normally.
 3. Wait for every target. Verify every updater archive's minisign signature against the configured
    public key. Generate one `latest.json`, `downloads.json` and `SHA256SUMS.txt` from actual artifacts.
 4. Upload metadata, `releases.json`, `CHANGELOG.md` and `release-fragment.md`, then publish the draft.
    Stable releases use semantic latest selection. Prereleases remain outside the stable updater feed.
 
-A failed build leaves a draft; fix the cause and rerun. If preparation fails before a draft exists,
+A failed packaging build leaves a draft; fix the cause and rerun. If verification or preparation fails before a draft exists,
 push the workflow/source fix to main and use the manual input for the existing unpublished tag. That
 run starts a draft after the same preflight, or reuses an existing draft without changing its title or
 notes; it builds the unchanged tag commit. Published releases are refused, and published tags cannot
@@ -226,7 +225,7 @@ design record. AI checks/reports/reviews do not run in Actions or the CI-used `c
 The [release skill](../.skillshare/skills/gitgt-release/SKILL.md) uses the existing preparation script,
 stages only the authorized tested scope and leaves packaging/publication to the selected workflow.
 
-Run `pnpm verify`, review [changes/unreleased.md](../changes/unreleased.md), check branding/key setup,
+Run `pnpm verify:local`, review [changes/unreleased.md](../changes/unreleased.md), check branding/key setup,
 and test installation/update between two signed versions on each target OS. Local checks here do not prove
 Windows packaging or real signed upgrades; those need their CI/OS test environments.
 

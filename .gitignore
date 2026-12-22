@@ -41,3 +41,6 @@ design/logo/references/
 .agents/skills/.skillshare-manifest.json
 .impeccable/
 .workbuddy/
+
+# Disposable local acceptance scripts, captures and fixture outputs.
+.local-acceptance/

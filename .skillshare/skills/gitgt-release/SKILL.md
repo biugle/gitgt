@@ -27,6 +27,10 @@ target tag. Published tags are immutable.
 
 ## Prepare and verify
 
+Use the local verification lifecycle and run `pnpm clean:local` immediately before commit/push.
+Release verification and packaging use independent runners; keep signing secrets and packaging artifacts
+within the release jobs.
+
 Ensure the actual scope is described in both unreleased summaries, then run
 `rtk proxy pnpm release:prepare <version>`. This existing script owns metadata synchronization;
 it also validates the complete bilingual notes and reserves 512 characters for the release commit

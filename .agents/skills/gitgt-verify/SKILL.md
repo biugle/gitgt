@@ -8,7 +8,8 @@ description: Complete GitGT's source gate when the user asks to verify, check, æ
 Read root `AGENTS.md`, `docs/code-standards.md` and `docs/verification.md`. Resolve all project paths
 from the repository root. Inspect status and the current task diff, preserving unrelated edits.
 
-Run `rtk proxy pnpm verify` sequentially. `package.json` is the command source: this gate includes
+Run `rtk proxy pnpm verify:local` sequentially. It cleans local acceptance outputs and verified Dev
+installations before and after the unchanged `pnpm verify` source gate. `package.json` is the command source: this gate includes
 formatting, TypeScript, frontend/script tests, runtime/workflow contracts, Rust format/check/tests,
 desktop build/budget and website build/budget. A complete request must not be reported passed after
 only a partial gate. AI-specific checks and Knip are local opt-in commands; they are not part of

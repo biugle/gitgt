@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Prepare an isolated local-only fixture; never write to the source repository."""
+import argparse
 import hashlib
 import json
 import os
@@ -57,10 +58,13 @@ def snapshot(root):
     }, refs, index, modified
 
 
-def prepare(source):
+def prepare(source, scratch):
     source = source.resolve(strict=True)
     before, refs, source_index, modified = snapshot(source)
-    base = Path(tempfile.mkdtemp(prefix="gitgt-ds-web-acceptance-"))
+    if scratch.is_symlink():
+        raise ValueError("Acceptance scratch directory must not be a symlink")
+    scratch.mkdir(parents=True, exist_ok=True)
+    base = Path(tempfile.mkdtemp(prefix="gitgt-ds-web-acceptance-", dir=scratch.resolve()))
     origin = base / "origin.git"
     repository = base / "repository"
     try:
@@ -127,6 +131,8 @@ def prepare(source):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: python3 scripts/git-acceptance-prepare.py <local-source-repository>")
-    prepare(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--scratch", type=Path, default=Path(__file__).resolve().parents[1] / ".local-acceptance")
+    options = parser.parse_args()
+    prepare(options.source, options.scratch)

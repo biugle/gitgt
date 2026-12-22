@@ -7,7 +7,7 @@ function directory(path) {
   return lstatSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false
 }
 
-/** Remove only repository-owned build outputs, without traversing compiler caches. */
+/** Remove only repository-owned generated outputs, without traversing compiler caches. */
 export function cleanGenerated(root) {
   const removed = []
   const remove = (path) => {
@@ -15,7 +15,7 @@ export function cleanGenerated(root) {
     rmSync(path, { recursive: true })
     removed.push(relative(root, path))
   }
-  for (const name of ['dist', 'site-dist']) remove(resolve(root, name))
+  for (const name of ['dist', 'site-dist', '.local-acceptance']) remove(resolve(root, name))
   const site = resolve(root, 'site')
   if (directory(site)) remove(resolve(site, '.generated'))
   const native = resolve(root, 'src-tauri')

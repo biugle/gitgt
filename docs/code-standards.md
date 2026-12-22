@@ -113,9 +113,14 @@ AI consistency/unused-code checks stay outside Actions and the CI-used source ga
   asynchronous tasks, subprocesses and pipe readers, cancellation, disposal, retained collections,
   data/output bounds, races, failure handling, stale-state invalidation and recovery. Add a regression
   property for each fixed defect.
-- Before acceptance restart or commit/push, remove owned obsolete outputs, accidental empty directories,
-  unused scripts and redundant documents only after checking their callers and build/runtime contracts.
-  Keep user data, licenses, necessary source records, useful build caches and the current deliverable.
+- Separate test execution from release packaging. Tests own disposable Git configuration and temporary
+  directories. Release verification uses read-only runners pinned to the same immutable tag commit as
+  packaging; packaging uses fresh workspaces and its own cache, with only release-owned metadata and
+  signing credentials. Never run local acceptance cleanup, test commands or fixtures in packaging.
+- Use the local acceptance and verification lifecycle commands in [development](development.md).
+  Clean before/after acceptance and before commit/push, including the verified Dev installation,
+  generated packages and disposable scripts/captures. Preserve user data, the production app, licenses,
+  required source records and compiler caches; remove obsolete tracked scripts only after checking callers.
 - Keep `docs/spec.md` as the concise current feature/behavior overview for new developers and AI tools;
   update it and the owning domain document when a feature or contract changes, without private data.
 - Published version tags are immutable. Build every target before publishing one signed update manifest;

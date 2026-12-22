@@ -1,14 +1,23 @@
 {
   "$schema": "https://unpkg.com/knip@6.50.0/schema.json",
-  "entry": ["api/*.ts", "scripts/archive-release-bot.cjs", "scripts/release-history.mjs"],
+  "entry": [
+    "api/*.ts",
+    "scripts/archive-release-bot.cjs",
+    "scripts/release-history.mjs",
+    "scripts/*.test.mjs"
+  ],
   "project": [
     "src/**/*.{ts,tsx,mjs,css}",
     "site/src/**/*.{ts,mjs,css}",
     "api/**/*.ts",
-    "scripts/*.{mjs,cjs}"
+    "scripts/**/*.{mjs,cjs}"
   ],
-  "vite": { "config": ["vite.config.ts", "site/vite.config.ts"] },
-  "vitest": { "config": ["vite.config.ts"] },
+  "vite": {
+    "config": ["vite.config.ts", "site/vite.config.ts"]
+  },
+  "vitest": {
+    "config": ["vite.config.ts"]
+  },
   "ignoreDependencies": ["@tauri-apps/cli"],
   "ignoreBinaries": ["lipo", "skillshare"]
 }

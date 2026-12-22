@@ -12,17 +12,17 @@ GitGT 是面向 macOS 和 Windows 的桌面 Git 客户端，用一个窗口管�
 
 ## 2. 项目组成与职责
 
-| 模块       | 职责与入口                                                                                       |
-| ---------- | ------------------------------------------------------------------------------------------------ |
-| 产品配置   | `app.config.json` 统一管理名称、版本、平台身份、窗口、更新源、字体选项与资源预算                 |
-| 原生应用   | `src-tauri/` 使用 Rust/Tauri 处理 Git、权限、平台菜单、窗口、配置文件和进程生命周期              |
-| 平台壳     | `src/main.ts` 管理主页、分组与项目 tab、系统设置、更新及应用生命周期                             |
-| Git 功能域 | `src/features/git/` 使用 React/Zustand，承载状态、历史、差异、操作与配置界面，打开仓库时按需加载 |
-| 共享控件   | `src/shared/` 管理选择器、弹层、tooltip、复制与焦点规则、日期、配置转移及日志渲染                |
-| 外观       | `src/theme/`、`src/font-faces.css` 管理本地主题和字体；Git 图道颜色在按需加载 Git 时计算         |
-| 官网       | `site/` 独立构建产品介绍、截图、下载、更新日志和常见问题，不进入桌面包                           |
-| 构建与发布 | `scripts/`、`.github/workflows/release.yml`、`vercel.json` 管理配置生成、检查、打包、发布及部署  |
-| 规格与证据 | `docs/`、`DESIGN.md`、`changes/` 分别记录领域行为、界面标准和版本变更                            |
+| 模块       | 职责与入口                                                                                               |
+| ---------- | -------------------------------------------------------------------------------------------------------- |
+| 产品配置   | `app.config.json` 统一管理名称、版本、平台身份、窗口、更新源、字体选项与资源预算                         |
+| 原生应用   | `src-tauri/` 使用 Rust/Tauri 处理 Git、权限、平台菜单、窗口、配置文件和进程生命周期                      |
+| 平台壳     | `src/main.ts` 管理主页、分组与项目 tab、系统设置、更新及应用生命周期                                     |
+| Git 功能域 | `src/features/git/` 使用 React/Zustand，承载状态、历史、差异、操作与配置界面，打开仓库时按需加载         |
+| 共享控件   | `src/shared/` 管理选择器、弹层、tooltip、复制与焦点规则、日期、配置转移及日志渲染                        |
+| 外观       | `src/theme/`、`src/font-faces.css` 管理本地主题和字体；Git 图道颜色在按需加载 Git 时计算                 |
+| 官网       | `site/` 独立构建产品介绍、截图、下载、更新日志和常见问题，不进入桌面包                                   |
+| 构建与发布 | `scripts/`、`.github/workflows/{verify,release}.yml`、`vercel.json` 管理配置生成、检查、打包、发布及部署 |
+| 规格与证据 | `docs/`、`DESIGN.md`、`changes/` 分别记录领域行为、界面标准和版本变更                                    |
 
 Windows 原生 Dev/打包入口会先核对当前 Node、项目固定的 pnpm 与 MSVC/Windows SDK，并让 Tauri
 启动的嵌套前端命令沿用同一个 Node。平台生成的 Tauri 窗口配置和本机工具链验收记录见
@@ -338,7 +338,7 @@ rtk proxy pnpm install --frozen-lockfile
 rtk proxy pnpm dev
 rtk proxy pnpm app:dev
 rtk proxy pnpm site:dev
-rtk proxy pnpm verify
+rtk proxy pnpm verify:local
 ```
 
 `app:dev` 和 `app:build:dev` 使用独立开发名称、Bundle ID、配置与缓存目录，禁用更新；生产与开发可同时运行。但实际选中的仓库和系统 Git 配置仍共享，回归应使用独立临时仓库。
@@ -350,8 +350,8 @@ rtk proxy pnpm verify
 main 推送只触发 Vercel 官网部署；推送经审阅的 `vX.Y.Z` 才启动普通 Release。显式手动流程可为已有不可变 tag 启动或恢复未发布 Release：签名与中英发布文案检查通过后才创建 draft，已发布版本会被拒绝。使用 main 上修复后的 workflow 时，构建和发布记录仍绑定原 tag commit。已有 draft 按名称清理旧资产并保留其标题、正文；tag 不会移动。普通分支、PR 与 schedule 不生成桌面安装包。
 
 1. 维护独立中英文变更，运行 `pnpm release:prepare X.Y.Z` 同步产品、Cargo、lock 和 Tauri 版本；先组合摘要与真实提交列表校验 16,000 字符上限，并预留 512 字符给发布提交。
-2. 顺序运行 `pnpm verify`，审阅后提交 main 与版本标签。
-3. Actions 恢复已有公开历史、生成真实日志和 draft，共用源码检查，各目标保留原生检查；Windows runner 在原生打包前显式初始化 x64 MSVC 与 Windows SDK 环境。
+2. 顺序运行 `pnpm verify:local`，清理并审阅后提交 main 与版本标签。
+3. Actions 先独立完成源码与目标原生检查，再从已验证标签恢复公开历史、生成真实日志与 draft。Windows 验证及打包 runner 各自初始化 x64 MSVC 与 Windows SDK。
 4. 分别生成 macOS Universal DMG、Windows x64 NSIS EXE，每个平台一个手动安装包。
 5. 所有目标完成且更新签名验证成功后，生成统一更新清单、下载清单、校验和与日志并公开 Release。
 6. 同一流程核验公开地址与元数据，GitHub Actions bot 非强制归档日志和官网快照，保留并发 main 改动，不改版本和标签。
@@ -445,7 +445,8 @@ tag +N 使用浅色中性虚线边框，分支 +N 保持图线同色系实线边
 ### 开发交接与本次回归边界
 
 - 提交前先 pull rebase，推送前再检查远端；保留他人提交，不为同步增加 merge，不强推共享历史或移动已发布标签。
-- 每次本地启动或重启验收前清理上次生成的 `dist/`、`site-dist/` 和 `src-tauri/target/**/bundle/`，包括旧应用包与安装包，再构建本轮验收输出；保留用户数据、源码、许可证和 Rust 编译缓存，不清空整个 `target/`。提交或 push 前也清理自有过期测试输出和意外空目录；脚本与文档确认无调用或必要记录后才删除。
+- 本地验收、重启、验收结束和提交前均执行 `clean:local`；标准验收和 `verify:local` 入口自动前后清理。移除验证身份后的已安装 Dev 包，以及 `dist/`、`site-dist/`、`.local-acceptance/`、`site/.generated/` 和原生 bundle 安装包，保留正式应用、用户数据、源码、许可证和编译缓存。临时诊断脚本/输出统一放入受管理的 scratch 目录。提交及 push 前清理过期测试输出，脚本与文档在确认无调用或必要记录后才删除。
+- 正式发布和测试分离：标签 SHA 只读验证、独立测试 Git 配置和临时目录；签名打包只在验证成功后新建 runner，从相同不可变 SHA 构建，使用独立缓存和发布元数据，禁止运行测试或本地清理脚本。
 - 新功能或规则变更同步更新本说明和所属领域文档，说明当前行为、例外和资源边界，使后续开发者或 AI 一次阅读即可接手，不记录敏感数据。
 - Git 状态、分支、身份和项目配置读取按项目隔离生命周期；关闭 A 不影响 B，同路径重开不接受旧回复。强制状态/分支刷新合并在途请求并等待最新读取，不发布已被强制刷新替代的旧结果，不增加缓存或后台轮询。
 - 关闭 Tab 时仅合并同一路径的原生释放；立即重开该路径先等待释放，其他项目仍可切换。批量关闭完成后校验当前打开请求和窗口状态，不能覆盖用户后选的 Tab 或在销毁后保存旧状态。

@@ -16,19 +16,54 @@ concurrency:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 jobs:
-  prepare:
-    permissions:
-      contents: write
+  resolve:
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.prepare.outputs.version }}
-      tag: ${{ steps.prepare.outputs.tag }}
-      source_sha: ${{ steps.prepare.outputs.source_sha }}
-      release_id: ${{ steps.prepare.outputs.release_id }}
+      source_sha: ${{ steps.tag.outputs.source_sha }}
+      version: ${{ steps.tag.outputs.version }}
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - id: tag
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${RELEASE_TAG}"
+          version="${tag#v}"
+          node --input-type=module -e 'import { validVersion } from "./scripts/versions.mjs"; if (!process.argv[1].startsWith("v") || !validVersion(process.argv[1].slice(1))) throw new Error("Invalid release tag")' "${tag}"
+          git fetch origin "refs/tags/${tag}:refs/tags/${tag}"
+          source_sha=$(git rev-parse "${tag}^{commit}")
+          [[ "$(git show "${source_sha}:app.config.json" | jq -r .version)" = "${version}" ]]
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+          echo "source_sha=${source_sha}" >> "${GITHUB_OUTPUT}"
+  verify:
+    needs: resolve
+    uses: ./.github/workflows/verify.yml
+    with:
+      source_sha: ${{ needs.resolve.outputs.source_sha }}
+  prepare:
+    needs: [resolve, verify]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ needs.resolve.outputs.version }}
+      tag: ${{ needs.resolve.outputs.tag }}
+      source_sha: ${{ needs.resolve.outputs.source_sha }}
+      release_id: ${{ steps.prepare.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.resolve.outputs.source_sha }}
           fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
@@ -50,7 +85,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           UPDATER_KEY: ${{ secrets.GITGT_UPDATER_PUBLIC_KEY }}
-          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          RELEASE_SOURCE_SHA: ${{ needs.resolve.outputs.source_sha }}
           SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         shell: bash
         run: |
@@ -58,8 +94,8 @@ jobs:
           tag="${RELEASE_TAG}"
           version="${tag#v}"
           GITHUB_REF_NAME="${tag}" node scripts/release-preflight.mjs
-          git fetch origin "refs/tags/${tag}:refs/tags/${tag}"
-          source_sha=$(git rev-parse "${tag}^{commit}")
+          source_sha="${RELEASE_SOURCE_SHA}"
+          [[ "$(git rev-parse HEAD)" = "${source_sha}" ]]
           RELEASE_SOURCE_SHA="${source_sha}" node scripts/release-notes.mjs "${version}"
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             draft=$(gh release view "${tag}" --json isDraft --jq .isDraft 2>/dev/null || true)
@@ -82,9 +118,6 @@ jobs:
           gh release view "${tag}" --json assets --jq '.assets[].name' | while IFS= read -r asset_name; do
             gh release delete-asset "${tag}" "${asset_name}" --yes
           done
-          echo "version=${version}" >> "${GITHUB_OUTPUT}"
-          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
-          echo "source_sha=${source_sha}" >> "${GITHUB_OUTPUT}"
           echo "release_id=${release_id}" >> "${GITHUB_OUTPUT}"
       - uses: actions/upload-artifact@v6
         with:
@@ -101,25 +134,10 @@ jobs:
             CHANGELOG.zh.md
           if-no-files-found: error
           retention-days: 14
-  source:
-    needs: prepare
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.prepare.outputs.source_sha }}
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      - run: pnpm site:build
   build:
     permissions:
       contents: write
-    needs: [prepare, source]
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -167,7 +185,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          key: ${{ matrix.target }}
+          key: release-${{ matrix.target }}
           cache-workspace-crates: true
           cache-on-failure: true
       - env:
@@ -175,13 +193,6 @@ jobs:
           PUBLIC_KEY: ${{ secrets.GITGT_UPDATER_PUBLIC_KEY }}
         shell: bash
         run: pnpm configure --version "${VERSION}" --repository "${GITHUB_REPOSITORY}" --updater-key "${PUBLIC_KEY}" --updates
-      - run: pnpm check:rust
-      - run: pnpm test:rust
-        env:
-          # Keep the test environment deterministic for immutable release tags as well as main.
-          GIT_CONFIG_COUNT: '1'
-          GIT_CONFIG_KEY_0: init.defaultBranch
-          GIT_CONFIG_VALUE_0: main
       - uses: actions/download-artifact@v7
         with:
           name: release-history
