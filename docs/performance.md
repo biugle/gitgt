@@ -21,6 +21,13 @@ Welcome and settings do not instantiate Git pages. The settings renderer and its
 
 Git history is paged with a retained-page ceiling, and changed-file/diff/process output uses bounded limits from the migrated native feature. Writes serialize and validate arguments. Large requests expose truncation or pagination instead of silently retaining unlimited output. Git children are cancelled or waited when abandoned. No idle status polling, permanent watcher or background worker is introduced. The explicit active-project refresh option defaults on. A completion-scheduled timeout runs every 5–3600 seconds only while the active view is visible/focused and Git is idle; disposal cancels it.
 
+The optional macOS menu bar uses one native status item. It is absent while disabled and adds
+no polling, webview, background service or Git reads. Native project submenus are bounded by
+the existing workspace limits and rebuilt only when their shared ordered projects or localized
+labels change. Icon changes replace only the current 36 × 36 icon using system template tinting. The selected
+PNG is decoded on demand using the PNG crate already used by the native tray implementation.
+Windows does not enable the native tray feature.
+
 ## History graph drawing
 
 Deduplicate working changes by path in one ordered pass, retaining the first status entry.

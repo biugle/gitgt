@@ -7,6 +7,8 @@ use std::{collections::HashSet, path::Path};
 #[cfg(target_os = "macos")]
 use std::{collections::VecDeque, sync::Mutex};
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
+#[cfg(target_os = "macos")]
+pub(crate) mod status_menu;
 
 #[cfg(any(target_os = "macos", test))]
 const MAX_DOCK_RECENTS: usize = 10;
@@ -16,13 +18,13 @@ const MAX_DOCK_OPEN: usize = 64;
 const MAX_DOCK_ACTIONS: usize = (MAX_DOCK_OPEN + MAX_DOCK_RECENTS) * 2;
 
 #[cfg(any(target_os = "macos", test))]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct DockRecentProject {
     name: String,
     root: String,
 }
 #[cfg(any(target_os = "macos", test))]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct DockOpenedProject {
     window_label: String,
     project: DockRecentProject,
@@ -184,7 +186,7 @@ pub fn dock_project_action(action: &str) -> Option<DockProjectAction> {
         .find(|(id, _)| id == action)
         .map(|(_, action)| action.clone())
 }
-#[derive(serde::Deserialize, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, Default)]
 pub struct MenuLabels {
     #[serde(flatten)]
     values: BTreeMap<String, String>,
@@ -1103,6 +1105,7 @@ pub fn sync_dock_recent_projects(
     fullscreen_label: String,
     restart_label: String,
     empty_label: String,
+    menu_bar_labels: Option<MenuLabels>,
 ) -> Result<(), String> {
     if [
         &opened_label,
@@ -1116,6 +1119,12 @@ pub fn sync_dock_recent_projects(
     .any(|label| !valid_menu_text(label, 120))
     {
         return Err("Invalid Dock menu label".into());
+    }
+    if menu_bar_labels
+        .as_ref()
+        .is_some_and(|labels| !valid_native_menu_labels(labels))
+    {
+        return Err("Invalid menu bar label".into());
     }
     #[cfg(target_os = "macos")]
     {
@@ -1146,7 +1155,7 @@ pub fn sync_dock_recent_projects(
         let opened_projects = dock_open_projects()?;
         let preferences = crate::preferences::load_preferences(app.clone())?;
         let (opened, recent) = dock_projects_from_preferences(&preferences, &opened_projects);
-        return macos_dock::sync(
+        let dock_result = macos_dock::sync(
             &app,
             opened_label,
             recent_label,
@@ -1157,6 +1166,8 @@ pub fn sync_dock_recent_projects(
             opened,
             recent,
         );
+        let status_result = status_menu::sync(&app, preferences, menu_bar_labels);
+        return dock_result.and(status_result);
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -1171,6 +1182,7 @@ pub fn sync_dock_recent_projects(
             fullscreen_label,
             restart_label,
             empty_label,
+            menu_bar_labels,
         );
         Ok(())
     }

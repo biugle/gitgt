@@ -226,6 +226,18 @@
   user-select: none;
   -webkit-user-select: none;
 }
+.git-diff-hunk {
+  position: sticky;
+  left: 0;
+  cursor: default;
+}
+.git-blame-changed {
+  background: color-mix(in srgb, var(--c-accent) 9%, transparent);
+  box-shadow: inset 2px 0 var(--c-accent);
+}
+.git-blame-changed:hover {
+  background: color-mix(in srgb, var(--c-accent) 14%, transparent);
+}
 :root:not([data-ligatures='on']) .diff-selectable,
 :root:not([data-ligatures='on']) .code-font-preview,
 :root:not([data-ligatures='on']) code,

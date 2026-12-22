@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, errorCode, errorText, type GitFileBlame } from '../lib/ipc'
 import { budget, lightMemory } from '../lib/memoryBudget'
 import { useT } from '../i18n'
@@ -7,17 +7,36 @@ import { useSettings } from '../store/settings'
 import { jumpToGitCommit } from '../lib/gitGraphState'
 import { absoluteTime } from '../lib/format'
 import { logGitError } from '../lib/gitErrors'
+import { changedPatchLines } from '../lib/gitLineSelection'
+
+function blameRangeAt(ranges: GitFileBlame['ranges'], line: number) {
+  let low = 0,
+    high = ranges.length
+  while (low < high) {
+    const mid = (low + high) >>> 1
+    if (ranges[mid].startLine <= line) low = mid + 1
+    else high = mid
+  }
+  const range = ranges[low - 1]
+  return range && line < range.startLine + range.lineCount ? range : undefined
+}
 
 export function GitBlameView({
   root,
   rel,
   sha = null,
   staged = false,
+  patch,
+  changedSide = 'new',
+  epoch,
 }: {
   root: string
   rel: string
   sha?: string | null
   staged?: boolean
+  patch?: string
+  changedSide?: 'old' | 'new'
+  epoch?: number
 }) {
   const t = useT()
   const fontSize = useSettings((s) => s.fontSize),
@@ -26,9 +45,19 @@ export function GitBlameView({
     [error, setError] = useState('')
   const [viewport, setViewport] = useState({ top: 0, height: 400 })
   const ref = useRef<HTMLDivElement>(null)
+  const located = useRef(false)
+  const changed = useMemo(
+    () =>
+      patch === undefined
+        ? undefined
+        : changedPatchLines(patch, changedSide, data?.lines.length ?? 0),
+    [patch, changedSide, data],
+  )
   useEffect(() => {
     const id = `blame:${crypto.randomUUID()}`
     let alive = true
+    located.current = false
+    setViewport((current) => ({ ...current, top: 0 }))
     setData(null)
     setError('')
     void api
@@ -46,7 +75,7 @@ export function GitBlameView({
       alive = false
       void api.gitCancelRead(id).catch(() => {})
     }
-  }, [root, rel, sha, staged])
+  }, [root, rel, sha, staged, epoch])
   useEffect(() => {
     const node = ref.current
     if (!node) return
@@ -56,6 +85,14 @@ export function GitBlameView({
     observer.observe(node)
     return () => observer.disconnect()
   }, [data])
+  useEffect(() => {
+    const node = ref.current
+    if (!node || !data || located.current || !changed?.size) return
+    located.current = true
+    if (node.scrollTop > 0) return
+    node.scrollTop = Math.max(0, Math.min(...changed) - 4) * rowHeight
+    setViewport((current) => ({ ...current, top: node.scrollTop }))
+  }, [changed, data, rowHeight])
   if (error) return <div className="p-4 text-xs text-danger">{error}</div>
   if (!data) return <div className="p-4 text-xs text-muted">{t('diff.loading')}</div>
   const start = Math.max(0, Math.floor(viewport.top / rowHeight) - 10),
@@ -78,10 +115,8 @@ export function GitBlameView({
           <div className="absolute inset-x-0" style={{ top: start * rowHeight }}>
             {data.lines.slice(start, end).map((text, local) => {
               const index = start + local,
-                range = data.ranges.find(
-                  (range) =>
-                    index + 1 >= range.startLine && index + 1 < range.startLine + range.lineCount,
-                )
+                range = blameRangeAt(data.ranges, index + 1)
+              const highlighted = changed?.has(index + 1) ?? Boolean(range?.uncommitted)
               const time = range && !range.uncommitted ? absoluteTime(range.authorTime) : ''
               const tooltip = range
                 ? range.uncommitted
@@ -98,11 +133,12 @@ export function GitBlameView({
               return (
                 <div
                   key={index}
-                  className="flex items-center hover:bg-hover"
+                  className={`flex items-center ${highlighted ? 'git-blame-changed' : 'hover:bg-hover'}`}
+                  data-blame-changed={highlighted || undefined}
                   style={{ height: rowHeight }}
                 >
                   <button
-                    className="flex min-w-0 shrink-0 items-center gap-2 border-r border-line px-2 text-left text-muted hover:text-accent"
+                    className={`flex min-w-0 shrink-0 items-center gap-2 border-r border-line px-2 text-left hover:text-accent ${highlighted ? 'text-accent' : 'text-muted'}`}
                     style={{ width: budget.gitBlameMetaWidth() }}
                     data-tip={tooltip}
                     data-tip-leading={time || undefined}
@@ -121,7 +157,7 @@ export function GitBlameView({
                   </button>
                   <span className="w-12 shrink-0 pr-2 text-right text-muted/60">{index + 1}</span>
                   <span
-                    className="diff-selectable whitespace-pre pr-4 font-mono"
+                    className={`diff-selectable whitespace-pre pr-4 font-mono ${highlighted ? 'text-accent' : ''}`}
                     style={{ fontSize }}
                   >
                     {text}

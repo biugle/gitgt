@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GitFilesPage } from './GitFilesPage'
 import { GitGraphFiles } from './GitGraphFiles'
+import { GitStatusFiles } from './GitStatusFiles'
 import { api, type GitBranches, type GitRepositoryRefs, type GitStatus } from '../lib/ipc'
 import { useGit } from '../store/git'
 import { useWorkspace } from '../store/workspace'
@@ -202,6 +203,42 @@ describe('Git file status workflow', () => {
     expect(historyRow.querySelectorAll('.git-file-marker')).toHaveLength(2)
     expect(historyRow.querySelector('.git-file-status')?.classList).toContain('git-file-marker')
     expect(historyRow.querySelector('.git-file-name')?.textContent).toBe('src/new-file.tsx')
+  })
+
+  it('aligns the root tree marker with the row checkbox and reserves scroll width only in tree mode', async () => {
+    const files = [
+      { path: 'root/nested/file.ts', status: 'M' },
+      { path: 'root-file.ts', status: 'A' },
+    ]
+    const props = {
+      files,
+      selected: new Set<string>(),
+      conflicts: new Set<string>(),
+      staged: false,
+      disabled: false,
+      onSelect: vi.fn(),
+      onToggle: vi.fn(),
+      onSelectAll: vi.fn(),
+      onMenu: vi.fn(),
+      onDropFiles: vi.fn(),
+    }
+    await act(async () => renderer.render(<GitStatusFiles {...props} tree />))
+    const tree = host.querySelector<HTMLElement>('[role="tree"]')!
+    const folder = [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')].find(
+      (row) => row.getAttribute('title') === 'root',
+    )!
+    const file = [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')].find(
+      (row) => row.getAttribute('title') === 'root-file.ts',
+    )!
+    expect(folder.style.paddingLeft).toBe(file.style.paddingLeft)
+    expect(folder.firstElementChild?.classList).toContain('git-file-marker')
+    expect(folder.firstElementChild?.classList).toContain('w-[14px]')
+    expect(file.firstElementChild?.hasAttribute('data-checkbox-control')).toBe(true)
+    expect(tree.firstElementChild?.getAttribute('style')).toContain('min-width:')
+    await act(async () => renderer.render(<GitStatusFiles {...props} tree={false} />))
+    expect(
+      host.querySelector('[role="listbox"]')?.firstElementChild?.getAttribute('style'),
+    ).not.toContain('min-width:')
   })
 
   it('stages and unstages files by dragging them between the two status lists', async () => {

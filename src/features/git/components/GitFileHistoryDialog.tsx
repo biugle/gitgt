@@ -5,6 +5,7 @@ import { useT } from '../i18n'
 import { GitToolDialog } from './GitToolDialog'
 import { VirtualList } from './VirtualList'
 import { GitPatchPreview } from './GitPatchPreview'
+import { GitFilePreviewTitle } from './GitFilePreviewTitle'
 import { GitCommitAttribution } from './GitCommitAttribution'
 import { settingsButton } from './SettingsControls'
 import { ContextMenu } from './ContextMenu'
@@ -169,10 +170,7 @@ export default function GitFileHistoryDialog({
             selected.previousPath ? `${selected.previousPath} → ${selected.path}` : selected.path
           }
         >
-          <span className="min-w-0 truncate">
-            {selected.previousPath ? `${selected.previousPath} → ` : ''}
-            {selected.path}
-          </span>
+          <GitFilePreviewTitle file={selected} previousPath={selected.previousPath} />
         </div>
       ) : null}
       {detail?.root === root && detail.commit.sha === selected?.sha ? (

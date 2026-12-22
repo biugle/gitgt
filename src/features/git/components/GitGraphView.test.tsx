@@ -1007,6 +1007,7 @@ it('shows commit metadata immediately and reads files before the detail body res
       }),
     )
     await act(async () => vi.waitFor(() => expect(host.textContent).toContain('loaded body')))
+    expect(host.querySelector('[data-graph-labels]')).toBeNull()
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

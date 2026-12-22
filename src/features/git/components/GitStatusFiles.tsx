@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GitFile } from '../lib/ipc'
-import { gitFileRows } from '../lib/gitGraphFiles'
+import { gitFileRows, gitFileRowPadding, gitFileTreeMinWidth } from '../lib/gitGraphFiles'
 import { useLocale, useT } from '../i18n'
 import { Icon } from './Icon'
 import { FileIcon, fileStatusClass } from './FileIcon'
@@ -50,6 +50,10 @@ export function GitStatusFiles({
   const rows = useMemo(
     () => gitFileRows(files, tree, collapsed, locale),
     [files, tree, collapsed, locale],
+  )
+  const treeMinWidth = useMemo(
+    () => (tree ? gitFileTreeMinWidth(rows, 88) : undefined),
+    [rows, tree],
   )
   useEffect(() => {
     const node = container.current
@@ -136,7 +140,10 @@ export function GitStatusFiles({
         )
       }}
     >
-      <div className="relative" style={{ height: rows.length * 28 }}>
+      <div
+        className="relative text-xs"
+        style={{ height: rows.length * 28, minWidth: treeMinWidth }}
+      >
         <div className="absolute inset-x-0" style={{ top: start * 28 }}>
           {rows.slice(start, end).map((row) => {
             const file = row.file,
@@ -151,7 +158,7 @@ export function GitStatusFiles({
                 tabIndex={0}
                 draggable={Boolean(file && !disabled && !conflict)}
                 className={`git-file-row flex h-7 items-center gap-1 pr-2 text-xs ${file && !disabled && !conflict ? 'cursor-grab active:cursor-grabbing' : ''} ${selected.has(row.path) ? 'bg-row-selected' : 'hover:bg-hover'}`}
-                style={{ paddingLeft: 12 + row.depth * 14 }}
+                style={{ paddingLeft: gitFileRowPadding(row.depth) }}
                 title={row.file?.originalPath ? `${row.file.originalPath} → ${row.path}` : row.path}
                 onDragStart={(event) => {
                   if (!file || disabled || conflict) {
@@ -245,8 +252,7 @@ export function GitStatusFiles({
                   </>
                 ) : (
                   <>
-                    <span className="w-[14px] shrink-0" />
-                    <span className="git-file-marker flex w-4 shrink-0 items-center justify-center">
+                    <span className="git-file-marker w-[14px]">
                       <Icon
                         name={collapsed.has(row.path) ? 'chevron-right' : 'chevron-down'}
                         size={10}

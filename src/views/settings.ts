@@ -18,6 +18,12 @@ import { h, row, translator, checkbox } from './controls'
 import { THEME_OPTIONS, THEME_GROUPS } from '../theme/palettes'
 import { repositoryText } from '../repository-copy'
 import { THEME_LABELS } from './settings-labels'
+import menuBarIcons from '../shared/menu-bar-icons.json'
+const menuBarAssets = import.meta.glob<string>('../../src-tauri/icons/menu-bar/*.png', {
+  eager: true,
+  query: '?url&no-inline',
+  import: 'default',
+})
 const SECTIONS: Record<Section, Key> = {
   appearance: '外观',
   general: '通用',
@@ -70,7 +76,12 @@ export function renderSettings(context: Context): string {
   const { preferences: p, info, section, loadFailed } = context,
     t = translator(p.locale)
   const toggle = (
-    key: 'reduceMotion' | 'checkUpdatesOnLaunch' | 'downloadUpdatesAutomatically' | 'fontItalic',
+    key:
+      | 'reduceMotion'
+      | 'checkUpdatesOnLaunch'
+      | 'downloadUpdatesAutomatically'
+      | 'fontItalic'
+      | 'menuBarEnabled',
     label: Key,
     disabled = loadFailed,
   ) =>
@@ -179,6 +190,24 @@ export function renderSettings(context: Context): string {
     content += card('', row(h(t('减少动态效果')), toggle('reduceMotion', '减少动态效果')))
   } else if (section === 'general') {
     content = `<div class="settings-group">${row(h(t('语言')), `<select data-language aria-label="${h(t('语言'))}">${LOCALES.map((locale) => `<option value="${locale.id}" ${p.locale === locale.id ? 'selected' : ''}>${locale.label}</option>`).join('')}</select>`)}${row(h(t('日期格式')), `<select data-date-format aria-label="${h(t('日期格式'))}">${DATE_FORMATS.map((format) => `<option value="${format.id}" ${p.dateFormat === format.id ? 'selected' : ''}>${h(format.id === 'system' ? t('跟随系统') : format.label)}</option>`).join('')}</select>`)}${row(h(t('启动时检查更新')), toggle('checkUpdatesOnLaunch', '启动时检查更新', !info.updatesReady || loadFailed))}</div>`
+    if (native && info.platform === 'macos') {
+      const selected = menuBarIcons.find(({ id }) => id === p.menuBarIcon)?.id ?? 'logo'
+      const choices = menuBarIcons
+        .map(({ id, label }) => {
+          const name = label === 'GitGT' ? label : t(label as Key)
+          const asset = menuBarAssets[`../../src-tauri/icons/menu-bar/${id}.png`]
+          return `<button type="button" class="choice-pill menu-bar-icon-choice" data-menu-bar-icon="${h(id)}" aria-pressed="${selected === id}" aria-label="${h(name)}" title="${h(name)}" ${loadFailed ? 'disabled' : ''}><span aria-hidden="true" style="--menu-bar-icon:url('${h(asset)}')"></span></button>`
+        })
+        .join('')
+      content += card(
+        h(t('菜单栏图标')),
+        row(h(t('显示菜单栏图标')), toggle('menuBarEnabled', '显示菜单栏图标')) +
+          row(
+            h(t('菜单栏图标')),
+            `<div class="menu-bar-icon-grid" role="group" aria-label="${h(t('菜单栏图标'))}">${choices}</div>`,
+          ),
+      )
+    }
   } else if (section === 'configuration') {
     const exportDisabled = context.transferBusy || loadFailed ? 'disabled' : ''
     const disabled = context.transferBusy ? 'disabled' : ''
@@ -270,6 +299,14 @@ export function bindAppearanceControls(
         void patch({ [button.dataset.switch!]: !preferences[button.dataset.switch!] })
     }),
   )
+  root
+    .querySelectorAll<HTMLButtonElement>('[data-menu-bar-icon]')
+    .forEach((button) =>
+      button.addEventListener(
+        'click',
+        () => void patch({ menuBarIcon: button.dataset.menuBarIcon! }),
+      ),
+    )
   root
     .querySelector<HTMLSelectElement>('[data-date-format]')
     ?.addEventListener('change', (event) => {

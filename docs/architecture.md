@@ -7,26 +7,27 @@ The shell remains framework-free TypeScript/Vite and controls settings, appearan
 update/restart, native chrome and application lifetime. The Git feature is loaded only when a
 repository is active; switching away disposes its view and heavy data.
 
-| Owner                          | Responsibility                                                                   |
-| ------------------------------ | -------------------------------------------------------------------------------- |
-| `app.config.json`              | Product identity, version, window, updates, resource budgets                     |
-| `scripts/configure.mjs`        | Validate configuration and generate platform metadata                            |
-| `src/main.ts`                  | Welcome/settings, grouped tabs, active Git mounting and shell lifetime           |
-| `src/lib/api.ts`               | Typed native shell boundary and browser fallbacks                                |
-| `src/lib/settings.ts`          | One preference schema/default source; preserve unknown fields                    |
-| `src/theme/`                   | Shared palette registry, local UI colors and palette loading                     |
-| `src/lib/appearance.ts`        | Apply shared palette and independent UI/code typography; first-paint cache       |
-| `public/theme-boot.js`         | Restore safe optional appearance colors before the application loads             |
-| `src/font-faces.css`           | Declare locally packaged code/diff fonts and installed-family fallbacks          |
-| `src/features/git/`            | Migrated Git toolbar, sidebar, file-state, diff, history, dialogs and state      |
-| `src-tauri/src/commands/`      | Native Git operations; explicit arguments and bounded process output             |
-| `src-tauri/src/main.rs`        | IPC registration, window/single-instance handling, updater and restart           |
-| `src-tauri/src/preferences.rs` | Bounded, serialized atomic settings writes                                       |
-| `src-tauri/src/native_menu.rs` | Application, input, window and real Git/workspace menu actions                   |
-| `site/`                        | Independent product website; bounded public release/Stars APIs, no native bridge |
-| `.github/workflows/`           | Selected tag-only two-platform release                                           |
-| `vercel.json`                  | Main-only Vercel website build/deployment configuration                          |
-| `templates/github/`            | Inactive two-platform check/release/deployment examples                          |
+| Owner                                      | Responsibility                                                                   |
+| ------------------------------------------ | -------------------------------------------------------------------------------- |
+| `app.config.json`                          | Product identity, version, window, updates, resource budgets                     |
+| `scripts/configure.mjs`                    | Validate configuration and generate platform metadata                            |
+| `src/main.ts`                              | Welcome/settings, grouped tabs, active Git mounting and shell lifetime           |
+| `src/lib/api.ts`                           | Typed native shell boundary and browser fallbacks                                |
+| `src/lib/settings.ts`                      | One preference schema/default source; preserve unknown fields                    |
+| `src/theme/`                               | Shared palette registry, local UI colors and palette loading                     |
+| `src/lib/appearance.ts`                    | Apply shared palette and independent UI/code typography; first-paint cache       |
+| `public/theme-boot.js`                     | Restore safe optional appearance colors before the application loads             |
+| `src/font-faces.css`                       | Declare locally packaged code/diff fonts and installed-family fallbacks          |
+| `src/features/git/`                        | Migrated Git toolbar, sidebar, file-state, diff, history, dialogs and state      |
+| `src-tauri/src/commands/`                  | Native Git operations; explicit arguments and bounded process output             |
+| `src-tauri/src/main.rs`                    | IPC registration, window/single-instance handling, updater and restart           |
+| `src-tauri/src/preferences.rs`             | Bounded, serialized atomic settings writes                                       |
+| `src-tauri/src/native_menu.rs`             | Application, input, window and real Git/workspace menu actions                   |
+| `src-tauri/src/native_menu/status_menu.rs` | Native macOS menu bar, project action routing and icon lifecycle                 |
+| `site/`                                    | Independent product website; bounded public release/Stars APIs, no native bridge |
+| `.github/workflows/`                       | Selected tag-only two-platform release                                           |
+| `vercel.json`                              | Main-only Vercel website build/deployment configuration                          |
+| `templates/github/`                        | Inactive two-platform check/release/deployment examples                          |
 
 The Git history graph's line, lane-color and reference-display contract is documented in
 [the standalone graph specification](git-graph.md).
@@ -103,6 +104,16 @@ Screen and Restart. Full-screen toggles the preferred window; Restart goes throu
 confirmation, save and Git-idle path. The menu refreshes from startup, recent-workspace changes and
 foreground synchronization; it adds no polling or background service. Windows keeps its native taskbar
 behavior.
+
+The optional macOS menu bar item is application-wide and disabled by default. It uses Tauri's native
+tray support on macOS only and follows saved preferences and existing Dock/workspace synchronization
+events. Open project, project terminal and project folder submenus share the same bounded,
+deduplicated known-project order: active projects across windows, open tabs, and remaining recents.
+An active project activates its owning window; an inactive open tab is selected in an owning window
+where available. Folder and terminal actions revalidate known roots on invocation and reuse native
+project tools. Clone, open local repository, restart and full-screen actions reuse shell routing.
+All icon assets use monochrome native templates. Disabling
+releases the native item and menu. The last window closing still exits.
 
 The confirmed Quit completely action closes each webview through its normal save/idle-close path.
 The native exit event then stops app-owned Git/helper processes and previews and removes owned

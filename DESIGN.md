@@ -150,6 +150,16 @@ new repository window. Place New Window after the project sections, then provide
 Screen and Restart. Full-screen targets the preferred window; Restart uses the existing confirmation
 and save flow. Windows keeps its native taskbar menu behavior.
 
+The optional macOS menu bar item uses the system's native text menu and an 18 pt icon. All ten
+flat monochrome presets adapt to system appearance as native templates.
+The icon picker shows ten presets in two rows of five, with the selected choice emphasized and an
+accessible name and tooltip on each icon. Keep Show GitGT, New Window, Clone Repository and
+Open Local Repository above the three project submenus, followed by Settings, Restart, Enter/Exit
+Full Screen, Check for Updates and Quit.
+The three submenus have the same ordering and project identity across windows, including full path
+disambiguation for projects with identical names. Use native menu behavior and immediately honor
+the saved visibility and icon preferences.
+
 At smaller widths, preserve accessible action names, readable text and scrollable content. Do not
 allow small status text to become the default action size. Native captions, system scrollbars and
 pointer/text/disabled cursors retain platform behavior. A browser preview explains unavailable native
@@ -229,6 +239,13 @@ preserves native values, keyboard choice/cancel, disabled state and focus restor
 worktree operations describe their consequences and require a separate confirmation. Still-open,
 locked and stale worktrees refuse deletion with recovery information.
 
+Unified and side-by-side previews use compact, aligned hunk headers with an ordinal and line
+range. Side-by-side headers share the same row height and worktree actions remain in the target
+pane. Stage and unstage actions use the main foreground text color. Selecting changed rows within
+a hunk replaces its whole-hunk controls with selected-line controls; crossing a hunk starts a new
+selection. The file heading shares the file list status marker, icon and aligned filename, with a
+bold path and accent file extension or extensionless basename. Blame emphasizes the selected patch's affected lines
+with accent text and a restrained accent background while keeping surrounding file content visible.
 Blame-row hover details put the commit's local date/time on the first line in the accent color, followed
 by SHA, author and summary. Shared hover tooltips preserve this emphasized leading line without rendering
 repository-provided text as markup.
@@ -355,7 +372,9 @@ Current-branch tracking labels share the accent foreground contrast; detached HE
 badge treatment. File-type icons use the compact bundled Material suffix atlas with generic folders. In
 status and history file lists, status marks and file icons use centered 14px marker boxes; path line
 height follows the selected interface font and its text receives a 1px optical lift. Their centers
-line up across row heights and font sizes.
+line up across row heights and font sizes. Tree folder chevrons start in the checkbox column in
+file status; the nested indentation is shared with history trees. Deep expanded trees reserve
+space for the row controls and filename, allowing horizontal scrolling without changing flat lists.
 Status letters independently retain change colors.
 Submodules use nested frames, distinct from grouping and worktree glyphs. Diff row
 selection uses a faint overlay and retains red/green semantics. Split diff panes contain long lines

@@ -93,6 +93,7 @@ export const api = {
     fullscreenLabel: string,
     restartLabel: string,
     emptyLabel: string,
+    menuBarLabels?: Record<string, string>,
   ): Promise<void> =>
     nativeCall('sync_dock_recent_projects', {
       activeRoot: activeProject?.root ?? null,
@@ -103,6 +104,7 @@ export const api = {
       fullscreenLabel,
       restartLabel,
       emptyLabel,
+      menuBarLabels,
     }),
   newRepositoryWindow: (root: string): Promise<void> => nativeCall('shell_new_window', { root }),
   newGroupWindow: (groupId: string): Promise<void> => nativeCall('shell_new_window', { groupId }),

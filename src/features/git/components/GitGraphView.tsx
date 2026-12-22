@@ -88,6 +88,7 @@ import { gitCommitDay } from '../lib/gitGraphFiles'
 import { Splitter } from './Splitter'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitPatchPreview } from './GitPatchPreview'
+import { GitFilePreviewTitle } from './GitFilePreviewTitle'
 import { GitBlameView } from './GitBlameView'
 import { GitHistoryDialogs, type GitHistoryDialog } from './GitHistoryDialogs'
 import { RefVisibilityCheckbox } from './RefVisibilityCheckbox'
@@ -500,7 +501,8 @@ export function GitGraphView({
   const selectedFilesKey =
     selected === '*' ? '*' : selected && selectedDetail ? `${selected}:${selectedParent ?? ''}` : ''
   const visibleFiles = filesKey === selectedFilesKey ? files : []
-  const visibleFile = visibleFiles.some((item) => item.path === file) ? file : ''
+  const visibleFileEntry = visibleFiles.find((item) => item.path === file)
+  const visibleFile = visibleFileEntry?.path ?? ''
   const filesLoading = Boolean(
     selected && selected !== '*' && (!selectedDetail || filesKey !== selectedFilesKey),
   )
@@ -1803,7 +1805,7 @@ export function GitGraphView({
     setPatch('')
     setDiffError('')
     setDiffKey('')
-    if (suspended || !visibleFile || !selected || view === 'blame') return
+    if (suspended || !visibleFile || !selected) return
     let alive = true
     const id = `diff:${crypto.randomUUID()}`
     const read =
@@ -1829,16 +1831,7 @@ export function GitGraphView({
       alive = false
       void api.gitCancelRead(id).catch(() => {})
     }
-  }, [
-    root,
-    selected,
-    selectedParent,
-    visibleFile,
-    selectedDiffKey,
-    view === 'blame',
-    epoch,
-    suspended,
-  ])
+  }, [root, selected, selectedParent, visibleFile, selectedDiffKey, epoch, suspended])
   const openAction = (commit: GitGraphCommit, action: GitHistoryDialog['action']) => {
     if (!metadata || busy) return
     if (metadata.branch && action !== 'return') setReturnBranch(metadata.branch)
@@ -2928,26 +2921,23 @@ export function GitGraphView({
                 <div className="mt-2">
                   <GitCommitAttribution root={root} commit={selectedContent ?? selectedDetail} />
                 </div>
-                {selectedFullDetail ? (
+                {selectedFullDetail &&
+                (selectedFullDetail.labels.length > 0 || selectedFullDetail.labelsTruncated) ? (
                   <div
                     className="mt-2 flex min-w-0 max-w-full flex-wrap items-center gap-1"
                     data-graph-labels
                   >
                     <span className="shrink-0 text-muted">{t('git.graph.references')}:</span>
-                    {selectedFullDetail.labels.length ? (
-                      selectedFullDetail.labels.map((label) => (
-                        <span
-                          key={`${label.kind}:${label.name}`}
-                          data-graph-label-kind={label.kind}
-                          title={label.name}
-                          className="inline-flex min-w-0 max-w-full break-all rounded border border-fg/25 bg-fg/5 px-1 py-px text-fg/70"
-                        >
-                          {label.name}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-muted">—</span>
-                    )}
+                    {selectedFullDetail.labels.map((label) => (
+                      <span
+                        key={`${label.kind}:${label.name}`}
+                        data-graph-label-kind={label.kind}
+                        title={label.name}
+                        className="inline-flex min-w-0 max-w-full break-all rounded border border-fg/25 bg-fg/5 px-1 py-px text-fg/70"
+                      >
+                        {label.name}
+                      </span>
+                    ))}
                     {selectedFullDetail.labelsTruncated ? (
                       <span className="text-warning">{t('git.graph.referencesTruncated')}</span>
                     ) : null}
@@ -3001,12 +2991,7 @@ export function GitGraphView({
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex h-7 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3 text-xs">
-            <span
-              className="min-w-0 flex-1 select-text cursor-text truncate text-muted"
-              title={visibleFile}
-            >
-              {visibleFile}
-            </span>
+            <GitFilePreviewTitle file={visibleFileEntry} />
             {selectedDetail && selectedDetail.parents.length > 1 ? (
               <Picker
                 label={t('git.graph.parent')}
@@ -3051,10 +3036,13 @@ export function GitGraphView({
               sha={
                 selected === '*'
                   ? null
-                  : visibleFiles.find((item) => item.path === visibleFile)?.status === 'D'
+                  : visibleFileEntry?.status === 'D'
                     ? selectedParent
                     : selected
               }
+              patch={diffKey === selectedDiffKey && !visibleDiffError ? patch : ''}
+              changedSide={visibleFileEntry?.status === 'D' && selected !== '*' ? 'old' : 'new'}
+              epoch={selected === '*' ? epoch : undefined}
             />
           ) : filesLoading ? (
             <p className="p-4 text-xs text-muted">{t('diff.loadingFile')}</p>

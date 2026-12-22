@@ -85,6 +85,62 @@ it('keeps split horizontal positions independent while synchronizing vertical sc
   expect(next.scrollTop).toBe(20)
   expect(next.scrollLeft).toBe(0)
 })
+it.each([false, true])(
+  'uses each hunk action for its own selection in both layouts (split=%s)',
+  async (split) => {
+    const apply = vi.fn(),
+      selected = vi.fn()
+    const completePatch = patch + '@@ -9 +9 @@\n-old nine\n+new nine\n'
+    for (const staged of [false, true]) {
+      await act(async () =>
+        renderer.render(
+          <GitPatchPreview
+            key={String(staged)}
+            patch={completePatch}
+            split={split}
+            onSelection={selected}
+            hunkActions={{ staged, disabled: false, apply }}
+          />,
+        ),
+      )
+      const pane = host.querySelector(split ? '[data-diff-pane="new"]' : '[data-diff-pane]')!
+      const headers = pane.querySelectorAll<HTMLElement>('[data-diff-header]')
+      const changed = [...pane.querySelectorAll<HTMLElement>('[data-diff-side="new"]')]
+        .filter((node) => ['after value', 'new nine'].includes(node.textContent ?? ''))
+        .map((node) => node.closest<HTMLElement>('[role="row"]')!)
+      const action = staged ? 'unstage' : 'stage'
+      const primary = (header: HTMLElement) => header.querySelector<HTMLButtonElement>('button')!
+      expect(headers).toHaveLength(2)
+      expect(primary(headers[0]).classList).toContain('text-fg-emphasis')
+      expect(primary(headers[0]).textContent?.toLowerCase()).toContain('hunk')
+      await act(async () => primary(headers[1]).click())
+      expect(apply).toHaveBeenLastCalledWith(action, [{ oldLine: 9, newLine: 9 }])
+      await act(async () => changed[0].click())
+      await act(async () => headers[1].click())
+      expect(changed[0].getAttribute('aria-selected')).toBe('true')
+      expect(primary(headers[0]).textContent?.toLowerCase()).toContain('lines')
+      expect(primary(headers[1]).textContent?.toLowerCase()).toContain('hunk')
+      await act(async () => primary(headers[0]).click())
+      expect(apply).toHaveBeenLastCalledWith(action, [{ oldLine: 1, newLine: 1 }])
+      for (const modifier of [{ shiftKey: true }, { ctrlKey: true }, { metaKey: true }]) {
+        await act(async () => changed[0].click())
+        await act(async () =>
+          changed[1].dispatchEvent(new MouseEvent('click', { bubbles: true, ...modifier })),
+        )
+        expect(changed[0].getAttribute('aria-selected')).toBe('false')
+        expect(changed[1].getAttribute('aria-selected')).toBe('true')
+        expect(primary(headers[0]).textContent?.toLowerCase()).toContain('hunk')
+        expect(primary(headers[1]).textContent?.toLowerCase()).toContain('lines')
+        await act(async () => primary(headers[1]).click())
+        expect(apply).toHaveBeenLastCalledWith(action, [{ oldLine: 9, newLine: 9 }])
+      }
+      if (!staged) {
+        await act(async () => headers[1].querySelectorAll<HTMLButtonElement>('button')[1].click())
+        expect(apply).toHaveBeenLastCalledWith('discard', [{ oldLine: 9, newLine: 9 }])
+      }
+    }
+  },
+)
 it('adds a highlighted HEAD only when detached without changing local branch order', async () => {
   const refs = [{ sha: 'a', kind: 'local' as const, name: 'main', ahead: 0, behind: 1 }]
   await act(async () =>

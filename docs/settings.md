@@ -123,6 +123,14 @@ write failures stay visible and recoverable instead of reporting a false success
 Native menu text comes from the desktop catalog through bounded typed IPC. A new locale needs only
 the shared registry and both catalogs; no second native translation table is required.
 
+On macOS, General includes a Show menu bar icon switch and a two-row, five-column icon selector.
+The switch defaults off and the icon defaults to GitGT Logo. Ten local presets (logo, dog, cat,
+rabbit, tiger, snake, dragon, chick, duck, pig) share one registry with the native menu. All presets
+use flat monochrome templates that adopt the system appearance.
+The chosen icon is saved independently of visibility and changes immediately while
+enabled. Unknown future IDs are retained and display the logo until supported. Preferences apply
+across windows. Windows and browser preview omit these controls.
+
 The shared dropdown opens in a fixed portal outside scrolling content (or inside the active modal),
 clamps to the viewport, and closes on outside interaction, scroll, resize or keyboard dismissal. It
 explicitly focuses its trigger when opened. Safari/WKWebView does not always focus

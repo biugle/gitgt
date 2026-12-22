@@ -1,6 +1,20 @@
 import type { GitFile } from './ipc'
 
 export type GitFileRow = { path: string; name: string; depth: number; file?: GitFile }
+const fileRowBasePadding = 12
+const fileTreeIndent = 14
+
+export function gitFileRowPadding(depth: number) {
+  return fileRowBasePadding + depth * fileTreeIndent
+}
+
+/** Reserve room for the deepest visible row's controls and readable filename. */
+export function gitFileTreeMinWidth(rows: readonly GitFileRow[], controlsWidth: number) {
+  if (!rows.length) return undefined
+  const depth = rows.reduce((max, row) => Math.max(max, row.depth), 0)
+  return `max(100%, calc(${gitFileRowPadding(depth) + controlsWidth}px + 12ch))`
+}
+
 /** Derived only from resident file pages; no repository tree or file content is loaded. */
 export function gitFileRows(
   files: GitFile[],

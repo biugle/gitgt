@@ -40,3 +40,32 @@ export function nativeMenuLabels(locale: Locale) {
     hide_app: repositoryText(locale, '隐藏软件'),
   }
 }
+
+export function dockMenuLabels(locale: Locale, menuBarEnabled: boolean) {
+  const t = (key: Key) => translate(locale, key)
+  const repository = (key: Parameters<typeof repositoryText>[1]) => repositoryText(locale, key)
+  return [
+    repository('已打开'),
+    repository('最近打开'),
+    repository('新建窗口'),
+    t('全屏'),
+    repository('重启应用'),
+    repository('没有最近仓库'),
+    menuBarEnabled
+      ? {
+          show: t('显示 GitGT'),
+          new_window: repository('新建窗口'),
+          clone: repository('克隆仓库'),
+          open_local: repository('打开本地仓库'),
+          open_project: t('打开项目'),
+          open_terminal: t('打开项目终端'),
+          open_folder: repository('打开项目文件夹'),
+          settings: t('设置') + '…',
+          restart: repository('重启应用'),
+          fullscreen: t('全屏'),
+          update: t('检查更新') + '…',
+          quit: t('退出') + ' GitGT',
+        }
+      : undefined,
+  ] as const
+}

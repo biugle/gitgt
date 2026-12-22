@@ -1,11 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { patchRows, selectDiffRows, type GitLineSelection } from '../lib/gitLineSelection'
+import {
+  hunkSelection,
+  patchRows,
+  patchHunkIndex,
+  selectDiffRows,
+  type GitLineSelection,
+  type PatchRow,
+} from '../lib/gitLineSelection'
 import { budget } from '../lib/memoryBudget'
 import { useT } from '../i18n'
 import { gitPreviewTooLarge } from '../lib/gitPreview'
 import { useSettings } from '../store/settings'
 import { ContextMenu } from './ContextMenu'
+import { settingsButton } from './SettingsControls'
 import { copyText } from '../lib/clipboard'
+
+function changedSelection(rows: readonly PatchRow[], selected: ReadonlySet<number>) {
+  return [...selected]
+    .filter((index) => rows[index]?.changed)
+    .sort((a, b) => a - b)
+    .map((index) => ({ oldLine: rows[index].oldLine, newLine: rows[index].newLine }))
+}
 
 /** A single bounded diff model and a viewport of DOM rows; no CodeMirror state for history. */
 export function GitPatchPreview({
@@ -16,6 +31,7 @@ export function GitPatchPreview({
   small = true,
   initialScrollTop = 0,
   onScrollPosition,
+  hunkActions,
 }: {
   initialScrollTop?: number
   onScrollPosition?: (top: number) => void
@@ -24,9 +40,16 @@ export function GitPatchPreview({
   small?: boolean
   split?: boolean
   onSelection?: (lines: GitLineSelection[]) => void
+  hunkActions?: {
+    staged: boolean
+    disabled: boolean
+    apply: (action: 'stage' | 'unstage' | 'discard', lines: GitLineSelection[]) => void
+  }
 }) {
+  const hunkButton = `${settingsButton.replace('h-7', 'h-6').replace('px-3', 'px-2').replace('text-sm', 'text-xs')}`
   const fontSize = useSettings((s) => s.fontSize),
-    rowHeight = Math.max(22, Math.ceil(fontSize * 1.6))
+    rowHeight = Math.max(22, Math.ceil(fontSize * 1.6)),
+    hunkHeight = Math.max(28, rowHeight)
   const t = useT(),
     limitKey = useSettings(
       (s) => `${s.gitDiffPreviewBytes}:${s.gitDiffPreviewLines}:${s.lightweightMode}`,
@@ -43,12 +66,14 @@ export function GitPatchPreview({
     for (const row of rows)
       offsets.push(
         offsets[offsets.length - 1] +
-          (!split && row.changed && row.oldText !== null && row.newText !== null
-            ? rowHeight * 2
-            : rowHeight),
+          (row.header
+            ? hunkHeight
+            : !split && row.changed && row.oldText !== null && row.newText !== null
+              ? rowHeight * 2
+              : rowHeight),
       )
     return offsets
-  }, [rows, split, rowHeight])
+  }, [rows, split, rowHeight, hunkHeight])
   const ref = useRef<HTMLDivElement>(null)
   const oldPane = useRef<HTMLDivElement>(null),
     newPane = useRef<HTMLDivElement>(null)
@@ -63,9 +88,11 @@ export function GitPatchPreview({
   }, [rows.length, initialScrollTop])
   const pointer = useRef<{ x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; text: string } | null>(null)
-  const [viewport, setViewport] = useState({ top: 0, height: 400 })
+  const [viewport, setViewport] = useState({ top: 0, height: 400, width: 0 })
   const [selected, setSelected] = useState<Set<number>>(new Set())
+  const selectedLines = useMemo(() => changedSelection(rows, selected), [rows, selected])
   const anchor = useRef<number | null>(null)
+  const selectedHunk = anchor.current === null ? -1 : patchHunkIndex(rows, anchor.current)
   const copySide = useRef<'old' | 'new'>('new')
   useEffect(() => {
     setSelected(new Set())
@@ -76,7 +103,11 @@ export function GitPatchPreview({
     const node = ref.current
     if (!node) return
     const observe = new ResizeObserver(() =>
-      setViewport((current) => ({ ...current, height: node.clientHeight })),
+      setViewport((current) => ({
+        ...current,
+        height: node.clientHeight,
+        width: node.clientWidth,
+      })),
     )
     observe.observe(node)
     return () => observe.disconnect()
@@ -85,17 +116,17 @@ export function GitPatchPreview({
     index: number,
     gesture: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean },
   ) => {
-    const next = selectDiffRows(selected, anchor.current, index, gesture, (row) =>
-      Boolean(rows[row] && !rows[row].header),
+    const sameHunk = anchor.current !== null && patchHunkIndex(rows, index) === selectedHunk
+    const next = selectDiffRows(
+      sameHunk ? selected : new Set(),
+      sameHunk ? anchor.current : null,
+      index,
+      gesture,
+      (row) => Boolean(rows[row] && !rows[row].header),
     )
     anchor.current = next.anchor
     setSelected(next.selected)
-    onSelection?.(
-      [...next.selected]
-        .filter((index) => rows[index].changed)
-        .sort((a, b) => a - b)
-        .map((index) => ({ oldLine: rows[index].oldLine, newLine: rows[index].newLine })),
-    )
+    onSelection?.(changedSelection(rows, next.selected))
   }
   const at = (y: number) => {
     let lo = 0,
@@ -199,6 +230,73 @@ export function GitPatchPreview({
         <div style={{ position: 'absolute', top: offsets[start], left: 0, right: 0 }}>
           {rows.slice(start, end).map((row, local) => {
             const index = start + local
+            if (row.hunk) {
+              const hunk = row.hunk
+              const old = side === 'old' || (!side && !hunk.newCount)
+              const first = old ? hunk.oldStart : hunk.newStart
+              const count = old ? hunk.oldCount : hunk.newCount
+              const range =
+                count > 1 ? `${first}–${first + count - 1}` : count ? String(first) : '—'
+              const actions = hunkActions && side !== 'old' ? hunkActions : undefined
+              const lineMode = selectedLines.length > 0 && selectedHunk === index
+              const lines = actions ? (lineMode ? selectedLines : hunkSelection(rows, index)) : []
+              const stageLabel = t(
+                actions?.staged
+                  ? lineMode
+                    ? 'git.unstageLines'
+                    : 'git.unstageHunk'
+                  : lineMode
+                    ? 'git.stageLines'
+                    : 'git.stageHunk',
+              )
+              const discardLabel = t(lineMode ? 'git.discardLines' : 'git.discardHunk')
+              return (
+                <div
+                  key={index}
+                  role="row"
+                  data-diff-header
+                  className="git-diff-hunk flex select-none items-center gap-2 border-y border-line-soft bg-panel-alt px-3 font-sans text-xs text-muted"
+                  style={{
+                    height: hunkHeight,
+                    width: viewport.width
+                      ? Math.floor(split ? (viewport.width - 1) / 2 : viewport.width)
+                      : '100%',
+                  }}
+                  title={row.header}
+                >
+                  <span
+                    className="min-w-0 flex-1 truncate"
+                    title={t('diff.hunk', { index: hunk.index, range })}
+                  >
+                    {t('diff.hunk', { index: hunk.index, range })}
+                  </span>
+                  {actions ? (
+                    <>
+                      <button
+                        type="button"
+                        className={`${hunkButton} text-fg-emphasis`}
+                        title={stageLabel}
+                        disabled={actions.disabled || !lines.length}
+                        onClick={() => actions.apply(actions.staged ? 'unstage' : 'stage', lines)}
+                      >
+                        <span className="min-w-0 truncate">{stageLabel}</span>
+                      </button>
+                      {!actions.staged ? (
+                        <button
+                          type="button"
+                          className={`${hunkButton} text-danger`}
+                          title={discardLabel}
+                          disabled={actions.disabled || !lines.length}
+                          onClick={() => actions.apply('discard', lines)}
+                        >
+                          <span className="min-w-0 truncate">{discardLabel}</span>
+                        </button>
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
+              )
+            }
             return (
               <div
                 key={index}
@@ -258,15 +356,7 @@ export function GitPatchPreview({
                   }
                 }}
               >
-                {row.header ? (
-                  <span
-                    data-diff-header
-                    className="block select-none bg-panel-alt/60 px-3 text-muted"
-                    style={{ height: rowHeight, lineHeight: `${rowHeight}px` }}
-                  >
-                    {row.header}
-                  </span>
-                ) : side ? (
+                {side ? (
                   cell(index, side)
                 ) : (
                   <>
@@ -288,7 +378,7 @@ export function GitPatchPreview({
       Math.floor(current.top / rowHeight) === Math.floor(node.scrollTop / rowHeight) &&
       current.height === node.clientHeight
         ? current
-        : { top: node.scrollTop, height: node.clientHeight },
+        : { ...current, top: node.scrollTop, height: node.clientHeight },
     )
   }
   if (limited)

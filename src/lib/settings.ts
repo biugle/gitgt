@@ -15,6 +15,8 @@ export type Preferences = {
   gitLocale: string
   dateFormat: string
   reduceMotion: boolean
+  menuBarEnabled: boolean
+  menuBarIcon: string
   checkUpdatesOnLaunch: boolean
   downloadUpdatesAutomatically: boolean
   lastUpdateCheckAt: number
@@ -52,6 +54,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   gitLocale: 'system',
   dateFormat: 'iso',
   reduceMotion: false,
+  menuBarEnabled: false,
+  menuBarIcon: 'logo',
   checkUpdatesOnLaunch: true,
   downloadUpdatesAutomatically: true,
   lastUpdateCheckAt: 0,
@@ -153,6 +157,11 @@ export function normalizePreferences(value: unknown): Preferences {
       typeof raw.dateFormat === 'string' ? raw.dateFormat : DEFAULT_PREFERENCES.dateFormat,
     reduceMotion:
       typeof raw.reduceMotion === 'boolean' ? raw.reduceMotion : DEFAULT_PREFERENCES.reduceMotion,
+    menuBarEnabled: raw.menuBarEnabled === true,
+    menuBarIcon:
+      typeof raw.menuBarIcon === 'string' && /^[a-z0-9-]{1,32}$/.test(raw.menuBarIcon)
+        ? raw.menuBarIcon
+        : DEFAULT_PREFERENCES.menuBarIcon,
     checkUpdatesOnLaunch:
       typeof raw.checkUpdatesOnLaunch === 'boolean'
         ? raw.checkUpdatesOnLaunch

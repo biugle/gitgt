@@ -27,6 +27,7 @@ import { reportGitError } from '../lib/gitErrors'
 import type { GitLineSelection } from '../lib/gitLineSelection'
 import { GitStatusFiles } from './GitStatusFiles'
 import { GitPatchPreview } from './GitPatchPreview'
+import { GitFilePreviewTitle } from './GitFilePreviewTitle'
 import { GitBlameView } from './GitBlameView'
 import { GitCommitHistory } from './GitCommitHistory'
 import { GitDialogs, type GitDialog } from './GitDialogs'
@@ -92,7 +93,7 @@ export function GitFilesPage({ root }: { root: string }) {
     [loading, setLoading] = useState(false)
   const [lines, setLines] = useState<GitLineSelection[]>([]),
     [view, setView] = useState<'unified' | 'split' | 'blame'>(saved?.diffView ?? 'unified')
-  const previewKey = `${root}\0${chosen?.file.path ?? ''}\0${chosen?.staged}:${view}`
+  const previewKey = `${root}\0${chosen?.file.path ?? ''}\0${chosen?.staged}`
   const operationMessage = useRef(saved?.operationMessage ?? '')
   const [operationHooks, setOperationHooks] = useState(saved?.operationHooks)
   useEffect(() => {
@@ -451,7 +452,8 @@ export function GitFilesPage({ root }: { root: string }) {
       alive = false
       void api.gitCancelRead(id).catch(() => {})
     }
-  }, [root, chosen?.file.path, chosen?.staged, epoch, status?.head, view, conflictPaths])
+  }, [root, chosen?.file.path, chosen?.staged, epoch, status?.head, conflictPaths])
+  useEffect(() => setLines([]), [view])
   const select = (
     file: GitFile,
     isStaged: boolean,
@@ -959,7 +961,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   />
                   <span className="text-xs text-muted">{staged.length}</span>
                   <button
-                    className="ml-auto text-xs text-muted hover:text-fg"
+                    className="ml-auto text-xs text-fg-emphasis hover:text-accent disabled:text-muted"
                     disabled={locked || !staged.length}
                     onClick={() => toggle(staged, true)}
                   >
@@ -1021,7 +1023,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   />
                   <span className="text-xs text-muted">{changes.length}</span>
                   <button
-                    className="ml-auto text-xs text-muted hover:text-fg"
+                    className="ml-auto text-xs text-fg-emphasis hover:text-accent disabled:text-muted"
                     disabled={locked || !changes.length}
                     onClick={() => toggle(changes, false)}
                   >
@@ -1062,12 +1064,14 @@ export function GitFilesPage({ root }: { root: string }) {
             />
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3">
-                <span
-                  title={chosen?.file.path}
-                  className={`min-w-0 flex-1 select-text cursor-text truncate text-xs ${chosen && conflictPaths.has(chosen.file.path) ? 'text-conflict' : 'text-muted'}`}
-                >
-                  {chosen?.file.path ?? t('git.selectFile')}
-                </span>
+                <GitFilePreviewTitle
+                  file={
+                    chosen && conflictPaths.has(chosen.file.path)
+                      ? { ...chosen.file, status: 'U' }
+                      : chosen?.file
+                  }
+                  fallback={t('git.selectFile')}
+                />
                 {!chosen || !isImagePath(chosen.file.path) ? (
                   <Picker
                     label={t('diff.view')}
@@ -1129,41 +1133,6 @@ export function GitFilesPage({ root }: { root: string }) {
                   </button>
                 </div>
               ) : null}
-              {lines.length && chosen && !conflictPaths.has(chosen.file.path) ? (
-                <div className="flex shrink-0 items-center justify-end gap-2 border-b border-line-soft px-3 py-1">
-                  <button
-                    className={settingsButton}
-                    disabled={locked}
-                    onClick={() =>
-                      void useGit
-                        .getState()
-                        .applyLines(
-                          root,
-                          chosen.file.path,
-                          chosen.staged,
-                          chosen.staged ? 'unstage' : 'stage',
-                          patch,
-                          lines,
-                        )
-                    }
-                  >
-                    {t(chosen.staged ? 'git.unstageLines' : 'git.stageLines')}
-                  </button>
-                  {!chosen.staged ? (
-                    <button
-                      className={`${settingsButton} text-danger`}
-                      disabled={locked}
-                      onClick={() =>
-                        void useGit
-                          .getState()
-                          .applyLines(root, chosen.file.path, false, 'discard', patch, lines)
-                      }
-                    >
-                      {t('git.discardLines')}
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
               {chosen && loadedPreview !== previewKey ? (
                 <div className="p-4 text-xs text-muted">{t('diff.loading')}</div>
               ) : !chosen ? (
@@ -1202,6 +1171,8 @@ export function GitFilesPage({ root }: { root: string }) {
                   rel={chosen.file.path}
                   sha={null}
                   staged={chosen.staged}
+                  patch={skipped ? '' : patch}
+                  epoch={epoch}
                 />
               ) : (
                 <GitPatchPreview
@@ -1213,6 +1184,25 @@ export function GitFilesPage({ root }: { root: string }) {
                   skipped={skipped}
                   split={view === 'split'}
                   onSelection={conflictPaths.has(chosen.file.path) ? undefined : linesChange}
+                  hunkActions={
+                    conflictPaths.has(chosen.file.path)
+                      ? undefined
+                      : {
+                          staged: chosen.staged,
+                          disabled: locked || loading,
+                          apply: (action, selectedLines) =>
+                            void useGit
+                              .getState()
+                              .applyLines(
+                                root,
+                                chosen.file.path,
+                                chosen.staged,
+                                action,
+                                patch,
+                                selectedLines,
+                              ),
+                        }
+                  }
                 />
               )}
             </div>

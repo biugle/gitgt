@@ -17,6 +17,21 @@ it('recommends update checking while retaining an explicit opt-out', () => {
   expect(DEFAULT_PREFERENCES.checkUpdatesOnLaunch).toBe(true)
   expect(normalizePreferences({ checkUpdatesOnLaunch: false }).checkUpdatesOnLaunch).toBe(false)
 })
+it('keeps the menu bar optional and preserves its selection independently', () => {
+  expect(normalizePreferences({})).toMatchObject({ menuBarEnabled: false, menuBarIcon: 'logo' })
+  expect(normalizePreferences({ menuBarEnabled: false, menuBarIcon: 'dog' })).toMatchObject({
+    menuBarEnabled: false,
+    menuBarIcon: 'dog',
+  })
+  expect(normalizePreferences({ menuBarEnabled: true, menuBarIcon: 'future-icon' })).toMatchObject({
+    menuBarEnabled: true,
+    menuBarIcon: 'future-icon',
+  })
+  expect(normalizePreferences({ menuBarEnabled: 'yes', menuBarIcon: '../../icon' })).toMatchObject({
+    menuBarEnabled: false,
+    menuBarIcon: 'logo',
+  })
+})
 it('downloads updates automatically by default while installing stays manual', () => {
   expect(DEFAULT_PREFERENCES.downloadUpdatesAutomatically).toBe(true)
   expect(normalizePreferences({}).downloadUpdatesAutomatically).toBe(true)

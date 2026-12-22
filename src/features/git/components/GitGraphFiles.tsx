@@ -4,7 +4,7 @@ import { useGitFilePresence } from '../lib/useGitFilePresence'
 import { useWorkspace } from '../store/workspace'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GitFile } from '../lib/ipc'
-import { gitFileRows } from '../lib/gitGraphFiles'
+import { gitFileRows, gitFileRowPadding, gitFileTreeMinWidth } from '../lib/gitGraphFiles'
 import { currentLocale } from '../i18n'
 import { Icon } from './Icon'
 import { FileIcon, fileStatusClass } from './FileIcon'
@@ -32,6 +32,10 @@ export function GitGraphFiles({
   const rows = useMemo(
     () => gitFileRows(files, tree, collapsed, locale),
     [files, tree, collapsed, locale],
+  )
+  const treeMinWidth = useMemo(
+    () => (tree ? gitFileTreeMinWidth(rows, 52) : undefined),
+    [rows, tree],
   )
   useEffect(() => {
     setCollapsed(new Set())
@@ -71,7 +75,10 @@ export function GitGraphFiles({
           )
         }}
       >
-        <div className="relative" style={{ height: rows.length * 24 }}>
+        <div
+          className="relative text-xs"
+          style={{ height: rows.length * 24, minWidth: treeMinWidth }}
+        >
           <div className="absolute inset-x-0" style={{ top: start * 24 }}>
             {rows.slice(start, end).map((row) => (
               <button
@@ -81,7 +88,7 @@ export function GitGraphFiles({
                 aria-expanded={!row.file ? !collapsed.has(row.path) : undefined}
                 aria-selected={Boolean(row.file && selected === row.path)}
                 className={`git-file-row flex h-6 w-full items-center gap-1 pr-3 text-left text-xs ${row.file && selected === row.path ? 'bg-row-selected' : 'hover:bg-hover'}`}
-                style={{ paddingLeft: 12 + row.depth * 14 }}
+                style={{ paddingLeft: gitFileRowPadding(row.depth) }}
                 title={row.file?.originalPath ? `${row.file.originalPath} → ${row.path}` : row.path}
                 onClick={() => (row.file ? onSelect(row.path) : toggle(row.path))}
                 onContextMenu={(event) => {

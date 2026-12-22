@@ -158,14 +158,16 @@ async function receiveSharedPreferences(value: Record<string, unknown>) {
   const updatePreferencesChanged =
     previous.checkUpdatesOnLaunch !== next.checkUpdatesOnLaunch ||
     previous.downloadUpdatesAutomatically !== next.downloadUpdatesAutomatically
+  const menuBarChanged = 'menuBarEnabled' in value || 'menuBarIcon' in value
   const shouldDownloadAvailableUpdate =
     !previous.downloadUpdatesAutomatically &&
     next.downloadUpdatesAutomatically &&
     updateState === 'available'
   preferences = next
+  if (menuBarChanged || (next.menuBarEnabled && 'workspace' in value)) syncDockRecentMenu(true)
   window.dispatchEvent(new CustomEvent('gitgt:preferences', { detail: next }))
   if (!appearanceChanged) {
-    if (workspaceChanged || updatePreferencesChanged) render()
+    if (workspaceChanged || updatePreferencesChanged || menuBarChanged) render()
     if (shouldDownloadAvailableUpdate && updateController?.isOwner) void downloadUpdate()
     return
   }
@@ -246,6 +248,7 @@ function syncDockRecentMenu(force = false) {
     preferences.locale,
     activeProject ? [activeProject.name, activeProject.root] : null,
     recent,
+    preferences.menuBarEnabled && [preferences.menuBarIcon, repositoryShell.state.tabs],
   ])
   if (!force && dockRecentContext === context) return
   dockRecentContext = context
@@ -255,16 +258,15 @@ function syncDockRecentMenu(force = false) {
     .then(async () => {
       if (lifecycle.signal.aborted || context !== dockRecentContext) return
       try {
-        await loadRepositoryCatalog(locale)
+        const [labels] = await Promise.all([
+          import('./native-menu-labels'),
+          loadRepositoryCatalog(locale),
+          loadShellCatalog(locale),
+        ])
         if (lifecycle.signal.aborted || context !== dockRecentContext) return
         await api.syncDockRecentProjects(
           activeProject ? { name: activeProject.name, root: activeProject.root } : null,
-          repositoryText(locale, '已打开'),
-          repositoryText(locale, '最近打开'),
-          repositoryText(locale, '新建窗口'),
-          translate(locale, '全屏'),
-          repositoryText(locale, '重启应用'),
-          repositoryText(locale, '没有最近仓库'),
+          ...labels.dockMenuLabels(locale, preferences.menuBarEnabled),
         )
       } catch (error) {
         recordCapturedError(
@@ -463,6 +465,7 @@ function render() {
     'data-preference',
     'data-custom-font',
     'data-font-choice',
+    'data-menu-bar-icon',
     'data-palette',
     'data-stepper',
   ].find((attribute) => active?.hasAttribute(attribute))
@@ -954,13 +957,16 @@ if (native)
     )
     if (lifecycle.signal.aborted) offPreferences()
     else unlistenPreferences = offPreferences
-    const off = await listen<string>('shell-menu', (event) => {
-      handleMenuAction(event.payload)
+    const off = await listen<string | { error: unknown }>('shell-menu', ({ payload }) => {
+      if (typeof payload === 'string') handleMenuAction(payload)
+      else repositoryShell.error(payload.error)
     })
     if (lifecycle.signal.aborted) off()
     else unlistenMenu = off
     const offDockRecent = await listen<string>('shell-open-recent', (event) => {
-      const candidate = repositoryShell.state.recent.find((repo) => repo.root === event.payload)
+      const candidate =
+        repositoryShell.state.tabs.find((repo) => repo.root === event.payload) ??
+        repositoryShell.state.recent.find((repo) => repo.root === event.payload)
       void repositoryShell.open(candidate ?? { root: event.payload, groupId: 'default' })
     })
     if (lifecycle.signal.aborted) offDockRecent()

@@ -152,7 +152,7 @@ pub fn project_open_terminal(
     open_terminal(&root)
 }
 #[cfg(target_os = "macos")]
-fn open_terminal(root: &Path) -> AppResult<()> {
+pub(crate) fn open_terminal(root: &Path) -> AppResult<()> {
     let status = proc::command("open")
         .args(["-a", "Terminal"])
         .arg(root)

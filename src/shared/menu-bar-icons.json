@@ -1,0 +1,42 @@
+[
+  {
+    "id": "logo",
+    "label": "GitGT"
+  },
+  {
+    "id": "dog",
+    "label": "小狗"
+  },
+  {
+    "id": "cat",
+    "label": "小猫"
+  },
+  {
+    "id": "rabbit",
+    "label": "小兔"
+  },
+  {
+    "id": "tiger",
+    "label": "小老虎"
+  },
+  {
+    "id": "snake",
+    "label": "小蛇"
+  },
+  {
+    "id": "dragon",
+    "label": "小龙"
+  },
+  {
+    "id": "chick",
+    "label": "小鸡"
+  },
+  {
+    "id": "duck",
+    "label": "小鸭"
+  },
+  {
+    "id": "pig",
+    "label": "小猪"
+  }
+]

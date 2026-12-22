@@ -125,6 +125,18 @@ impl AppState {
             .into_iter()
             .collect()
     }
+    #[cfg(target_os = "macos")]
+    pub fn project_tab_windows(&self, root: &str) -> Vec<String> {
+        let mut owners: Vec<_> = self
+            .logical_tabs
+            .lock()
+            .iter()
+            .filter(|(_, paths)| paths.contains(Path::new(root)))
+            .map(|(owner, _)| owner.clone())
+            .collect();
+        owners.sort();
+        owners
+    }
     pub fn grant_config(&self, path: PathBuf) {
         let mut files = self.config_files.lock();
         if files.len() >= 128 && !files.contains(&path) {

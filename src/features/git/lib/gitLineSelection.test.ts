@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { patchRows, selectDiffRows } from './gitLineSelection'
+import { changedPatchLines, hunkSelection, patchRows, selectDiffRows } from './gitLineSelection'
 
 describe('Git line selection', () => {
   const plain = { ctrlKey: false, metaKey: false, shiftKey: false }
@@ -41,5 +41,20 @@ describe('Git line selection', () => {
     })
     expect(rows.find((row) => row.newText === 'extra')).toMatchObject({ oldLine: null, newLine: 3 })
     expect(patchRows('@@ -0,0 +1,10000 @@\n' + '+x\n'.repeat(10000), 100)).toHaveLength(100)
+  })
+  it('numbers separate hunks and selects only complete changes with their original coordinates', () => {
+    const patch = '@@ -4,2 +4,3 @@\n keep\n-old\n+one\n+two\n@@ -12,2 +13 @@\n-gone\n keep\n'
+    const rows = patchRows(patch, 20)
+    const headers = rows.flatMap((row, i) => (row.hunk ? [i] : []))
+    expect(headers.map((i) => rows[i].hunk?.index)).toEqual([1, 2])
+    expect(hunkSelection(rows, headers[0])).toEqual([
+      { oldLine: 5, newLine: 5 },
+      { oldLine: null, newLine: 6 },
+    ])
+    expect(hunkSelection(rows, headers[1])).toEqual([{ oldLine: 12, newLine: null }])
+    expect(hunkSelection(patchRows(patch, 3), 0)).toEqual([])
+    expect([...changedPatchLines(patch, 'new', 100)]).toEqual([5, 6])
+    expect([...changedPatchLines(patch, 'old', 100)]).toEqual([5, 12])
+    expect([...changedPatchLines(patch, 'new', 5)]).toEqual([5])
   })
 })

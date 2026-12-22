@@ -321,6 +321,21 @@ SHA, commit subject/body and repository paths support double-click copying; path
 Blame-row hover details start with the commit's local date/time in the accent color, followed by SHA,
 author and summary. Working-tree lines retain their working-tree label without a fabricated timestamp.
 
+Unified and side-by-side previews render actual patch hunks with sequential numbers and line ranges.
+Group headers are excluded from row selection and copying. Row selection stays within one hunk;
+selecting a different hunk starts a new selection even with Ctrl/Command/Shift. File-status headers
+expose stage, unstage or discard for complete hunks, switching in place to selected-line actions
+when their own changed rows are selected. Both scopes use the existing line-application contract
+and discard confirmation. Stage/unstage actions and their section-wide equivalents use foreground
+text; discard uses danger text. Tree rows reserve readable filename space based on the deepest
+expanded row and scroll horizontally as needed, while flat lists preserve their truncated layout. Both panes preserve the shared virtual row geometry and independent horizontal scroll.
+Blame retains the bounded complete target file and original attribution, highlighting changed
+target-line coordinates from the selected patch with accent text and a subtle accent background.
+Deleted-file parent previews use old-line coordinates. The first changed row is located once;
+unsupported or truncated previews retain the existing limits. Preview titles use existing change
+status and file icon, a selectable semibold path and an accent extension or extensionless basename.
+Empty commit-reference sections are omitted.
+
 Selected commit, file-history and stash details show the author and author date. They show the
 committer when the name or email differs from the author's and the commit date when its timestamp
 differs from the author date. The selected history commit shows the SHA, parent links, author and

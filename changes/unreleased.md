@@ -2,12 +2,16 @@
 
 ## Desktop
 
+- Add an optional macOS menu bar item with ten icon presets, including monochrome snake, dragon and duck, shared deduplicated project, project-terminal and project-folder menus, and the existing clone, open-local, restart and fullscreen actions. Keep all choices synchronized across windows.
+
 - Rename the known-repository chooser to “Open existing repository” across all supported languages.
 - Release update-install preparation when its owner closes during status publishing or native preparation, without creating a late timer or starting the installer.
 
 - Retry unsaved settings with the latest edits, wait for repository tasks before quit or restart and ignore stale download progress.
 
 ## Git
+
+- Group unified and split previews by actual patch hunks, with line ranges and per-hunk actions that switch to selected lines within the same hunk. Align file title markers and tree controls, reserve deep-tree scrolling space, and emphasize stage/unstage actions. Highlight changed lines in the complete bounded blame file, improve file preview titles and omit empty commit references.
 
 - Reclaim the lanes released by a multi-lane join for surviving paths, including interleaved paths, before allocating new outer parents. Align incoming and compacting groups from the row boundary to the commit center when the next row confirms their destination, including single-arrival cases and a next-row commit on a moved lane.
 - Keep each confirmed group aligned with short shoulders up to 1 CSS px and straight spans, even with unequal shifts, interleaved arrivals or a neighboring fork. Use a shared half-row cubic only for contiguous, equal-shift groups with clear corridors and sufficient mathematical spacing; consolidate the redundant straight-continuation transfer.

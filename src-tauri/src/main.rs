@@ -159,6 +159,10 @@ fn main() {
         .on_menu_event(|app, event| {
             let action = event.id().as_ref();
             #[cfg(target_os = "macos")]
+            if native_menu::status_menu::handle_event(app, action) {
+                return;
+            }
+            #[cfg(target_os = "macos")]
             if action == "dock:new-window" {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
@@ -468,6 +472,9 @@ fn main() {
                 app.state::<state::AppState>().release_window(&label);
                 if app.webview_windows().is_empty() {
                     app.exit(0);
+                } else {
+                    #[cfg(target_os = "macos")]
+                    native_menu::status_menu::window_closed(app);
                 }
             }
             #[cfg(target_os = "macos")]
