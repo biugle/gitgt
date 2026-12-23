@@ -48,6 +48,13 @@ fn block_id(text: &str, block: &Block) -> String {
         &text[block.start..block.end]
     ))
 }
+pub(super) fn has_marker_prefix(line: &[u8]) -> bool {
+    matches!(
+        line.get(..7),
+        Some(b"<<<<<<<" | b"|||||||" | b"=======" | b">>>>>>>")
+    )
+}
+
 fn parse(text: &str) -> AppResult<Vec<Block>> {
     let mut blocks = Vec::new();
     let mut phase = 0;
@@ -91,11 +98,16 @@ fn parse(text: &str) -> AppResult<Vec<Block>> {
     Ok(blocks)
 }
 fn text(path: &Path) -> AppResult<Option<String>> {
-    if !path.exists() {
-        return Ok(None);
-    }
-    if std::fs::symlink_metadata(path)?.file_type().is_symlink() {
+    let metadata = match std::fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    if metadata.file_type().is_symlink() {
         return Err(AppError::c("fs.symlinkUnsupported"));
+    }
+    if !metadata.is_file() {
+        return Err(AppError::c("git.invalidQuery"));
     }
     let mut bytes = Vec::new();
     std::fs::File::open(path)?
@@ -159,6 +171,13 @@ pub(super) fn resolve_text(
         return Err(AppError::c("git.graphChanged"));
     }
     output.push_str(&text[previous..]);
+    if resolved == blocks.len()
+        && output
+            .lines()
+            .any(|line| has_marker_prefix(line.as_bytes()))
+    {
+        return Err(AppError::c("git.invalidQuery"));
+    }
     // Recheck immediately before the atomic replacement, including external edits after parsing.
     if self::text(path)?.as_deref() != Some(text.as_str()) {
         return Err(AppError::c("git.graphChanged"));
@@ -209,7 +228,24 @@ pub fn git_conflict_preview(
     preview_text(&text)
 }
 fn preview_text(text: &str) -> AppResult<Preview> {
-    let parsed = parse(&text)?;
+    let parsed = parse(text)?;
+    // Use the same marker safety rule as Mark Resolved: unmatched lines never look ready.
+    let mut end = 0;
+    for block in &parsed {
+        if text[end..block.start]
+            .lines()
+            .any(|line| has_marker_prefix(line.as_bytes()))
+        {
+            return Err(AppError::c("git.invalidQuery"));
+        }
+        end = block.end;
+    }
+    if text[end..]
+        .lines()
+        .any(|line| has_marker_prefix(line.as_bytes()))
+    {
+        return Err(AppError::c("git.invalidQuery"));
+    }
     let mut previous = 0;
     let mut blocks = Vec::new();
     let mut line = 1;
@@ -261,7 +297,32 @@ mod tests {
         assert_eq!(preview.trailing, "tail");
     }
     #[test]
+    fn incomplete_markers_do_not_look_ready_or_allow_a_final_text_write() {
+        let repo = TestRepo::new();
+        let path = repo.root.join("file");
+        for marker in [
+            "<<<<<<< unfinished",
+            "||||||| base",
+            "=======",
+            ">>>>>>> orphan",
+        ] {
+            let broken = format!("normal\n{marker}\n");
+            assert!(preview_text(&broken).is_err());
+        }
+        let content = "<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\n>>>>>>> orphan\n";
+        repo.write("file", content);
+        assert!(resolve_text(&path, "both", None).is_err());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), content);
+    }
+
+    #[test]
     fn partial_resolution_keeps_unmerged_index_and_final_resolution_stages_preserved_choices() {
+        for finish_by_block in [true, false] {
+            check_partial_then_finish(finish_by_block);
+        }
+    }
+
+    fn check_partial_then_finish(finish_by_block: bool) {
         let repo = TestRepo::new();
         repo.write("file", "base\n");
         repo.commit("base");
@@ -270,6 +331,15 @@ mod tests {
         repo.commit("topic");
         repo.git(&["switch", "main"]);
         repo.write("file", "ours\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(
+                repo.root.join("file"),
+                std::fs::Permissions::from_mode(0o755),
+            )
+            .unwrap();
+        }
         repo.commit("main");
         let output = std::process::Command::new("git")
             .args(["-C", repo.path(), "merge", "topic"])
@@ -291,13 +361,44 @@ mod tests {
         )
         .unwrap();
         assert_eq!(git::read_status(&repo.root).unwrap().conflicts.len(), 1);
-        super::super::git_repositories::resolve_conflict(&repo.root, "file", "theirs").unwrap();
+        let partial =
+            preview_text(&std::fs::read_to_string(repo.root.join("file")).unwrap()).unwrap();
+        assert_eq!(partial.blocks.len(), 1);
+        assert_eq!(partial.blocks[0].before, "a1\nmiddle\n");
+        let last = Selection {
+            id: partial.blocks[0].id.clone(),
+            fingerprint: partial.fingerprint,
+        };
+        super::super::git_repositories::resolve_conflict_region(
+            &repo.root,
+            "file",
+            "theirs",
+            finish_by_block.then_some(&last),
+        )
+        .unwrap();
         let status = git::read_status(&repo.root).unwrap();
         assert!(status.conflicts.is_empty());
         assert_eq!(status.staged.len(), 1);
+        #[cfg(unix)]
+        assert!(repo
+            .git(&["ls-files", "--stage", "--", "file"])
+            .starts_with(if finish_by_block {
+                "100755 "
+            } else {
+                "100644 "
+            }));
         assert_eq!(
             std::fs::read_to_string(repo.root.join("file")).unwrap(),
             "a1\nmiddle\nb2\n"
+        );
+        assert!(status.operation.is_some());
+        repo.git(&["commit", "--no-edit"]);
+        assert!(git::read_status(&repo.root).unwrap().operation.is_none());
+        assert_eq!(
+            repo.git(&["rev-list", "--parents", "-n", "1", "HEAD"])
+                .split_whitespace()
+                .count(),
+            3
         );
     }
     #[test]

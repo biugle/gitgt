@@ -745,6 +745,7 @@ export const ru: Record<string, string> = {
   'git.repair.remoteSummary':
     'Различия веток {branches} · Нет тегов {missing} · Только локальные {local} · Конфликты {conflicts}',
   'git.conflictView': 'Разрешение конфликтов',
+  'git.conflictShowContext': 'Показать контекст',
   'git.conflictCurrent': 'Текущая сторона (ours)',
   'git.conflictIncoming': 'Входящая сторона (theirs)',
   'git.conflictEmpty': 'На этой стороне нет содержимого',

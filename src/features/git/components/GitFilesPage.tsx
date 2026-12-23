@@ -303,6 +303,15 @@ export function GitFilesPage({ root }: { root: string }) {
     [status?.conflicts],
   )
   const selectedConflict = status?.conflicts.find((file) => file.path === chosen?.file.path)
+  const [conflictView, setConflictView] = useState<{
+    path: string
+    mode: 'conflict' | typeof view
+  }>()
+  const activeView = selectedConflict
+    ? conflictView?.path === selectedConflict.path
+      ? conflictView.mode
+      : 'conflict'
+    : view
   const conflictPreview = useGitConflictPreview(root, selectedConflict, epoch)
   const readyConflicts = useMemo(
     () => new Set(conflictPreview.ready && selectedConflict ? [selectedConflict.path] : []),
@@ -457,7 +466,7 @@ export function GitFilesPage({ root }: { root: string }) {
       void api.gitCancelRead(id).catch(() => {})
     }
   }, [root, chosen?.file.path, chosen?.staged, epoch, status?.head, conflictPaths])
-  useEffect(() => setLines([]), [view])
+  useEffect(() => setLines([]), [activeView])
   const select = (
     file: GitFile,
     isStaged: boolean,
@@ -1080,61 +1089,63 @@ export function GitFilesPage({ root }: { root: string }) {
                   <Picker
                     label={t('diff.view')}
                     hideLabel
-                    value={view}
-                    onPick={(value) => setView(value as typeof view)}
+                    value={activeView}
+                    onPick={(value) => {
+                      if (selectedConflict)
+                        setConflictView({
+                          path: selectedConflict.path,
+                          mode: value as typeof activeView,
+                        })
+                      else setView(value as typeof view)
+                    }}
                     options={[
-                      {
-                        id: 'unified',
-                        label: t(
-                          chosen && conflictPaths.has(chosen.file.path)
-                            ? 'git.conflictView'
-                            : 'diff.unified',
-                        ),
-                      },
+                      ...(selectedConflict
+                        ? [{ id: 'conflict', label: t('git.conflictView') }]
+                        : []),
+                      { id: 'unified', label: t('diff.unified') },
                       { id: 'split', label: t('diff.split') },
                       { id: 'blame', label: t('diff.blame') },
                     ]}
                   />
                 ) : null}
               </div>
-              {chosen && conflictPaths.has(chosen.file.path) ? (
-                <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line-soft px-3 py-2 text-xs">
-                  <Icon name="warning" size={15} className="text-conflict" />
-                  <span className="text-conflict">
-                    {t(
-                      conflictPreview.ready
-                        ? '冲突内容已处理，待标记已解决'
-                        : 'git.pendingConflict',
-                    )}
-                  </span>
-                  <button
-                    className={settingsButton}
-                    disabled={locked}
-                    onClick={() => void useGit.getState().markResolved(root, [chosen.file.path])}
-                  >
-                    {t('git.markResolved')}
-                  </button>
-                  <button
-                    className={settingsButton}
-                    disabled={locked || loading || conflictPreview.refreshing}
-                    onClick={() => void resolve(chosen.file, 'ours')}
-                  >
-                    {currentSideLabel}
-                  </button>
-                  <button
-                    className={settingsButton}
-                    disabled={locked || loading || conflictPreview.refreshing}
-                    onClick={() => void resolve(chosen.file, 'theirs')}
-                  >
-                    {incomingSideLabel}
-                  </button>
-                  <button
-                    className={settingsButton}
-                    disabled={locked || loading || conflictPreview.refreshing}
-                    onClick={() => void resolve(chosen.file, 'both')}
-                  >
-                    {t('git.resolveBoth')}
-                  </button>
+              {chosen && selectedConflict ? (
+                <div className="flex shrink-0 flex-col gap-2 border-b border-line-soft px-3 py-2 text-xs">
+                  <div className="flex items-center gap-2 text-conflict">
+                    <Icon name="warning" size={15} className="shrink-0" />
+                    <span>
+                      {t(
+                        conflictPreview.ready
+                          ? '冲突内容已处理，待标记已解决'
+                          : 'git.pendingConflict',
+                      )}
+                    </span>
+                  </div>
+                  <div className="conflict-actions" role="group" aria-label={t('git.conflictView')}>
+                    {(
+                      [
+                        ['ours', currentSideLabel],
+                        ['theirs', incomingSideLabel],
+                        ['both', t('git.resolveBoth')],
+                      ] as const
+                    ).map(([strategy, label]) => (
+                      <button
+                        key={strategy}
+                        className={settingsButton}
+                        disabled={locked || conflictPreview.refreshing}
+                        onClick={() => void resolve(chosen.file, strategy)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                    <button
+                      className={`${settingsButton} ml-auto text-danger`}
+                      disabled={locked || Boolean(conflictPreview.data?.blocks.length)}
+                      onClick={() => void useGit.getState().markResolved(root, [chosen.file.path])}
+                    >
+                      {t('git.markResolved')}
+                    </button>
+                  </div>
                 </div>
               ) : null}
               {chosen && loadedPreview !== previewKey ? (
@@ -1150,18 +1161,19 @@ export function GitFilesPage({ root }: { root: string }) {
                     epoch={epoch}
                   />
                 </Suspense>
-              ) : conflictPaths.has(chosen.file.path) && view === 'unified' ? (
+              ) : selectedConflict && (activeView === 'conflict' || activeView === 'unified') ? (
                 <Suspense fallback={<span>{t('diff.loading')}</span>}>
                   <GitConflictPreview
                     key={`${root}:${chosen.file.path}`}
                     data={conflictPreview.data}
                     refreshing={conflictPreview.refreshing}
                     patch={patch}
+                    focused={activeView === 'conflict'}
                     initialScrollTop={scrollPosition.current.diff}
                     onScrollPosition={(top) => {
                       scrollPosition.current.diff = top
                     }}
-                    locked={locked || loading}
+                    locked={locked}
                     currentTitle={t(rebasing ? 'git.resolveRebaseTarget' : 'git.conflictCurrent')}
                     incomingTitle={t(rebasing ? 'git.resolveRebaseCommit' : 'git.conflictIncoming')}
                     currentLabel={currentSideLabel}
@@ -1169,7 +1181,7 @@ export function GitFilesPage({ root }: { root: string }) {
                     onResolve={(strategy, region) => resolve(chosen.file, strategy, region)}
                   />
                 </Suspense>
-              ) : view === 'blame' ? (
+              ) : activeView === 'blame' ? (
                 <GitBlameView
                   root={root}
                   rel={chosen.file.path}
@@ -1186,7 +1198,7 @@ export function GitFilesPage({ root }: { root: string }) {
                     scrollPosition.current.diff = top
                   }}
                   skipped={skipped}
-                  split={view === 'split'}
+                  split={activeView === 'split'}
                   onSelection={conflictPaths.has(chosen.file.path) ? undefined : linesChange}
                   hunkActions={
                     conflictPaths.has(chosen.file.path)

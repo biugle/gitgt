@@ -739,6 +739,7 @@ export const ja: Record<string, string> = {
   'git.repair.remoteSummary':
     '分岐差分 {branches} · 不足タグ {missing} · ローカルのみ {local} · 競合 {conflicts}',
   'git.conflictView': '競合の解決',
+  'git.conflictShowContext': '周辺の行を表示',
   'git.conflictCurrent': '現在側 (ours)',
   'git.conflictIncoming': '受信側 (theirs)',
   'git.conflictEmpty': 'この側は空です',

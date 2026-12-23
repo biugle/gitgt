@@ -12,24 +12,24 @@ export function useGitConflictPreview(root: string, file: GitFile | undefined, e
     file: GitFile
     data: GitConflictPreview
   } | null>(null)
-  const [settled, setSettled] = useState('')
-  const requestKey = `${key}\0${epoch}`
+  const [settled, setSettled] = useState<{ key: string; epoch: number; file: GitFile }>()
   useEffect(() => {
     setSnapshot((current) => (current?.key === key && file ? current : null))
     if (!file) return
     let alive = true
     const id = `conflict-preview:${crypto.randomUUID()}`
-    setSettled('')
     void api
       .gitConflictPreview(root, file.path, id)
       .then((data) => {
         if (alive) setSnapshot({ key, epoch, file, data })
       })
       .catch((error) => {
-        if (alive && errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
+        if (!alive) return
+        setSnapshot(null)
+        if (errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
       })
       .finally(() => {
-        if (alive) setSettled(requestKey)
+        if (alive) setSettled({ key, epoch, file })
       })
     return () => {
       alive = false
@@ -41,7 +41,9 @@ export function useGitConflictPreview(root: string, file: GitFile | undefined, e
   )
   return {
     data: snapshot?.key === key ? snapshot.data : null,
-    refreshing: settled !== requestKey || !current,
+    refreshing: Boolean(
+      file && (settled?.key !== key || settled.epoch !== epoch || settled.file !== file),
+    ),
     ready: Boolean(current && snapshot && !snapshot.data.truncated && !snapshot.data.blocks.length),
   }
 }

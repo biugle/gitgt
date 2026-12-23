@@ -1004,9 +1004,10 @@ pub(super) fn resolve_conflict_region(
         };
         modes[stage] = Some(metadata[0]);
     }
-    let selected_mode = match strategy {
-        "ours" => modes[1],
-        "theirs" => modes[2],
+    // A region selects text only. Whole-file side choices also select that side's mode.
+    let selected_mode = match (region, strategy) {
+        (None, "ours") => modes[1],
+        (None, "theirs") => modes[2],
         _ => None,
     };
     if let Some(complete) = super::git_conflicts::resolve_text(&target, strategy, region)? {

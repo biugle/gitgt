@@ -749,6 +749,7 @@ export const es: Record<string, string> = {
   'git.repair.remoteSummary':
     'Diferencias {branches} · Etiquetas ausentes {missing} · Solo locales {local} · Conflictos {conflicts}',
   'git.conflictView': 'Resolver conflictos',
+  'git.conflictShowContext': 'Mostrar contexto',
   'git.conflictCurrent': 'Lado actual (ours)',
   'git.conflictIncoming': 'Lado entrante (theirs)',
   'git.conflictEmpty': 'Sin contenido en este lado',

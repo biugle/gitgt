@@ -1250,6 +1250,56 @@ it.each(['unified', 'split'] as const)(
   },
 )
 
+it('defaults to block resolution, keeps file controls separate and switches back after staging', async () => {
+  gitFilesNavigation.set(repository, {
+    ...gitFilesNavigation.get(repository),
+    diffView: 'split',
+  } as NonNullable<ReturnType<typeof gitFilesNavigation.get>>)
+  status = { ...blank(), conflicts: [{ path: 'file.txt', status: 'UU' }] }
+  const initial = await api.gitConflictPreview(repository, 'file.txt', 'fixture')
+  vi.mocked(api.gitConflictPreview).mockClear()
+  const resolve = vi
+    .spyOn(api, 'gitResolveConflict')
+    .mockImplementation(async (_root, _file, _choice, region) => {
+      expect(region).toEqual({ id: 'block', fingerprint: 'current' })
+      status = { ...status, conflicts: [], staged: [{ path: 'file.txt', status: 'M' }] }
+    })
+  await render()
+  await vi.waitFor(() => expect(host.querySelector('[data-conflict-block]')).not.toBeNull())
+  const fileActions = host.querySelector('.conflict-actions:not([data-conflict-block])')!
+  const buttons = [...fileActions.querySelectorAll('button')]
+  expect(buttons.map((button) => button.textContent)).toEqual([
+    t('git.resolveCurrent'),
+    t('git.resolveIncoming'),
+    t('git.resolveBoth'),
+    t('git.markResolved'),
+  ])
+  expect(buttons[3].classList.contains('text-danger')).toBe(true)
+  expect(buttons[3].classList.contains('ml-auto')).toBe(true)
+  expect(buttons[3].disabled).toBe(true)
+  await click(host.querySelector('[data-conflict-block] button:last-child'))
+  expect(resolve).toHaveBeenCalledWith(repository, 'file.txt', 'both', {
+    id: initial.blocks[0].id,
+    fingerprint: initial.fingerprint,
+  })
+  expect(host.querySelector('[data-conflict-block]')).toBeNull()
+  expect(useGit.getState().statuses[repository].conflicts).toEqual([])
+  expect(host.querySelector(`button[aria-label="${t('diff.view')}"]`)?.textContent).toContain(
+    t('diff.split'),
+  )
+})
+
+it('keeps file-level resolution available if the conflict block preview is unreadable', async () => {
+  status = { ...blank(), conflicts: [{ path: 'file.txt', status: 'UU' }] }
+  vi.mocked(api.gitConflictPreview).mockRejectedValue(new Error('malformed markers'))
+  await render()
+  await vi.waitFor(() => {
+    const button = host.querySelector<HTMLButtonElement>('.conflict-actions button')
+    expect(button?.disabled).toBe(false)
+    expect(host.textContent).toContain(t('diff.previewSkipped'))
+  })
+})
+
 it('ignores a late conflict preview after an external index resolution refresh', async () => {
   status = { ...blank(), conflicts: [{ path: 'file.txt', status: 'UU' }] }
   let finish!: (value: Awaited<ReturnType<typeof api.gitConflictPreview>>) => void

@@ -732,6 +732,7 @@ export const ko: Record<string, string> = {
   'git.repair.remoteSummary':
     '브랜치 차이 {branches} · 누락 태그 {missing} · 로컬 전용 {local} · 충돌 {conflicts}',
   'git.conflictView': '충돌 해결',
+  'git.conflictShowContext': '주변 줄 표시',
   'git.conflictCurrent': '현재 쪽 (ours)',
   'git.conflictIncoming': '들어오는 쪽 (theirs)',
   'git.conflictEmpty': '이쪽에는 내용이 없습니다',

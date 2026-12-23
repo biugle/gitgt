@@ -690,6 +690,7 @@ export const zhCN: Record<string, string> = {
   'git.repair.remoteSummary':
     '分支差异 {branches} · 缺失标签 {missing} · 本地独有 {local} · 同名冲突 {conflicts}',
   'git.conflictView': '处理冲突',
+  'git.conflictShowContext': '展开上下文',
   'git.conflictCurrent': '当前侧（ours）',
   'git.conflictIncoming': '传入侧（theirs）',
   'git.conflictEmpty': '此侧无内容',

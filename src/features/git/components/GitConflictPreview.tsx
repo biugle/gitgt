@@ -9,6 +9,7 @@ export default function GitConflictPreview({
   data,
   refreshing,
   patch,
+  focused = false,
   initialScrollTop = 0,
   onScrollPosition,
   locked,
@@ -23,6 +24,7 @@ export default function GitConflictPreview({
   initialScrollTop?: number
   onScrollPosition?: (top: number) => void
   patch: string
+  focused?: boolean
   currentTitle: string
   incomingTitle: string
   locked: boolean
@@ -37,18 +39,17 @@ export default function GitConflictPreview({
     scrollPosition = useRef(initialScrollTop),
     pendingScroll = useRef<{
       top: number
-      anchor?: { ours: string; theirs: string; offset: number }
+      anchor?: { index: number; remaining: number; offset: number }
     } | null>(null)
   useLayoutEffect(() => {
     const node = rootNode.current
     if (!node || !data) return
     const pending = pendingScroll.current
     let top = pending?.top ?? scrollPosition.current
-    if (pending?.anchor) {
-      const index = data.blocks.findIndex(
-        (block) => block.ours === pending.anchor?.ours && block.theirs === pending.anchor?.theirs,
+    if (pending?.anchor && data.blocks.length === pending.anchor.remaining) {
+      const anchor = node.querySelector<HTMLElement>(
+        `[data-conflict-block="${pending.anchor.index}"]`,
       )
-      const anchor = node.querySelector<HTMLElement>(`[data-conflict-block="${index}"]`)
       if (anchor)
         top =
           node.scrollTop +
@@ -72,7 +73,9 @@ export default function GitConflictPreview({
     )
       return ''
     const fragment = selection.getRangeAt(0).cloneContents()
-    fragment.querySelectorAll('[data-conflict-ui]').forEach((node) => node.remove())
+    fragment
+      .querySelectorAll('[data-conflict-ui], details:not([open])')
+      .forEach((node) => node.remove())
     const pieces = [...fragment.querySelectorAll('pre')].map((node) => node.textContent ?? '')
     return pieces.length ? pieces.join('') : (fragment.textContent ?? '')
   }
@@ -81,19 +84,18 @@ export default function GitConflictPreview({
     if (!data || locked || running || refreshing) return
     const node = rootNode.current
     const index = data.blocks.findIndex((block) => block.id === id)
-    const next = data.blocks[index + 1]
+    if (index < 0) return
     const nextNode = node?.querySelector<HTMLElement>(`[data-conflict-block="${index + 1}"]`)
     if (node)
       pendingScroll.current = {
         top: node.scrollTop,
-        anchor:
-          next && nextNode
-            ? {
-                ours: next.ours,
-                theirs: next.theirs,
-                offset: nextNode.getBoundingClientRect().top - node.getBoundingClientRect().top,
-              }
-            : undefined,
+        anchor: nextNode
+          ? {
+              index,
+              remaining: data.blocks.length - 1,
+              offset: nextNode.getBoundingClientRect().top - node.getBoundingClientRect().top,
+            }
+          : undefined,
       }
     setRunning(true)
     try {
@@ -106,7 +108,7 @@ export default function GitConflictPreview({
     value ? (
       <pre className={`m-0 min-w-0 whitespace-pre overflow-x-auto px-3 py-2 ${tone}`}>{value}</pre>
     ) : null
-  const context = (value: string, firstLine: number, includeEnd = false) =>
+  const contextLines = (value: string, firstLine: number, includeEnd: boolean) =>
     conflictContext(value, firstLine, diff, includeEnd).map((group, index) => (
       <div key={index} data-conflict-context={group.kind}>
         {text(
@@ -119,6 +121,26 @@ export default function GitConflictPreview({
         )}
       </div>
     ))
+  const context = (value: string, firstLine: number, includeEnd = false) => {
+    const lines = focused && data?.blocks.length ? value.match(/[^\n]*\n|[^\n]+$/g) : null
+    const edge = 3
+    if (!lines || lines.length <= edge * 2 + 1) return contextLines(value, firstLine, includeEnd)
+    return (
+      <>
+        {contextLines(lines.slice(0, edge).join(''), firstLine, false)}
+        <details>
+          <summary
+            data-conflict-ui
+            className="cursor-pointer select-none border-y border-line-soft bg-panel px-3 py-1 font-sans text-xs text-muted"
+          >
+            {t('git.conflictShowContext')}
+          </summary>
+          {contextLines(lines.slice(edge, -edge).join(''), firstLine + edge, false)}
+        </details>
+        {contextLines(lines.slice(-edge).join(''), firstLine + lines.length - edge, includeEnd)}
+      </>
+    )
+  }
   const side = (value: string, title: string, side: 'current' | 'incoming') => (
     <div className={`conflict-side conflict-side-${side}`} data-conflict-side={side}>
       <div
@@ -160,19 +182,22 @@ export default function GitConflictPreview({
         setMenu({ x: event.clientX, y: event.clientY, text: selected })
       }}
     >
-      {!data ? (
-        <p className="p-4 text-xs text-muted">{t('diff.loading')}</p>
-      ) : data.truncated ? (
-        <p className="p-4 text-xs text-muted">{t('diff.previewSkipped')}</p>
+      {!data || data.truncated ? (
+        <p className="p-4 text-xs text-muted">
+          {t(!data && refreshing ? 'diff.loading' : 'diff.previewSkipped')}
+        </p>
       ) : (
         <>
           {data.blocks.map((block, index) => (
-            <section key={block.id} data-conflict-block={index}>
+            <section key={block.id}>
               {context(block.before, index === 0 ? 1 : data.blocks[index - 1].endLine + 1)}
               {context('', block.startLine, true)}
               <div
+                data-conflict-block={index}
                 data-conflict-ui
-                className="select-none flex flex-wrap items-center gap-2 border-y border-line-soft bg-panel px-3 py-2 text-xs"
+                role="group"
+                aria-label={`${t('git.conflictView')} · ${block.startLine}`}
+                className="conflict-actions select-none border-y border-line-soft bg-panel px-3 py-2"
                 style={{ fontFamily: 'var(--font-sans)' }}
               >
                 <button

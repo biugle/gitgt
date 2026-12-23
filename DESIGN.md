@@ -402,11 +402,11 @@ Remote branches use warm emphasis above neutral local/source tags. Multiple sour
 
 Current branch/HEAD badges lead local branches, then remote HEAD and other remote branches, then local/source tags. Names use adaptive middle ellipsis inside the existing column; short local names are protected and every full name is available on hover. First compress names to keep every branch visible. Only when even the smallest legal labels cannot fit may the lower-priority branches enter a separate branch +N counter; retain the leading HEAD/current badge. Tags have their own neutral +N counter, while branch overflow uses the branch lane hue. Hover and click expose only that counter's complete omitted names. References never expand the column or add an internal horizontal scroll strip.
 
-Conflict resolution is named separately from ordinary unified diff. It keeps the complete working
-file context and normal HEAD-relative additions/deletions around conflict blocks. Each remaining
-block shows labeled current/ours (red) and incoming/theirs (green) source panels, including an empty
-side for deletion conflicts, with theme-aware borders/tints. Color identifies the source, not an
-automatic deletion decision. Per-block and remaining-file resolution behavior is unchanged.
+Conflict resolution opens by default for a selected text conflict. Show the status above a separate
+row with the three side choices on the left and red Mark Resolved aligned on the right. Each conflict block repeats
+its three content choices above labeled current/ours (red) and incoming/theirs (green) panels. Show
+nearby context and normal diff changes. Fold long stretches outside the blocks with an expandable control and
+keep full context available in Unified. Narrow panes wrap action labels and controls in order.
 
 Shared Git concepts follow standard Git GUI terminology in English and Chinese; GitGT-specific workspace
 concepts keep their own names. Action/title labels omit trailing ellipses; prompts/progress retain

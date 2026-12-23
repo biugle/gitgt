@@ -8,9 +8,10 @@ export function conflictDiff(patch: string): ConflictDiff {
   let line = 0,
     active = false
   for (const raw of patch.split('\n')) {
-    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw)
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(raw)
     if (hunk) {
-      line = Number(hunk[1])
+      // A deletion-only hunk names the line before the empty worktree range.
+      line = Number(hunk[1]) + (hunk[2] === '0' ? 1 : 0)
       active = true
       continue
     }

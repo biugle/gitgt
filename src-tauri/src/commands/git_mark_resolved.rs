@@ -19,7 +19,7 @@ fn markers(path: &Path) -> AppResult<bool> {
     }
     let mut file = std::fs::File::open(path)?;
     let mut buffer = [0u8; 8192];
-    let mut prefix = [0u8; 8];
+    let mut prefix = [0u8; 7];
     let mut count = 0usize;
     loop {
         let read = file.read(&mut buffer)?;
@@ -35,11 +35,7 @@ fn markers(path: &Path) -> AppResult<bool> {
                 prefix[count] = *byte;
                 count += 1;
             }
-            if count >= 7
-                && (&prefix[..7] == b"<<<<<<<"
-                    || &prefix[..7] == b"======="
-                    || &prefix[..7] == b">>>>>>>")
-            {
+            if count == prefix.len() && super::git_conflicts::has_marker_prefix(&prefix) {
                 return Ok(true);
             }
         }

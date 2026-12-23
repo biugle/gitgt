@@ -689,6 +689,7 @@ export const zhTW: Record<string, string> = {
   'git.repair.remoteSummary':
     '分支差異 {branches} · 缺少標籤 {missing} · 本機獨有 {local} · 同名衝突 {conflicts}',
   'git.conflictView': '處理衝突',
+  'git.conflictShowContext': '展開上下文',
   'git.conflictCurrent': '目前側（ours）',
   'git.conflictIncoming': '傳入側（theirs）',
   'git.conflictEmpty': '此側無內容',

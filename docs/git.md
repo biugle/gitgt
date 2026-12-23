@@ -756,11 +756,16 @@ Native Git menus apply enablement recursively through submenus. Continue/skip/ab
 
 Merged conflict previews load a bounded text-block view on demand. Each block supports current/incoming/both choices with a full-file fingerprint and block ID. Writes reject stale previews, preserve CRLF/diff3 context and prior choices, and remain unmerged until the final marker block is resolved. File-wide and menu-wide actions resolve only remaining text markers; binary/deletion conflicts retain their explicit whole-file handling. The final text resolution stages the file after rechecking native status.
 
-Conflict resolution is named separately from ordinary unified diff. It keeps the complete working
-file context and normal HEAD-relative additions/deletions around conflict blocks. Each remaining
-block shows labeled current/ours (red) and incoming/theirs (green) source panels, including an empty
-side for deletion conflicts, with theme-aware borders/tints. Color identifies the source, not an
-automatic deletion decision. Per-block and remaining-file resolution behavior is unchanged.
+A text conflict opens in Conflict resolution regardless of the ordinary diff preference. The status
+has its own row above the file actions. Use current side (ours), Use incoming side (theirs) and Keep
+both sides stay on the left. Red Mark as resolved sits on the right and stages the manually edited
+file after native marker validation. The default
+preview keeps normal additions/deletions and nearby context, folding long stretches outside the blocks. Choose
+Unified for the full context or switch to Split or Blame. Each block presents its own three choices
+above labeled, theme-tinted current and incoming content, including an empty side where applicable.
+Choices change only the selected block, keep working-file permissions and preserve prior choices;
+Keep both appends incoming content after current content. In rebase, the labels retain Git stage 2
+(target branch) and stage 3 (replayed commit) semantics.
 
 ## Language and copy contract
 
@@ -783,9 +788,10 @@ their original behavior. Worktree display name and destination remain independen
 
 The conflict-resolution view loads the ordinary HEAD-to-worktree diff as well as marker blocks.
 Normal additions/deletions outside markers remain colored. Reloading after a block choice retains the
-scroll container and anchors the next remaining block when possible, falling back to the prior position.
-Once all blocks are resolved, the ordinary staged preview uses the retained scroll position. Preview
-fingerprints, per-block writes and final authoritative index checks remain unchanged.
+scroll container and anchors the next remaining block by its position, including repeated identical
+blocks. Once all blocks are resolved, the ordinary preview returns to the saved diff mode with the
+retained scroll position. A failed block read clears obsolete content and leaves file-level resolution
+available; the native write still validates unmerged status and marker safety.
 
 Branch/HEAD badges use the same hue as their commit graph lane. Current/HEAD remains solid and bold;
 other local branches use stronger borders/tints than remote HEAD and remote branches. Tags retain their

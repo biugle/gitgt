@@ -25,7 +25,7 @@ it('targets only the chosen conflict block with its file fingerprint and cancels
     blocks: [
       {
         id: 'first',
-        before: 'prefix\n',
+        before: 'prefix\n' + Array.from({ length: 14 }, (_, i) => `context ${i}\n`).join(''),
         ours: 'current one\n',
         theirs: 'incoming one\n',
         startLine: 2,
@@ -55,7 +55,11 @@ it('targets only the chosen conflict block with its file fingerprint and cancels
           root="/repo"
           rel="file"
           epoch={0}
-          patch={'@@ -1,1 +1,1 @@\n-old prefix\n+prefix\n'}
+          patch={
+            '@@ -1 +0,0 @@\n-old prefix\n@@ -2,0 +1,15 @@\n+prefix\n' +
+            Array.from({ length: 14 }, (_, i) => `+context ${i}\n`).join('')
+          }
+          focused
           currentTitle="Current side (ours)"
           incomingTitle="Incoming side (theirs)"
           locked={false}
@@ -68,7 +72,9 @@ it('targets only the chosen conflict block with its file fingerprint and cancels
     expect(host.textContent).toContain('current one')
     expect(host.textContent).toContain('incoming two')
     expect(host.querySelector('[data-conflict-context=removed]')?.textContent).toBe('old prefix\n')
-    expect(host.querySelector('[data-conflict-context=added]')?.textContent).toBe('prefix\n')
+    expect(host.querySelector('[data-conflict-context=added]')?.textContent).toBe(
+      'prefix\ncontext 0\ncontext 1\n',
+    )
     expect(host.querySelector('[data-conflict-side=current]')?.textContent).toContain(
       'Current side (ours)',
     )
@@ -77,6 +83,9 @@ it('targets only the chosen conflict block with its file fingerprint and cancels
     )
     expect(host.textContent).toContain('middle')
     expect(host.textContent).toContain('suffix')
+    const folded = host.querySelector('details')!
+    expect(folded.open).toBe(false)
+    expect(folded.textContent).toContain('context 7')
     const range = document.createRange()
     range.selectNodeContents(host.querySelector('.diff-selectable')!)
     window.getSelection()!.removeAllRanges()
@@ -88,6 +97,7 @@ it('targets only the chosen conflict block with its file fingerprint and cancels
     expect(setData).toHaveBeenCalledWith('text/plain', expect.stringContaining('prefix\n'))
     expect(setData.mock.calls[0][1]).not.toContain('Current side (ours)')
     expect(setData.mock.calls[0][1]).not.toContain('Incoming side (theirs)')
+    expect(setData.mock.calls[0][1]).not.toContain('context 7')
     window.getSelection()!.removeAllRanges()
 
     const button = [...host.querySelectorAll('section')][1].querySelectorAll('button')[1]
