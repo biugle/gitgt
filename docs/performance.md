@@ -120,6 +120,11 @@ seconds, followed by a pause. The numeric text is 1px smaller than the system la
 digits and reserves padding for the right-anchored scale. It is independent of the 30-second foreground RSS sampling interval and does not use a
 JavaScript frame loop or force a permanent compositor layer. Visibility uses the existing lifecycle
 listener; hidden/unmounted views and system/application reduced motion stop the effect.
+Conflict text is capped at 1 MiB and 8,000 lines per selected file (512 KiB and 4,000 lines in
+light mode). The reader checks length before allocation, caps the read if the file grows and checks the
+line count before parsing blocks. Ordinary patch reads keep their existing limits. Focused conflict
+preview folds distant context while keeping the full bounded text available on demand.
+
 
 The icon vocabulary is now a compact suffix map: special filenames and named-folder overrides are
 removed, and only common code/config/text/image/archive types plus generic folders remain. Identical

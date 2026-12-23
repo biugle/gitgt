@@ -79,6 +79,7 @@ export default function GitConflictPreview({
     const pieces = [...fragment.querySelectorAll('pre')].map((node) => node.textContent ?? '')
     return pieces.length ? pieces.join('') : (fragment.textContent ?? '')
   }
+  const loading = !data && refreshing
   const diff = useMemo(() => conflictDiff(patch), [patch])
   const resolve = async (strategy: 'ours' | 'theirs' | 'both', id: string) => {
     if (!data || locked || running || refreshing) return
@@ -183,8 +184,8 @@ export default function GitConflictPreview({
       }}
     >
       {!data || data.truncated ? (
-        <p className="p-4 text-xs text-muted">
-          {t(!data && refreshing ? 'diff.loading' : 'diff.previewSkipped')}
+        <p className={`p-4 text-xs ${loading ? 'text-muted' : 'text-danger'}`}>
+          {t(loading ? 'diff.loading' : 'diff.previewSkipped')}
         </p>
       ) : (
         <>

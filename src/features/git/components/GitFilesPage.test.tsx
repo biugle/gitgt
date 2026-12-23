@@ -1296,7 +1296,10 @@ it('keeps file-level resolution available if the conflict block preview is unrea
   await vi.waitFor(() => {
     const button = host.querySelector<HTMLButtonElement>('.conflict-actions button')
     expect(button?.disabled).toBe(false)
-    expect(host.textContent).toContain(t('diff.previewSkipped'))
+    const warning = [...host.querySelectorAll('p.text-danger')].find(
+      (element) => element.textContent === t('diff.previewSkipped'),
+    )
+    expect(warning).toBeDefined()
   })
 })
 

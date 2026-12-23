@@ -1128,6 +1128,7 @@ pub(super) struct PreviewDefaults {
     pub defaults: PreviewValues,
     pub bytes: PreviewRange,
     pub lines: PreviewRange,
+    conflict: PreviewValues,
     light_divisor: usize,
 }
 pub(super) fn preview_defaults() -> &'static PreviewDefaults {
@@ -1154,6 +1155,18 @@ pub(super) fn preview_limits(app: &AppHandle) -> PreviewValues {
         lines: (settings.git_diff_preview_lines as usize)
             .clamp(defaults.lines.min, defaults.lines.max)
             / divisor,
+    }
+}
+pub(super) fn conflict_preview_limits(lightweight: bool) -> PreviewValues {
+    let defaults = preview_defaults();
+    let divisor = if lightweight {
+        defaults.light_divisor
+    } else {
+        1
+    };
+    PreviewValues {
+        bytes: defaults.conflict.bytes / divisor,
+        lines: defaults.conflict.lines / divisor,
     }
 }
 pub(super) fn preview_too_large(patch: &str, limits: &PreviewValues) -> bool {

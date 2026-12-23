@@ -97,7 +97,7 @@ fn parse(text: &str) -> AppResult<Vec<Block>> {
     }
     Ok(blocks)
 }
-fn text(path: &Path) -> AppResult<Option<String>> {
+fn text(path: &Path, preview_bytes: Option<usize>) -> AppResult<Option<String>> {
     let metadata = match std::fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -109,15 +109,19 @@ fn text(path: &Path) -> AppResult<Option<String>> {
     if !metadata.is_file() {
         return Err(AppError::c("git.invalidQuery"));
     }
+    let limit = preview_bytes.unwrap_or(MAX_TEXT).min(MAX_TEXT);
+    if preview_bytes.is_some() && metadata.len() > limit as u64 {
+        return Ok(None);
+    }
     let mut bytes = Vec::new();
     std::fs::File::open(path)?
-        .take((MAX_TEXT + 1) as u64)
+        .take((limit + 1) as u64)
         .read_to_end(&mut bytes)?;
     if bytes.contains(&0) {
         return Ok(None);
     }
-    if bytes.len() > MAX_TEXT {
-        if bytes.windows(7).any(|w| w == b"<<<<<<<") {
+    if bytes.len() > limit {
+        if preview_bytes.is_none() && bytes.windows(7).any(|w| w == b"<<<<<<<") {
             return Err(AppError::c("git.outputLimit"));
         }
         return Ok(None);
@@ -136,7 +140,7 @@ pub(super) fn resolve_text(
     }) {
         return Err(AppError::c("git.invalidQuery"));
     }
-    let Some(text) = text(path)? else {
+    let Some(text) = text(path, None)? else {
         return Ok(None);
     };
     if selection.is_some_and(|value| value.fingerprint != fingerprint(&text)) {
@@ -179,7 +183,7 @@ pub(super) fn resolve_text(
         return Err(AppError::c("git.invalidQuery"));
     }
     // Recheck immediately before the atomic replacement, including external edits after parsing.
-    if self::text(path)?.as_deref() != Some(text.as_str()) {
+    if self::text(path, None)?.as_deref() != Some(text.as_str()) {
         return Err(AppError::c("git.graphChanged"));
     }
     paths::write_atomic(path, output.as_bytes())?;
@@ -205,27 +209,24 @@ pub fn git_conflict_preview(
     {
         return Err(AppError::c("git.graphChanged"));
     }
-    let Some(text) = text(&target)? else {
-        return Ok(Preview {
-            fingerprint: String::new(),
-            blocks: vec![],
-            trailing: String::new(),
-            truncated: true,
-        });
-    };
-    let limit = git::preview_limits(&app);
-    if text.len() > limit.bytes || text.lines().count() > limit.lines {
-        return Ok(Preview {
-            fingerprint: String::new(),
-            blocks: vec![],
-            trailing: String::new(),
-            truncated: true,
-        });
-    }
+    let limits =
+        git::conflict_preview_limits(super::git_preferences::read_settings(&app).lightweight_mode);
+    let preview = read_preview(&target, &limits)?;
     if job.job.cancel.load(std::sync::atomic::Ordering::Relaxed) {
         return Err(AppError::c("git.readCancelled"));
     }
-    preview_text(&text)
+    Ok(preview)
+}
+fn read_preview(path: &Path, limits: &git::PreviewValues) -> AppResult<Preview> {
+    match text(path, Some(limits.bytes))? {
+        Some(text) if !git::preview_too_large(&text, limits) => preview_text(&text),
+        _ => Ok(Preview {
+            fingerprint: String::new(),
+            blocks: vec![],
+            trailing: String::new(),
+            truncated: true,
+        }),
+    }
 }
 fn preview_text(text: &str) -> AppResult<Preview> {
     let parsed = parse(text)?;
@@ -278,6 +279,36 @@ fn preview_text(text: &str) -> AppResult<Preview> {
 mod tests {
     use super::super::git_test_repo::TestRepo;
     use super::*;
+    #[test]
+    fn conflict_preview_uses_its_own_byte_and_line_bounds() {
+        let repo = TestRepo::new();
+        let path = repo.root.join("file");
+        let block = "<<<<<<< ours\ncurrent\n=======\nincoming\n>>>>>>> theirs\n";
+        let longer_than_ordinary = "context\n".repeat(2700) + block + "tail\n";
+        assert!(git::preview_too_large(
+            &longer_than_ordinary,
+            &git::preview_defaults().defaults
+        ));
+        for lightweight in [false, true] {
+            let limits = git::conflict_preview_limits(lightweight);
+            repo.write("file", &longer_than_ordinary);
+            let preview = read_preview(&path, &limits).unwrap();
+            assert!(!preview.truncated);
+            assert_eq!(preview.blocks[0].start_line, 2701);
+            assert_eq!(preview.trailing, "tail\n");
+
+            for oversized in [
+                "x".repeat(limits.bytes - block.len() + 1) + "\n" + block,
+                "x\n".repeat(limits.lines) + block,
+            ] {
+                repo.write("file", &oversized);
+                let preview = read_preview(&path, &limits).unwrap();
+                assert!(preview.truncated);
+                assert!(preview.blocks.is_empty());
+            }
+        }
+    }
+
     #[test]
     fn preview_ranges_include_diff3_markers_and_keep_normal_context() {
         let text = "normal\r\n<<<<<<< ours\r\na\r\n||||||| base\r\nbase\r\n=======\r\nb\r\n>>>>>>> theirs\r\nmiddle\r\n<<<<<<< ours\r\n=======\r\nc\r\n>>>>>>> theirs\r\ntail";

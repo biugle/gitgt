@@ -51,6 +51,7 @@ extra scope or override product contracts.
   Ordinary new commits run configured hooks
   unless the user selects Bypass; Push keeps its own hook/retry contract. Bypassing hooks never bypasses
   conflicts, signatures, leases or destructive-action confirmation.
+- Give conflict text its own bounded preview limits above the ordinary diff defaults. Show the complete file within those limits with collapsible context; use danger text when a safe preview is unavailable. Keep binary, path and write validation in force.
 - Native writes are bounded and serialized; settings persistence is atomic. Recheck actual Git status after mutations. Destructive discard/reset/worktree deletion requires a clear confirmation and cannot silently add force flags.
 - Tab close releases the view and keeps the worktree; worktree deletion is a separate confirmed action. After confirmed removal succeeds, clear matching tabs in every window. Refuse main, locked or stale worktrees and open nested projects with recovery information.
 - All clickable controls use cursor: pointer; selectable text and editable fields use cursor: text. Search fields do not include decorative magnifying-glass icons. Omit unsolicited settings descriptions. Do not register application shortcuts; retain native text editing, standard control keyboard navigation and selection modifiers.
