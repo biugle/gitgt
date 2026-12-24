@@ -24,6 +24,9 @@ importers:
         specifier: ^5.0.0
         version: 5.1.0(@types/react@19.3.3)(react@19.3.1)
     devDependencies:
+      '@aora-bot/react':
+        specifier: 0.3.0
+        version: 0.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tailwindcss/vite':
         specifier: ^4.1.0
         version: 4.3.5(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))
@@ -62,6 +65,17 @@ importers:
         version: 5.1.2(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))
 
 packages:
+
+  '@aora-bot/engine@0.3.0':
+    resolution: {integrity: sha512-GGimloisaH7+NyMKXKsTjc83lty9WntJyf0pP8F9+SWXojR1zzoNeX/DB63RVI3UO5cyGhnt/XiscmUvWyCQJA==}
+    engines: {node: '>=20'}
+
+  '@aora-bot/react@0.3.0':
+    resolution: {integrity: sha512-m5PRMU6yzrwCGjXhQU+99W4ACEfZWGOCifvMt8mWYd/it+hXvwfMlugChoinIYrDIJZtB+K/mr592udUBUIzNA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      react: '>=19'
+      react-dom: '>=19'
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -984,6 +998,14 @@ packages:
         optional: true
 
 snapshots:
+
+  '@aora-bot/engine@0.3.0': {}
+
+  '@aora-bot/react@0.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@aora-bot/engine': 0.3.0
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@babel/code-frame@7.29.7':
     dependencies:

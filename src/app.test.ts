@@ -56,7 +56,11 @@ async function boot() {
 }
 it('defaults language and appearance to the user system when no preferences exist', async () => {
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB'])
-  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn() }))
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
   await boot()
   expect(document.documentElement.lang).toBe('en')
   expect(document.documentElement.dataset.theme).toBe('dark-modern')

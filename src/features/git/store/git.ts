@@ -156,6 +156,8 @@ export async function branchMutation(
         branches: dispatchedBranches,
       })
     git.setBusy(null)
+    if (completed && open(root))
+      window.dispatchEvent(new CustomEvent('gitgt:operation-success', { detail: root }))
     if (headToLocate && open(root))
       jumpToGitCommit(root, headToLocate, true, undefined, { fresh: true })
   }
@@ -176,7 +178,12 @@ async function indexMutation(
   publishBusyState()
   const previous = indexQueues.get(root) ?? Promise.resolve()
   const next = previous.catch(() => {}).then(run)
-  const tracked = next.catch((error) => reportGitError(error, root, gitOperationLabel(action, t)))
+  const tracked = next
+    .then(() => {
+      if (open(root))
+        window.dispatchEvent(new CustomEvent('gitgt:operation-success', { detail: root }))
+    })
+    .catch((error) => reportGitError(error, root, gitOperationLabel(action, t)))
   indexQueues.set(root, tracked)
   try {
     await tracked

@@ -27,3 +27,22 @@ it('localizes each AI accent choice and its tooltip without changing the saved p
     }
   }
 })
+
+it('places the independent MeiMei switch directly below AI and renders the label state', () => {
+  const root = document.createElement('div')
+  for (const enabled of [false, true]) {
+    root.innerHTML = renderAiSettings({
+      ...DEFAULT_PREFERENCES,
+      locale: 'zh-CN',
+      ai: { ...DEFAULT_PREFERENCES.ai, enabled },
+    })
+    const panel = root.querySelector<HTMLElement>('[data-ai-settings]')!
+    expect(panel.querySelector('.ai-enabled-label')?.textContent).toBe('AI 功能')
+    expect(panel.dataset.aiEnabled).toBe(String(enabled))
+    expect(panel.dataset.aiTransition).toBe('')
+    const switches = panel.querySelectorAll<HTMLButtonElement>('[role="switch"]')
+    expect(switches[0].dataset.aiSwitch).toBe('enabled')
+    expect(switches[1].getAttribute('aria-label')).toBe('小美')
+    expect(switches[1].getAttribute('aria-checked')).toBe('true')
+  }
+})

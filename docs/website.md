@@ -11,7 +11,7 @@ download snapshots retain both note variants. Selecting a website language does 
 
 The GitGT website lives in `site/` and uses the existing Vite/TypeScript toolchain. It has no native bridge or desktop runtime dependency. `pnpm site:dev` serves port 1432; `pnpm site:build` produces `site-dist/`. Desktop and website caches and outputs are separate.
 
-The page introduces repository tabs/groups, Git file status/history, worktrees and the opt-in local AI Agent workflows, then provides platform downloads, real release notes and FAQ. Appearance and language start from the visitor's system; explicit choices persist. The shared select control preserves keyboard choice, Escape and focus.
+The page introduces repository tabs/groups, Git file status/history, worktrees and the opt-in local AI Agent workflows, then provides platform downloads, real release notes and FAQ. The AI introduction covers local Agents, separate worktree chats and MeiMei’s independent Git and update feedback. Each feature change updates the eight website catalogs alongside both READMEs and the owning documents. Release preflight checks these descriptions against the shipped behavior. Appearance and language start from the visitor's system; explicit choices persist. The shared select control preserves keyboard choice, Escape and focus.
 
 The footer places a localized related-project link immediately after the license text.
 `site/site.config.json.relatedProject` owns its label and URL; it opens in a separate tab with no

@@ -1,10 +1,15 @@
 # Performance contract
 
-All production budgets live in `app.config.json`; the limits are 60 KiB for initial JS/CSS, 600 KiB for total runtime JS/CSS and five direct runtime dependencies. Isolated development packages may use up to twice the startup JS/CSS budget; this exception is selected only by the development build profile and does not affect production checks. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
+All production budgets live in `app.config.json`; the limits are 60 KiB for initial JS/CSS, 1,100 KiB for total runtime JS/CSS including the lazy MeiMei engine and seasonal packs and five direct runtime dependencies. Isolated development packages may use up to twice the startup JS/CSS budget; this exception is selected only by the development build profile and does not affect production checks. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
 
 ## Startup and view lifetime
 
-The shell uses framework-free TypeScript and the OS WebView. React/React DOM/Zustand are isolated in the dynamically loaded Git domain. Production includes no bundled browser, Monaco/editor, AI runtime, remote fonts, icon package, telemetry or hidden WebView. Development-only error reports require an explicitly configured `VITE_ERROR_BEACON`.
+MeiMei loads only the current locale’s phrase bank on demand. Download progress reuses the updater’s existing progress events and does not start a timer or reload the character. The AI dialog caches theme colors across stream frames. The operation wash translates one gradient layer. Native hide and focus loss pause recurring motion
+and memory sampling. The waiting clock runs only while visible before the first text arrives.
+Hidden or closed conversations coalesce incoming chunks without scheduling paint frames. The native
+request may complete while the view is closed, and reopening uses its latest result.
+
+The shell uses framework-free TypeScript and the OS WebView. React/React DOM/Zustand load on demand for the Git workspace or the enabled MeiMei footer companion. Production includes no bundled browser, Monaco/editor, AI runtime, remote fonts, icon package, telemetry or hidden WebView. Development-only error reports require an explicitly configured `VITE_ERROR_BEACON`.
 
 The optional [AI integration](ai.md) uses installed external CLI processes. With AI disabled, startup
 and Git view loading stay within the existing budgets and perform no AI discovery or process work.

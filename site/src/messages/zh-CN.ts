@@ -2,7 +2,7 @@ import type { Key } from '../i18n'
 export const catalog: Record<Key, string> = {
   '本地 AI Agent': '本地 AI Agent',
   本地AI说明:
-    '按需启用本机 Agent，独立项目对话、提交说明建议、冲突处理、代码审查和 Actions 草稿连续修改；模型来源可选，各工作树独立。',
+    '启用本机 Agent，为每个工作树单独对话、生成提交说明、审查变更、处理冲突和修改 Actions 草稿。小美可独立开关，实时反馈 Git 操作和更新进度。',
   轻量设计: '轻量，从架构开始',
   轻量设计说明:
     '轻量原生壳使用系统 WebView 与 Git。页面按需加载，长列表虚拟滚动，读取可取消且有界；非活动项目释放重数据，Git 写操作仍安全完成。',

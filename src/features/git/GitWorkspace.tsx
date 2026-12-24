@@ -1,4 +1,5 @@
 import { gitActionEnabled } from './lib/gitActionAvailability'
+import { publishMascotProject } from '../ai/mascot-project'
 import { isWindowForeground, observeWindowForeground } from '../../lib/application-visibility'
 import { VirtualList } from './components/VirtualList'
 import { gitOperationLabel } from './lib/gitOperationLabel'
@@ -87,6 +88,7 @@ const GitFlowDialog = lazy(() => import('./components/GitFlowDialog'))
 const GitLfsDialog = lazy(() => import('./components/GitLfsDialog'))
 const GitFileHistoryDialog = lazy(() => import('./components/GitFileHistoryDialog'))
 const AiHost = lazy(() => import('../ai/AiHost'))
+
 const emptyActionProjects: GitActionProjectOption[] = []
 const recentFetch = new Map<string, number>()
 const pageNavigation = new Map<string, 'files' | 'history'>()
@@ -838,6 +840,21 @@ export function GitWorkspace({
       setRefreshing(false)
     }
   }, [root])
+  const refreshAndFetch = useCallback(async () => {
+    await refreshNow()
+    await useGit.getState().fetch(root)
+  }, [refreshNow, root])
+  useEffect(
+    () =>
+      publishMascotProject({
+        root,
+        available: aiEnabled,
+        busy,
+        refreshing,
+        refreshAndFetch: () => void refreshAndFetch(),
+      }),
+    [root, aiEnabled, busy, refreshing, refreshAndFetch],
+  )
   useEffect(() => {
     window.dispatchEvent(
       new CustomEvent('gitgt:operation', {

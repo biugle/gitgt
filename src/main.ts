@@ -23,6 +23,8 @@ import { installErrorReporting } from './shell-errors'
 import { recordCapturedError } from './lib/error-log-api'
 import { installInputFocus } from './shared/input-focus'
 import { isWindowForeground } from './lib/application-visibility'
+import { accessibleAiGradient } from './features/ai/preferences'
+import { markAiActivationPending } from './features/ai/motion'
 
 installErrorReporting()
 const root = document.querySelector<HTMLDivElement>('#app')!
@@ -94,6 +96,8 @@ let dockRecentContext = ''
 let applicationReady = false
 let dockRecentListenerReady = false
 let menuFailed = false
+let shellMascot: ReturnType<typeof import('./features/ai/ShellMascot').mountShellMascot> | undefined
+let mascotSlot: HTMLElement | null = null
 const PAGE_LABELS: Record<Page, Key> = { welcome: '欢迎', repository: '项目仓库', settings: '设置' }
 const WINDOW_LABELS = {
   minimize: '最小化',
@@ -171,11 +175,20 @@ async function receiveSharedPreferences(value: Record<string, unknown>) {
     next.downloadUpdatesAutomatically &&
     updateState === 'available'
   preferences = next
-  if (next.ai.enabled && !previous.ai.enabled) refreshAiAvailability(true)
+  if (next.ai.enabled !== previous.ai.enabled) {
+    markAiActivationPending(next.ai.enabled)
+    refreshAiAvailability(true)
+  }
   if (menuBarChanged || (next.menuBarEnabled && 'workspace' in value)) syncDockRecentMenu(true)
   window.dispatchEvent(new CustomEvent('gitgt:preferences', { detail: next }))
   if (!appearanceChanged) {
-    if (workspaceChanged || updatePreferencesChanged || menuBarChanged) render()
+    if (
+      workspaceChanged ||
+      updatePreferencesChanged ||
+      menuBarChanged ||
+      previous.ai.aoraEnabled !== next.ai.aoraEnabled
+    )
+      render()
     if (shouldDownloadAvailableUpdate && updateController?.isOwner) void downloadUpdate()
     return
   }
@@ -195,6 +208,16 @@ function applyAppearance() {
   syncNativeMenu()
   applyTypography(preferences)
   const dark = applyPalette(preferences, colorScheme.matches)
+  const element = document.documentElement
+  const colors = accessibleAiGradient(
+    preferences.ai,
+    element.style.getPropertyValue('--c-panel'),
+    dark,
+  ).match(/#[\da-f]{6}/gi)
+  if (colors) {
+    element.style.setProperty('--ai-motion-color', colors[0])
+    element.style.setProperty('--ai-motion-second', colors[colors.length - 1])
+  }
   document.documentElement.dataset.reduceMotion = String(preferences.reduceMotion)
   document.documentElement.dataset.dateFormat = preferences.dateFormat
   document.documentElement.lang = preferences.locale
@@ -332,35 +355,38 @@ async function patch(value: Partial<Preferences>, replace = false): Promise<bool
   if (loadFailed && !replace) return false
   if (replace) loadFailed = false
   const wasAiEnabled = preferences.ai.enabled
+  const aiOnly = !replace && Object.keys(value).length === 1 && 'ai' in value
   preferences = normalizePreferences(replace ? value : { ...preferences, ...value })
+  if (preferences.ai.enabled !== wasAiEnabled) markAiActivationPending(preferences.ai.enabled)
   if (replace && 'workspace' in value) repositoryShell.initialize(value.workspace)
   const snapshot = { ...preferences }
   const request = ++saveRequest
   applyAppearance()
   saveState = 'saving'
   render()
-  void Promise.all([
-    loadShellCatalog(preferences.locale),
-    loadRepositoryCatalog(preferences.locale),
-    loadAppearance(preferences),
-  ])
-    .then(() => {
-      if (request === saveRequest && !lifecycle.signal.aborted) {
-        applyAppearance()
-        render()
-      }
-    })
-    .catch((error) => {
-      if (request === saveRequest) {
-        recordCapturedError(
-          error,
-          'preference-render',
-          'Could not refresh settings after a change.',
-        )
-        saveState = 'error'
-        renderStatus()
-      }
-    })
+  if (!aiOnly)
+    void Promise.all([
+      loadShellCatalog(preferences.locale),
+      loadRepositoryCatalog(preferences.locale),
+      loadAppearance(preferences),
+    ])
+      .then(() => {
+        if (request === saveRequest && !lifecycle.signal.aborted) {
+          applyAppearance()
+          render()
+        }
+      })
+      .catch((error) => {
+        if (request === saveRequest) {
+          recordCapturedError(
+            error,
+            'preference-render',
+            'Could not refresh settings after a change.',
+          )
+          saveState = 'error'
+          renderStatus()
+        }
+      })
   const transaction = pendingSave
     .catch(() => {})
     .then(async () => {
@@ -397,11 +423,18 @@ async function patch(value: Partial<Preferences>, replace = false): Promise<bool
     if (preferences.ai.enabled && !wasAiEnabled) refreshAiAvailability(true)
     window.dispatchEvent(new CustomEvent('gitgt:preferences', { detail: preferences }))
     syncDockRecentMenu(true)
-    if (page === 'settings' && settingsPage === 'ai') render()
   }
   if (saved && preferences.downloadUpdatesAutomatically && updateState === 'available')
     void downloadUpdate()
   return saved
+}
+
+function mascotProps() {
+  return {
+    locale: preferences.locale,
+    root: page === 'repository' ? repositoryShell.activeRoot : null,
+    update: { state: updateState, version: updateVersion, progress: updateProgress },
+  }
 }
 
 function renderStatus() {
@@ -501,6 +534,7 @@ function render() {
   const focusAttribute = [
     'data-theme-choice',
     'data-switch',
+    'data-ai-switch',
     'data-language',
     'data-date-format',
     'data-section',
@@ -555,7 +589,7 @@ function render() {
     <header class="titlebar ${info.platform === 'macos' ? 'mac' : ''}" data-tauri-drag-region><button class="window-title" data-title title="${h(repositoryText(preferences.locale, '标题操作'))}">${name}</button>${pageTitle}<span class="operation-title" role="status" aria-live="polite"></span><div class="titlebar-actions"><button class="icon-button" data-home aria-label="${h(t('欢迎'))}" title="${h(t('欢迎'))}">${icon('home', 15)}</button><button class="icon-button" data-restart aria-label="${h(restartLabel)}" title="${h(restartTitle)}" ${native ? '' : 'disabled'}>${icon('restart', 15)}</button><button class="icon-button" data-shell-settings aria-label="${h(t('设置'))}" title="${h(t('设置'))}">${icon('settings', 15)}</button></div>${info.platform !== 'macos' ? `<div class="window-controls">${windowButtons()}</div>` : ''}</header>
     ${repositoryShell.chrome(page)}
     <div class="workspace"><main id="main-content" tabindex="-1" class="${page === 'repository' ? 'repository-main' : ''}">${page === 'welcome' ? repositoryShell.welcome() : page === 'repository' ? '<div id="git-host"></div>' : settingsRenderer ? settingsRenderer({ preferences, info, section: settingsPage, loadFailed, updateState, updateVersion, updateDate, updateNotes: updateNotesForLocale(), updateProgress, transferBusy: transfer?.busy ?? false, configurationUrl: transfer?.url ?? '' }) : `<div class="git-loading" role="status">${h(repositoryText(preferences.locale, '加载中'))}</div>`}</main></div>
-    <footer class="statusbar"><div class="statusbar-left"><div id="save-status" role="status" aria-live="polite"></div><button class="button primary" data-install-update ${updateState === 'downloaded' ? '' : 'hidden'}>${h(repositoryText(preferences.locale, '安装更新'))}</button></div><div class="statusbar-right"><span>${info.platform === 'macos' ? 'macOS' : info.platform === 'windows' ? 'Windows' : 'Web'}</span><span data-memory></span></div></footer>${transfer?.dialog() ?? ''}`
+    <footer class="statusbar"><div class="statusbar-left"><div id="save-status" role="status" aria-live="polite"></div><span data-ai-mascot-slot></span><button class="button primary" data-install-update ${updateState === 'downloaded' ? '' : 'hidden'}>${h(repositoryText(preferences.locale, '安装更新'))}</button></div><div class="statusbar-right"><span>${info.platform === 'macos' ? 'macOS' : info.platform === 'windows' ? 'Windows' : 'Web'}</span><span data-memory></span></div></footer>${transfer?.dialog() ?? ''}`
   renderedSettingsSection = page === 'settings' ? settingsPage : null
   const restoreScroll = () => {
     const scroll = root.querySelector<HTMLElement>('.settings-scroll')
@@ -563,6 +597,31 @@ function render() {
   }
   restoreScroll()
   repositoryShell.attach(root, page)
+  const newSlot = root.querySelector<HTMLElement>('[data-ai-mascot-slot]')!
+  if (preferences.ai.aoraEnabled) {
+    if (mascotSlot) newSlot.replaceWith(mascotSlot)
+    else mascotSlot = newSlot
+    const slot = mascotSlot
+    if (shellMascot) shellMascot.render(mascotProps())
+    else
+      void import('./features/ai/ShellMascot')
+        .then(({ mountShellMascot }) => {
+          if (lifecycle.signal.aborted || slot !== mascotSlot || !slot.isConnected || shellMascot)
+            return
+          shellMascot = mountShellMascot(slot)
+          shellMascot.render(mascotProps())
+        })
+        .catch(() => {})
+  } else {
+    if (mascotSlot && shellMascot) {
+      newSlot.replaceWith(mascotSlot)
+      shellMascot.leave(() => {
+        shellMascot?.dispose()
+        shellMascot = undefined
+        mascotSlot = null
+      })
+    } else mascotSlot = null
+  }
   window.dispatchEvent(new Event('gitgt:rendered'))
   clearTimeout(titleClick)
   clearTimeout(heartTimer)
@@ -739,6 +798,7 @@ function updateNotesForLocale(): string {
 function reportUpdateFailure(error: unknown, source: string) {
   if (lifecycle.signal.aborted) return
   updateState = 'error'
+  if (preferences.ai.aoraEnabled) shellMascot?.render(mascotProps())
   recordCapturedError(error, source, 'Could not complete the application update operation.')
   renderUpdateState()
 }
@@ -771,6 +831,7 @@ async function ensureUpdateController(): Promise<UpdateController | undefined> {
             updateProgress = status.progress
             updateDate = status.date
             updateNotes = status.notes
+            if (preferences.ai.aoraEnabled) shellMascot?.render(mascotProps())
             if (status.state === 'downloading')
               controller.showProgress(root, t('正在下载', { progress: status.progress }))
             else renderUpdateState()
@@ -1070,6 +1131,9 @@ export function disposeApplication(): void {
   clearTimeout(versionClick)
   clearTimeout(heartTimer)
   lifecycle.abort()
+  shellMascot?.dispose()
+  shellMascot = undefined
+  mascotSlot = null
   repositoryShell.dispose()
   disposeSelects?.()
   dismissDialog?.()

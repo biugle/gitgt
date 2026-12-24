@@ -15,6 +15,11 @@ edits rather than requiring a commit just to run checks. Final tagging requires 
 When version is unnamed, inspect the configured version; report whether it is valid and newer than
 known release tags. Do not silently change it or pretend local tags establish remote state.
 
+Compare the feature changes since the previous release against `README.md`, `README.en.md`,
+`docs/spec.md`, the affected domain documents and all eight `site/src/messages/` catalogs.
+Check entry points, defaults, required setup and limitations against the implementation. Fix missing
+or stale product descriptions before tagging and verify the site build and language checks.
+
 Review both `changes/unreleased.md` and `changes/unreleased.zh.md` against the actual change range.
 Require meaningful Chinese and English notes, correct product/repository/updater metadata, and the
 existing tag-only two-target draft/signature/public-metadata workflow. Do not print signing secrets

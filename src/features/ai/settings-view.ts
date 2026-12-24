@@ -28,6 +28,7 @@ import {
   effortLabel,
   effortOptions,
 } from './models'
+import { playAiActivation } from './motion'
 
 const chevron = `<span class="ai-disclosure-chevron">${icon('chevron', 12)}</span>`
 const accentNames = {
@@ -42,6 +43,7 @@ let aiSettingsNotice: { status: 'success' | 'error'; text: string } | null = nul
 export function renderAiSettings(preferences: Preferences) {
   const settings = preferences.ai
   const t = (key: Key) => translate(preferences.locale, key)
+  const labelTransition = document.documentElement.dataset.aiLabelTransition ?? ''
   const background = getComputedStyle(document.documentElement).getPropertyValue('--c-panel').trim()
   const preview = accessibleAiGradient(
     settings,
@@ -49,9 +51,20 @@ export function renderAiSettings(preferences: Preferences) {
     document.documentElement.dataset.scheme === 'dark',
     true,
   )
-  const toggle = (field: 'enabled' | 'autoCommit' | 'statusBar', label: Key) =>
+  const textColor = accessibleAiGradient(
+    settings,
+    background,
+    document.documentElement.dataset.scheme === 'dark',
+  )
+  const labelGradient = textColor.startsWith('#')
+    ? `linear-gradient(${textColor},${textColor})`
+    : textColor
+  const color = labelGradient.match(/#[\da-f]{6}/i)?.[0] ?? '#a32869'
+  const toggle = (field: 'enabled' | 'aoraEnabled' | 'autoCommit' | 'statusBar', label: Key) =>
     row(
-      h(t(label)) +
+      (field === 'enabled'
+        ? `<span class="ai-enabled-label">${h(t(label))}</span><span class="ai-label-spark" aria-hidden="true">✦</span>`
+        : h(t(label))) +
         (field === 'enabled'
           ? `<span class="ai-setting-help" tabindex="0" role="img" aria-label="${h(t('AI 可用性提示'))}" data-tip="${h(t('AI 可用性提示'))}">${icon('help', 13)}</span>`
           : ''),
@@ -60,7 +73,7 @@ export function renderAiSettings(preferences: Preferences) {
   const notice = aiSettingsNotice
     ? `<p data-ai-settings-feedback class="ai-settings-feedback" data-status="${aiSettingsNotice.status}" role="status">${h(aiSettingsNotice.text)}</p>`
     : '<p data-ai-settings-feedback class="ai-settings-feedback" role="status"></p>'
-  return `<div data-ai-settings>${notice}${toggle('enabled', 'AI 功能')}${
+  return `<div class="ai-settings" data-ai-settings data-ai-enabled="${settings.enabled}" data-ai-transition="${h(labelTransition)}" style="--ai-gradient:${h(preview)};--ai-label-gradient:${h(labelGradient)};--ai-color:${color}">${notice}${toggle('enabled', 'AI 功能')}${toggle('aoraEnabled', '小美')}${
     settings.enabled
       ? `
     ${row(h(t('选择 Agent')), `<select data-ai-agent disabled aria-label="${h(t('选择 Agent'))}"><option value="">${h(t('选择 Agent'))}</option>${settings.agent ? `<option value="${h(settings.agent)}" selected>${h(settings.agent)}</option>` : ''}</select>`)}
@@ -106,8 +119,15 @@ export function bindAiSettings(
   }
   panel.querySelectorAll<HTMLButtonElement>('[data-ai-switch]').forEach((button) =>
     button.addEventListener('click', () => {
-      const field = button.dataset.aiSwitch as 'enabled' | 'autoCommit' | 'statusBar'
-      void save({ [field]: !settings[field] })
+      const field = button.dataset.aiSwitch as
+        'enabled' | 'aoraEnabled' | 'autoCommit' | 'statusBar'
+      const element = document.documentElement
+      const transition = settings.enabled ? 'disable' : 'enable'
+      if (field === 'enabled') element.dataset.aiLabelTransition = transition
+      void save({ [field]: !settings[field] }).finally(() => {
+        if (field === 'enabled' && element.dataset.aiLabelTransition === transition)
+          delete element.dataset.aiLabelTransition
+      })
     }),
   )
   if (!settings.enabled || !native) return
@@ -195,6 +215,7 @@ export function bindAiSettings(
       modelSelect.disabled = !available
       effortSelect.disabled = !available
       setProviderAgents(new Set(options.map((option) => option.value)))
+      if (available) playAiActivation()
       prepareConnectionTest(testButton, testRoute, available, t, 'default')
       const line = (agent: AgentInfo) => {
         const image = agentImages[agent.id]

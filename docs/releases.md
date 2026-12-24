@@ -87,6 +87,11 @@ packaging and release records use the exact immutable tag commit, even for manua
 Branch pushes, PRs and schedules do not build releases. Optional Check/Dependabot examples stay
 inactive.
 
+Before tagging, compare the changes since the previous release with both READMEs, the project
+specification, the affected domain documents, all eight website catalogs and both release summaries.
+Check entry points, defaults, setup and limitations against the running behavior. Correct omissions
+and stale descriptions, then verify the website build and locale checks.
+
 Use `pnpm release:prepare <version>` in GitGT's own Git checkout first. It validates semantic version/tag
 reuse, prepares actual notes and synchronizes product/Cargo/lock/Tauri metadata. It does not commit, tag
 or push. It composes the English summary with the actual tag-range commit subjects, filters automatic

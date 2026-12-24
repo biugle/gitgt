@@ -1,4 +1,5 @@
 import { api, native } from './lib/api'
+import { onApplicationVisibility } from './lib/application-visibility'
 import { icon } from './lib/icons'
 import './runtime-status.css'
 import { translate } from './i18n'
@@ -16,8 +17,16 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
   const title = () => {
     const label = root.querySelector<HTMLElement>('.operation-title')
     if (!label) return
-    label.textContent = notice?.message ?? operationText
-    label.title = label.textContent
+    const message = notice?.message ?? operationText
+    const loading = Boolean(message && (notice ? notice.kind === 'loading' : operationText))
+    if (loading) {
+      const content = document.createElement('span')
+      content.className = 'operation-loading-text'
+      content.textContent = message
+      label.replaceChildren(content)
+    } else label.textContent = message
+    root.toggleAttribute('data-operation-loading', Boolean(operationText || loading))
+    label.title = message
     label.dataset.noticeKind = notice?.kind ?? (operationText ? 'loading' : 'default')
     label.setAttribute('role', notice?.kind === 'error' ? 'alert' : 'status')
   }
@@ -30,7 +39,9 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
       noticeTimer = setTimeout(() => clearNotice(id), 4000)
     }
   }
-  const foreground = () => document.visibilityState === 'visible' && document.hasFocus()
+  let nativeVisible = true
+  const foreground = () =>
+    nativeVisible && document.visibilityState === 'visible' && document.hasFocus()
   root.dataset.runtimeVisible = String(foreground())
   const memoryTarget = (target: EventTarget | null) =>
     target instanceof Element ? target.closest<HTMLElement>('[data-memory]') : null
@@ -115,6 +126,16 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
     toast.append(label)
     document.body.append(toast)
   }
+  void onApplicationVisibility((visible) => {
+    if (signal.aborted) return
+    nativeVisible = visible
+    wake()
+  })
+    .then((stopVisibility) => {
+      if (signal.aborted) stopVisibility()
+      else signal.addEventListener('abort', stopVisibility, { once: true })
+    })
+    .catch(() => {})
   window.addEventListener('gitgt:operation', operation, { signal })
   window.addEventListener('gitgt:notice', noticeChanged, { signal })
   window.addEventListener('gitgt:rendered', title, { signal })
@@ -133,6 +154,7 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
       clearTimeout(noticeTimer)
       if (notice) clearNotice(notice.id)
       delete root.dataset.runtimeVisible
+      root.removeAttribute('data-operation-loading')
       toast?.remove()
       const value = root.querySelector<HTMLElement>('[data-memory]')
       value?.removeAttribute('role')

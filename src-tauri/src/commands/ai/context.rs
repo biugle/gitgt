@@ -38,6 +38,8 @@ pub struct Context {
     #[serde(skip_serializing)]
     pub full: String,
     pub fingerprint: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draft_fingerprint: Option<String>,
     pub estimated_tokens: usize,
     pub carry_tokens: usize,
     pub large: bool,
@@ -193,6 +195,28 @@ pub fn collect(
     if !status.is_repo || status.error.is_some() {
         return Err(AppError::new("Repository status is unavailable."));
     }
+    if scope.kind == "commitDraft" {
+        if !scope.items.is_empty()
+            || !scope.paths.is_empty()
+            || !scope.revision.is_empty()
+            || !scope.parent.is_empty()
+        {
+            return Err(AppError::c("git.invalidQuery"));
+        }
+        let draft_fingerprint = draft_fingerprint(root, &status, cancel).ok().flatten();
+        let evidence = Scope {
+            kind: if status.staged.is_empty() {
+                "changes"
+            } else {
+                "staged"
+            }
+            .into(),
+            ..Scope::default()
+        };
+        let mut context = collect_single(app, root, &status, &evidence, true, cancel)?;
+        context.draft_fingerprint = draft_fingerprint;
+        return Ok(context);
+    }
     if scope.items.is_empty() {
         return collect_single(app, root, &status, scope, true, cancel);
     }
@@ -244,6 +268,76 @@ pub fn collect(
     identity.update(context.fingerprint.as_bytes());
     context.fingerprint = format!("{:x}", identity.finalize());
     Ok(context)
+}
+
+// Only commit-draft reuse ignores the index/worktree split. The model still receives the
+// actual staged patch when present, and strict snapshot fingerprints still guard other tasks.
+fn draft_fingerprint(
+    root: &Path,
+    status: &git::GitStatus,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<Option<String>> {
+    let paths = status
+        .staged
+        .iter()
+        .chain(&status.changes)
+        .chain(&status.untracked)
+        .flat_map(|file| std::iter::once(file.path.as_str()).chain(file.original_path.as_deref()))
+        .filter(|path| !sensitive_path(path))
+        .collect::<std::collections::BTreeSet<_>>();
+    if paths.len() > PATH_LIMIT {
+        return Ok(None);
+    }
+    let mut digest = Sha256::new();
+    digest.update(status.head.as_bytes());
+    digest.update([0]);
+    digest.update(status.branch.as_bytes());
+    let mut remaining = 32 * 1024 * 1024;
+    let mut buffer = [0; 8192];
+    for path in paths {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            return Err(AppError::c("git.readCancelled"));
+        }
+        let target = state::resolve_in_root(root, path)?;
+        state::assert_inside(root, &target)?;
+        digest.update([0]);
+        digest.update(path.as_bytes());
+        digest.update([0]);
+        let metadata = match std::fs::symlink_metadata(&target) {
+            Ok(metadata) if metadata.is_file() => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                digest.update(b"missing");
+                continue;
+            }
+            _ => return Ok(None),
+        };
+        if metadata.len() > remaining {
+            return Ok(None);
+        }
+        let mut file = std::fs::File::open(target)?;
+        let mut content = Sha256::new();
+        loop {
+            if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+                return Err(AppError::c("git.readCancelled"));
+            }
+            let count = file.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            let Some(left) = remaining.checked_sub(count as u64) else {
+                return Ok(None);
+            };
+            remaining = left;
+            content.update(&buffer[..count]);
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            digest.update([u8::from(metadata.permissions().mode() & 0o100 != 0)]);
+        }
+        digest.update(content.finalize());
+    }
+    Ok(Some(format!("{:x}", digest.finalize())))
 }
 
 fn project_header(root: &Path, status: &git::GitStatus) -> String {
@@ -643,6 +737,7 @@ fn finish(summary: String, full: String, truncated: bool) -> AppResult<Context> 
         summary,
         full,
         fingerprint,
+        draft_fingerprint: None,
         estimated_tokens,
         carry_tokens: 0,
         large: truncated || estimated_tokens > 24_000,
@@ -654,6 +749,62 @@ fn finish(summary: String, full: String, truncated: bool) -> AppResult<Context> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn commit_draft_identity_survives_staging_without_ignoring_real_edits() {
+        struct Fixture(std::path::PathBuf);
+        impl Drop for Fixture {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let dir =
+            Fixture(std::env::temp_dir().join(format!("gitgt-ai-draft-{}", uuid::Uuid::new_v4())));
+        std::fs::create_dir(&dir.0).unwrap();
+        let root = crate::paths::canon(&dir.0).unwrap();
+        let run_git = |args: &[&str]| {
+            assert!(
+                git::run_text(root.to_str().unwrap(), args).unwrap().0,
+                "{args:?}"
+            );
+        };
+        run_git(&["init", "-q", "-b", "draft-12"]);
+        let identity = || {
+            draft_fingerprint(&root, &git::read_status(&root).unwrap(), None)
+                .unwrap()
+                .unwrap()
+        };
+        std::fs::write(root.join("tracked.txt"), "base").unwrap();
+        let new_file = identity();
+        run_git(&["add", "--", "tracked.txt"]);
+        assert_eq!(identity(), new_file);
+        run_git(&[
+            "-c",
+            "user.name=GitGT",
+            "-c",
+            "user.email=tests@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "base",
+        ]);
+        std::fs::write(root.join("tracked.txt"), "staged edit").unwrap();
+        std::fs::write(root.join("new.txt"), "new file").unwrap();
+        let pending = identity();
+        run_git(&["add", "--", "tracked.txt", "new.txt"]);
+        assert_eq!(identity(), pending);
+        std::fs::write(root.join("tracked.txt"), "edited after staging").unwrap();
+        let edited = identity();
+        assert_ne!(edited, pending);
+        run_git(&["reset", "-q", "HEAD", "--", "tracked.txt", "new.txt"]);
+        assert_eq!(identity(), edited);
+        std::fs::remove_file(root.join("tracked.txt")).unwrap();
+        let deleted = identity();
+        assert_ne!(deleted, edited);
+        run_git(&["add", "-u", "--", "tracked.txt"]);
+        assert_eq!(identity(), deleted);
+    }
+
     #[test]
     fn full_diff_identity_changes_even_when_visible_excerpt_is_identical() {
         let mut left = vec![b'a'; FULL_LIMIT + 1];

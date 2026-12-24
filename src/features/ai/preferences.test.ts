@@ -1,3 +1,4 @@
+import { THEME_OPTIONS, loadPalette } from '../../theme/palettes'
 import { describe, expect, it } from 'vitest'
 import {
   accessibleAiGradient,
@@ -20,8 +21,10 @@ import {
 describe('optional AI preferences', () => {
   it('defaults legacy settings off and preserves independently valid options', () => {
     expect(normalizeAi(undefined)).toEqual(DEFAULT_AI)
+    expect(DEFAULT_AI.aoraEnabled).toBe(true)
     const saved = normalizeAi({
       enabled: true,
+      aoraEnabled: false,
       autoCommit: false,
       statusBar: true,
       color: 'invalid',
@@ -30,6 +33,7 @@ describe('optional AI preferences', () => {
     })
     expect(saved).toMatchObject({
       enabled: true,
+      aoraEnabled: false,
       autoCommit: false,
       statusBar: true,
       color: 'gold',
@@ -130,4 +134,33 @@ describe('optional AI preferences', () => {
       expect(validAiColor(accessibleAiGradient(settings, '#191919', true))).toBe(true)
     }
   })
+})
+
+it('checks AI label, dialog title and caption contrast for every shipped palette and accent', async () => {
+  const luminance = (hex: string) => {
+    const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    const linear = channels.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+  }
+  for (const option of THEME_OPTIONS) {
+    const palette = await loadPalette(option.id, option.dark ? 'dark' : 'light')
+    expect(palette.id).toBe(option.id)
+    const bg = luminance(palette.ui.panel)
+    for (const color of [...Object.keys(AI_PRESETS), 'custom']) {
+      const settings = normalizeAi({
+        color,
+        customColor: 'linear-gradient(135deg, #000000, #ffffff)',
+      })
+      const stops = accessibleAiGradient(settings, palette.ui.panel, palette.dark).match(
+        /#[\da-f]{6}/gi,
+      )!
+      for (const stop of stops) {
+        const fg = luminance(stop)
+        expect(
+          (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05),
+          option.id + ' ' + color,
+        ).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  }
 })

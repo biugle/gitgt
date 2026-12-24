@@ -16,10 +16,18 @@
     color: var(--c-fg);
     box-shadow: var(--elev-popup);
     pointer-events: none;
+    overflow: hidden;
+    isolation: isolate;
   }
   .operation-toast svg {
+    position: relative;
+    z-index: 1;
     animation: operation-spin 1s linear infinite;
     flex-shrink: 0;
+  }
+  .operation-toast > span {
+    position: relative;
+    z-index: 1;
   }
   @keyframes operation-spin {
     to {
@@ -114,4 +122,136 @@
 }
 html[data-reduce-motion='true'] [data-memory] {
   animation: none !important;
+}
+
+.operation-loading-text {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+:root[data-ai-frame-sweep] #app::before,
+:root[data-ai-frame-sweep] #app::after,
+#app[data-operation-loading]::after {
+  content: '';
+  position: fixed;
+  z-index: 242;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  --frame-ink: var(--ai-motion-color, var(--c-accent));
+}
+:root[data-ai-frame-sweep] #app::before {
+  padding: 3px;
+  background: linear-gradient(
+      108deg,
+      transparent 15%,
+      var(--frame-ink) 44%,
+      var(--ai-motion-second, var(--c-accent)) 56%,
+      color-mix(in srgb, var(--frame-ink) 45%, var(--c-fg)) 64%,
+      transparent 86%
+    )
+    0 0 / 250% 100% no-repeat;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: ai-frame-trace 2900ms linear both;
+}
+:root[data-ai-frame-sweep] #app::after,
+#app[data-operation-loading]::after {
+  background:
+    radial-gradient(
+      ellipse at 2% 100%,
+      color-mix(in srgb, var(--frame-ink) 27%, transparent),
+      transparent 49%
+    ),
+    linear-gradient(
+        110deg,
+        transparent 32%,
+        color-mix(in srgb, var(--frame-ink) 13%, transparent) 48%,
+        color-mix(in srgb, var(--ai-motion-second, var(--c-accent)) 14%, transparent) 53%,
+        transparent 67%
+      )
+      0 0 / 235% 100% no-repeat;
+  animation: ai-frame-wash 2900ms linear both;
+}
+:root:not([data-ai-frame-sweep]) #app[data-operation-loading]::after {
+  z-index: 199;
+  background: linear-gradient(
+    110deg,
+    transparent 32%,
+    color-mix(in srgb, var(--frame-ink) 13%, transparent) 48%,
+    color-mix(in srgb, var(--ai-motion-second, var(--c-accent)) 14%, transparent) 53%,
+    transparent 67%
+  );
+  animation: operation-wash 2900ms linear infinite;
+}
+@keyframes operation-wash {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+:root[data-scheme='light'] #app::after {
+  mix-blend-mode: multiply;
+}
+:root[data-scheme='dark'] #app::after {
+  mix-blend-mode: screen;
+}
+body:has(#app[data-runtime-visible='false']) .operation-toast svg,
+#app[data-runtime-visible='false']::after,
+#app[data-runtime-visible='false']::before {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  #app[data-operation-loading]::after,
+  :root[data-ai-frame-sweep] #app::after,
+  :root[data-ai-frame-sweep] #app::before {
+    content: none;
+  }
+}
+:root[data-reduce-motion='true'] #app::before,
+:root[data-reduce-motion='true'] #app::after {
+  content: none;
+}
+@keyframes ai-frame-trace {
+  0% {
+    opacity: 0;
+    background-position: 100% 0;
+  }
+  14% {
+    opacity: 0.96;
+  }
+  78% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 0;
+    background-position: 0 0;
+  }
+}
+@keyframes ai-frame-wash {
+  0% {
+    opacity: 0;
+    background-position:
+      0 0,
+      100% 0;
+  }
+  16% {
+    opacity: 0.8;
+  }
+  75% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    background-position:
+      0 0,
+      0 0;
+  }
 }

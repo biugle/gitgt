@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installRuntimeStatus } from './runtime-status'
 import { notify, currentNotice } from './shared/notice'
+const visibility = vi.hoisted(() => ({ change: (_visible: boolean) => {}, stop: vi.fn() }))
+vi.mock('./lib/application-visibility', () => ({
+  onApplicationVisibility: async (change: (visible: boolean) => void) => {
+    visibility.change = change
+    return visibility.stop
+  },
+}))
 const memory = vi.hoisted(() => vi.fn().mockResolvedValue(1048576))
 vi.mock('./lib/api', () => ({ native: true, api: { memoryUsage: memory } }))
 beforeEach(() => {
@@ -157,8 +164,11 @@ it('renders escaped notices only in the title and expires all kinds except expli
   const cancel = notify('Working', 'loading')
   await vi.advanceTimersByTimeAsync(10000)
   expect(currentNotice()?.message).toBe('Working')
+  expect(root.querySelector('.operation-loading-text')?.textContent).toBe('Working')
+  expect(root.hasAttribute('data-operation-loading')).toBe(true)
   cancel()
   expect(root.querySelector('.operation-title')?.textContent).toBe('')
+  expect(root.hasAttribute('data-operation-loading')).toBe(false)
   controller.abort()
   expect(vi.getTimerCount()).toBe(0)
 })
@@ -176,5 +186,24 @@ it('keeps long top-bar status messages truncated while exposing their full text 
   expect(title.textContent).toBe(message)
   expect(title.title).toBe(message)
   controller.abort()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('stops work and pauses motion during native hide even if WebView focus is unchanged', async () => {
+  vi.useFakeTimers()
+  const root = document.createElement('div')
+  const controller = new AbortController()
+  installRuntimeStatus(controller.signal, root)
+  await vi.advanceTimersByTimeAsync(0)
+  visibility.change(false)
+  root.dispatchEvent(new Event('pointerdown'))
+  expect(root.dataset.runtimeVisible).toBe('false')
+  await vi.advanceTimersByTimeAsync(60000)
+  expect(memory).toHaveBeenCalledTimes(1)
+  visibility.change(true)
+  expect(root.dataset.runtimeVisible).toBe('true')
+  expect(memory).toHaveBeenCalledTimes(2)
+  controller.abort()
+  expect(visibility.stop).toHaveBeenCalled()
   expect(vi.getTimerCount()).toBe(0)
 })

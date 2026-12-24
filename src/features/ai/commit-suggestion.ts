@@ -3,7 +3,39 @@ import { errorText, type GitStatus } from '../git/lib/ipc'
 import { useUi } from '../git/store/ui'
 import { isWindowForeground, observeWindowForeground } from '../../lib/application-visibility'
 import type { AiPreferences } from './preferences'
+import type { AiScope } from './api'
 import { bindAutomatic, setAiBackground } from './entry'
+
+// Only repair model-generated prefixes. Never rewrite a user's draft or a concrete ID.
+export function completeCommitSubject(
+  text: string,
+  branch: string,
+  paths: string[],
+  now = new Date(),
+) {
+  const prefix = text.match(/^\[([^\]\n]+)\]|^#(?:<[^>]+>|\{[^}]+\}|YYYYMMDD|编号|ID|\?+)/i)
+  if (
+    !prefix ||
+    !/(?:[<>{}?]|项目|编号|工单|需求|ticket|project|\bID\b|YYYYMMDD|\bX{2,}\b)/i.test(prefix[0])
+  )
+    return text
+  const rest = text.slice(prefix[0].length)
+  if (prefix[0].startsWith('#')) {
+    const number = branch.match(/(?:^|[/#_-])(\d+)(?=$|[/_-])/)?.[1]
+    const date = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+    return `#${number ?? date}${rest}`
+  }
+  const ticket = branch.match(/(?:^|[/_-])([a-z][a-z0-9]*-\d+)(?=$|[/_-])/i)?.[1]
+  if (ticket) return `[${ticket}]${rest}`
+  const project = prefix[1]?.match(/^([a-z][a-z0-9]*)-/i)?.[1]
+  if (project && !/^(?:project|ticket|id|x+)$/i.test(project)) return `[${project}-1]${rest}`
+  const style =
+    /^style\b/i.test(rest.trim()) ||
+    (paths.length > 0 && paths.every((path) => /\.(?:css|scss|less|sass|styl)$/i.test(path)))
+  if (style) return `[style-0]${rest}`
+  const frontend = paths.some((path) => /\.(?:[jt]sx?|vue|svelte|html|css|scss|less)$/i.test(path))
+  return `[${frontend ? 'fed' : 'bed'}-1]${rest}`
+}
 
 const cache = new Map<string, { fingerprint: string; text: string; retryAt?: number }>()
 export function useCommitSuggestion(
@@ -56,7 +88,6 @@ export function useCommitSuggestion(
     )
       return
     manual.current = false
-    setLoading(true)
     let disposed = false
     const id = crypto.randomUUID()
     const cancel = () => {
@@ -67,19 +98,19 @@ export function useCommitSuggestion(
         void import('./api').then(({ aiApi }) => aiApi.cancel(id)).catch(() => {})
     }
     const unbind = bindAutomatic(root, cancel)
-    setAiBackground(root, id, true)
     const timer = setTimeout(async () => {
       let fingerprint = ''
       try {
         const { aiApi } = await import('./api')
         if (disposed || !foregroundRef.current) return
-        const scope = { kind: status.staged.length ? 'staged' : 'changes' } as const
+        const scope: AiScope = { kind: 'commitDraft' }
         active.current = id
         const context = await aiApi.context(root, scope, id, true)
         if (disposed || !foregroundRef.current) return
-        fingerprint = JSON.stringify([context.fingerprint, configKey])
+        fingerprint = JSON.stringify([context.draftFingerprint ?? context.fingerprint, configKey])
         const previous = cache.get(root)
-        const cacheable = context.cacheable ?? !context.truncated
+        const cacheable =
+          Boolean(context.draftFingerprint) || (context.cacheable ?? !context.truncated)
         if (
           !userRequested &&
           previous?.fingerprint === fingerprint &&
@@ -92,23 +123,32 @@ export function useCommitSuggestion(
           return
         }
         if (!canGenerate) return
-        active.current = id
+        setLoading(true)
+        setAiBackground(root, id, true)
         const reply = await aiApi.run({
           id,
           root,
           route: { agent, provider, model, effort },
           scope,
-          prompt: `Write one new commit subject for the supplied ${scope.kind === 'staged' ? 'staged' : 'working-tree'} changes only. Return exactly one line of plain text, with no Markdown, quotes, explanation, file list, or trailing period unless the project examples use one. First infer the language, type (feat/fix/style/chore/refactor), scope, prefix, issue-ID placement, separator, and casing from the recent commit subjects and current branch. Extract a real issue, task, ticket, or requirement ID from the current branch name when it is clearly present, and prefer that ID when it matches the changed scope. Cross-check branch-derived IDs against recent commit conventions before using them. Match the project convention closely. Describe only facts supported by the supplied diff. Never copy an unrelated subject or invent a real ticket number. If the project clearly requires an ID but none is present, use a visibly editable placeholder in the learned format. Keep the subject concise and imperative. ${commitPrompt}`,
+          prompt: `Write one new commit subject for the supplied diff only. Return exactly one line of plain text, with no Markdown, quotes, explanation, file list, or trailing period unless the project examples use one. First infer the language, type (feat/fix/style/chore/refactor), scope, prefix, issue-ID placement, separator, and casing from the recent commit subjects and current branch. Extract a real issue, task, ticket, or requirement ID from the current branch name when it is clearly present, and prefer that ID when it matches the changed scope. Cross-check branch-derived IDs against recent commit conventions before using them. Match the project convention closely. Describe only facts supported by the supplied diff. Never copy an unrelated subject. If the project requires an ID but none matches, use a concrete example in the learned format, such as [fed-1], [bed-1], [style-0] or #YYYYMMDD with the actual date. Never output template text, angle brackets or placeholders. Keep the subject concise and imperative. ${commitPrompt}`,
           label: 'Commit suggestion',
           fingerprint: context.fingerprint,
           full: !context.large,
           conversation: false,
         })
         if (disposed) return
-        const text = reply.text
+        const subject = reply.text
           .trim()
           .replace(/^\x60{3}[^\n]*\n|\n\x60{3}$/g, '')
           .slice(0, 4096)
+        const files = status.staged.length
+          ? status.staged
+          : [...status.changes, ...status.untracked]
+        const text = completeCommitSubject(
+          subject,
+          status.branch,
+          files.map((file) => file.path),
+        )
         if (cacheable) cache.set(root, { fingerprint, text })
         else cache.set(root, { fingerprint, text: '', retryAt: Date.now() + 60_000 })
         while (cache.size > 32) cache.delete(cache.keys().next().value!)

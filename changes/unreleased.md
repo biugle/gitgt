@@ -19,4 +19,7 @@
 - Refresh custom-provider capabilities after a successful test, remove explicitly unsupported Agents, merge discovered model IDs and show a subtle settings notice while retaining legacy provider fields.
 - Mark conflict files directly when their text is already resolved but Git still reports them as unmerged.
 - Add localized five-level pre-commit risk results, 0–100 AI summary scores, and conflict completion counts with confirmation status.
-- Reuse the bounded commit context between preflight and Agent execution, shorten automatic commit suggestion debounce, and make the commit prompt follow recent project subjects and clearly identifiable issue IDs from the current branch without copying unrelated messages or inventing real issue IDs.
+- Reuse the bounded commit context between preflight and Agent execution, shorten automatic commit suggestion debounce, and make the commit prompt follow recent project subjects and clearly identifiable issue IDs from the current branch without copying unrelated messages.
+- Add MeiMei, an independently switchable, default-on companion powered by the locally bundled Aora Bot engine. MeiMei reacts to Git, AI and update progress, mirrors the chat portrait and offers a random greeting and gesture every 40 seconds while idle.
+- Add theme-aware AI and loading animations, reduced-motion support and foreground-only rendering. Keep quoted replies readable above the composer and include them in queued messages.
+- Reuse commit suggestions when staging changes without editing files. Resolve template IDs using the branch or an editable example matching the project convention.

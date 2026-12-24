@@ -49,7 +49,7 @@ focus; it introduces no runtime dependency.
 
 For AI settings, the [AI Agent specification](ai.md) owns the defaults and feature behavior. Add a dedicated
 AI section to Settings, using the existing preference schema/default and atomic persistence boundary.
-AI is off by default; Agent, model and reasoning are the first selectors after enabling. Project and status-bar AI controls require a detected installed supported selected Agent. The enable switch has a help tooltip explaining installation and redetection. Context retention is 3 days by default, with 1, 3, 5, 7 and 15 day choices. Automatic
+AI is off by default. The independently enabled MeiMei switch sits immediately below AI. It controls the local companion, including Git and update feedback, gestures and idle greetings. Agent, model and reasoning are the first selectors after enabling AI. Project and status-bar AI controls require a detected installed supported selected Agent. The enable switch has a help tooltip explaining installation and redetection. Context retention is 3 days by default, with 1, 3, 5, 7 and 15 day choices. Automatic
 commit suggestions and the status-bar AI entry use switches. Gold Rose is the default AI accent,
 with five presets and a custom solid/gradient color field under the [design rules](../DESIGN.md). Five fixed AI icon choices follow that accent.
 Prompt editing, custom provider configuration and connection testing precede the local Agent list at

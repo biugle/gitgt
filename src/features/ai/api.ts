@@ -19,6 +19,7 @@ export type AiScope = {
   kind:
     | 'staged'
     | 'changes'
+    | 'commitDraft'
     | 'conflict'
     | 'commit'
     | 'branch'
@@ -33,6 +34,7 @@ export type AiScope = {
 }
 export type AiContext = {
   fingerprint: string
+  draftFingerprint?: string
   estimatedTokens: number
   carryTokens?: number
   large: boolean

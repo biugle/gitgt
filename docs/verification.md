@@ -11,6 +11,70 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## v0.1.18 source verification
+
+Local Apple Silicon verification covered the 40-second idle cadence, a four-second caption,
+non-repetition and suspension during updates or window hiding. The full source gate passed with
+756 frontend tests, 55 script tests and 301 native tests (six optional tests ignored). Desktop
+JS/CSS gzip measured 47,641 bytes initially and 1,009,636 overall. This release reuses the
+preceding UI acceptance. The revised website copy is checked separately against the site budget.
+
+## MeiMei feedback and conversation quotes
+
+The full local source gate passed on Apple Silicon with 756 frontend tests in 129 suites, script
+and native checks, and desktop and website asset budgets. The optimized Dev build measured 47,662
+initial and 1,009,647 total JS/CSS gzip bytes. Tests checked 21 palettes against five presets and
+one custom black-to-white gradient, with text contrast of at least 4.5:1. Eight languages passed
+phrase count and uniqueness checks. Simulated events covered update progress, gesture cancellation,
+foreground idle time, multiline Unicode quotes and queued replies.
+
+In the macOS Dev project dialog, the violet-blue title was visible and a long quote expanded into
+a scrollable composer preview. Removing it returned focus to the input. MeiMei closed and reopened
+the dialog. These checks used one dark theme in the live window. Update states were simulated.
+
+## AI motion and foreground lifecycle regression
+
+The sequential local verification passed on Apple Silicon with 751 frontend tests across 128 suites,
+55 script tests and 301 native tests (six optional tests ignored). The production desktop JS/CSS
+gzip totals were 47,573 initial and 992,162 overall. The website JS/CSS gzip total was 47,874 bytes.
+
+Regression cases covered repeated dismissals and reopening, cancellation of a pending flight and
+an activation sweep, native hide without WebView focus loss, and a simulated stream reset followed
+by 500 chunks while unfocused. The displayed text resumed with the latest content. These checks
+exercise lifecycle and rendering behavior under simulated events, without measuring GPU frame time.
+The optimized macOS Dev build was reopened. The AI button opened the project dialog, consecutive
+close and reopen actions left it visible, and the footer character then closed it. Both controls
+remained available.
+
+## MeiMei and AI motion refinement
+
+The sequential local verification passed on Apple Silicon, including 746 frontend tests across
+127 suites, eight-language catalog checks, script and native tests, desktop and website builds and
+their budgets. The optimized Dev build measured 47,580 initial and 991,897 total JS/CSS gzip bytes.
+The character, styles and all six selected holiday packages were present in the local assets.
+
+In macOS Dev, the footer companion opened and closed the project dialog. The header matched
+the footer portrait. Turning MeiMei off and on preserved AI availability. Turning AI off left
+the companion visible. Reactivation showed the violet-blue window sweep and the returning
+character, and the complete settings label used the selected accent. Both switches were restored.
+The walkthrough covered one dark theme. It did not measure frame timing or test every palette.
+
+## AI motion and MeiMei — 2026-12-24
+
+On Apple Silicon, the frontend source checks passed with 126 suites and 734 tests, plus 55 script
+tests. Rust formatting and type checks passed, and 301 native tests passed with six optional tests
+ignored. The new Git fixture covers staging, editing after staging, unstaging, staged deletion and
+the first commit in an unborn repository. The frontend regression verifies that a new staged
+snapshot with the same draft identity reuses the suggestion without a model request. The final
+caption translation and view changes passed type and locale checks and 54 targeted tests.
+
+The desktop and website production asset checks passed. The optimized Dev build loaded the AI
+settings with the independent MeiMei switch directly below AI and the MeiMei control present in
+the application footer. The final Dev JS/CSS gzip came to 47,191 bytes initially and 989,364 bytes
+in total. The older Dev quit normally and the new bundle stayed open for acceptance. The desktop
+automation connection timed out after the initial settings walkthrough, so full in-window motion
+timing, reduced-motion interaction and Windows behavior are still acceptance checks.
+
 ## Local AI Agent integration — 2026-12-23
 
 The complete sequential `pnpm verify:local` gate passed on Apple Silicon, including format and

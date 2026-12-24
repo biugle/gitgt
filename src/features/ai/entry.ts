@@ -120,6 +120,15 @@ export function useAiRunning(root: string, kind: AiScope['kind']) {
     () => foreground.get(root)?.kind === kind,
   )
 }
+export function useAiBusy(root: string) {
+  return useSyncExternalStore(
+    (listener) => {
+      window.addEventListener(AI_BUSY_EVENT, listener)
+      return () => window.removeEventListener(AI_BUSY_EVENT, listener)
+    },
+    () => foreground.has(root) || background.has(root),
+  )
+}
 const locations = new Map<string, { path: string; line: number }>()
 export const AI_EVENT = 'gitgt:ai-task'
 export const AI_LOCATE_EVENT = 'gitgt:ai-locate'

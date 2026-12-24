@@ -4,6 +4,7 @@ The following MIT-licensed sources contributed code and UI resources. Their copy
 
 - [Appbox](https://github.com/biugle/appbox), snapshot `63f9625d413a8875d03426254297bb0aba9ff0c8`.
 - [Tide](https://github.com/ilemon18/tide), snapshot `37f587befb75642f5d3f94341536d14c322e7d58` and Git changes present on 2026-11-30.
+- [Aora Bot React](https://github.com/sam70361/aora-bot), package `@aora-bot/react` 0.3.0. GitGT lazy-loads the complete character animation engine for the 小美 companion and retains the MIT license at `public/licenses/AoraBot-MIT.txt`.
 
 Packaged fonts retain their original font data. JetBrains
 Mono, Fira Code, IBM Plex Mono, Source Code Pro and Smiley Sans use SIL Open Font License 1.1. The local

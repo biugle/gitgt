@@ -35,7 +35,11 @@ beforeEach(async () => {
   location.hash = ''
   document.body.innerHTML = '<div id="app"></div>'
   vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['zh-CN'])
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn() }))
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
   vi.stubGlobal('CSS', { escape: (text: string) => text })
   vi.doMock('@tauri-apps/plugin-updater', () => ({ check }))
   vi.doMock('@tauri-apps/api/core', () => ({

@@ -1,6 +1,15 @@
-import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { listen } from '@tauri-apps/api/event'
+import { isWindowForeground, observeWindowForeground } from '../../lib/application-visibility'
 import { useSettings } from '../git/store/settings'
 import { Picker } from '../git/components/Picker'
 import { settingsPicker } from '../git/components/SettingsControls'
@@ -36,9 +45,12 @@ import {
   aiLabel,
   locateAiFile,
   takeAiTask,
+  openAi,
   type AiTask,
 } from './entry'
 import { aiAttachmentTone } from './attachment-tone'
+import { AiMascot, useMotionReduced } from './AiMascot'
+import { motionReduced, playAiActivation, playMascotPoke } from './motion'
 import {
   discoverAgents,
   discoverModels,
@@ -65,6 +77,9 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
   const locale = useSettings((state) => state.locale)
   const t = (key: Parameters<typeof aiLabel>[1]) => aiLabel(locale, key)
   const [open, setOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const [foreground, setForeground] = useState(isWindowForeground)
+  const visibleRef = useRef(false)
   const modalPending = useUi((state) => Boolean(state.confirmReq || state.promptReq))
   const actionDraft = useAiActionDraft(root)
   const openRef = useRef(open)
@@ -72,6 +87,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
   const [history, setHistory] = useState<AiHistory>(EMPTY)
   const [input, setInput] = useState('')
   const [replyTarget, setReplyTarget] = useState('')
+  const [quoteExpanded, setQuoteExpanded] = useState(false)
   const [queued, setQueued] = useState<string[]>([])
   const [search, setSearch] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -79,6 +95,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
   const [stream, setStream] = useState('')
   const [active, setActive] = useState('')
   const [activeSeconds, setActiveSeconds] = useState(0)
+  const waiting = Boolean(active && !stream)
   const [taskLabel, setTaskLabel] = useState('')
   const [error, setError] = useState('')
   const [failedTask, setFailedTask] = useState<AiTask | null>(null)
@@ -115,6 +132,17 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
     pendingStream.current = ''
   }
   const alive = useRef(true)
+  const flushStream = () => {
+    if (!visibleRef.current || streamFrame.current || !pendingStream.current) return
+    const id = taskId.current
+    streamFrame.current = requestAnimationFrame(() => {
+      streamFrame.current = 0
+      if (!alive.current || taskId.current !== id || !visibleRef.current) return
+      const chunk = pendingStream.current
+      pendingStream.current = ''
+      setStream((current) => current + chunk)
+    })
+  }
   const scroll = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const composing = useRef(false)
@@ -130,6 +158,29 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
   lastCatalog.current = catalog
   const historyRequest = useRef(0)
   const load = () => loadHistory(++historyRequest.current)
+  const closeTimer = useRef<number | undefined>(undefined)
+  const closingRef = useRef(false)
+  const flight = useRef<(() => void) | undefined>(undefined)
+  const closeBubble = () => {
+    flight.current?.()
+    if (closingRef.current) return
+    if (motionReduced()) {
+      setOpen(false)
+      setClosing(false)
+      setUsageOpen(false)
+      return
+    }
+    closingRef.current = true
+    setClosing(true)
+    closeTimer.current = window.setTimeout(() => {
+      if (alive.current) {
+        closingRef.current = false
+        setOpen(false)
+        setClosing(false)
+        setUsageOpen(false)
+      }
+    }, 320)
+  }
   const loadHistory = (generation: number) =>
     aiApi
       .history(root)
@@ -282,15 +333,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
             setStream('')
           }
           pendingStream.current += text
-          if (!streamFrame.current)
-            streamFrame.current = requestAnimationFrame(() => {
-              streamFrame.current = 0
-              if (alive.current && taskId.current === id) {
-                const chunk = pendingStream.current
-                pendingStream.current = ''
-                setStream((current) => current + chunk)
-              }
-            })
+          flushStream()
         },
       )
       if (!alive.current || taskId.current !== id) return
@@ -340,9 +383,17 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
         const loaded = await load()
         if (alive.current && taskId.current === id) setStream(loaded ? '' : reply.text)
       }
+      if (alive.current && taskId.current === id)
+        window.dispatchEvent(
+          new CustomEvent(
+            reply.historySaved === false ? 'gitgt:operation-error' : 'gitgt:operation-success',
+            { detail: root },
+          ),
+        )
       return true
     } catch (error) {
       if (alive.current && taskId.current === id) {
+        window.dispatchEvent(new CustomEvent('gitgt:operation-error', { detail: root }))
         setError(errorMessage(error))
         setFailedTask(task)
         if (task.scope.kind === 'action') load()
@@ -353,7 +404,6 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       if (alive.current && taskId.current === id) {
         taskId.current = ''
         setActive('')
-        setActiveSeconds(0)
         setActiveSeconds(0)
         setTaskLabel('')
         const next = queueRef.current.shift()
@@ -367,11 +417,18 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       }
     }
   }
-  const receive = () => {
-    const task = takeAiTask(root)
-    if (task === undefined) return
+  const showBubble = () => {
+    window.clearTimeout(closeTimer.current)
+    closingRef.current = false
+    setClosing(false)
     setOpen(true)
     load()
+  }
+  const receive = () => {
+    flight.current?.()
+    const task = takeAiTask(root)
+    if (task === undefined) return
+    showBubble()
     if (task) {
       if (task.scope.kind !== 'action') clearAiActionDraft(root)
       void run(task)
@@ -382,6 +439,22 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
     const handler = (event: Event) => {
       if ((event as CustomEvent<string>).detail === root) receive()
     }
+    const toggle = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== root) return
+      flight.current?.()
+      if (closingRef.current) {
+        showBubble()
+        return
+      }
+      const reverse = openRef.current
+      flight.current = playMascotPoke(reverse, () => {
+        flight.current = undefined
+        if (!alive.current || openRef.current !== reverse) return
+        if (reverse) closeBubble()
+        else openAi(root)
+      })
+    }
+    window.addEventListener('gitgt:mascot-toggle', toggle)
     const theme = () => setPalette((value) => value + 1)
     const attached = () => setAttachments(aiAttachments(root))
     let previousBackground = aiBackground(root)
@@ -408,7 +481,10 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
     window.addEventListener('gitgt:palette', theme)
     receive()
     return () => {
+      flight.current?.()
+      window.removeEventListener('gitgt:mascot-toggle', toggle)
       alive.current = false
+      window.clearTimeout(closeTimer.current)
       disposed = true
       historyRequest.current++
       stopStreamFrame()
@@ -443,12 +519,11 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       if (!(target instanceof Element)) return
       const picker = target.closest<HTMLElement>('[data-context-menu]')
       if (
-        target.closest('.ai-bubble, .ai-footer-entry') ||
+        target.closest('.ai-bubble, .ai-footer-entry, [data-ai-mascot-slot]') ||
         (picker && Number(picker.style.zIndex) === AI_PICKER_LAYER)
       )
         return
-      setOpen(false)
-      setUsageOpen(false)
+      closeBubble()
     }
     document.addEventListener('pointerdown', dismiss, true)
     return () => document.removeEventListener('pointerdown', dismiss, true)
@@ -501,13 +576,25 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
     if (scroll.current && following.current) scroll.current.scrollTop = scroll.current.scrollHeight
   }, [stream, history.messages, open, taskLabel, error, notice, candidate, decision, applying])
   useEffect(() => {
-    if (!active) return
+    if (!open || modalPending || closing) return
+    const stop = observeWindowForeground((active) => {
+      visibleRef.current = active
+      setForeground(active)
+      if (active) flushStream()
+    })
+    return () => {
+      visibleRef.current = false
+      stop()
+    }
+  }, [open, modalPending, closing])
+  useEffect(() => {
+    if (!waiting || !open || !foreground || modalPending || closing) return
     const update = () =>
       setActiveSeconds(Math.max(0, Math.floor((Date.now() - activeSince.current) / 1000)))
     update()
     const timer = window.setInterval(update, 1000)
     return () => window.clearInterval(timer)
-  }, [active])
+  }, [waiting, open, foreground, modalPending, closing])
   const choose = (patch: Partial<AiRoute>) => {
     const next = { ...route, ...patch }
     remembered.set(root, next)
@@ -531,17 +618,20 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
   const send = () => {
     const prompt = input.trim()
     if (!prompt && !attachments.length) return
+    const effectivePrompt = replyTarget ? `${replyTarget}\n${prompt}` : prompt
     if (active) {
+      if (queueRef.current.length >= 8) return
       queueRef.current = [
         ...queueRef.current,
-        prompt || attachments.map((item) => item.label).join('\n'),
-      ].slice(0, 8)
+        effectivePrompt || attachments.map((item) => item.label).join('\n'),
+      ]
       setQueued([...queueRef.current])
+      setReplyTarget('')
       setInput('')
       return
     }
     if (applyingRef.current || compacting) return
-    if (actionDraft && prompt && !attachments.length) {
+    if (actionDraft && prompt && !replyTarget && !attachments.length) {
       const task = actionDraft.task(prompt)
       if (!task) {
         setError(t('脚本草稿已变更'))
@@ -556,7 +646,6 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
     const items = attachments.flatMap((item) =>
       item.scope.kind === 'selection' ? (item.scope.items ?? []) : [item.scope],
     )
-    const effectivePrompt = replyTarget ? `${replyTarget}\n${prompt}` : prompt
     const label = [effectivePrompt, ...attachments.map((item) => item.label)]
       .filter(Boolean)
       .join('\n')
@@ -573,7 +662,10 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       true,
     ).then((success) => {
       if (success) consumeAiAttachments(root, attachments)
-      else if (alive.current) setInput((value) => value || prompt)
+      else if (alive.current) {
+        setInput((value) => value || prompt)
+        setReplyTarget((value) => value || replyTarget)
+      }
     })
   }
   const clear = async () => {
@@ -588,6 +680,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       historyRequest.current++
       await aiApi.clear(root)
       setHistory(EMPTY)
+      setReplyTarget('')
       setStream('')
       setError('')
       setNotice('')
@@ -599,32 +692,34 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       setError(errorMessage(error))
     }
   }
-  void palette
-  const dark = document.documentElement.dataset.scheme === 'dark'
-  const bg = getComputedStyle(document.documentElement).getPropertyValue('--c-panel').trim()
-  const gradient = accessibleAiGradient(settings, bg, dark, true)
-  const color = accessibleAiGradient(settings, bg, dark).match(/#[\da-f]{6}/i)?.[0] ?? '#a32869'
-  const style = {
-    '--ai-mask': aiMask(settings.icon),
-    '--ai-gradient': gradient.startsWith('#')
-      ? `linear-gradient(${gradient},${gradient})`
-      : gradient,
-    '--ai-color': color,
-  } as CSSProperties
+  const style = useMemo(() => {
+    const element = document.documentElement
+    const dark = element.dataset.scheme === 'dark'
+    const bg = getComputedStyle(element).getPropertyValue('--c-panel').trim()
+    const gradient = accessibleAiGradient(settings, bg, dark, true)
+    const textGradient = accessibleAiGradient(settings, bg, dark)
+    return {
+      '--ai-mask': aiMask(settings.icon),
+      '--ai-gradient': gradient.startsWith('#')
+        ? `linear-gradient(${gradient},${gradient})`
+        : gradient,
+      '--ai-color': textGradient.match(/#[\da-f]{6}/i)?.[0] ?? '#a32869',
+      '--ai-title-gradient': textGradient.startsWith('#')
+        ? `linear-gradient(${textGradient},${textGradient})`
+        : textGradient,
+    }
+  }, [settings, palette])
   useEffect(() => {
     const element = document.documentElement
-    element.style.setProperty(
-      '--ai-gradient',
-      gradient.startsWith('#') ? `linear-gradient(${gradient},${gradient})` : gradient,
-    )
-    element.style.setProperty('--ai-color', color)
-    element.style.setProperty('--ai-mask', aiMask(settings.icon))
+    element.style.setProperty('--ai-gradient', style['--ai-gradient'])
+    element.style.setProperty('--ai-color', style['--ai-color'])
+    element.style.setProperty('--ai-mask', style['--ai-mask'])
     return () => {
       element.style.removeProperty('--ai-gradient')
       element.style.removeProperty('--ai-color')
       element.style.removeProperty('--ai-mask')
     }
-  }, [gradient, color, settings.icon])
+  }, [style])
   const available = modelOptions({ ...settings, ...route }, catalog)
   if (
     route.model &&
@@ -710,20 +805,27 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
   ) : undefined
   const pickerClass = `${settingsPicker} ai-picker cursor-pointer`
   const status = useGit((state) => state.statuses[root])
+  useEffect(() => {
+    playAiActivation()
+  }, [])
   return (
     <>
       {createPortal(
         <button
-          className={`ai-footer-entry ai-accent ${active || background || compacting || applying ? 'ai-running' : ''}`}
+          className={`ai-footer-entry ai-accent ${open ? 'ai-entry-open' : ''} ${active || background || compacting || applying ? 'ai-running' : ''}`}
           aria-busy={!!(active || background || compacting || applying)}
           style={{ ...style, visibility: modalPending ? 'hidden' : undefined }}
           aria-label="AI Agent"
           data-tip="AI Agent"
           onClick={() => {
-            setOpen(true)
-            load()
+            flight.current?.()
+            if (open && !closing) closeBubble()
+            else showBubble()
           }}
         >
+          {(active || background || compacting || applying) && (
+            <span className="ai-entry-beam" aria-hidden="true" />
+          )}
           <span
             className={`ai-glyph ${active || background || compacting || applying ? 'ai-busy' : ''}`}
           />
@@ -733,13 +835,30 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       {open &&
         createPortal(
           <section
-            className={`ai-bubble ${expanded ? 'ai-expanded' : ''}`}
+            className={`ai-bubble ${expanded ? 'ai-expanded' : ''} ${closing ? 'ai-closing' : ''} ${active || background || compacting || applying ? 'ai-running' : ''}`}
             style={{ ...style, visibility: modalPending ? 'hidden' : undefined }}
             aria-label={`AI Agent · ${name}`}
           >
             <header>
-              <span className="ai-glyph" />
-              <strong data-tip={name}>AI Agent · {name}</strong>
+              {settings.aoraEnabled ? (
+                <AiMascot
+                  state={
+                    error
+                      ? 'error'
+                      : active || background
+                        ? 'thinking'
+                        : notice
+                          ? 'success'
+                          : 'idle'
+                  }
+                  locale={locale}
+                  compact
+                  interactive={false}
+                />
+              ) : (
+                <span className="ai-glyph" />
+              )}
+              <strong data-tip={`AI Agent · ${name}`}>AI Agent · {name}</strong>
               <button
                 className="ai-small"
                 aria-label={t('搜索会话')}
@@ -770,8 +889,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
                 aria-label={t('关闭')}
                 data-tip={t('关闭')}
                 onClick={() => {
-                  setOpen(false)
-                  setUsageOpen(false)
+                  closeBubble()
                 }}
               >
                 <Icon name="close" size={15} />
@@ -806,30 +924,37 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
                 status={status}
                 query={search}
                 onReply={(text) => {
-                  setReplyTarget(`> ${text}`)
+                  setReplyTarget(
+                    text
+                      .split(/\r?\n/)
+                      .map((line) => `> ${line}`)
+                      .join('\n'),
+                  )
+                  setQuoteExpanded(false)
                   composer.current?.focus({ preventScroll: true })
                 }}
               />
-              {replyTarget && (
-                <div className="ai-reply-target" data-tip={replyTarget}>
-                  {replyTarget}
-                </div>
-              )}
               {taskLabel && (
                 <div className="ai-message ai-user">
                   <AiUserMessageContent text={taskLabel} />
                 </div>
               )}
               {stream && (
-                <div className="ai-message ai-assistant">
-                  <AiMessageContent text={stream} locale={locale} />
+                <div
+                  className={`ai-message ai-assistant ai-live-message ${active ? 'ai-streaming' : ''}`}
+                >
+                  <AiStreamingContent
+                    text={stream}
+                    locale={locale}
+                    active={Boolean(active && foreground && !modalPending && !closing)}
+                  />
                 </div>
               )}
               {queued.length > 0 && (
                 <div className="ai-queue" role="status">
                   {queued.map((item, index) => (
                     <div key={`${item}-${index}`}>
-                      <span>{item}</span>
+                      <span data-tip={item}>{item}</span>
                       <button
                         className="ai-small"
                         aria-label={t('取消排队')}
@@ -845,7 +970,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
                   ))}
                 </div>
               )}
-              {active && !stream && (
+              {waiting && (
                 <p role="status" className="ai-waiting">
                   <Icon name="refresh" size={13} />
                   <span>{t('等待 AI 回复')}</span>
@@ -1010,6 +1135,39 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
                 </div>
               )}
 
+              {replyTarget && (
+                <div className="ai-reply-target">
+                  <div
+                    className="ai-reply-text"
+                    data-expanded={quoteExpanded}
+                    data-tip={replyTarget}
+                  >
+                    {replyTarget}
+                  </div>
+                  <button
+                    type="button"
+                    className="ai-small"
+                    aria-expanded={quoteExpanded}
+                    aria-label={t(quoteExpanded ? '收起引用' : '展开引用')}
+                    data-tip={t(quoteExpanded ? '收起引用' : '展开引用')}
+                    onClick={() => setQuoteExpanded(!quoteExpanded)}
+                  >
+                    <Icon name={quoteExpanded ? 'arrow-up' : 'arrow-down'} size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    className="ai-small"
+                    aria-label={t('移除引用')}
+                    data-tip={t('移除引用')}
+                    onClick={() => {
+                      setReplyTarget('')
+                      composer.current?.focus({ preventScroll: true })
+                    }}
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
+                </div>
+              )}
               <textarea
                 ref={composer}
                 aria-label={t('发送消息')}
@@ -1200,21 +1358,29 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
 }
 
 // Completed messages do not reparse Markdown or scan the project on each streaming frame.
-function AiMessageContent({ text, locale }: { text: string; locale: string }) {
+const AiMessageContent = memo(function AiMessageContent({
+  text,
+  locale,
+}: {
+  text: string
+  locale: string
+}) {
   if (text.startsWith('diff --git') || text.startsWith('{')) return <pre>{text}</pre>
   const lines = text.split(/\r?\n/)
   const summaryIndex = lines.findIndex((line) => /^\s*(summary|总结|结论)\s*[:：]/i.test(line))
   const scoreIndex = lines.findIndex((line) => /^\s*(score|评分)\s*[:：]\s*\d{1,3}\s*$/i.test(line))
-  const riskIndices = lines
-    .map((line, index) =>
-      /^\s*risk\s*[:：]|^\s*risklevel\s*[:：]|^\s*risklabel\s*[:：]|风险等级|高风险|严重风险/i.test(
-        line,
+  const riskIndices = new Set(
+    lines
+      .map((line, index) =>
+        /^\s*risk\s*[:：]|^\s*risklevel\s*[:：]|^\s*risklabel\s*[:：]|风险等级|高风险|严重风险/i.test(
+          line,
+        )
+          ? index
+          : -1,
       )
-        ? index
-        : -1,
-    )
-    .filter((index) => index >= 0)
-  const riskIndex = riskIndices[0] ?? -1
+      .filter((index) => index >= 0),
+  )
+  const riskIndex = riskIndices.values().next().value ?? -1
   const summary =
     summaryIndex >= 0 ? lines[summaryIndex].replace(/^\s*(summary|总结|结论)\s*[:：]\s*/i, '') : ''
   const score = scoreIndex >= 0 ? Number(lines[scoreIndex].match(/\d{1,3}/)?.[0] ?? 0) : null
@@ -1240,9 +1406,7 @@ function AiMessageContent({ text, locale }: { text: string; locale: string }) {
     '风险请勿提交',
   ] as const
   const rest = lines
-    .filter(
-      (_, index) => index !== summaryIndex && !riskIndices.includes(index) && index !== scoreIndex,
-    )
+    .filter((_, index) => index !== summaryIndex && !riskIndices.has(index) && index !== scoreIndex)
     .join('\n')
     .trim()
   const markdown = renderReleaseNotes(rest || text).replace(
@@ -1270,6 +1434,51 @@ function AiMessageContent({ text, locale }: { text: string; locale: string }) {
       )}
       {summary && <div className="ai-summary-banner">{summary}</div>}
       <div className="ai-markdown" dangerouslySetInnerHTML={{ __html: markdown }} />
+    </>
+  )
+})
+
+function AiStreamingContent({
+  text,
+  locale,
+  active,
+}: {
+  text: string
+  locale: string
+  active: boolean
+}) {
+  const reduced = useMotionReduced()
+  const [display, setDisplay] = useState({ text, visible: text.length, decode: '' })
+  const previous = useRef(text)
+  useLayoutEffect(() => {
+    const old = previous.current
+    previous.current = text
+    if (!active || reduced || !text.startsWith(old) || old === text) return
+    if (text.length - old.length > 64) return
+    const tail = Array.from(text.slice(old.length))
+    if (tail.length > 32 || /[\`<>\[\]#*]/.test(tail.join(''))) return
+    let visible = old.length
+    setDisplay({ text, visible, decode: '' })
+    const step = Math.max(1, Math.ceil(tail.length / 7))
+    let index = 0
+    const timer = window.setInterval(() => {
+      visible += tail.slice(index, index + step).join('').length
+      index += step
+      setDisplay({ text, visible, decode: index < tail.length ? '✦·+01'[index % 5] : '' })
+      if (index >= tail.length) window.clearInterval(timer)
+    }, 44)
+    return () => window.clearInterval(timer)
+  }, [active, reduced, text])
+  const visual = active && !reduced && display.text === text ? text.slice(0, display.visible) : text
+  return (
+    <>
+      <AiMessageContent text={visual} locale={locale} />
+      {active && !reduced && (
+        <span className="ai-stream-tail" aria-hidden="true">
+          {visual !== text && display.decode}
+          <span className="ai-stream-caret" />
+        </span>
+      )}
     </>
   )
 }
@@ -1339,7 +1548,9 @@ const AiMessages = memo(function AiMessages({
                   className="ai-small"
                   data-tip={t('引用回复')}
                   aria-label={t('引用回复')}
-                  onClick={() => onReply?.(message.text.slice(0, 400))}
+                  onClick={() =>
+                    onReply?.(Array.from(message.text.slice(0, 800)).slice(0, 400).join(''))
+                  }
                 >
                   <Icon name="message-circle" size={12} />
                 </button>

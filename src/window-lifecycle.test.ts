@@ -43,7 +43,11 @@ beforeEach(() => {
   updateCheck.mockReset().mockResolvedValue(null)
   location.hash = ''
   document.body.innerHTML = '<div id="app"></div>'
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn() }))
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
   vi.stubGlobal('CSS', { escape: (text: string) => text })
   vi.doMock('@tauri-apps/api/event', () => ({
     listen: async (

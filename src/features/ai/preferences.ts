@@ -32,6 +32,7 @@ export const AI_CONTEXT_DAYS = productPreferences.aiContextDays
 export type AiPreferences = AiRoute & {
   contextDays: number
   enabled: boolean
+  aoraEnabled: boolean
   autoCommit: boolean
   statusBar: boolean
   color: AiColor
@@ -43,6 +44,7 @@ export type AiPreferences = AiRoute & {
 
 export const DEFAULT_AI: AiPreferences = {
   enabled: false,
+  aoraEnabled: true,
   contextDays: productPreferences.defaultAiContextDays,
   autoCommit: true,
   statusBar: false,
@@ -109,6 +111,7 @@ export function normalizeAi(value: unknown): AiPreferences {
   return {
     ...raw,
     enabled: raw.enabled === true,
+    aoraEnabled: raw.aoraEnabled !== false,
     contextDays: AI_CONTEXT_DAYS.find((days) => days === raw.contextDays) ?? DEFAULT_AI.contextDays,
     autoCommit: raw.autoCommit !== false,
     statusBar: raw.statusBar === true,
