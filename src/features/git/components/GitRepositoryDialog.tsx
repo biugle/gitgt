@@ -1126,6 +1126,7 @@ export function GitRepositoryDialog({
                               revision: `refs/${branch.kind === 'local' ? 'heads' : 'remotes'}/${branch.name}`,
                             },
                             aiLabel(locale, 'AI 分支对比'),
+                            'compare',
                           ),
                       }
                     : undefined,

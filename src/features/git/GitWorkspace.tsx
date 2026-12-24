@@ -1127,6 +1127,7 @@ export function GitWorkspace({
                   revision: `refs/${target.kind === 'local' ? 'heads' : 'remotes'}/${target.name}`,
                 },
                 aiLabel(locale, 'AI 分支对比'),
+                'compare',
               ),
           }
         : undefined,

@@ -19,6 +19,7 @@ export type AiTask = {
   autoApply?: (reply: AiReply) => boolean
   conversation?: boolean
   carryHistory?: boolean
+  review?: 'risk' | 'compare'
 }
 const pendingBehaviors = new Map<string, Promise<void>>()
 /** Only observed UI/write outcomes are recorded. Git operations never wait for AI persistence. */
@@ -161,37 +162,37 @@ export function bindAutomatic(root: string, cancel: () => void) {
     if (automatic.get(root) === cancel) automatic.delete(root)
   }
 }
-export function reviewAi(root: string, scope: AiScope, label: string) {
-  const target = scope.revision
+function reviewTarget(scope: AiScope): string {
+  if (scope.kind === 'branch') return scope.revision || '当前分支'
+  if (scope.kind === 'selection' && scope.items?.length)
+    return scope.items.map(reviewTarget).join('、')
+  if (scope.paths?.length)
+    return (
+      (scope.revision ? `提交 ${scope.revision.slice(0, 12)} 的` : '') +
+      `文件 ${scope.paths.join(', ')}`
+    )
+  return scope.revision
     ? `提交 ${scope.revision.slice(0, 12)}`
-    : scope.paths?.length
-      ? `文件 ${scope.paths.join(', ')}`
-      : scope.kind === 'staged'
-        ? '暂存区全部文件'
-        : scope.kind === 'changes'
-          ? '工作区全部变更'
-          : scope.kind === 'branch'
-            ? '当前分支与目标分支的差异'
-            : '当前选中范围'
-  openAi(root, {
-    label,
-    scope,
-    prompt: `总结${target}。审查正确性、缺失的导入导出、依赖、类型错误、配置、兼容性、安全性和业务逻辑。说明哪些是已验证事实，哪些是推测。引用文件路径和行号，提出精确修复建议。只读分析，不执行修改。`,
-  })
+    : scope.kind === 'staged'
+      ? '暂存区全部文件'
+      : scope.kind === 'changes'
+        ? '工作区全部变更'
+        : '当前选中范围'
+}
+
+export function reviewAi(root: string, scope: AiScope, label: string, review?: AiTask['review']) {
+  const target = reviewTarget(scope)
+  const prompt =
+    review === 'risk'
+      ? `检查${target}的提交风险。审查正确性、缺失的导入导出、依赖、类型错误、配置、兼容性、安全性和业务逻辑。说明哪些是已验证事实，哪些是推测。引用文件路径和行号，提出精确修复建议。`
+      : review === 'compare'
+        ? `对比当前分支与 ${target}，说明各自独有的提交、主要差异及合并时需要注意的事项。`
+        : `总结${target}，说明改动目的、主要变化和影响范围。用具体文件或提交说明依据。`
+  openAi(root, { label, scope, review, prompt: `${prompt}只读分析，不执行修改。` })
 }
 
 export function resultSummaryAi(root: string, scope: AiScope, label: string) {
-  const target = scope.revision
-    ? `提交 ${scope.revision.slice(0, 12)}`
-    : scope.paths?.length
-      ? `文件 ${scope.paths.join(', ')}`
-      : scope.kind === 'staged'
-        ? '暂存区全部文件'
-        : scope.kind === 'changes'
-          ? '工作区全部变更'
-          : scope.kind === 'branch'
-            ? '当前分支与目标分支的差异'
-            : '当前选中范围'
+  const target = reviewTarget(scope)
   openAi(root, {
     label,
     scope,

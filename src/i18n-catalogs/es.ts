@@ -130,6 +130,8 @@ export const catalog = {
   生成提交说明: 'Generar mensaje de commit',
   'Tab 接受': 'Tab para aceptar',
   采用建议: 'Aplicar sugerencia',
+  重新生成: 'Volver a generar',
+  继续发送: 'Reanudar la cola',
   重新检查: 'Volver a comprobar',
   'AI 用量统计': 'Estadísticas de uso de IA',
   '更多 Agent': 'Más agentes',

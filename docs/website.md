@@ -53,10 +53,10 @@ window capture as WebP without changing its contents. `src` is light, `darkSrc` 
 wall displays separate theme rows. Native settings and workspace used for capture are restored afterward.
 The image budget is 1 MiB across all configured screenshots. Original captures and acceptance artifacts
 remain outside the desktop/source distribution; only reviewed Demo WebP images belong in `site/public`.
-The refreshed 2026-12-12 set contains history, commit and conflict views in both themes. All six images
-are 1918 × 1200 WebP files and total 484,630 bytes. The simulated repository uses invented branches,
-commits and `example.invalid` author addresses; it contains no real project or identity data. README and
-website gallery references point to this same reviewed set.
+The v0.1.20 set shows history, commit suggestions, AI pre-commit review with a follow-up question,
+and conflict resolution in both themes. The eight 1918 × 1200 WebP files total 754,792 bytes.
+The packaged macOS app used isolated demo repositories, invented authors with `example.invalid`
+addresses, and a local mock Agent. Both READMEs use images from the same gallery.
 Screenshot-wall resize notifications coalesce into one cancellable layout frame outside observer
 delivery, avoiding recursive resize warnings. This is event-driven work, not a continuous frame loop.
 The enlarged preview provides previous/next buttons and an image counter. Navigation cycles through

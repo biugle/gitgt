@@ -2,7 +2,7 @@ import type { Key } from '../i18n'
 export const catalog: Record<Key, string> = {
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
-    'Activez l’IA pour détecter les agents locaux et profiter d’un dialogue par arbre de travail, des messages de commit, la revue du code, la résolution de conflits et des brouillons Actions. MeiMei suit les opérations Git et les mises à jour et se désactive séparément.',
+    'Activez l’IA pour détecter les agents locaux. Discutez par arbre de travail, acceptez les messages de commit avec Tab, résumez les changements, vérifiez les risques, résolvez les conflits et modifiez les brouillons Actions. MeiMei suit les opérations Git et les mises à jour et se désactive séparément.',
   轻量设计: 'Léger dès la conception',
   轻量设计说明:
     'Une petite interface native utilise les WebView et Git du système. Les vues se chargent à la demande, les redimensionnements sont regroupés par image, les listes sont virtualisées et les lectures sont limitées et annulables. Les projets inactifs libèrent leurs données lourdes, tandis que les écritures Git se terminent en sécurité.',

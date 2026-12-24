@@ -1,13 +1,23 @@
 import { escapeHtml as h } from './html'
 
 // A bounded presentation subset: external notes never supply executable HTML or images.
-function inline(value: string): string {
+function inline(value: string, previewColors: boolean): string {
+  const plain = (text: string) => {
+    const escaped = h(text)
+    return previewColors
+      ? escaped.replace(
+          /#([\da-f]{6})\b/gi,
+          (_match, value: string) =>
+            `<span class="ai-color-preview" style="--ai-preview-color:#${value}" aria-label="#${value}"></span><code>#${value}</code>`,
+        )
+      : escaped
+  }
   const tokens =
     /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g
   let html = ''
   let offset = 0
   for (const match of value.matchAll(tokens)) {
-    html += h(value.slice(offset, match.index))
+    html += plain(value.slice(offset, match.index))
     html += match[1]
       ? `<code>${h(match[1])}</code>`
       : match[2]
@@ -17,10 +27,10 @@ function inline(value: string): string {
           : `<a href="${h(match[5])}" target="_blank" rel="noopener noreferrer">${h(match[4])}</a>`
     offset = match.index + match[0].length
   }
-  return html + h(value.slice(offset))
+  return html + plain(value.slice(offset))
 }
 
-export function renderReleaseNotes(value: string): string {
+export function renderReleaseNotes(value: string, previewColors = false): string {
   const lines = value
     .slice(0, 16000)
     .replace(/\r\n?/g, '\n')
@@ -32,9 +42,9 @@ export function renderReleaseNotes(value: string): string {
   let kind = 'ul'
   let code: string[] | undefined
   const flush = () => {
-    if (paragraph.length) html += `<p>${inline(paragraph.join(' '))}</p>`
+    if (paragraph.length) html += `<p>${inline(paragraph.join(' '), previewColors)}</p>`
     if (items.length)
-      html += `<${kind}>${items.map((item) => `<li>${inline(item)}</li>`).join('')}</${kind}>`
+      html += `<${kind}>${items.map((item) => `<li>${inline(item, previewColors)}</li>`).join('')}</${kind}>`
     paragraph = []
     items = []
   }
@@ -56,7 +66,7 @@ export function renderReleaseNotes(value: string): string {
     const item = /^\s*(?:([-*+•])[ \t\u00a0]+|(\d+)[.)][ \t\u00a0]+)(.+)$/.exec(line)
     if (heading) {
       flush()
-      html += `<h3>${inline(heading[1])}</h3>`
+      html += `<h3>${inline(heading[1], previewColors)}</h3>`
     } else if (item) {
       const nextKind = item[2] ? 'ol' : 'ul'
       if (paragraph.length || (items.length && kind !== nextKind)) flush()

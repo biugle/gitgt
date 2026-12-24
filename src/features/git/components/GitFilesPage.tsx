@@ -1082,7 +1082,9 @@ export function GitFilesPage({ root }: { root: string }) {
                       data-tip={aiT('提交前风险检查')}
                       disabled={!status?.staged.length || stagedAiRunning}
                       aria-busy={stagedAiRunning}
-                      onClick={() => reviewAi(root, { kind: 'staged' }, aiT('提交前风险检查'))}
+                      onClick={() =>
+                        reviewAi(root, { kind: 'staged' }, aiT('提交前风险检查'), 'risk')
+                      }
                     >
                       <span
                         className={`ai-glyph ${stagedAiRunning ? 'ai-busy' : ''}`}

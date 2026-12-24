@@ -5,7 +5,7 @@ import { useSettings } from '../git/store/settings'
 import AiHost from './AiHost'
 import { aiApi } from './api'
 import { normalizeAi } from './preferences'
-import { openAi } from './entry'
+import { openAi, attachAi, aiAttachments, reviewAi } from './entry'
 
 it('preserves the latest dialog intent across repeated dismissals and ignores callbacks from the old view', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -115,6 +115,8 @@ it('coalesces hidden stream chunks, resumes the latest text and leaves no waitin
         .querySelector<HTMLButtonElement>('.ai-message.ai-assistant .ai-row button:nth-child(2)')!
         .click(),
     )
+    const file = { kind: 'changes' as const, paths: ['src/card.ts'] }
+    await act(async () => attachAi(root, file, 'src/card.ts'))
     const input = document.querySelector('textarea')!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
@@ -126,12 +128,31 @@ it('coalesces hidden stream chunks, resumes the latest text and leaves no waitin
     await act(async () =>
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })),
     )
-    expect(document.querySelector('.ai-queue')?.textContent).toBe('> Quote me\nnext')
+    expect(document.querySelector('.ai-queue')?.textContent).toBe('> Quote me\nnext\nsrc/card.ts')
+    expect(aiAttachments(root)).toEqual([])
     expect(document.querySelector('.ai-reply-target')).toBeNull()
     await act(async () => finish())
     expect(content()).toBe('final')
     await act(async () => vi.advanceTimersByTimeAsync(1))
     expect(vi.mocked(aiApi.run).mock.calls[1][0].prompt).toContain('> Quote me\nnext')
+    expect(vi.mocked(aiApi.run).mock.calls[1][0].scope.items).toEqual([file])
+    await act(async () => finish())
+    await act(async () => reviewAi(root, { kind: 'staged' }, 'Vérifier avant validation', 'risk'))
+    expect(vi.mocked(aiApi.run).mock.calls[2][0].prompt).toContain('RiskLevel: 1-5')
+    await act(async () => finish())
+    await act(async () => reviewAi(root, { kind: 'changes' }, 'Résumé'))
+    const summary = vi.mocked(aiApi.run).mock.calls[3][0].prompt
+    expect(summary).toContain('Score: <integer 0-100>')
+    expect(summary).not.toContain('审查正确性')
+    expect(summary).not.toContain('RiskLevel:')
+    await act(async () => finish())
+    await act(async () =>
+      reviewAi(root, { kind: 'branch', revision: 'refs/heads/main' }, 'Compare', 'compare'),
+    )
+    const compare = vi.mocked(aiApi.run).mock.calls[4][0].prompt
+    expect(compare).toContain('refs/heads/main')
+    expect(compare).not.toContain('Score:')
+    expect(compare).not.toContain('RiskLevel:')
     await act(async () => finish())
   } finally {
     await act(async () => renderer.unmount())
@@ -147,7 +168,14 @@ it('keeps multiline quotes in the composer, supports expansion and removal and p
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const text = '第一行\n第二行\n' + '星'.repeat(391) + '🌟' + '尾'.repeat(100)
   vi.spyOn(aiApi, 'history').mockResolvedValue({
-    messages: [{ role: 'assistant', text, at: 1 }],
+    messages: [
+      { role: 'assistant', text, at: 1 },
+      {
+        role: 'assistant',
+        at: 2,
+        text: 'Summary: Check the migration\nRiskLevel: 2\nRisk: CRITICAL\n高风险：缺少回滚步骤\n```text\nRiskLevel: 1\nScore: 80\n```',
+      },
+    ],
     usage: [],
   })
   vi.spyOn(aiApi, 'detect').mockResolvedValue([])
@@ -160,6 +188,10 @@ it('keeps multiline quotes in the composer, supports expansion and removal and p
   try {
     await act(async () => renderer.render(<AiHost root="/quote" name="demo" />))
     await act(async () => openAi('/quote'))
+    expect(document.querySelector('.ai-risk-grade--5')).not.toBeNull()
+    expect(document.querySelector('.ai-score-badge')).toBeNull()
+    expect(document.querySelector('.ai-markdown pre')?.textContent).toContain('RiskLevel: 1')
+    expect(document.querySelector('.ai-bubble')?.textContent).toContain('高风险：缺少回滚步骤')
     const click = async (selector: string) =>
       act(async () => document.querySelector<HTMLButtonElement>(selector)!.click())
     await click('.ai-message.ai-assistant .ai-row button:nth-child(2)')

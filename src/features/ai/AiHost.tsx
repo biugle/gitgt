@@ -66,6 +66,7 @@ import { renderReleaseNotes } from '../../shared/release-markdown'
 import './ai.css'
 
 const AI_PICKER_LAYER = 240
+type QueuedTask = AiTask & { refreshDraft?: () => AiTask | null }
 const EMPTY: AiHistory = { messages: [], usage: [] }
 const remembered = new Map<string, AiRoute>()
 const formatAiDuration = (seconds: number) => {
@@ -89,7 +90,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
   const [input, setInput] = useState('')
   const [replyTarget, setReplyTarget] = useState('')
   const [quoteExpanded, setQuoteExpanded] = useState(false)
-  const [queued, setQueued] = useState<string[]>([])
+  const [queued, setQueued] = useState<QueuedTask[]>([])
   const [search, setSearch] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -124,7 +125,8 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
   const [palette, setPalette] = useState(0)
   const taskId = useRef('')
   const activeSince = useRef(0)
-  const queueRef = useRef<string[]>([])
+  const queueRef = useRef<QueuedTask[]>([])
+  const queueTimer = useRef<number | undefined>(undefined)
   const pendingStream = useRef('')
   const streamFrame = useRef(0)
   const stopStreamFrame = () => {
@@ -269,13 +271,14 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       !task.onResult &&
       ['staged', 'changes', 'commit', 'branch', 'selection'].includes(task.scope.kind)
     if (reviewing) setLastReview(null)
+    let completed = false
     try {
       await flushAiBehaviors(root)
       if (!alive.current || taskId.current !== id) return
       const carryHistory = task.carryHistory ?? (manual || task.scope.kind === 'action')
       const promptType = task.scope.kind === 'conflict' ? 'conflict' : manual ? 'chat' : 'review'
-      const riskReview = reviewing && /风险检查|risk/i.test(task.label)
-      const scoredSummary = reviewing && /总结|结果与建议|summary/i.test(task.label)
+      const riskReview = reviewing && task.review === 'risk'
+      const scoredSummary = reviewing && !riskReview && task.review !== 'compare'
       const structuredOutput = reviewing
         ? [
             'Start with exactly one line in the form Summary: <one-sentence conclusion>.',
@@ -347,14 +350,17 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
             : reply.text
         setLastReview({ ...task, resultText })
       }
+      let pendingApproval = false
+      const applyImmediately = task.autoApply?.(reply) === true
       if (task.onResult) {
-        if (task.autoApply?.(reply)) await applyTaskResult(task, reply, context)
+        if (applyImmediately) await applyTaskResult(task, reply, context)
         else setCandidate({ task, reply, context })
       } else if (manual && task.scope.kind === 'chat') {
         const patch =
           reply.text.match(/\x60{3}diff\s*\n([\s\S]*?)\n\x60{3}/)?.[1] ??
           (reply.text.startsWith('diff --git') ? reply.text : null)
-        if (patch)
+        if (patch) {
+          pendingApproval = true
           setCandidate({
             task: {
               ...task,
@@ -375,6 +381,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
             reply,
             context,
           })
+        }
       }
       stopStreamFrame()
       if (reply.historySaved === false) {
@@ -392,6 +399,8 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
             { detail: root },
           ),
         )
+      completed =
+        reply.historySaved !== false && (!task.onResult || applyImmediately) && !pendingApproval
       return true
     } catch (error) {
       if (alive.current && taskId.current === id) {
@@ -408,16 +417,23 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
         setActive('')
         setActiveSeconds(0)
         setTaskLabel('')
-        const next = queueRef.current.shift()
-        setQueued([...queueRef.current])
-        if (next) {
-          window.setTimeout(() => {
-            if (!alive.current) return
-            void run({ label: next.slice(0, 80), scope: { kind: 'chat' }, prompt: next }, true)
-          }, 0)
-        }
+        if (completed && queueRef.current.length)
+          queueTimer.current = window.setTimeout(sendNext, 0)
       }
     }
+  }
+  const sendNext = () => {
+    if (!alive.current || taskId.current || applyingRef.current || compactingRef.current) return
+    const next = queueRef.current[0]
+    if (!next) return
+    const task = next.refreshDraft ? next.refreshDraft() : next
+    if (!task) {
+      setError(t('脚本草稿已变更'))
+      return
+    }
+    queueRef.current.shift()
+    setQueued([...queueRef.current])
+    void run(task, true)
   }
   const showBubble = () => {
     window.clearTimeout(closeTimer.current)
@@ -487,6 +503,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       window.removeEventListener('gitgt:mascot-toggle', toggle)
       alive.current = false
       window.clearTimeout(closeTimer.current)
+      window.clearTimeout(queueTimer.current)
       disposed = true
       historyRequest.current++
       stopStreamFrame()
@@ -621,18 +638,8 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
     const prompt = input.trim()
     if (!prompt && !attachments.length) return
     const effectivePrompt = replyTarget ? `${replyTarget}\n${prompt}` : prompt
-    if (active) {
-      if (queueRef.current.length >= 8) return
-      queueRef.current = [
-        ...queueRef.current,
-        effectivePrompt || attachments.map((item) => item.label).join('\n'),
-      ]
-      setQueued([...queueRef.current])
-      setReplyTarget('')
-      setInput('')
-      return
-    }
     if (applyingRef.current || compacting) return
+    if (active && queueRef.current.length >= 8) return
     if (actionDraft && prompt && !replyTarget && !attachments.length) {
       const task = actionDraft.task(prompt)
       if (!task) {
@@ -640,6 +647,11 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
         return
       }
       setInput('')
+      if (active) {
+        queueRef.current.push({ ...task, refreshDraft: () => actionDraft.task(prompt) })
+        setQueued([...queueRef.current])
+        return
+      }
       void run(task, true).then((success) => {
         if (!success && alive.current) setInput((value) => value || prompt)
       })
@@ -652,17 +664,21 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       .filter(Boolean)
       .join('\n')
       .slice(0, 16000)
+    const task: AiTask = {
+      label,
+      scope: { kind: 'chat', items },
+      prompt: effectivePrompt || 'Analyze the attached context.',
+    }
     setInput('')
     setReplyTarget('')
     composer.current?.focus({ preventScroll: true })
-    void run(
-      {
-        label,
-        scope: { kind: 'chat', items },
-        prompt: effectivePrompt || 'Analyze the attached context.',
-      },
-      true,
-    ).then((success) => {
+    if (active) {
+      queueRef.current.push(task)
+      setQueued([...queueRef.current])
+      consumeAiAttachments(root, attachments)
+      return
+    }
+    void run(task, true).then((success) => {
       if (success) consumeAiAttachments(root, attachments)
       else if (alive.current) {
         setInput((value) => value || prompt)
@@ -676,11 +692,15 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
     const confirmed = await useUi
       .getState()
       .confirm({ title: t('清空对话'), message: t('清空对话') + '?', danger: true })
-    if (!confirmed) return
+    if (!confirmed || taskId.current) return
     try {
       await flushAiBehaviors(root)
       historyRequest.current++
       await aiApi.clear(root)
+      window.clearTimeout(queueTimer.current)
+      queueRef.current = []
+      setQueued([])
+      setFailedTask(null)
       setHistory(EMPTY)
       setReplyTarget('')
       setStream('')
@@ -954,9 +974,14 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
               )}
               {queued.length > 0 && (
                 <div className="ai-queue" role="status">
+                  {!active && !applying && !compacting && !candidate && (
+                    <button className="button secondary" onClick={sendNext}>
+                      {t('继续发送')}
+                    </button>
+                  )}
                   {queued.map((item, index) => (
-                    <div key={`${item}-${index}`}>
-                      <span data-tip={item}>{item}</span>
+                    <div key={`${item.label}-${index}`}>
+                      <span data-tip={item.label}>{item.label}</span>
                       <button
                         className="ai-small"
                         aria-label={t('取消排队')}
@@ -1057,10 +1082,10 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
               )}
               {lastReview && !active && (
                 <button className="button secondary ai-accent" onClick={() => void run(lastReview)}>
-                  {t('重新检查')}
+                  {lastReview.review === 'risk' ? t('重新检查') : t('重新生成')}
                 </button>
               )}
-              {lastReview && !active && ['staged', 'changes'].includes(lastReview.scope.kind) && (
+              {lastReview?.review === 'risk' && !active && (
                 <button
                   className="button secondary ai-accent"
                   onClick={() =>
@@ -1369,37 +1394,29 @@ const AiMessageContent = memo(function AiMessageContent({
 }) {
   if (text.startsWith('diff --git') || text.startsWith('{')) return <pre>{text}</pre>
   const lines = text.split(/\r?\n/)
-  const summaryIndex = lines.findIndex((line) => /^\s*(summary|总结|结论)\s*[:：]/i.test(line))
-  const scoreIndex = lines.findIndex((line) => /^\s*(score|评分)\s*[:：]\s*\d{1,3}\s*$/i.test(line))
-  const riskIndices = new Set(
-    lines
-      .map((line, index) =>
-        /^\s*risk\s*[:：]|^\s*risklevel\s*[:：]|^\s*risklabel\s*[:：]|风险等级|高风险|严重风险/i.test(
-          line,
-        )
-          ? index
-          : -1,
-      )
-      .filter((index) => index >= 0),
+  let fenced = false
+  const metadata = lines.map((line) => {
+    if (/^\s*`{3}/.test(line)) fenced = !fenced
+    return fenced ? '' : line
+  })
+  const summaryIndex = metadata.findIndex((line) => /^\s*(summary|总结|结论)\s*[:：]/i.test(line))
+  const scoreIndex = metadata.findIndex((line) =>
+    /^\s*(score|评分)\s*[:：]\s*\d{1,3}\s*$/i.test(line),
   )
-  const riskIndex = riskIndices.values().next().value ?? -1
+  const riskIndices = new Set<number>()
+  let riskLevel = 0
+  for (const [index, line] of metadata.entries()) {
+    const level = line.match(/^\s*risklevel\s*[:：]\s*([1-5])\s*$/i)
+    const signal = line.match(/^\s*risk\s*[:：]\s*(high|critical)\s*$/i)
+    if (level || signal || /^\s*risklabel\s*[:：]/i.test(line)) riskIndices.add(index)
+    if (level) riskLevel = Math.max(riskLevel, Number(level[1]))
+    if (signal) riskLevel = Math.max(riskLevel, signal[1].toLowerCase() === 'critical' ? 5 : 4)
+    if (/^\s*严重风险[：:]/.test(line)) riskLevel = 5
+    else if (/^\s*高风险[：:]/.test(line)) riskLevel = Math.max(riskLevel, 4)
+  }
   const summary =
     summaryIndex >= 0 ? lines[summaryIndex].replace(/^\s*(summary|总结|结论)\s*[:：]\s*/i, '') : ''
   const score = scoreIndex >= 0 ? Number(lines[scoreIndex].match(/\d{1,3}/)?.[0] ?? 0) : null
-  const riskLine = riskIndex >= 0 ? lines[riskIndex] : ''
-  const riskMatch = riskLine.match(/risklevel\s*[:：]\s*([1-5])/i)
-  const riskSignal = riskLine.match(/risk\s*[:：]\s*(high|critical)/i)
-  const riskLevel = riskMatch
-    ? Number(riskMatch[1])
-    : riskSignal?.[1].toLowerCase() === 'critical'
-      ? 5
-      : riskSignal
-        ? 4
-        : riskLine.includes('严重风险')
-          ? 5
-          : riskLine.includes('高风险')
-            ? 4
-            : null
   const riskLabels = [
     '无风险可提交',
     '可优化可提交',
@@ -1411,14 +1428,10 @@ const AiMessageContent = memo(function AiMessageContent({
     .filter((_, index) => index !== summaryIndex && !riskIndices.has(index) && index !== scoreIndex)
     .join('\n')
     .trim()
-  const markdown = renderReleaseNotes(rest || text).replace(
-    /#([\da-f]{6})\b/gi,
-    (_match, value: string) =>
-      `<span class="ai-color-preview" style="--ai-preview-color:#${value}" aria-label="#${value}"></span><code>#${value}</code>`,
-  )
+  const markdown = renderReleaseNotes(rest, true)
   return (
     <>
-      {(score !== null || riskLevel !== null) && (
+      {(score !== null || riskLevel > 0) && (
         <div className="ai-result-meta">
           {score !== null && (
             <span className="ai-score-badge">
@@ -1426,7 +1439,7 @@ const AiMessageContent = memo(function AiMessageContent({
               {Math.min(100, Math.max(0, score))}/100
             </span>
           )}
-          {riskLevel !== null && (
+          {riskLevel > 0 && (
             <span className={`ai-risk-grade ai-risk-grade--${riskLevel}`}>
               {aiLabel(locale as Parameters<typeof aiLabel>[0], '风险等级')} ·{' '}
               {aiLabel(locale as Parameters<typeof aiLabel>[0], riskLabels[riskLevel - 1])}

@@ -26,11 +26,15 @@ GitGT 是适用于 macOS 和 Windows 的轻量 Git 图形客户端。在清晰�
 
 ![GitGT 浅色提交历史](site/public/screenshots/history-light.webp)
 
+### 提交说明建议
+
+![GitGT 自动生成提交说明，按 Tab 或双击接受](site/public/screenshots/commit-light.webp)
+
 ### 深色
 
-![GitGT 深色提交历史](site/public/screenshots/history-dark.webp)
+![GitGT 深色 AI Agent 提交前风险检查](site/public/screenshots/ai-dark.webp)
 
-截图使用虚构的 Demo 仓库，不包含真实项目或身份信息。
+截图来自虚构的演示仓库，AI 回复由本地模拟 Agent 提供。
 
 ## 开始使用
 
@@ -38,7 +42,7 @@ GitGT 是适用于 macOS 和 Windows 的轻量 Git 图形客户端。在清晰�
 
 打开现有仓库、克隆仓库或新建仓库，然后在欢迎页和分组标签中管理项目。Git 凭据与 SSH 解锁由系统 Git、凭据管理器和代理管理。
 
-AI 功能默认关闭。开启后自动检测本地 Agent，选择已安装的 Agent、模型和推理强度后可点击「测试」检查连接，再从 Git 工作区底部打开项目对话。小美（[Powered by AoraBot](https://github.com/sam70361/aora-bot)）默认开启，可在 AI 功能下方单独关闭。即使关闭 AI，小美也会反馈 Git 操作和软件更新进度。前台空闲时每 40 秒随机问候并做一个动作。AI 可用时，单击小美打开或收起对话。引用回复可在输入框上方展开或移除，生成期间可排队发送。上下文默认保留 3 天，可在设置中调整。会话复用未变化的项目上下文，支持查看 Token 用量、压缩及失效恢复。Actions 脚本支持在对话中连续修改并回填草稿，提交说明接受、脚本回填、冲突及补丁处理的实际结果会成为后续项目对话的上下文。
+AI 功能默认关闭。开启后自动检测本地 Agent，选择已安装的 Agent、模型和推理强度后可点击「测试」检查连接，再从 Git 工作区底部打开项目对话。小美（[Powered by AoraBot](https://github.com/sam70361/aora-bot)）默认开启，可在 AI 功能下方单独关闭。即使关闭 AI，小美也会反馈 Git 操作和软件更新进度。前台空闲时每 40 秒随机问候并做一个动作。AI 可用时，单击小美打开或收起对话。引用回复可在输入框上方展开或移除，生成期间可将引用和附件一起排队发送。自动提交说明可按 Tab 或双击接受。AI 总结解释变更目的和影响，提交前风险检查单独检查暂存内容并给出风险等级。上下文默认保留 3 天，可在设置中调整。会话复用未变化的项目上下文，支持查看 Token 用量、压缩及失效恢复。Actions 脚本支持在对话中连续修改并回填草稿，提交说明接受、脚本回填、冲突及补丁处理的实际结果会成为后续项目对话的上下文。
 
 ## 更多信息
 

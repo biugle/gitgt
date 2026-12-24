@@ -29,6 +29,14 @@
       "height": 1200
     },
     {
+      "id": "ai",
+      "label": "本地 AI Agent",
+      "src": "screenshots/ai-light.webp",
+      "darkSrc": "screenshots/ai-dark.webp",
+      "width": 1918,
+      "height": 1200
+    },
+    {
       "id": "conflict",
       "label": "冲突处理",
       "src": "screenshots/conflict-light.webp",

@@ -26,11 +26,15 @@ GitGT is a lightweight Git desktop client for macOS and Windows. Manage reposito
 
 ![GitGT light commit history](site/public/screenshots/history-light.webp)
 
+### Commit suggestions
+
+![GitGT commit suggestion with Tab or double-click to accept](site/public/screenshots/commit-light.webp)
+
 ### Dark
 
-![GitGT dark commit history](site/public/screenshots/history-dark.webp)
+![GitGT dark AI Agent pre-commit risk review](site/public/screenshots/ai-dark.webp)
 
-Screenshots use a fictional Demo repository with no real project or identity information.
+Screenshots show a fictional repository and responses from a local mock Agent.
 
 ## Get started
 
@@ -38,7 +42,7 @@ Download the macOS Universal DMG, Windows x64 EXE from Releases. **Git must be i
 
 Open an existing repository, clone one or create a repository, then organize projects from Welcome and grouped tabs. Credentials and SSH unlocking remain with system Git, credential managers and agents.
 
-AI is off by default. Enabling AI automatically detects local Agents. Choose an installed Agent, model and reasoning effort in Settings, use Test to check the connection, then open the project conversation from the Git workspace footer. MeiMei ([Powered by AoraBot](https://github.com/sam70361/aora-bot)) is on by default and has a separate switch below AI. The companion shows Git and update progress even when AI is off, and greets you with a random gesture every 40 seconds while idle in the foreground. With AI available, click MeiMei to toggle the conversation. Expand or remove quotes above the composer and queue replies while a task runs. Context retention defaults to three days and is configurable. Conversations reuse unchanged project context and support Token usage, compaction and session recovery. Revise Actions scripts through follow-up messages and fill the editable draft. Actual commit draft acceptance, script filling, conflict resolution and patch application inform subsequent project conversations.
+AI is off by default. Enabling AI automatically detects local Agents. Choose an installed Agent, model and reasoning effort in Settings, use Test to check the connection, then open the project conversation from the Git workspace footer. MeiMei ([Powered by AoraBot](https://github.com/sam70361/aora-bot)) is on by default and has a separate switch below AI. The companion shows Git and update progress even when AI is off, and greets you with a random gesture every 40 seconds while idle in the foreground. With AI available, click MeiMei to toggle the conversation. Expand or remove quotes above the composer and queue replies with their attachments while a task runs. Press Tab or double-click to accept a commit suggestion. Summaries explain the purpose and impact of changes. Pre-commit review grades risks in staged files. Context retention defaults to three days and is configurable. Conversations reuse unchanged project context and support Token usage, compaction and session recovery. Revise Actions scripts through follow-up messages and fill the editable draft. Actual commit draft acceptance, script filling, conflict resolution and patch application inform subsequent project conversations.
 
 ## Learn more
 

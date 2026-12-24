@@ -2107,3 +2107,12 @@ other target platform GUI acceptance were outside this focused check.
 
 Before committing, `pnpm check` passed (116 frontend suites / 694 tests, 50 script tests,
 formatting, i18n, TypeScript and runtime contracts). Rust formatting also passed.
+
+## v0.1.20 macOS demo and UI review
+
+The optimized macOS build ran under an isolated bundle identifier with four fictional repositories and
+a local Codex protocol fixture. Checked light and dark history, filter lock/unlock, staged and unstaged
+diffs, automatic commit suggestions, Tab acceptance, draft retention across projects and a real Git merge
+conflict. Verified local Agent discovery and connection testing, pre-commit review, follow-up chat, quote
+preview, search controls, expanded conversation, history summary, and the Actions prompt and cancellation.
+Captured eight complete windows for the website and READMEs. This run used simulated model output.

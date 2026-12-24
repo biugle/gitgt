@@ -12,6 +12,14 @@ describe('release note presentation', () => {
       '<ul><li>Improved <strong>updates</strong></li></ul>',
     )
   })
+  it('previews colors in text without rewriting links or code', () => {
+    const source = 'Use #abcDEF in [docs](https://example.org/#123456) and `#ddee00`'
+    const html = renderReleaseNotes(source, true)
+    expect(html).toContain('href="https://example.org/#123456"')
+    expect(html).toContain('<code>#ddee00</code>')
+    expect(html.match(/ai-color-preview/g)).toHaveLength(1)
+    expect(renderReleaseNotes(source)).not.toContain('ai-color-preview')
+  })
   it('renders ordered lists, paragraphs and code while keeping external HTML inert', () => {
     const html = renderReleaseNotes(
       '1. First\n2. Second\n\nUse `git status` and *review*.\n\n```sh\n<script>alert(1)</script>\n```\n\n[Docs](https://example.com)\n[Unsafe](javascript:alert(1))\n<img src=x onerror=alert(1)>',
