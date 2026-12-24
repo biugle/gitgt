@@ -5,7 +5,7 @@ export const catalog: Record<Key, string> = {
     'Activez l’IA pour détecter les agents locaux et profiter d’un dialogue par arbre de travail, des messages de commit, la revue du code, la résolution de conflits et des brouillons Actions. MeiMei suit les opérations Git et les mises à jour et se désactive séparément.',
   轻量设计: 'Léger dès la conception',
   轻量设计说明:
-    'Une petite interface native utilise les WebView et Git du système. Les vues se chargent à la demande, les listes sont virtualisées et les lectures sont limitées et annulables. Les projets inactifs libèrent leurs données lourdes, tandis que les écritures Git se terminent en sécurité.',
+    'Une petite interface native utilise les WebView et Git du système. Les vues se chargent à la demande, les redimensionnements sont regroupés par image, les listes sont virtualisées et les lectures sont limitées et annulables. Les projets inactifs libèrent leurs données lourdes, tandis que les écritures Git se terminent en sécurité.',
   冲突处理: 'Résoudre avec le contexte',
   冲突处理说明:
     'Résolvez les conflits par bloc, en choisissant la version actuelle, entrante ou les deux. La réécriture de commits existants ignore les hooks du projet pour cette exécution ; les nouveaux commits les exécutent par défaut, avec un nouvel essai explicite si un hook bloquant est confirmé.',

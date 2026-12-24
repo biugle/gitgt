@@ -3687,12 +3687,18 @@ it('reports measured column widths and reachable keyboard bounds before and afte
     // Only the flexible Description track grew. No layout reads on the observer path.
     bounds.mockClear()
     widths[1] = 720
-    await act(async () => observed.get(header.children[1])!(widths[1]))
+    await act(async () => {
+      observed.get(header.children[1])!(widths[1])
+      await new Promise(requestAnimationFrame)
+    })
     expect(values('now')[1]).toBe(720)
     expect(values('max')[1]).toBe(746)
     // Font and scale changes can affect only Date, including fractional CSS pixels.
     widths[4] = 207.875
-    await act(async () => observed.get(header.children[4])!(widths[4]))
+    await act(async () => {
+      observed.get(header.children[4])!(widths[4])
+      await new Promise(requestAnimationFrame)
+    })
     expect(header.style.gridTemplateColumns).toContain('26ch')
     checkTracks(widths[4])
     expect(bounds).not.toHaveBeenCalled()
@@ -3715,11 +3721,17 @@ it('reports measured column widths and reachable keyboard bounds before and afte
     expect(handles[1].hasAttribute('aria-valuenow')).toBe(false)
     checkTracks()
     widths[1] = 530.5
-    await act(async () => observed.get(header.children[1])!(widths[1]))
+    await act(async () => {
+      observed.get(header.children[1])!(widths[1])
+      await new Promise(requestAnimationFrame)
+    })
     expect(values('now')).toEqual(widths.slice(0, 4))
     checkTracks(widths[4])
     // Auto layout on an ultra-wide window can exceed the *manual* cap.
-    await act(async () => observed.get(header.children[1])!(1900))
+    await act(async () => {
+      observed.get(header.children[1])!(1900)
+      await new Promise(requestAnimationFrame)
+    })
     expect(values('now')[1]).toBe(1900)
     expect(values('max')[1]).toBe(1900)
   } finally {

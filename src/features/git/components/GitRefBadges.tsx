@@ -1,3 +1,4 @@
+import { createLayoutObserver } from '../../../shared/layout-observer'
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { gitLaneColor } from '../lib/gitGraphColors'
 import type { GitGraphRef } from '../lib/ipc'
@@ -186,7 +187,7 @@ export function GitRefBadges({
       )
     }
     measure()
-    const observer = new ResizeObserver(measure)
+    const observer = createLayoutObserver(measure)
     observer.observe(parent)
     return () => observer.disconnect()
   }, [visibleRefs, sources])

@@ -261,6 +261,16 @@ export function installErrorReporting() {
     }
   }
   window.addEventListener('error', (event) => {
+    // The browser retries undelivered observations on the next frame. Actual exceptions
+    // carrying the same text still follow the normal failure path.
+    if (
+      event.error == null &&
+      event.lineno === 0 &&
+      event.colno === 0 &&
+      (event.message === 'ResizeObserver loop completed with undelivered notifications.' ||
+        event.message === 'ResizeObserver loop limit exceeded')
+    )
+      return
     const failure = describe(event.error ?? event.message)
     showFailure({
       ...failure,

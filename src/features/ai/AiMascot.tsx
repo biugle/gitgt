@@ -1,3 +1,4 @@
+import { createLayoutObserver } from '../../shared/layout-observer'
 import {
   Component,
   lazy,
@@ -195,7 +196,7 @@ export function AiMascot({
       if (position.current > room) place(room)
       else alignCaption(left)
     }
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize)
+    const observer = typeof ResizeObserver === 'undefined' ? null : createLayoutObserver(resize)
     const observeBar = () => {
       const current = slot.closest('.statusbar')
       if (bar !== current) {

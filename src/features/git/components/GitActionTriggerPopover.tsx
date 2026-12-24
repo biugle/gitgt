@@ -1,3 +1,4 @@
+import { createLayoutObserver } from '../../../shared/layout-observer'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { positionPopup } from '../../../shared/popup'
@@ -67,7 +68,7 @@ export function GitActionTriggerPopover({
       )
     }
     place()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    const observer = typeof ResizeObserver === 'undefined' ? null : createLayoutObserver(place)
     observer?.observe(node)
     if (anchor) observer?.observe(anchor)
     window.addEventListener('resize', place)

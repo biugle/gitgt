@@ -1,3 +1,4 @@
+import { createLayoutObserver } from '../../../shared/layout-observer'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 
 export function virtualRange(
@@ -93,7 +94,7 @@ export function VirtualList({
         parent?.removeEventListener('scroll', scrolled)
       }
     }
-    const observer = new ResizeObserver(() => update(node))
+    const observer = createLayoutObserver(() => update(node))
     observer.observe(node)
     if (parent) observer.observe(parent)
     return () => {

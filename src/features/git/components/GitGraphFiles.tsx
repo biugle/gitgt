@@ -1,3 +1,4 @@
+import { createLayoutObserver } from '../../../shared/layout-observer'
 import { ContextMenu } from './ContextMenu'
 import { gitFileMenu } from '../lib/gitFileMenu'
 import { useGitFilePresence } from '../lib/useGitFilePresence'
@@ -53,8 +54,10 @@ export function GitGraphFiles({
   useEffect(() => {
     const node = container.current
     if (!node) return
-    const observer = new ResizeObserver(() =>
-      setViewport((current) => ({ ...current, height: node.clientHeight })),
+    const observer = createLayoutObserver(() =>
+      setViewport((current) =>
+        current.height === node.clientHeight ? current : { ...current, height: node.clientHeight },
+      ),
     )
     observer.observe(node)
     return () => observer.disconnect()

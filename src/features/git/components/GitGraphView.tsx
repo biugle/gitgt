@@ -1,3 +1,4 @@
+import { createLayoutObserver } from '../../../shared/layout-observer'
 import { gitActionEnabled } from '../lib/gitActionAvailability'
 import { normalizeRecentSearches } from '../../../shared/saved-searches'
 import { formatTime } from '../../../shared/date-format'
@@ -1746,7 +1747,7 @@ export function GitGraphView({
       if (widths.length) setMeasuredWidths(widths.every((width) => width > 0) ? [...widths] : null)
     }
     publish()
-    const observer = new ResizeObserver((entries) => {
+    const observer = createLayoutObserver((entries) => {
       let changed = false
       for (const entry of entries) {
         if (entry.target === node) {

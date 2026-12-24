@@ -1,3 +1,4 @@
+import { createLayoutObserver } from '../../../shared/layout-observer'
 import { useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react'
 import { api, errorText, type GitCommitHistory as History } from '../lib/ipc'
 import { useSettings } from '../store/settings'
@@ -133,7 +134,7 @@ export function GitCommitHistory({
       el.style.visibility = 'visible'
     }
     place()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    const observer = typeof ResizeObserver === 'undefined' ? null : createLayoutObserver(place)
     observer?.observe(el)
     const dismiss = (event: Event) => {
       if (!(event.target instanceof Node) || !el.contains(event.target)) onClose()

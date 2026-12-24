@@ -1,3 +1,4 @@
+import { createLayoutObserver } from '../../../shared/layout-observer'
 import {
   lazy,
   Suspense,
@@ -272,8 +273,10 @@ export function GitRepositoryDialog({
   useEffect(() => {
     const node = list.current
     if (!node) return
-    const observer = new ResizeObserver(() =>
-      setViewport((current) => ({ ...current, height: node.clientHeight })),
+    const observer = createLayoutObserver(() =>
+      setViewport((current) =>
+        current.height === node.clientHeight ? current : { ...current, height: node.clientHeight },
+      ),
     )
     observer.observe(node)
     return () => observer.disconnect()

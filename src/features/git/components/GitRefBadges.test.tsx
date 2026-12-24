@@ -150,11 +150,11 @@ it('keeps twenty lane colors separate from neutral tags and semantic ahead/behin
 
 it('keeps separate counters intact when actual font widths exceed estimates and recovers on resize', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  let resize: (() => void) | undefined
+  let resize: ((entries: ResizeObserverEntry[]) => void) | undefined
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      constructor(callback: () => void) {
+      constructor(callback: (entries: ResizeObserverEntry[]) => void) {
         resize = callback
       }
       observe() {}
@@ -220,7 +220,10 @@ it('keeps separate counters intact when actual font widths exceed estimates and 
     expect(omittedTags.every((ref) => ref.kind === 'tag')).toBe(true)
     expect(tagMore.textContent).toBe(`+${omittedTags.length}`)
     width = 10000
-    await act(async () => resize!())
+    await act(async () => {
+      resize!([])
+      await new Promise(requestAnimationFrame)
+    })
     expect(host.querySelectorAll('[data-ref-kind]')).toHaveLength(refs.length)
     expect(host.querySelectorAll('[data-ref-overflow]')).toHaveLength(0)
   } finally {
@@ -233,11 +236,11 @@ it('keeps separate counters intact when actual font widths exceed estimates and 
 
 it('uses available description space for tags before collecting them into overflow', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  let resize: (() => void) | undefined
+  let resize: ((entries: ResizeObserverEntry[]) => void) | undefined
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      constructor(callback: () => void) {
+      constructor(callback: (entries: ResizeObserverEntry[]) => void) {
         resize = callback
       }
       observe() {}
@@ -265,14 +268,20 @@ it('uses available description space for tags before collecting them into overfl
     expect(host.querySelectorAll('[data-ref-kind="tag"]')).toHaveLength(5)
     expect(host.querySelector('button')).toBeNull()
     width = 180
-    await act(async () => resize!())
+    await act(async () => {
+      resize!([])
+      await new Promise(requestAnimationFrame)
+    })
     expect(host.querySelector('[title="main"]')?.textContent).toBe('main')
     const shown = host.querySelectorAll('[data-ref-kind="tag"]').length
     expect(shown).toBeLessThan(5)
     expect(host.querySelector('button')!.textContent).toBe(`+${5 - shown}`)
     expect(host.querySelector('button')!.getAttribute('data-tip')).not.toContain('main')
     width = 400
-    await act(async () => resize!())
+    await act(async () => {
+      resize!([])
+      await new Promise(requestAnimationFrame)
+    })
     expect(host.querySelectorAll('[data-ref-kind="tag"]')).toHaveLength(5)
     expect(host.querySelector('button')).toBeNull()
   } finally {

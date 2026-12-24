@@ -4,7 +4,7 @@ export const catalog = {
     'Enable AI to detect installed Agents for separate worktree chats, commit suggestions, reviews, conflict help and Actions drafts. MeiMei shows Git and update progress and has its own switch.',
   轻量设计: 'Lightweight by design',
   轻量设计说明:
-    'A small native shell uses system WebView and Git. Git views load on demand, lists are virtualized, and reads are cancellable and bounded. Inactive projects release heavy data while Git writes finish safely.',
+    'A small native shell uses system WebView and Git. Git views load on demand, resize updates are batched per frame, lists are virtualized, and reads are cancellable and bounded. Inactive projects release heavy data while Git writes finish safely.',
   冲突处理: 'Resolve with context',
   冲突处理说明:
     'Resolve conflict blocks using current, incoming or both sides. Existing-commit rewrites bypass project hooks for that invocation; new commits run hooks by default, with an explicit retry when a blocking hook is confirmed.',

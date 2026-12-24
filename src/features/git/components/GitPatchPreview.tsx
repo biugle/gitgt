@@ -1,3 +1,4 @@
+import { createLayoutObserver } from '../../../shared/layout-observer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   hunkSelection,
@@ -121,12 +122,12 @@ export function GitPatchPreview({
   useEffect(() => {
     const node = ref.current
     if (!node) return
-    const observe = new ResizeObserver(() =>
-      setViewport((current) => ({
-        ...current,
-        height: node.clientHeight,
-        width: node.clientWidth,
-      })),
+    const observe = createLayoutObserver(() =>
+      setViewport((current) =>
+        current.height === node.clientHeight && current.width === node.clientWidth
+          ? current
+          : { ...current, height: node.clientHeight, width: node.clientWidth },
+      ),
     )
     observe.observe(node)
     return () => observe.disconnect()

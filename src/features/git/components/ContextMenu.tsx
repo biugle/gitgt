@@ -1,3 +1,4 @@
+import { createLayoutObserver } from '../../../shared/layout-observer'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from './Icon'
 import { createPortal } from 'react-dom'
@@ -117,7 +118,7 @@ export function ContextMenu({
     const place = () =>
       positionPopup(el, { x, y }, anchor?.getBoundingClientRect(), align, maxHeight)
     place()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    const observer = typeof ResizeObserver === 'undefined' ? null : createLayoutObserver(place)
     observer?.observe(el)
     return () => observer?.disconnect()
   }, [x, y, items, search, maxHeight, minWidth, width, anchor, align])

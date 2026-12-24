@@ -1,3 +1,4 @@
+import { createLayoutObserver } from '../../../shared/layout-observer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, errorCode, errorText, type GitFileBlame } from '../lib/ipc'
 import { budget, lightMemory } from '../lib/memoryBudget'
@@ -79,8 +80,10 @@ export function GitBlameView({
   useEffect(() => {
     const node = ref.current
     if (!node) return
-    const observer = new ResizeObserver(() =>
-      setViewport((current) => ({ ...current, height: node.clientHeight })),
+    const observer = createLayoutObserver(() =>
+      setViewport((current) =>
+        current.height === node.clientHeight ? current : { ...current, height: node.clientHeight },
+      ),
     )
     observer.observe(node)
     return () => observer.disconnect()

@@ -61,6 +61,12 @@ labels change. Icon changes replace only the current 36 × 36 icon using system 
 PNG is decoded on demand using the PNG crate already used by the native tray implementation.
 Windows does not enable the native tray feature.
 
+Resize observers retain only the latest measurement for each observed target and publish once per
+observer on the next animation frame. Disconnecting cancels pending work. Initial placement stays
+synchronous. The history header uses delivered border-box widths, including fractional values,
+without measuring cells again during resize. Lists, diff panes, popups and MeiMei use the same
+scheduling rule.
+
 ## History graph drawing
 
 Deduplicate working changes by path in one ordered pass, retaining the first status entry.

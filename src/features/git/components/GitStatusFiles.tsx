@@ -1,3 +1,4 @@
+import { createLayoutObserver } from '../../../shared/layout-observer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GitFile } from '../lib/ipc'
 import { gitFileRows, gitFileRowPadding, gitFileTreeMinWidth } from '../lib/gitGraphFiles'
@@ -58,8 +59,10 @@ export function GitStatusFiles({
   useEffect(() => {
     const node = container.current
     if (!node) return
-    const observer = new ResizeObserver(() =>
-      setViewport((current) => ({ ...current, height: node.clientHeight })),
+    const observer = createLayoutObserver(() =>
+      setViewport((current) =>
+        current.height === node.clientHeight ? current : { ...current, height: node.clientHeight },
+      ),
     )
     observer.observe(node)
     return () => observer.disconnect()

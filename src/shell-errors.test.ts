@@ -100,3 +100,21 @@ it('sends diagnostics only to an explicitly configured development endpoint', ()
     vi.unstubAllGlobals()
   }
 })
+
+it('keeps browser resize delivery warnings nonblocking while still reporting real exceptions', () => {
+  installErrorReporting()
+  const message = 'ResizeObserver loop completed with undelivered notifications.'
+  const dialog = () => document.querySelector('[data-failure-overlay]')
+  try {
+    for (const warning of [message, 'ResizeObserver loop limit exceeded']) {
+      window.dispatchEvent(
+        new ErrorEvent('error', { message: warning, filename: 'tauri://localhost#/repository' }),
+      )
+      expect(dialog()).toBeNull()
+    }
+    window.dispatchEvent(new ErrorEvent('error', { message, error: new Error(message) }))
+    expect(dialog()?.querySelector('[data-failure-message]')?.textContent).toBe(message)
+  } finally {
+    document.querySelector<HTMLButtonElement>('[data-failure-close]')?.click()
+  }
+})

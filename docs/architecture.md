@@ -93,6 +93,10 @@ from the shell, preferences, Git, command-history loading, tasks and other app f
 source kinds are `window`, `promise`, `graph`, `render` and `error`; caught-operation kinds identify
 their feature/action, such as `workspace-dialog-operation` or `git-operation`. Records carry time,
 source kind, reason and details; credential redaction is applied at the shared write boundary.
+A browser ResizeObserver delivery warning with no exception or code location is recoverable.
+The WebView retries the pending observations. These two exact warnings stay in browser diagnostics
+and do not open a modal, produce an app log record or trigger a development report. An actual exception
+with the same message still follows the normal error path.
 Warnings and recoverable fallbacks (including native/Dock menu sync, optional controls/catalog loading,
 visibility subscription and best-effort cleanup) are excluded. The serialized file is capped at 2 MiB.
 Git failures can add a `git-operation` error record with operation, repository, exit code and sanitized
