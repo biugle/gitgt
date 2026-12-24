@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.19
+
+- Detect local Agents automatically after enabling AI. On macOS, load missing CLI credentials from the interactive login shell and resolve Codex provider variables before testing or chatting.
+- Show actionable, localized authentication errors without exposing credentials.
+- Preserve scroll position and expanded prompts in AI settings. Keep MeiMei’s entrance smooth when AI is enabled mid-hop.
+
+- fix: restore desktop Agent credentials and AI settings stability for v0.1.19 (25b45a7)
+
 ## 0.1.18
 
 - Isolate tag verification, test Git configuration and temporary fixtures from signed release packaging. Clean generated outputs and installed Dev packages before and after local acceptance and verification.

@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.1.19",
+    "sha": "25b45a74e584bb40f957886d48e52e21a99064ae",
+    "date": "2026-12-24T11:17:24.114Z",
+    "notes": "- Detect local Agents automatically after enabling AI. On macOS, load missing CLI credentials from the interactive login shell and resolve Codex provider variables before testing or chatting.\n- Show actionable, localized authentication errors without exposing credentials.\n- Preserve scroll position and expanded prompts in AI settings. Keep MeiMei’s entrance smooth when AI is enabled mid-hop.\n\n- fix: restore desktop Agent credentials and AI settings stability for v0.1.19 (25b45a7)",
+    "notesByLanguage": {
+      "en": "- Detect local Agents automatically after enabling AI. On macOS, load missing CLI credentials from the interactive login shell and resolve Codex provider variables before testing or chatting.\n- Show actionable, localized authentication errors without exposing credentials.\n- Preserve scroll position and expanded prompts in AI settings. Keep MeiMei’s entrance smooth when AI is enabled mid-hop.\n\n- fix: restore desktop Agent credentials and AI settings stability for v0.1.19 (25b45a7)",
+      "zh": "- 开启 AI 后自动检测本地 Agent。macOS 桌面启动时补齐登录 shell 中的凭据，在测试和对话前读取 Codex 当前供应商的环境变量配置。\n- 认证失败时显示本地化的修复提示，保护敏感信息。\n- 调整 AI 设置时保留滚动位置和提示词展开状态。小美跳跃期间开启 AI 时平滑衔接出场动画。"
+    }
+  },
+  {
     "version": "0.1.18",
     "sha": "1dd8eb998dd51f8d0edc1ef2fa3741c5aed87223",
     "date": "2026-12-24T09:15:13.531Z",
