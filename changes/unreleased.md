@@ -1,5 +1,6 @@
 # Unreleased
 
+- Show the default double-star icon while AI controls load to avoid a solid color block.
 - Add AoraBot attribution to MeiMei settings and the website, and link to GitGT issues in About.
 
 - Batch resize updates per frame and keep recoverable WebView resize warnings from interrupting the workspace.

@@ -2,6 +2,8 @@ import { expect, it, vi } from 'vitest'
 vi.mock('../../lib/api', () => ({ native: true }))
 import { loadShellCatalog, translate } from '../../i18n'
 import { DEFAULT_PREFERENCES } from '../../lib/settings'
+import { aiMask } from './icons'
+import sparkles from './sparkles.svg?inline'
 import { aiApi, errorMessage } from './api'
 import { publishAgents } from './availability'
 import { bindAiSettings, renderAiSettings } from './settings-view'
@@ -107,4 +109,9 @@ it('shows actionable diagnostics in the application language', async () => {
   } finally {
     document.documentElement.lang = old
   }
+})
+
+it('uses the same local double-star asset as the default icon and the first-paint fallback', () => {
+  expect(aiMask(DEFAULT_PREFERENCES.ai.icon)).toBe(`url("${sparkles}")`)
+  expect(aiMask('robot')).not.toBe(aiMask('sparkles'))
 })

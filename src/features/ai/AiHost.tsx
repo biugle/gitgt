@@ -711,7 +711,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
         : textGradient,
     }
   }, [settings, palette])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = document.documentElement
     element.style.setProperty('--ai-gradient', style['--ai-gradient'])
     element.style.setProperty('--ai-color', style['--ai-color'])
