@@ -3,7 +3,7 @@ import { errorText, type GitStatus } from '../git/lib/ipc'
 import { useUi } from '../git/store/ui'
 import { isWindowForeground, observeWindowForeground } from '../../lib/application-visibility'
 import type { AiPreferences } from './preferences'
-import type { AiScope } from './api'
+import { errorMessage, type AiScope } from './api'
 import { bindAutomatic, setAiBackground } from './entry'
 
 // Only repair model-generated prefixes. Never rewrite a user's draft or a concrete ID.
@@ -160,7 +160,7 @@ export function useCommitSuggestion(
             cache.set(root, { fingerprint, text: '', retryAt: Date.now() + 60_000 })
             while (cache.size > 32) cache.delete(cache.keys().next().value!)
           }
-          if (userRequested) useUi.getState().toast(errorText(error), 'error')
+          if (userRequested) useUi.getState().toast(errorMessage(error, errorText), 'error')
         }
       } finally {
         if (active.current === id) active.current = ''

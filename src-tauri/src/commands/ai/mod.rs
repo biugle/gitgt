@@ -102,6 +102,46 @@ pub(super) fn redact(value: &str) -> String {
         .join("\n")
 }
 
+// Classify sensitive diagnostics without returning arbitrary fragments or credential values.
+fn agent_error(value: &str) -> AppError {
+    let sanitized = redact(value);
+    let lower = value.to_ascii_lowercase();
+    let credential_error = lower.contains("environment variable")
+        || lower.contains("authentication failed")
+        || lower.contains("unauthorized");
+    if !credential_error && !sanitized.contains("[Sensitive ") {
+        return AppError::new(sanitized);
+    }
+    let code = if [
+        "missing",
+        "not set",
+        "not found",
+        "not provided",
+        "required",
+        "no api key",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker))
+    {
+        "ai.credentialsMissing"
+    } else if [
+        "invalid",
+        "unauthorized",
+        "forbidden",
+        "401",
+        "403",
+        "authentication failed",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker))
+    {
+        "ai.credentialsRejected"
+    } else {
+        "ai.sensitiveDiagnostic"
+    };
+    AppError::c(code)
+}
+
 fn enabled(app: &AppHandle) -> AppResult<Value> {
     let preferences = crate::preferences::load_preferences(app.clone()).map_err(AppError::new)?;
     let ai = preferences.get("ai").cloned().unwrap_or_default();
@@ -1249,6 +1289,33 @@ pub fn ai_run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sensitive_agent_diagnostics_keep_only_safe_codes() {
+        for (detail, code) in [
+            (
+                "Missing environment variable: CUSTOM_API_KEY",
+                "ai.credentialsMissing",
+            ),
+            ("401 invalid API key: fake-secret", "ai.credentialsRejected"),
+            (
+                "Authorization: Bearer fake-secret",
+                "ai.sensitiveDiagnostic",
+            ),
+            (
+                "-----BEGIN PRIVATE KEY-----\nfake-secret\n-----END PRIVATE KEY-----",
+                "ai.sensitiveDiagnostic",
+            ),
+        ] {
+            let error = agent_error(detail);
+            assert_eq!(error.code, code);
+            assert!(error.params.is_empty());
+        }
+        assert_eq!(
+            agent_error("model unavailable").params["message"],
+            "model unavailable"
+        );
+    }
+
     #[test]
     fn explicit_connection_test_can_use_a_different_agent_without_project_access() {
         let ai = serde_json::json!({"agent":"codex"});

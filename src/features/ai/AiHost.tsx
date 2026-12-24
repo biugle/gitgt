@@ -19,6 +19,7 @@ import { Icon } from '../git/components/Icon'
 import { copyText } from '../git/lib/clipboard'
 import {
   aiApi,
+  errorMessage,
   type AiContext,
   type AiHistory,
   type AiMessage,
@@ -26,7 +27,7 @@ import {
   type AgentModel,
   type AgentInfo,
 } from './api'
-import { errorText as errorMessage, type GitStatus } from '../git/lib/ipc'
+import { errorText, type GitStatus } from '../git/lib/ipc'
 import { accessibleAiGradient, AI_AGENTS, aiRoute, normalizeAi, type AiRoute } from './preferences'
 import {
   AI_EVENT,
@@ -203,7 +204,8 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
         return false
       })
       .catch((error) => {
-        if (alive.current && historyRequest.current === generation) setError(errorMessage(error))
+        if (alive.current && historyRequest.current === generation)
+          setError(errorMessage(error, errorText))
         return false
       })
   const applyTaskResult = async (task: AiTask, reply: AiReply, context: AiContext) => {
@@ -227,7 +229,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       }
       if (alive.current && task.scope.kind !== 'conflict') setNotice(t('AI 建议已采用'))
     } catch (error) {
-      void recordAiBehavior(root, 'applyFailed', `${task.label}: ${errorMessage(error)}`)
+      void recordAiBehavior(root, 'applyFailed', `${task.label}: ${errorMessage(error, errorText)}`)
       throw error
     }
   }
@@ -394,7 +396,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
     } catch (error) {
       if (alive.current && taskId.current === id) {
         window.dispatchEvent(new CustomEvent('gitgt:operation-error', { detail: root }))
-        setError(errorMessage(error))
+        setError(errorMessage(error, errorText))
         setFailedTask(task)
         if (task.scope.kind === 'action') load()
       }
@@ -689,7 +691,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       clearAiActionDraft(root)
       clearAiAttachments(root)
     } catch (error) {
-      setError(errorMessage(error))
+      setError(errorMessage(error, errorText))
     }
   }
   const style = useMemo(() => {
@@ -785,7 +787,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
       historyRequest.current++
       setHistory(await aiApi.compact(root))
     } catch (error) {
-      setError(errorMessage(error))
+      setError(errorMessage(error, errorText))
     } finally {
       compactingRef.current = false
       setAiForeground(root, id, null)
@@ -1041,7 +1043,7 @@ export default function AiHost({ root, name }: { root: string; name: string }) {
                     setApplying(true)
                     void applyTaskResult(pending.task, pending.reply, pending.context)
                       .catch((error) => {
-                        if (alive.current) setError(errorMessage(error))
+                        if (alive.current) setError(errorMessage(error, errorText))
                       })
                       .finally(() => {
                         applyingRef.current = false

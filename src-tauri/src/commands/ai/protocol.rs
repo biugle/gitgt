@@ -76,7 +76,7 @@ impl Turn<'_> {
                 if diagnostic.is_empty() {
                     AppError::new("Agent exited before returning a result.")
                 } else {
-                    AppError::new(format!("Agent exited: {}", super::redact(&diagnostic)))
+                    super::agent_error(&diagnostic)
                 }
             })
     }
@@ -122,11 +122,11 @@ impl Turn<'_> {
             let value = self.next()?;
             if value["id"].as_u64() == Some(id) && value.get("method").is_none() {
                 if let Some(error) = value.get("error") {
-                    return Err(AppError::new(super::redact(
+                    return Err(super::agent_error(
                         error["message"]
                             .as_str()
                             .unwrap_or("Agent protocol request failed."),
-                    )));
+                    ));
                 }
                 return Ok(value["result"].clone());
             }
@@ -306,11 +306,11 @@ fn codex(
     loop {
         let data = turn.next()?;
         if data.get("error").is_some() && data.get("method").is_none() {
-            return Err(AppError::new(super::redact(
+            return Err(super::agent_error(
                 data["error"]["message"]
                     .as_str()
                     .unwrap_or("Codex could not start the turn; check its model and account."),
-            )));
+            ));
         }
         if data["id"] == 4 && data.get("method").is_none() {
             if let Some(id) = data["result"]["turn"]["id"].as_str() {
@@ -408,11 +408,11 @@ fn codex(
                     data["params"]["turn"]["status"].as_str(),
                     Some("failed" | "interrupted" | "cancelled" | "incomplete")
                 ) {
-                    return Err(AppError::new(super::redact(
+                    return Err(super::agent_error(
                         data["params"]["turn"]["error"]["message"]
                             .as_str()
                             .unwrap_or("Codex turn failed."),
-                    )));
+                    ));
                 }
                 return Ok(());
             }
@@ -446,11 +446,11 @@ fn claude(turn: &mut Turn<'_>, prompt: &str) -> AppResult<()> {
             }
             Some("result") => {
                 if data["is_error"] == true {
-                    return Err(AppError::new(super::redact(
+                    return Err(super::agent_error(
                         data["result"]
                             .as_str()
                             .unwrap_or("Claude Code request failed."),
-                    )));
+                    ));
                 }
                 if let Some(text) = data["result"].as_str().filter(|text| !text.is_empty()) {
                     turn.snapshot(text)?;
@@ -580,9 +580,9 @@ fn acp(
         let data = turn.next()?;
         if data["id"] == 6 && data.get("method").is_none() {
             if let Some(error) = data.get("error") {
-                return Err(AppError::new(super::redact(
+                return Err(super::agent_error(
                     error["message"].as_str().unwrap_or("ACP request failed."),
-                )));
+                ));
             }
             if matches!(
                 data["result"]["stopReason"].as_str(),

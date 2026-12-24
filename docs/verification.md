@@ -11,6 +11,16 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## v0.1.19 Agent startup regression
+
+On macOS, a minimal desktop environment with only the system PATH and basic user variables
+reproduced the missing credentials under a non-interactive login shell. An interactive login
+shell supplied the required variables. A local Codex App Server returned a reply to the read-only
+connection test using GitGT's launch and protocol code before model discovery. Regression tests
+cover delayed opt-in persistence, cached rows, prompt expansion, safe diagnostics and overlapping
+MeiMei movement. This check uses the local Codex configuration and does not establish signed
+installer or upgrade acceptance.
+
 ## v0.1.18 source verification
 
 Local Apple Silicon verification covered the 40-second idle cadence, a four-second caption,

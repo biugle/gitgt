@@ -28,6 +28,7 @@ import {
   effortLabel,
   effortOptions,
 } from './models'
+import { detectedAgents } from './availability'
 import { playAiActivation } from './motion'
 
 const chevron = `<span class="ai-disclosure-chevron">${icon('chevron', 12)}</span>`
@@ -39,6 +40,21 @@ const accentNames = {
   coral: '珊瑚橙',
 } as const satisfies Record<keyof typeof AI_PRESETS, Key>
 let aiSettingsNotice: { status: 'success' | 'error'; text: string } | null = null
+
+let promptsOpen = false
+function agentList(agents: AgentInfo[], t: (key: Key) => string) {
+  const line = (agent: AgentInfo) => {
+    const image = agentImages[agent.id]
+    const logo = monochromeAgent(agent.id)
+      ? `<span class="ai-agent-logo ai-agent-logo-mask" style="--agent-logo:${h(`url("${image}")`)}" aria-hidden="true"></span>`
+      : `<img class="ai-agent-logo" src="${h(image)}" alt="">`
+    return `<div class="ai-agent-line"><span>${logo}<span>${h(agent.name)} <small>${h(agent.version)}</small></span></span><span>${h(t(agent.installed ? '已安装' : '未安装'))}</span></div>`
+  }
+  return agents
+    .filter((agent) => agent.supported)
+    .map(line)
+    .join('')
+}
 
 export function renderAiSettings(preferences: Preferences) {
   const settings = preferences.ai
@@ -94,10 +110,10 @@ export function renderAiSettings(preferences: Preferences) {
     )}
     ${settings.color === 'custom' ? row(h(t('自定义颜色')), `<input data-ai-custom-color class="text-input" maxlength="250" value="${h(settings.customColor)}" aria-label="${h(t('自定义颜色'))}">`) : ''}
     ${row(h(t('AI 图标')), `<div class="ai-swatches">${AI_ICONS.map((id) => `<button type="button" class="ai-icon-choice" data-ai-icon="${id}" aria-pressed="${settings.icon === id}" data-tip="${h(t(({ sparkles: '双星', star: '星星', robot: '机器人', wand: '魔法棒', brain: '大脑' } as const)[id]))}" aria-label="${h(t(({ sparkles: '双星', star: '星星', robot: '机器人', wand: '魔法棒', brain: '大脑' } as const)[id]))}"><span class="ai-glyph ai-icon-preview" style="--ai-mask:${h(aiMask(id))};--ai-preview:${h(preview)}"></span></button>`).join('')}</div>`)}
-    <details class="ai-settings-detail"><summary>${chevron}${h(t('自定义提示词'))}</summary>${(['chat', 'commit', 'review', 'conflict'] as const).map((field, index) => `<label>${h(t((['发送消息', '生成提交说明', 'AI 总结', 'AI 处理'] as Key[])[index]))}<textarea data-ai-prompt="${field}" maxlength="4096" rows="3">${h(settings.prompts[field])}</textarea></label>`).join('')}</details>
+    <details class="ai-settings-detail" data-ai-prompts ${promptsOpen ? 'open' : ''}><summary>${chevron}${h(t('自定义提示词'))}</summary>${(['chat', 'commit', 'review', 'conflict'] as const).map((field, index) => `<label>${h(t((['发送消息', '生成提交说明', 'AI 总结', 'AI 处理'] as Key[])[index]))}<textarea data-ai-prompt="${field}" maxlength="4096" rows="3">${h(settings.prompts[field])}</textarea></label>`).join('')}</details>
     ${renderProviderSettings(t)}
     <div class="ai-row ai-test-row" data-ai-test-row><span data-ai-test-result data-ai-default-test-result role="status"></span><button type="button" class="button primary" data-ai-test disabled>${h(t('测试'))}</button></div>
-    <div class="ai-settings-list"><div class="ai-row ai-agent-list-heading"><strong>${h(t('本地 Agent'))}</strong><button type="button" class="button primary ai-redetect" data-ai-redetect>${h(t('重新检测'))}</button></div><div data-ai-agent-list></div></div>
+    <div class="ai-settings-list"><div class="ai-row ai-agent-list-heading"><strong>${h(t('本地 Agent'))}</strong><button type="button" class="button primary ai-redetect" data-ai-redetect>${h(t('重新检测'))}</button></div><div data-ai-agent-list>${agentList(detectedAgents(), t)}</div></div>
   `
       : ''
   }</div>`
@@ -107,9 +123,14 @@ export function bindAiSettings(
   root: HTMLElement,
   preferences: Preferences,
   patch: (value: Partial<Preferences>) => Promise<boolean>,
+  pendingAiEnable?: Promise<void>,
 ) {
   const panel = root.querySelector<HTMLElement>('[data-ai-settings]')
   if (!panel) return
+  const prompts = panel.querySelector<HTMLDetailsElement>('[data-ai-prompts]')
+  prompts?.addEventListener('toggle', () => {
+    if (prompts.isConnected) promptsOpen = prompts.open
+  })
   const settings = preferences.ai
   const t = (key: Key) => translate(preferences.locale, key)
   const save = (next: Partial<AiPreferences>) => patch({ ai: { ...settings, ...next } })
@@ -204,6 +225,12 @@ export function bindAiSettings(
     if (detecting) return
     setDetecting(true)
     try {
+      if (pendingAiEnable) {
+        await pendingAiEnable
+        if (!panel.isConnected) return
+        pendingAiEnable = undefined
+        force = true
+      }
       const result = await discoverAgents(force)
       if (!panel.isConnected) return
       const options = result
@@ -217,17 +244,7 @@ export function bindAiSettings(
       setProviderAgents(new Set(options.map((option) => option.value)))
       if (available) playAiActivation()
       prepareConnectionTest(testButton, testRoute, available, t, 'default')
-      const line = (agent: AgentInfo) => {
-        const image = agentImages[agent.id]
-        const logo = monochromeAgent(agent.id)
-          ? `<span class="ai-agent-logo ai-agent-logo-mask" style="--agent-logo:${h(`url("${image}")`)}" aria-hidden="true"></span>`
-          : `<img class="ai-agent-logo" src="${h(image)}" alt="">`
-        return `<div class="ai-agent-line"><span>${logo}<span>${h(agent.name)} <small>${h(agent.version)}</small></span></span><span>${h(t(agent.installed ? '已安装' : '未安装'))}</span></div>`
-      }
-      panel.querySelector('[data-ai-agent-list]')!.innerHTML = result
-        .filter((agent) => agent.supported)
-        .map(line)
-        .join('')
+      panel.querySelector('[data-ai-agent-list]')!.innerHTML = agentList(result, t)
       if (available) catalog = await discoverModels(settings)
       setOptions()
     } catch (error) {

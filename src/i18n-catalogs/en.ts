@@ -15,6 +15,12 @@ export const catalog = {
   珊瑚橙: 'Coral Sunset',
   颜色值无效: 'Enter a valid hex color or linear gradient.',
   供应商名称: 'Provider name',
+  'Agent 缺少凭据':
+    'The Agent needs credentials. Check your local login and environment variables, or re-enter the provider key.',
+  'Agent 认证失败':
+    'Agent authentication failed. Check your account, key and provider permissions.',
+  'Agent 敏感错误':
+    'The Agent error contains sensitive information. Check its configuration in your terminal.',
   '兼容 Agent': 'Compatible Agent',
   输入密钥: 'Enter API key',
   保留现有密钥: 'Leave blank to keep existing key',

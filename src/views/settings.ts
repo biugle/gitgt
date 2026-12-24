@@ -292,8 +292,9 @@ export function bindAppearanceControls(
   root: HTMLElement,
   preferences: Preferences,
   patch: (value: Partial<Preferences>) => Promise<boolean>,
+  pendingAiEnable?: Promise<void>,
 ) {
-  bindAiSettings(root, preferences, patch)
+  bindAiSettings(root, preferences, patch, pendingAiEnable)
   root.querySelectorAll<HTMLElement>('[data-theme-choice]').forEach((button) =>
     button.addEventListener('click', () => {
       void patch({ theme: button.dataset.themeChoice as Preferences['theme'] })

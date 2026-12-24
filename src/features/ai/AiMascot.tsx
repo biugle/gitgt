@@ -137,7 +137,7 @@ export function AiMascot({
   useEffect(() => {
     const slot = anchor.current?.closest<HTMLElement>('[data-ai-mascot-slot]')
     if (!activeMotion || !slot) return
-    const bar = slot.closest('.statusbar')
+    let bar: Element | null = null
     const bounds = () => {
       const left = slot.offsetLeft + (slot.offsetParent?.getBoundingClientRect().left ?? 0)
       const obstacles = slot
@@ -160,9 +160,20 @@ export function AiMascot({
       slot.style.transform = `translateX(${x}px)`
     }
     const hop = (from: number, to: number, entrance: boolean) => {
+      const frames = mascotHop(from, to, entrance)
+      const replay = entrance && introduced.current
+      // Join the current pose before the next entrance, even mid-hop.
+      if (replay) {
+        const pose = getComputedStyle(slot)
+        for (const frame of frames) {
+          frame.offset = 0.22 + frame.offset * 0.78
+          frame.opacity = 1
+        }
+        frames.unshift({ transform: pose.transform, opacity: Number(pose.opacity), offset: 0 })
+      }
       place(to)
-      moving.current = slot.animate?.(mascotHop(from, to, entrance), {
-        duration: entrance ? 1550 : 1250,
+      moving.current = slot.animate?.(frames, {
+        duration: replay ? 1980 : entrance ? 1550 : 1250,
         easing: 'linear',
       })
     }
@@ -175,9 +186,9 @@ export function AiMascot({
       )
       hop(center, 0, true)
       introduced.current = true
+      schedule()
     }
     if (reduced) introduced.current = true
-    if (!introduced.current) enter()
     window.addEventListener('gitgt:ai-activated', enter)
     const resize = () => {
       const { left, room } = bounds()
@@ -185,17 +196,26 @@ export function AiMascot({
       else alignCaption(left)
     }
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize)
-    window.addEventListener('gitgt:rendered', resize)
-    if (bar) {
-      observer?.observe(bar)
-      for (const node of bar.querySelectorAll(
-        '.statusbar-right, #save-status, [data-install-update]',
-      ))
-        observer?.observe(node)
+    const observeBar = () => {
+      const current = slot.closest('.statusbar')
+      if (bar !== current) {
+        observer?.disconnect()
+        bar = current
+        if (bar) {
+          observer?.observe(bar)
+          for (const node of bar.querySelectorAll(
+            '.statusbar-right, #save-status, [data-install-update]',
+          ))
+            observer?.observe(node)
+        }
+      }
+      resize()
     }
-    resize()
+    window.addEventListener('gitgt:rendered', observeBar)
+    observeBar()
     let timer: number
     const schedule = () => {
+      window.clearTimeout(timer)
       timer = window.setTimeout(
         () => {
           if (
@@ -220,10 +240,11 @@ export function AiMascot({
         7000 + Math.random() * 6000,
       )
     }
-    if (animated) schedule()
+    if (!introduced.current) enter()
+    else if (animated) schedule()
     return () => {
       window.removeEventListener('gitgt:ai-activated', enter)
-      window.removeEventListener('gitgt:rendered', resize)
+      window.removeEventListener('gitgt:rendered', observeBar)
       observer?.disconnect()
       window.clearTimeout(timer)
       moving.current?.cancel()

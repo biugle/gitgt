@@ -15,6 +15,12 @@ export const catalog = {
   珊瑚橙: 'Corail coucher de soleil',
   颜色值无效: 'Saisissez une couleur hexadécimale ou un dégradé linéaire valide.',
   供应商名称: 'Nom du fournisseur',
+  'Agent 缺少凭据':
+    'Identifiants manquants. Vérifiez la connexion locale et les variables d’environnement ou ressaisissez la clé du fournisseur.',
+  'Agent 认证失败':
+    'Échec de l’authentification de l’agent. Vérifiez le compte, la clé et les autorisations du fournisseur.',
+  'Agent 敏感错误':
+    'L’erreur de l’agent contient des données sensibles. Vérifiez sa configuration dans le terminal.',
   '兼容 Agent': 'Agent compatible',
   输入密钥: 'Saisir la clé API',
   保留现有密钥: 'Laisser vide pour conserver la clé',

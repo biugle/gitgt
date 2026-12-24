@@ -1,7 +1,10 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+vi.mock('../../lib/api', () => ({ native: true }))
 import { loadShellCatalog, translate } from '../../i18n'
 import { DEFAULT_PREFERENCES } from '../../lib/settings'
-import { renderAiSettings } from './settings-view'
+import { aiApi, errorMessage } from './api'
+import { publishAgents } from './availability'
+import { bindAiSettings, renderAiSettings } from './settings-view'
 
 it('localizes each AI accent choice and its tooltip without changing the saved preset ID', async () => {
   for (const locale of ['zh-CN', 'en', 'fr', 'ru'] as const) {
@@ -44,5 +47,60 @@ it('places the independent MeiMei switch directly below AI and renders the label
     expect(switches[0].dataset.aiSwitch).toBe('enabled')
     expect(switches[1].getAttribute('aria-label')).toBe('小美')
     expect(switches[1].getAttribute('aria-checked')).toBe('true')
+  }
+})
+
+it('waits for native opt-in and restores the local list and expanded prompts before repaint', async () => {
+  const preferences = {
+    ...DEFAULT_PREFERENCES,
+    locale: 'zh-CN' as const,
+    ai: { ...DEFAULT_PREFERENCES.ai, enabled: true },
+  }
+  const root = document.createElement('div')
+  document.body.append(root)
+  const detect = vi
+    .spyOn(aiApi, 'detect')
+    .mockResolvedValue([
+      { id: 'codex', name: 'Codex', version: '1', installed: true, supported: true },
+    ])
+  let saved!: () => void
+  const pending = new Promise<void>((resolve) => {
+    saved = resolve
+  })
+  try {
+    root.innerHTML = renderAiSettings(preferences)
+    bindAiSettings(root, preferences, vi.fn(), pending)
+    await Promise.resolve()
+    expect(detect).not.toHaveBeenCalled()
+    saved()
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-ai-agent] option[value="codex"]')).not.toBeNull(),
+    )
+    expect(detect).toHaveBeenCalledOnce()
+    const prompts = root.querySelector<HTMLDetailsElement>('[data-ai-prompts]')!
+    prompts.open = true
+    prompts.dispatchEvent(new Event('toggle'))
+    root.innerHTML = renderAiSettings(preferences)
+    expect(root.querySelector('[data-ai-agent-list]')?.textContent).toContain('Codex')
+    expect(root.querySelector('[data-ai-prompts][open]')).not.toBeNull()
+  } finally {
+    root.remove()
+    publishAgents([])
+    detect.mockRestore()
+  }
+})
+
+it('shows actionable diagnostics in the application language', async () => {
+  const old = document.documentElement.lang
+  try {
+    for (const locale of ['zh-CN', 'en', 'fr'] as const) {
+      await loadShellCatalog(locale)
+      document.documentElement.lang = locale
+      expect(errorMessage({ code: 'ai.credentialsMissing', params: {} })).toBe(
+        translate(locale, 'Agent 缺少凭据'),
+      )
+    }
+  } finally {
+    document.documentElement.lang = old
   }
 })

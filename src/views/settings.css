@@ -47,6 +47,7 @@
     color: var(--c-accent);
   }
   .settings-scroll {
+    overflow-anchor: none;
     flex: 1;
     min-width: 0;
     overflow-y: auto;

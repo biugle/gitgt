@@ -1,4 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
+import { translate } from '../../i18n'
+import { normalizeLocale } from '../../shared/locale'
 import type { AiRoute } from './preferences'
 
 export type AgentInfo = {
@@ -117,7 +119,26 @@ export const aiApi = {
   },
 }
 
-export function errorMessage(error: unknown): string {
+const diagnostics = {
+  'ai.credentialsMissing': 'Agent 缺少凭据',
+  'ai.credentialsRejected': 'Agent 认证失败',
+  'ai.sensitiveDiagnostic': 'Agent 敏感错误',
+} as const
+
+export function errorMessage(error: unknown, fallback?: (error: unknown) => string): string {
+  if (
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    Object.hasOwn(diagnostics, error.code)
+  ) {
+    return translate(
+      normalizeLocale(document.documentElement.lang),
+      diagnostics[error.code as keyof typeof diagnostics],
+    )
+  }
+  if (fallback) return fallback(error)
   if (error instanceof Error) return error.message
   if (error && typeof error === 'object' && 'params' in error) {
     const params = (error as { params?: Record<string, string> }).params

@@ -6,6 +6,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
+    io::Read,
     path::{Path, PathBuf},
     process::Command,
     time::Duration,
@@ -70,18 +71,65 @@ fn login_environment() -> std::collections::HashMap<String, String> {
     if let Some(environment) = cached.as_ref() {
         return environment.clone();
     }
+    let mut names = [
+        "PATH",
+        "CODEX_CLI_PATH",
+        "CLAUDE_CLI_PATH",
+        "CODEX_HOME",
+        "CLAUDE_CONFIG_DIR",
+        "CODEX_API_KEY",
+        "DASHSCOPE_API_KEY",
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_BASE_URL",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "ANTHROPIC_MODEL",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "OPENCODE_CONFIG",
+        "OPENCODE_CONFIG_DIR",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    names.extend(
+        default_codex_home()
+            .as_deref()
+            .map(codex_env_names)
+            .unwrap_or_default(),
+    );
+    let environment = shell_environment(&names);
+    *cached = Some(environment.clone());
+    environment
+}
+
+#[cfg(target_os = "macos")]
+fn shell_environment(names: &[String]) -> std::collections::HashMap<String, String> {
     let mut environment = std::collections::HashMap::new();
-    let names="PATH CODEX_CLI_PATH CLAUDE_CLI_PATH CODEX_HOME CLAUDE_CONFIG_DIR CODEX_API_KEY DASHSCOPE_API_KEY OPENAI_API_KEY OPENAI_BASE_URL ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_MODEL GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS OPENCODE_CONFIG OPENCODE_CONFIG_DIR";
-    if let Some(shell) = std::env::var_os("SHELL") {
-        let mut command = proc::command(shell);
-        command.args(["-lc",&format!("for name in {names}; do value=$(printenv \"$name\") && printf '\\n__GITGT_AGENT_ENV__%s=%s\\n' \"$name\" \"$value\"; done; true")]);
+    let shell = std::env::var_os("SHELL")
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/bin/zsh".into());
+    for mode in ["-ilc", "-lc"] {
+        let mut command = proc::command(&shell);
+        command
+            .args([
+                mode,
+                r#"for name in "$@"; do
+                    value=$(/usr/bin/printenv "$name") && printf '\n__GITGT_AGENT_ENV__%s=%s\n' "$name" "$value"
+                done; true"#,
+                "gitgt",
+            ])
+            .args(names);
         if let Ok(output) = capture(command, Duration::from_secs(3), 64 * 1024) {
             for line in output.lines() {
                 if let Some((name, value)) = line
                     .strip_prefix("__GITGT_AGENT_ENV__")
                     .and_then(|line| line.split_once('='))
                 {
-                    if names.split_whitespace().any(|entry| entry == name)
+                    if names.iter().any(|entry| entry == name)
+                        && !value.is_empty()
                         && !value.chars().any(char::is_control)
                         && value.len() <= 8192
                     {
@@ -90,13 +138,21 @@ fn login_environment() -> std::collections::HashMap<String, String> {
                 }
             }
         }
+        if !environment.is_empty() {
+            break;
+        }
     }
-    *cached = Some(environment.clone());
     environment
 }
 
+fn default_codex_home() -> Option<PathBuf> {
+    std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home().map(|path| path.join(".codex")))
+}
+
 fn configured_env(name: &str) -> Option<std::ffi::OsString> {
-    if let Some(value) = std::env::var_os(name) {
+    if let Some(value) = std::env::var_os(name).filter(|value| !value.is_empty()) {
         return Some(value);
     }
     #[cfg(target_os = "macos")]
@@ -124,20 +180,7 @@ fn provider_env(name: &str) -> Option<String> {
     }
     #[cfg(target_os = "macos")]
     {
-        let shell = std::env::var_os("SHELL")?;
-        let mut command = proc::command(shell);
-        command.args([
-            "-lc",
-            "printf '\n__GITGT_PROVIDER_VALUE__%s\n' \"$(printenv \"$1\")\"",
-            "gitgt",
-            name,
-        ]);
-        let output = capture(command, Duration::from_secs(3), 16 * 1024).ok()?;
-        output
-            .lines()
-            .find_map(|line| line.strip_prefix("__GITGT_PROVIDER_VALUE__"))
-            .filter(|value| !value.is_empty() && value.len() <= 8192)
-            .map(str::to_owned)
+        shell_environment(&[name.to_owned()]).remove(name)
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -145,8 +188,57 @@ fn provider_env(name: &str) -> Option<String> {
     }
 }
 
-static NATIVE_CODEX_ENV_NAMES: parking_lot::Mutex<Vec<String>> =
-    parking_lot::Mutex::new(Vec::new());
+// Resolve credentials before the first turn, independently of model discovery.
+fn codex_env_names(directory: &Path) -> Vec<String> {
+    const LIMIT: u64 = 512 * 1024;
+    let path = directory.join("config.toml");
+    if !path
+        .metadata()
+        .is_ok_and(|metadata| metadata.is_file() && metadata.len() <= LIMIT)
+    {
+        return Vec::new();
+    }
+    let Ok(config) = std::fs::File::open(path) else {
+        return Vec::new();
+    };
+    let mut text = String::new();
+    if config.take(LIMIT + 1).read_to_string(&mut text).is_err() || text.len() as u64 > LIMIT {
+        return Vec::new();
+    }
+    let Ok(config) = toml::from_str::<Value>(&text) else {
+        return Vec::new();
+    };
+    let Some(provider) = native_provider(&config) else {
+        return Vec::new();
+    };
+    provider["env_key"]
+        .as_str()
+        .into_iter()
+        .chain(
+            provider["env_http_headers"]
+                .as_object()
+                .into_iter()
+                .flat_map(|headers| headers.values().filter_map(Value::as_str)),
+        )
+        .filter(|name| {
+            name.as_bytes()
+                .first()
+                .is_some_and(|byte| byte.is_ascii_alphabetic() || *byte == b'_')
+                && !matches!(
+                    *name,
+                    "PATH" | "HOME" | "SHELL" | "NODE_OPTIONS" | "BASH_ENV" | "ENV" | "ZDOTDIR"
+                )
+                && !name.starts_with("DYLD_")
+                && !name.starts_with("LD_")
+                && name.len() <= 128
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        })
+        .take(16)
+        .map(str::to_owned)
+        .collect()
+}
 
 fn search_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<_> = std::env::var_os("PATH")
@@ -340,9 +432,15 @@ pub fn launch(route: &Route) -> AppResult<Command> {
         ],
         _ => &[],
     };
-    if route.agent == "codex" {
-        let dynamic = NATIVE_CODEX_ENV_NAMES.lock().clone();
-        for name in dynamic {
+    if route.agent == "codex" && route.provider.is_empty() {
+        let directory = configured_env("CODEX_HOME")
+            .map(PathBuf::from)
+            .or_else(default_codex_home);
+        for name in directory
+            .as_deref()
+            .map(codex_env_names)
+            .unwrap_or_default()
+        {
             if let Some(value) = provider_env(&name) {
                 command.env(name, value);
             }
@@ -461,29 +559,8 @@ pub async fn codex_native_models(config: Value, mut catalog: Value) -> Value {
         .as_str()
         .filter(|id| !id.is_empty() && id.len() <= 200 && *id != "codex-auto-review");
     let Some(provider) = native_provider(&config) else {
-        NATIVE_CODEX_ENV_NAMES.lock().clear();
         return add_configured_model(catalog, configured);
     };
-    let names = provider["env_key"]
-        .as_str()
-        .into_iter()
-        .chain(
-            provider["env_http_headers"]
-                .as_object()
-                .into_iter()
-                .flat_map(|headers| headers.values().filter_map(Value::as_str)),
-        )
-        .filter(|name| {
-            !name.is_empty()
-                && name.len() <= 128
-                && name
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        })
-        .take(16)
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    *NATIVE_CODEX_ENV_NAMES.lock() = names;
     // The blocking login-shell fallback is bounded and stays outside the async runtime.
     let provider = provider.clone();
     let credentials_provider = provider.clone();
@@ -654,11 +731,7 @@ pub fn configure_provider(
             {
                 String::new()
             }
-            Err(_) => {
-                return Err(AppError::new(
-                    "Configure the API key for the selected custom provider.",
-                ))
-            }
+            Err(_) => return Err(AppError::c("ai.credentialsMissing")),
         }
     };
     match route.agent.as_str() {
@@ -714,6 +787,34 @@ pub fn configure_provider(
 #[cfg(test)]
 mod catalog_tests {
     use super::*;
+    #[test]
+    fn codex_uses_only_active_provider_environment_before_discovery() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("config.toml");
+        std::fs::write(
+            &path,
+            r#"
+model_provider = "active"
+[model_providers.old]
+base_url = "https://example.test"
+env_key = "OLD_KEY"
+[model_providers.active]
+base_url = "https://example.test"
+env_key = "CUSTOM_KEY"
+[model_providers.active.env_http_headers]
+"X-Key" = "SECOND_KEY"
+"X-Bad" = "bad;name"
+"X-Path" = "PATH"
+"#,
+        )
+        .unwrap();
+        assert_eq!(codex_env_names(&dir), ["CUSTOM_KEY", "SECOND_KEY"]);
+        std::fs::write(&path, "invalid = [").unwrap();
+        assert!(codex_env_names(&dir).is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn unavailable_endpoint_keeps_cli_and_configured_models() {
         crate::initialize_tls();

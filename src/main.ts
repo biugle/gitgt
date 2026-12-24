@@ -73,6 +73,7 @@ let settingsPage = routeFromHash(location.hash).section
 let saveState: 'ready' | 'saving' | 'saved' | 'error' = 'ready'
 let unsaved: Partial<Preferences> | undefined
 let retryReplacement = false
+let pendingAiEnable: Promise<void> | undefined
 let pendingSave: Promise<void> = Promise.resolve()
 let loadFailed = false
 let closing = false
@@ -271,7 +272,7 @@ function syncNativeMenu(force = false) {
 
 let aiDetectionPending = false
 function refreshAiAvailability(force = false) {
-  if (!native || !preferences.ai.enabled) return
+  if (!native || !preferences.ai.enabled || pendingAiEnable) return
   if (!isWindowForeground()) {
     aiDetectionPending ||= force
     return
@@ -361,6 +362,27 @@ async function patch(value: Partial<Preferences>, replace = false): Promise<bool
   if (replace && 'workspace' in value) repositoryShell.initialize(value.workspace)
   const snapshot = { ...preferences }
   const request = ++saveRequest
+  const transaction = pendingSave
+    .catch(() => {})
+    .then(async () => {
+      // Merge only edits that failed, in queue order. A later edit wins on the same key.
+      const full = replace || retryReplacement
+      const changes = full ? snapshot : { ...unsaved, ...value }
+      try {
+        if (full) await api.savePreferences(snapshot)
+        else await api.patchPreferences(changes)
+        unsaved = undefined
+        retryReplacement = false
+      } catch (error) {
+        unsaved = changes
+        retryReplacement = full
+        throw error
+      }
+    })
+  pendingSave = transaction
+  const enabling = preferences.ai.enabled && !wasAiEnabled
+  if (enabling) pendingAiEnable = transaction
+  if (!preferences.ai.enabled) pendingAiEnable = undefined
   applyAppearance()
   saveState = 'saving'
   render()
@@ -387,24 +409,6 @@ async function patch(value: Partial<Preferences>, replace = false): Promise<bool
           renderStatus()
         }
       })
-  const transaction = pendingSave
-    .catch(() => {})
-    .then(async () => {
-      // Merge only edits that failed, in queue order. A later edit wins on the same key.
-      const full = replace || retryReplacement
-      const changes = full ? snapshot : { ...unsaved, ...value }
-      try {
-        if (full) await api.savePreferences(snapshot)
-        else await api.patchPreferences(changes)
-        unsaved = undefined
-        retryReplacement = false
-      } catch (error) {
-        unsaved = changes
-        retryReplacement = full
-        throw error
-      }
-    })
-  pendingSave = transaction
   let saved = false
   try {
     await transaction
@@ -418,9 +422,10 @@ async function patch(value: Partial<Preferences>, replace = false): Promise<bool
     )
     if (request === saveRequest) saveState = 'error'
   }
+  if (pendingAiEnable === transaction) pendingAiEnable = undefined
   if (request === saveRequest) renderStatus()
   if (saved && 'ai' in value) {
-    if (preferences.ai.enabled && !wasAiEnabled) refreshAiAvailability(true)
+    if (enabling) refreshAiAvailability()
     window.dispatchEvent(new CustomEvent('gitgt:preferences', { detail: preferences }))
     syncDockRecentMenu(true)
   }
@@ -535,6 +540,11 @@ function render() {
     'data-theme-choice',
     'data-switch',
     'data-ai-switch',
+    'data-ai-icon',
+    'data-ai-color',
+    'data-ai-custom-color',
+    'data-ai-prompt',
+    'data-ai-context-days',
     'data-language',
     'data-date-format',
     'data-section',
@@ -656,7 +666,7 @@ function render() {
       render()
     }),
   )
-  settingsControls?.(root, preferences, patch)
+  settingsControls?.(root, preferences, patch, pendingAiEnable)
   transfer?.bind()
   let focusRestored = false
   const restoreControlFocus = () => {

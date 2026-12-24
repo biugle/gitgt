@@ -39,7 +39,13 @@ export function playAiFrameSweep() {
 }
 
 export function mascotHop(from: number, to: number, entrance: boolean) {
-  const point = (progress: number, y: number, angle: number, scale: string, offset: number) => ({
+  const point = (
+    progress: number,
+    y: number,
+    angle: number,
+    scale: string,
+    offset: number,
+  ): { transform: string; offset: number; opacity?: number } => ({
     transform: `translate(${from + (to - from) * progress}px, ${y}px) rotate(${angle}deg) scale(${scale})`,
     offset,
   })

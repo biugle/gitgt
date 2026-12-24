@@ -1,4 +1,4 @@
-import { act } from 'react'
+import { act, useEffect } from 'react'
 import { expect, it, vi } from 'vitest'
 import { LOCALES } from '../../shared/locale'
 import { mountShellMascot } from './ShellMascot'
@@ -6,7 +6,12 @@ import { idleMoves, nextIndex } from './mascot-speech'
 import { publishMascotProject } from './mascot-project'
 import type { UpdateState } from '../../lib/api'
 
-vi.mock('./MascotCharacter', () => ({ default: () => null }))
+vi.mock('./MascotCharacter', () => ({
+  default: ({ arrived }: { arrived: () => void }) => {
+    useEffect(arrived, [arrived])
+    return null
+  },
+}))
 
 it('provides a full set of distinct lines in each supported language', async () => {
   const catalogs = import.meta.glob<{ default: Record<string, string[]> }>('./phrases/*.ts')
@@ -134,6 +139,45 @@ it('keeps update feedback live, restores click feedback and stops idle speech wh
     slot.remove()
     vi.restoreAllMocks()
     vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('restarts the walking interval when AI activation interrupts an existing movement', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  vi.useFakeTimers()
+  const slot = document.createElement('span')
+  slot.dataset.aiMascotSlot = ''
+  document.body.append(slot)
+  const animate = vi.fn(() => ({ cancel: vi.fn() }))
+  Object.defineProperty(slot, 'animate', { value: animate })
+  const shell = mountShellMascot(slot)
+  try {
+    await act(async () =>
+      shell.render({
+        locale: 'en',
+        root: null,
+        update: { state: 'idle', version: '', progress: '' },
+      }),
+    )
+    await act(async () => {
+      await vi.dynamicImportSettled()
+    })
+    expect(animate).toHaveBeenCalledOnce()
+    await act(async () => vi.advanceTimersByTime(6999))
+    window.dispatchEvent(new Event('gitgt:ai-activated'))
+    expect(animate).toHaveBeenCalledTimes(2)
+    await act(async () => vi.advanceTimersByTime(2000))
+    expect(animate).toHaveBeenCalledTimes(2)
+    await act(async () => vi.advanceTimersByTime(5000))
+    expect(animate).toHaveBeenCalledTimes(3)
+  } finally {
+    await act(async () => shell.dispose())
+    slot.remove()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   }
 })
