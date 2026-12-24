@@ -1,30 +1,30 @@
 {
-  "version": "0.1.19",
+  "version": "0.1.20",
   "local": false,
-  "date": "2026-12-24T11:34:47.102Z",
-  "notes": "- Detect local Agents automatically after enabling AI. On macOS, load missing CLI credentials from the interactive login shell and resolve Codex provider variables before testing or chatting.\n- Show actionable, localized authentication errors without exposing credentials.\n- Preserve scroll position and expanded prompts in AI settings. Keep MeiMei’s entrance smooth when AI is enabled mid-hop.\n\n- fix: restore desktop Agent credentials and AI settings stability for v0.1.19 (25b45a7)\n",
+  "date": "2026-12-24T15:34:56.435Z",
+  "notes": "- Show the default double-star icon while AI controls load to avoid a solid color block.\n- Add AoraBot attribution to MeiMei settings and the website, and link to GitGT issues in About.\n\n- Batch resize updates per frame and keep recoverable WebView resize warnings from interrupting the workspace.\n\n- Lock history filters beside Back to top to keep navigation within the current results. Blocked actions show a brief unlock hint in the title bar and via MeiMei. Unlock to restore automatic filter expansion.\n\n- Separate AI summaries, branch comparisons and pre-commit risk checks. Preserve risk details and code examples, and keep color previews out of links.\n- Keep quotes and attachments with queued messages. Use the latest Actions draft for follow-ups and resume the queue after an interruption.\n- Refresh the website and README screenshots with commit suggestions and AI review.\n\n- release: prepare 0.1.20 with reliable AI follow-ups and refreshed screenshots (bba3854)\n- fix: show the default AI glyph before the conversation loads (e33520b)\n- feat: credit AoraBot and link GitGT issues from About (4781f62)\n- fix: batch resize updates and keep WebView delivery warnings nonblocking (ae198af)\n- feat: lock history filters and hint when navigation is blocked (dc1ae1b)\n",
   "notesByLanguage": {
-    "en": "- Detect local Agents automatically after enabling AI. On macOS, load missing CLI credentials from the interactive login shell and resolve Codex provider variables before testing or chatting.\n- Show actionable, localized authentication errors without exposing credentials.\n- Preserve scroll position and expanded prompts in AI settings. Keep MeiMei’s entrance smooth when AI is enabled mid-hop.\n\n- fix: restore desktop Agent credentials and AI settings stability for v0.1.19 (25b45a7)\n",
-    "zh": "- 开启 AI 后自动检测本地 Agent。macOS 桌面启动时补齐登录 shell 中的凭据，在测试和对话前读取 Codex 当前供应商的环境变量配置。\n- 认证失败时显示本地化的修复提示，保护敏感信息。\n- 调整 AI 设置时保留滚动位置和提示词展开状态。小美跳跃期间开启 AI 时平滑衔接出场动画。\n"
+    "en": "- Show the default double-star icon while AI controls load to avoid a solid color block.\n- Add AoraBot attribution to MeiMei settings and the website, and link to GitGT issues in About.\n\n- Batch resize updates per frame and keep recoverable WebView resize warnings from interrupting the workspace.\n\n- Lock history filters beside Back to top to keep navigation within the current results. Blocked actions show a brief unlock hint in the title bar and via MeiMei. Unlock to restore automatic filter expansion.\n\n- Separate AI summaries, branch comparisons and pre-commit risk checks. Preserve risk details and code examples, and keep color previews out of links.\n- Keep quotes and attachments with queued messages. Use the latest Actions draft for follow-ups and resume the queue after an interruption.\n- Refresh the website and README screenshots with commit suggestions and AI review.\n\n- release: prepare 0.1.20 with reliable AI follow-ups and refreshed screenshots (bba3854)\n- fix: show the default AI glyph before the conversation loads (e33520b)\n- feat: credit AoraBot and link GitGT issues from About (4781f62)\n- fix: batch resize updates and keep WebView delivery warnings nonblocking (ae198af)\n- feat: lock history filters and hint when navigation is blocked (dc1ae1b)\n",
+    "zh": "- 修复启动时 AI 图标短暂显示为色块的问题。\n- 小美设置和官网新增 AoraBot 署名链接，关于页新增问题反馈入口。\n\n- 按帧合并尺寸变化，避免 WebView 可恢复的布局警告弹窗打断工作区操作。\n\n- 历史提交图置顶按钮右侧新增筛选锁。锁定后仅在当前筛选结果内定位，受阻时顶部和小美提示先解锁，解锁后恢复自动筛选定位。\n\n- 区分 AI 总结、分支对比和提交前风险检查。保留高风险说明和代码示例，修复色值预览破坏链接的问题。\n- 排队消息保留引用和附件，连续修改 Actions 时读取最新草稿。任务中断后可继续发送。\n- 更新官网和 README 演示截图，展示自动生成提交说明和 AI 审查。\n"
   },
   "assets": [
     {
-      "name": "GitGT_0.1.19_universal.dmg",
+      "name": "GitGT_0.1.20_universal.dmg",
       "platform": "macos",
       "format": "DMG",
       "architecture": "Universal",
-      "size": 12676531,
-      "sha256": "d5194c16d9759f8706407eacbff5628a507ee96c541d7cef94a2ad473d0d6dcb",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.19/GitGT_0.1.19_universal.dmg"
+      "size": 12691048,
+      "sha256": "3c84df712f06bf893d069270313328f6d4d57e8135a00ad3bdcbf4d57f4db211",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.20/GitGT_0.1.20_universal.dmg"
     },
     {
-      "name": "GitGT_0.1.19_x64-setup.exe",
+      "name": "GitGT_0.1.20_x64-setup.exe",
       "platform": "windows",
       "format": "EXE",
       "architecture": "x64",
-      "size": 5265404,
-      "sha256": "1900827d8d041d2b354b728db16528a46600805ffac6115a028829ce9bb8c43a",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.19/GitGT_0.1.19_x64-setup.exe"
+      "size": 5262835,
+      "sha256": "70da271dfc1311fc07e32fff894196db950b5070b9bc431d1d4ba1c8b94b2d1c",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.20/GitGT_0.1.20_x64-setup.exe"
     }
   ],
   "repository": "biugle/gitgt"

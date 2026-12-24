@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.20
+
+- Show the default double-star icon while AI controls load to avoid a solid color block.
+- Add AoraBot attribution to MeiMei settings and the website, and link to GitGT issues in About.
+
+- Batch resize updates per frame and keep recoverable WebView resize warnings from interrupting the workspace.
+
+- Lock history filters beside Back to top to keep navigation within the current results. Blocked actions show a brief unlock hint in the title bar and via MeiMei. Unlock to restore automatic filter expansion.
+
+- Separate AI summaries, branch comparisons and pre-commit risk checks. Preserve risk details and code examples, and keep color previews out of links.
+- Keep quotes and attachments with queued messages. Use the latest Actions draft for follow-ups and resume the queue after an interruption.
+- Refresh the website and README screenshots with commit suggestions and AI review.
+
+- release: prepare 0.1.20 with reliable AI follow-ups and refreshed screenshots (bba3854)
+- fix: show the default AI glyph before the conversation loads (e33520b)
+- feat: credit AoraBot and link GitGT issues from About (4781f62)
+- fix: batch resize updates and keep WebView delivery warnings nonblocking (ae198af)
+- feat: lock history filters and hint when navigation is blocked (dc1ae1b)
+
 ## 0.1.19
 
 - Detect local Agents automatically after enabling AI. On macOS, load missing CLI credentials from the interactive login shell and resolve Codex provider variables before testing or chatting.
