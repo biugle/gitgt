@@ -20,6 +20,8 @@ export function validateConfig(config) {
   if (!validVersion(config.version)) throw new Error('version: expected a semantic version')
   if (config.repository && !/^[\w.-]+\/[\w.-]+$/.test(config.repository))
     throw new Error('repository: expected owner/repo')
+  if (!/^[\w.-]+\/[\w.-]+$/.test(config.aoraRepository))
+    throw new Error('aoraRepository: expected owner/repo')
   if (
     !config.window ||
     ['width', 'height', 'minWidth', 'minHeight'].some(

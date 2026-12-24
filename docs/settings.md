@@ -49,7 +49,7 @@ focus; it introduces no runtime dependency.
 
 For AI settings, the [AI Agent specification](ai.md) owns the defaults and feature behavior. Add a dedicated
 AI section to Settings, using the existing preference schema/default and atomic persistence boundary.
-AI is off by default. After enabling AI is saved, the local Agent scan starts automatically. Repainting AI settings preserves the scroll position, focused control, expanded prompts and cached Agent rows. The independently enabled MeiMei switch sits immediately below AI. It controls the local companion, including Git and update feedback, gestures and idle greetings. Agent, model and reasoning are the first selectors after enabling AI. Project and status-bar AI controls require a detected installed supported selected Agent. The enable switch has a help tooltip explaining installation and redetection. Context retention is 3 days by default, with 1, 3, 5, 7 and 15 day choices. Automatic
+AI is off by default. After enabling AI is saved, the local Agent scan starts automatically. Repainting AI settings preserves the scroll position, focused control, expanded prompts and cached Agent rows. The independently enabled MeiMei ([Powered by AoraBot](https://github.com/sam70361/aora-bot)) switch sits immediately below AI. It controls the local companion, including Git and update feedback, gestures and idle greetings. Agent, model and reasoning are the first selectors after enabling AI. Project and status-bar AI controls require a detected installed supported selected Agent. The enable switch has a help tooltip explaining installation and redetection. Context retention is 3 days by default, with 1, 3, 5, 7 and 15 day choices. Automatic
 commit suggestions and the status-bar AI entry use switches. Gold Rose is the default AI accent,
 with five presets and a custom solid/gradient color field under the [design rules](../DESIGN.md). Five fixed AI icon choices follow that accent.
 Prompt editing, custom provider configuration and connection testing precede the local Agent list at
@@ -225,7 +225,7 @@ The Settings chunk owns transfer controls and reads live shell state on each act
 backup folder, daily/three-day/weekly/monthly interval and separate/overwrite files. Backup stays disabled
 until a folder is selected; foreground startup/focus checks its due time without an idle timer. Writes are
 bounded and atomic, use only the configured existing folder and refuse a symlink output file. Failures are
-visible. About uses the canonical logo, actual version, complete preference path, configured project link,
+visible. About uses the canonical logo, actual version, complete preference path, configured project link, a Report an issue link directly below it,
 update controls and only the currently offered update notes. Installation is available both in About
 and immediately to the right of the footer version after download verification. Both use the same
 update controller; duplicate clicks cannot install twice and downloads do not install automatically.

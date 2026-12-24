@@ -3,7 +3,7 @@ import type { Preferences } from '../../lib/settings'
 import { native } from '../../lib/api'
 import { icon } from '../../lib/icons'
 import { aiMask, agentImages, monochromeAgent } from './icons'
-import { h, row } from '../../views/controls'
+import { h, row, repositoryLink } from '../../views/controls'
 import { errorMessage, type AgentInfo, type AgentModel } from './api'
 import { bindProviderSettings, renderProviderSettings } from './provider-settings'
 import { prepareConnectionTest, runConnectionTest, setAiResult } from './connection-test'
@@ -81,6 +81,7 @@ export function renderAiSettings(preferences: Preferences) {
       (field === 'enabled'
         ? `<span class="ai-enabled-label">${h(t(label))}</span><span class="ai-label-spark" aria-hidden="true">✦</span>`
         : h(t(label))) +
+        (field === 'aoraEnabled' ? repositoryLink('aora') : '') +
         (field === 'enabled'
           ? `<span class="ai-setting-help" tabindex="0" role="img" aria-label="${h(t('AI 可用性提示'))}" data-tip="${h(t('AI 可用性提示'))}">${icon('help', 13)}</span>`
           : ''),

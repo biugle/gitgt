@@ -1,4 +1,5 @@
 import {
+  aoraRepository,
   name as productName,
   repository as productRepository,
   identifier as productIdentifier,
@@ -14,6 +15,9 @@ export const repository = normalizeRepository(
   import.meta.env.VITE_PUBLIC_REPOSITORY || productRepository,
 )
 export const name = productName
+export function aoraLink(label: string) {
+  return `<a href="https://github.com/${h(aoraRepository)}" target="_blank" rel="noopener noreferrer">${h(label)}</a>`
+}
 export const h = escapeHtml
 export const storageKey = `${productIdentifier}.website.locale`
 export const themeKey = `${productIdentifier}.website.theme`
@@ -62,7 +66,7 @@ export function header(locale: Locale, theme: Theme = 'system', stars?: number):
 }
 export function footer(locale: Locale): string {
   const t = pageTranslator(locale)
-  return `<footer class="site-footer"><a class="wordmark" href="./index.html">${icon('gitgt', 20)}${h(name)}</a><span>${h(t('开源许可'))}</span><a href="${h(relatedProject.url)}" target="_blank" rel="noopener noreferrer">${h(t('了解关联项目', { name: relatedProject.name }))}</a>${repository ? `<a href="https://github.com/${h(repository)}/releases" target="_blank" rel="noopener noreferrer">${h(t('所有版本'))}</a><a href="https://github.com/${h(repository)}/issues" target="_blank" rel="noopener noreferrer">${h(t('反馈问题'))}</a>` : ''}</footer>`
+  return `<footer class="site-footer"><a class="wordmark" href="./index.html">${icon('gitgt', 20)}${h(name)}</a><span>${h(t('开源许可'))}</span><a href="${h(relatedProject.url)}" target="_blank" rel="noopener noreferrer">${h(t('了解关联项目', { name: relatedProject.name }))}</a>${aoraLink('AoraBot')}${repository ? `<a href="https://github.com/${h(repository)}/releases" target="_blank" rel="noopener noreferrer">${h(t('所有版本'))}</a><a href="https://github.com/${h(repository)}/issues" target="_blank" rel="noopener noreferrer">${h(t('反馈问题'))}</a>` : ''}</footer>`
 }
 export function setLanguage(locale: Locale): void {
   document.documentElement.lang = locale

@@ -450,7 +450,7 @@ Global preference controls form one Switch group. Existing extended Git modes re
 that setting is edited. Conflict rows and resolution controls use a warm
 orange exclamation glyph, distinct from ordinary deletions. Clone source inputs show an inline loading,
 green-valid or red-invalid state and include HTTPS, SSH/scp and Git protocol examples. About's complete
-preference path aligns right; its blue repository link includes an external-navigation glyph.
+preference path aligns right; its blue repository and issue links include external-navigation glyphs. The small blue Powered by AoraBot link sits below the MeiMei label.
 
 Reference emphasis follows current HEAD/branch > other locals > remote HEAD > remote branches >
 local tags > remote tags. Multi-source prefixes have distinct theme-adapted colors; a single source

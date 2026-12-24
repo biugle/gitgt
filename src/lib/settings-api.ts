@@ -3,4 +3,6 @@ import { nativeCall } from './api'
 export const revealPreferences = (): Promise<void> => nativeCall('reveal_preferences')
 
 /** Open the configured public project repository, including its display placeholder. */
-export const openRepository = (): Promise<void> => nativeCall('open_repository')
+export type RepositoryDestination = 'project' | 'issues' | 'aora'
+export const openRepository = (destination: RepositoryDestination): Promise<void> =>
+  nativeCall('open_repository', { destination })

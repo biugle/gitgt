@@ -47,6 +47,10 @@ it('places the independent MeiMei switch directly below AI and renders the label
     expect(switches[0].dataset.aiSwitch).toBe('enabled')
     expect(switches[1].getAttribute('aria-label')).toBe('小美')
     expect(switches[1].getAttribute('aria-checked')).toBe('true')
+    const credit = switches[1].closest('.setting-row')?.querySelector('a')
+    expect(credit?.textContent).toBe('Powered by AoraBot')
+    expect(credit?.href).toBe('https://github.com/sam70361/aora-bot')
+    expect(credit?.target).toBe('_blank')
   }
 })
 

@@ -66,9 +66,16 @@ export function installConfigurationRuntime(
   root.addEventListener(
     'click',
     (event) => {
-      if (native && event.target instanceof Element && event.target.closest('.repository-link')) {
+      const destination =
+        event.target instanceof Element
+          ? event.target.closest<HTMLElement>('[data-repository-link]')?.dataset.repositoryLink
+          : undefined
+      if (
+        native &&
+        (destination === 'project' || destination === 'issues' || destination === 'aora')
+      ) {
         event.preventDefault()
-        void openRepository().catch(error)
+        void openRepository(destination).catch(error)
       }
     },
     { signal },

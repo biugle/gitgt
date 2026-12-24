@@ -1,11 +1,7 @@
 import './settings.css'
 import { renderReleaseNotes } from '../shared/release-markdown'
 import { DATE_FORMATS, formatTimestamp } from '../shared/date-format'
-import {
-  appearance as productAppearance,
-  repository as productRepository,
-  repositoryPlaceholder as productRepositoryPlaceholder,
-} from '../../app.config.json'
+import { appearance as productAppearance } from '../../app.config.json'
 import { icon } from '../lib/icons'
 import { settingsUrl } from '../lib/config-transfer'
 import { ERROR_LOG_FILE_NAME } from '../lib/error-log-api'
@@ -14,7 +10,7 @@ import type { Preferences } from '../lib/settings'
 import type { Section } from '../lib/navigation'
 import type { Key } from '../i18n'
 import { LOCALES } from '../shared/locale'
-import { h, row, translator, checkbox } from './controls'
+import { h, row, translator, checkbox, repositoryLink } from './controls'
 import { THEME_OPTIONS, THEME_GROUPS } from '../theme/palettes'
 import { repositoryText } from '../repository-copy'
 import { THEME_LABELS } from './settings-labels'
@@ -250,7 +246,7 @@ export function renderSettings(context: Context): string {
   } else {
     content = card(
       '',
-      `<div class="about-brand"><span class="brand-icon">${icon('gitgt', 52)}</span><div><span class="muted">${h(t('版本'))}</span><h2>v${h(info.version)}</h2></div></div>${row(h(t('设置文件')), `<span class="selectable settings-path" data-preferences-path title="${h(info.preferencesPath || 'preferences.json')}">${h(info.preferencesPath || 'preferences.json')}</span>`)}${row(h(t('项目仓库')), `<a class="repository-link" href="https://github.com/${h(productRepository || productRepositoryPlaceholder)}" target="_blank" rel="noopener noreferrer">https://github.com/${h(productRepository || productRepositoryPlaceholder)}${icon('external', 13)}</a>`)}`,
+      `<div class="about-brand"><span class="brand-icon">${icon('gitgt', 52)}</span><div><span class="muted">${h(t('版本'))}</span><h2>v${h(info.version)}</h2></div></div>${row(h(t('设置文件')), `<span class="selectable settings-path" data-preferences-path title="${h(info.preferencesPath || 'preferences.json')}">${h(info.preferencesPath || 'preferences.json')}</span>`)}${row(h(t('项目仓库')), repositoryLink('project'))}${row(h(t('问题反馈')), repositoryLink('issues'))}`,
     )
     content += card(
       h(t('更新')),

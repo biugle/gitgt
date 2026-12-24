@@ -61,6 +61,17 @@ it('shows the product features without a screenshot wall when captures have not 
     expect(document.querySelector('#features')?.textContent).toContain('并行 worktree'),
   )
   expect(document.querySelector('#download')).not.toBeNull()
+  for (const [selector, text] of [
+    ['#features', 'Powered by AoraBot'],
+    ['footer', 'AoraBot'],
+  ]) {
+    const link = document.querySelector<HTMLAnchorElement>(
+      `${selector} a[href="https://github.com/sam70361/aora-bot"]`,
+    )!
+    expect(link.textContent).toBe(text)
+    expect(link.target).toBe('_blank')
+    expect(link.rel).toBe('noopener noreferrer')
+  }
 })
 afterEach(() => {
   dispose?.()

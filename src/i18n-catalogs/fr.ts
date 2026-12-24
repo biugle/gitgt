@@ -200,6 +200,7 @@ export const catalog = {
   关闭: 'Fermer',
   仅桌面可用: 'Disponible dans l’application de bureau',
   浏览器全屏不可用: 'Le plein écran est indisponible dans ce navigateur.',
+  问题反馈: 'Signaler un problème',
   项目仓库: 'Dépôt du projet',
   返回欢迎页: 'Retour à l’accueil',
   读取失败: 'Impossible de charger les réglages. Réessayez.',

@@ -58,14 +58,23 @@ fn shell_quit_application(app: tauri::AppHandle) {
     close_all_app_windows(&app);
 }
 
-#[tauri::command]
-fn open_repository() -> Result<(), String> {
-    let config = config();
-    let repository = config["repository"]
-        .as_str()
-        .filter(|value| !value.is_empty())
-        .or_else(|| config["repositoryPlaceholder"].as_str())
-        .ok_or("Repository is not configured")?;
+fn repository_url(config: &Value, destination: Option<&str>) -> Result<String, String> {
+    let (repository, suffix) = match destination {
+        Some("aora") => (config["aoraRepository"].as_str(), ""),
+        None | Some("project" | "issues") => (
+            config["repository"]
+                .as_str()
+                .filter(|value| !value.is_empty())
+                .or_else(|| config["repositoryPlaceholder"].as_str()),
+            if destination == Some("issues") {
+                "/issues"
+            } else {
+                ""
+            },
+        ),
+        _ => return Err("Invalid repository destination".into()),
+    };
+    let repository = repository.ok_or("Repository is not configured")?;
     if repository.is_empty()
         || !repository
             .bytes()
@@ -73,7 +82,30 @@ fn open_repository() -> Result<(), String> {
     {
         return Err("Invalid repository".into());
     }
-    let url = format!("https://github.com/{repository}");
+    Ok(format!("https://github.com/{repository}{suffix}"))
+}
+
+#[test]
+fn repository_links_use_only_configured_destinations() {
+    let settings = json!({"repository":"owner/repo","aoraRepository":"sam70361/aora-bot"});
+    for (destination, path) in [
+        (None, "owner/repo"),
+        (Some("project"), "owner/repo"),
+        (Some("issues"), "owner/repo/issues"),
+        (Some("aora"), "sam70361/aora-bot"),
+    ] {
+        assert_eq!(
+            repository_url(&settings, destination).unwrap(),
+            format!("https://github.com/{path}")
+        );
+    }
+    assert!(repository_url(&settings, Some("https://example.org")).is_err());
+    assert!(repository_url(&json!({"aoraRepository":"repo;cmd"}), Some("aora")).is_err());
+}
+
+#[tauri::command]
+fn open_repository(destination: Option<String>) -> Result<(), String> {
+    let url = repository_url(&config(), destination.as_deref())?;
     #[cfg(target_os = "macos")]
     let mut command = {
         let mut c = std::process::Command::new("open");

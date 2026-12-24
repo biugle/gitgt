@@ -473,6 +473,16 @@
     gap: 4px;
     color: #60a5fa;
   }
+  .repository-link:hover {
+    text-decoration: underline;
+  }
+  .setting-label [data-repository-link='aora'] {
+    display: flex;
+    width: fit-content;
+    margin-top: 3px;
+    font-size: var(--text-xs);
+    color: light-dark(#1766bf, #60a5fa);
+  }
   .about-brand > div {
     text-align: right;
   }

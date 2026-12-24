@@ -4,6 +4,7 @@
   "version": "0.1.19",
   "description": "A lightweight Git desktop client",
   "repository": "biugle/gitgt",
+  "aoraRepository": "sam70361/aora-bot",
   "window": { "width": 1440, "height": 900, "minWidth": 900, "minHeight": 600 },
   "updates": {
     "enabled": true,

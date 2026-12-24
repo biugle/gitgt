@@ -59,7 +59,11 @@ it('shows the complete preferences path and no historical changelog without an o
   expect(viewLog?.disabled).toBe(true)
   expect(viewLog?.getAttribute('data-tip')).toBeTruthy()
   expect(root.querySelector('.release-notes')).toBeNull()
+  const links = [...root.querySelectorAll<HTMLAnchorElement>('.repository-link')]
+  const project = `https://github.com/${product.repository || product.repositoryPlaceholder}`
+  expect(links.map((link) => link.href)).toEqual([project, project + '/issues'])
+  expect(links.map((link) => link.dataset.repositoryLink)).toEqual(['project', 'issues'])
   expect(
-    root.querySelector('[data-repository-link]')?.getAttribute('href') ?? root.textContent,
-  ).toContain(`https://github.com/${product.repository || product.repositoryPlaceholder}`)
+    links.every((link) => link.target === '_blank' && link.rel === 'noopener noreferrer'),
+  ).toBe(true)
 })

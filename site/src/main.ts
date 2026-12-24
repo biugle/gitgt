@@ -11,6 +11,7 @@ import { enhanceSelects } from '../../src/shared/select-control'
 import { captureControlFocus, restoreControlFocus } from '../../src/shared/focus'
 import { withTimeout, readLimitedJson } from '../../src/shared/http'
 import {
+  aoraLink,
   applyTheme,
   footer,
   h,
@@ -155,7 +156,8 @@ function featureOverview(): string {
     ['配置迁移', '配置迁移说明'],
     ['自由窗口', '自由窗口说明'],
   ]
-  return `<section id="features" class="feature-overview">${features.map(([title, description]) => `<div class="feature-row"><h2>${h(t(title))}</h2><p>${h(t(description))}</p></div>`).join('')}</section>`
+  const credit = ` (${aoraLink('Powered by AoraBot')})`
+  return `<section id="features" class="feature-overview">${features.map(([title, description]) => `<div class="feature-row"><h2>${h(t(title))}</h2><p>${h(t(description))}${description === '本地AI说明' ? credit : ''}</p></div>`).join('')}</section>`
 }
 function screenshotWall(): string {
   const items = wallItems()
