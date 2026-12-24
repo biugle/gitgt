@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import { currentNotice, clearNotice } from '../../../shared/notice'
 import { installTooltips } from '../../../shared/tooltip'
 import { GitGraphView } from './GitGraphView'
 import { api, type GitGraphDetail, type GitGraphLabel, type GitGraphPage } from '../lib/ipc'
@@ -270,6 +271,7 @@ it('keeps graph order aligned and announces bounded graph omissions', async () =
     )
     const top = host.querySelector<HTMLButtonElement>(`button[aria-label="${t('git.graph.top')}"]`)
     expect(top?.previousElementSibling).toBe(locate)
+    expect(top?.nextElementSibling?.getAttribute('aria-label')).toBe(t('git.graph.lockFilters'))
     const newest = host.querySelector<HTMLButtonElement>(
       `button[aria-label="${t('git.graph.newest')}"]`,
     )!
@@ -1157,6 +1159,60 @@ it('keeps history position after detached checkout and omits the return-branch b
     expect(
       host.querySelector(`[aria-label="${t('git.graph.tags')}"]`)?.getAttribute('aria-checked'),
     ).toBe('false')
+    const lock = host.querySelector<HTMLButtonElement>(
+      `[aria-label="${t('git.graph.lockFilters')}"]`,
+    )!
+    expect(lock.getAttribute('aria-pressed')).toBe('false')
+    await act(async () => lock.click())
+    expect(lock.getAttribute('aria-pressed')).toBe('true')
+    expect(lock.querySelector('svg')?.classList.contains('text-accent')).toBe(true)
+    for (const key of ['git.graph.graph', 'git.graph.remote', 'git.graph.tags'] as const) {
+      expect(host.querySelector<HTMLButtonElement>(`[aria-label="${t(key)}"]`)?.disabled).toBe(true)
+    }
+    await act(async () => jumpToGitCommit(root, commits[5].sha, false, { name: 'v1', kind: 'tag' }))
+    const selection = () => host.querySelector('[role="row"][aria-selected="true"]')?.textContent
+    // A previous miss can leave the resident query awaiting a confirmation read.
+    await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)))
+    expect(selection()).toContain(commits[5].subject)
+    const locate = vi.mocked(api.gitGraphLocate)
+    for (const follow of [false, true]) {
+      expect(currentNotice()).toBeNull()
+      await act(async () => jumpToGitCommit(root, excluded, follow, undefined, { fresh: follow }))
+      await act(async () => vi.waitFor(() => expect(gitGraphJumpTargets.has(root)).toBe(false)))
+      expect(selection()).toContain(commits[5].subject)
+      expect(currentNotice()).toMatchObject({
+        message: t('git.graph.unlockHint'),
+        kind: 'info',
+        mascot: true,
+      })
+      clearNotice(currentNotice()!.id)
+    }
+    expect(
+      locate.mock.calls.filter((call) => call[3] === excluded).map((call) => call[2].scope),
+    ).toEqual(['current', 'current'])
+    await act(async () => lock.click())
+    expect(lock.getAttribute('aria-pressed')).toBe('false')
+    expect(lock.querySelector('svg')?.classList.contains('text-accent')).toBe(false)
+    let finishExpansion!: (result: GitGraphPage) => void
+    locate
+      .mockImplementationOnce(async () => null)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishExpansion = resolve
+          }),
+      )
+    await act(async () => jumpToGitCommit(root, excluded))
+    await act(async () => vi.waitFor(() => expect(finishExpansion).toBeDefined()))
+    await act(async () => lock.click())
+    await act(async () => lock.click())
+    await act(async () => finishExpansion({ ...page, commits: [{ ...commits[5], sha: excluded }] }))
+    expect(selection()).toContain(commits[5].subject)
+    expect(gitGraphJumpTargets.has(root)).toBe(false)
+    expect(host.querySelector(`[aria-label="${t('git.graph.graph')}"]`)?.textContent).toContain(
+      t('git.graph.current'),
+    )
+    locate.mockClear()
     await act(async () => jumpToGitCommit(root, excluded))
     await act(async () =>
       vi.waitFor(() =>

@@ -16,6 +16,7 @@ export function precedingGraphPage(firstOffset: number, size: number) {
 }
 
 export type GitGraphNavigation = {
+  filtersLocked?: boolean
   scope: GitGraphQuery['scope']
   branch: string
   remoteSource?: string

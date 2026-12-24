@@ -25,6 +25,7 @@ export type IconName =
   | 'search'
   | 'eye'
   | 'edit'
+  | 'lock'
   | 'unlock'
   | 'home'
   | 'chevron-right'
@@ -279,6 +280,12 @@ const shapes: Record<IconName, ReactNode> = {
   edit: (
     <>
       <path d="m15 4 5 5M4 20l4-1L20 7a2 2 0 0 0-5-5L3 14z" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="4" y="10" width="16" height="11" rx="2" />
+      <path d="M8 10V6a4 4 0 0 1 8 0v4M12 14v3" />
     </>
   ),
   unlock: (

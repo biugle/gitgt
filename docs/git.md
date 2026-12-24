@@ -240,6 +240,10 @@ continue to retain their existing anchor behavior. From a linked Worktree, a jum
 branch first reveals that shared repository ref in All branches; it does not check out the branch or
 mutate Git state. See the [graph filter and navigation contract](git-graph.md).
 
+The lock beside Back to top freezes the current graph filters until unlocked. The shared locator
+still resolves matching commits and skips filter expansion while locked. Out-of-range jumps retain
+the selection. Blocked actions show an unlock hint in the title bar and through MeiMei when enabled. See the [graph navigation contract](git-graph.md).
+
 All history jumps use the same cancellable locator: first open, explicit SHA/ref jumps, scope choices,
 branch and sidebar navigation, and post-operation HEAD following. Filter recovery is part of that
 locator and uses one ordered candidate planner for commit and reference jumps. It starts with the

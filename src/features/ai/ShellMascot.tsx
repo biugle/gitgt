@@ -110,10 +110,17 @@ function ShellMascot({ locale, root, update }: Props) {
   const updateCaption = showUpdate ? updateMessage(locale, update) : undefined
   const updatePose = update.state === 'error' ? 'error' : updating ? 'working' : 'celebrate'
   const feedback = pose === 'click' ? 'click' : state
-  const speech = useMascotSpeech(locale, feedback, foreground && !showUpdate, reduced, clickId)
+  const hint = foreground && notice?.mascot ? notice.message : undefined
+  const speech = useMascotSpeech(
+    locale,
+    feedback,
+    foreground && !showUpdate && !hint,
+    reduced,
+    clickId,
+  )
   return (
     <AiMascot
-      caption={showUpdate ? updateCaption : speech?.caption}
+      caption={showUpdate ? updateCaption : (hint ?? speech?.caption)}
       gesture={speech?.gesture}
       clickId={clickId}
       projectRoot={root}

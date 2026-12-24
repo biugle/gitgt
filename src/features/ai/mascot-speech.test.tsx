@@ -1,4 +1,5 @@
 import { act, useEffect } from 'react'
+import { notify } from '../../shared/notice'
 import { expect, it, vi } from 'vitest'
 import { LOCALES } from '../../shared/locale'
 import { mountShellMascot } from './ShellMascot'
@@ -129,6 +130,13 @@ it('keeps update feedback live, restores click feedback and stops idle speech wh
     await act(async () => vi.advanceTimersByTime(36000))
     expect(caption()).toBeTruthy()
     expect(caption()).not.toBe(first)
+    let clear!: () => void
+    await act(async () => {
+      clear = notify('Unlock filters to continue', 'info', { mascot: true })
+    })
+    expect(caption()).toBe('Unlock filters to continue')
+    await act(async () => clear())
+    expect(caption()).not.toBe('Unlock filters to continue')
     await render('downloading', '80%')
     await act(async () => vi.advanceTimersByTime(40000))
     expect(caption()).toContain('80%')

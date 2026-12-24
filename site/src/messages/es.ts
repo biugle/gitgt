@@ -100,7 +100,7 @@ export const catalog: Record<Key, string> = {
     'Dos filas de pestañas para ordenar proyectos, cambiar grupos o abrir otra ventana.',
   暂存与历史: 'Cambios e historial',
   暂存历史说明:
-    'Prepara bloques o líneas seleccionadas en las diferencias unificadas y en paralelo, resalta los cambios en Blame y sigue los renombres. El gráfico conserva los padres reales en carriles estables, con grupos de rectas alineados y curvas cortas para transiciones uniformes con espacio suficiente. Ofrece tres densidades.',
+    'Prepara bloques o líneas seleccionadas en las diferencias unificadas y en paralelo, resalta los cambios en Blame y sigue los renombres. El gráfico conserva los padres reales en carriles estables, con grupos de rectas alineados y curvas cortas para transiciones uniformes con espacio suficiente. Bloquea los filtros y elige entre tres densidades.',
   并行工作区: 'Worktrees paralelos',
   并行工作区说明:
     'Conservar árboles de trabajo paralelos. Git-flow y Git LFS instalado por separado se cargan al abrirlos.',

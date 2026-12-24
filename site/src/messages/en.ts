@@ -100,7 +100,7 @@ export const catalog = {
     'Two rows of tabs keep projects organized. Reorder, move between groups or open a separate window.',
   暂存与历史: 'Changes and history',
   暂存历史说明:
-    'Stage hunks or selected lines in unified and side-by-side diffs, highlight changes in Blame, and follow renamed files. The graph keeps real parent links in stable lanes, with aligned straight groups and short curves for clear, uniform transitions. Choose from three densities.',
+    'Stage hunks or selected lines in unified and side-by-side diffs, highlight changes in Blame, and follow renamed files. The graph keeps real parent links in stable lanes, with aligned straight groups and short curves for clear, uniform transitions. Lock filters and choose from three densities.',
   并行工作区: 'Parallel worktrees',
   并行工作区说明:
     'Keep parallel worktrees and reopen closed tabs. Optional Git-flow and installed Git LFS tools load only when opened.',

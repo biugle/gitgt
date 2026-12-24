@@ -7,9 +7,11 @@ export function RefVisibilityCheckbox({
   value,
   label,
   onChange,
+  disabled = false,
 }: {
   value: RefVisibility
   label: string
+  disabled?: boolean
   onChange: (value: RefVisibility) => void
 }) {
   const [preview, setPreview] = useState<RefVisibility | null>(null)
@@ -19,12 +21,13 @@ export function RefVisibilityCheckbox({
     setPreview(null)
     clearTimeout(timer.current)
     return () => clearTimeout(timer.current)
-  }, [value])
+  }, [value, disabled])
   const shown = preview ?? value
   return (
     <button
       type="button"
       role="checkbox"
+      disabled={disabled}
       aria-label={label}
       aria-checked={shown === 'local' ? 'mixed' : shown === 'all'}
       data-tip={label}

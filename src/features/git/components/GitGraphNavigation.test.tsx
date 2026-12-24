@@ -210,6 +210,27 @@ it.each([false, true])(
       )
       expect(table().scrollTop).toBe((ascending ? 21 : 20) * 28 + 7)
       expect(star()).toBeUndefined()
+      const lock = () =>
+        graph().querySelector<HTMLButtonElement>(
+          '[aria-label="' +
+            t('git.graph.lockFilters') +
+            '"],[aria-label="' +
+            t('git.graph.unlockFilters') +
+            '"]',
+        )!
+      await act(async () => lock().click())
+      expect(input().disabled).toBe(true)
+      await blame()
+      expect(input().value).toBe('history')
+      expect(gitGraphJumpTargets.has(root)).toBe(false)
+      await act(async () =>
+        graph()
+          .querySelector('[role="row"][aria-selected="true"]')!
+          .dispatchEvent(new MouseEvent('dblclick', { bubbles: true })),
+      )
+      expect(input().value).toBe('history')
+      await act(async () => lock().click())
+      expect(input().disabled).toBe(false)
       if (ascending) await view(false)
       read.mockClear()
       await blame()

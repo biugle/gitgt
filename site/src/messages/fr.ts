@@ -101,7 +101,7 @@ export const catalog: Record<Key, string> = {
     'Deux rangées d’onglets pour réorganiser, changer de groupe ou ouvrir une fenêtre séparée.',
   暂存与历史: 'Modifications et historique',
   暂存历史说明:
-    'Indexez un bloc ou les lignes sélectionnées dans les différences unifiées et côte à côte, mettez les changements en évidence dans Blame et suivez les renommages. Le graphe conserve les liens de parenté réels dans des voies stables, avec des groupes de droites alignés et de courtes courbes pour les transitions uniformes et dégagées. Trois densités sont disponibles.',
+    'Indexez un bloc ou les lignes sélectionnées dans les différences unifiées et côte à côte, mettez les changements en évidence dans Blame et suivez les renommages. Le graphe conserve les liens de parenté réels dans des voies stables, avec des groupes de droites alignés et de courtes courbes pour les transitions uniformes et dégagées. Verrouillez les filtres et choisissez parmi trois densités.',
   并行工作区: 'Worktrees parallèles',
   并行工作区说明:
     'Conserver les arbres de travail parallèles. Git-flow et Git LFS installé séparément se chargent à la demande.',

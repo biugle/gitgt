@@ -28,10 +28,11 @@ import {
   type GitGraphRef,
   type GitFile,
 } from '../lib/ipc'
-import { useT, currentLocale } from '../i18n'
+import { useT, currentLocale, t as translateGit } from '../i18n'
 import { useGit } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
+import { notify } from '../../../shared/notice'
 import { useWorkspace } from '../store/workspace'
 import {
   gitGraphNavigation as navigation,
@@ -106,6 +107,10 @@ import type { RefVisibility } from '../../../shared/repository-views'
 import { Picker } from './Picker'
 import { compactFilterPicker, compactInput } from './SettingsControls'
 import { onMemoryReclaim } from '../lib/memory'
+
+function showUnlockHint() {
+  notify(translateGit('git.graph.unlockHint'), 'info', { mascot: true })
+}
 
 const control = compactInput
 const dropdown = compactFilterPicker
@@ -283,6 +288,9 @@ export function GitGraphView({
   const aiSummary = aiLabel(currentLocale(), 'AI 总结')
   const { view: remembered, patch: rememberView } = useRepositoryView(root)
   const saved = navigation.get(root)
+  const [filtersLocked, setFiltersLocked] = useState(saved?.filtersLocked ?? false)
+  const lockVersion = useRef(0)
+  const lockLabel = t(filtersLocked ? 'git.graph.unlockFilters' : 'git.graph.lockFilters')
   const [scope, setScope] = useState<ViewState['scope']>(saved?.scope ?? remembered.scope ?? 'all'),
     [remoteMode, setRemoteMode] = useState<RefVisibility>(
       saved?.remoteMode ??
@@ -696,6 +704,7 @@ export function GitGraphView({
   const actualTop = table.current?.scrollTop ?? viewport.top
   const actualPosition = graphViewportPosition(rows, actualTop, ROW_HEIGHT, leadingRows)
   stateRef.current = {
+    filtersLocked,
     history: height,
     detailsWidth: width,
     filesHeight,
@@ -761,9 +770,14 @@ export function GitGraphView({
       setError('')
       let pageResolved = false
       try {
+        // A lock applied during a native lookup must also veto its late result.
+        const versionAtStart = lockVersion.current
+        const lockedAtStart = stateRef.current.filtersLocked
+        const canExpand = () => !lockedAtStart && versionAtStart === lockVersion.current
         const target = direction === 'replace' ? gitGraphJumpTargets.get(root) : undefined
         const followingHead = target != null && gitGraphFollowTargets.get(root) === target
-        const jumpRef = target && target !== '*' ? gitGraphJumpRefs.get(root) : undefined
+        const jumpRef =
+          canExpand() && target && target !== '*' ? gitGraphJumpRefs.get(root) : undefined
         let query = {
           scope,
           branch: scope === 'branch' ? branch : null,
@@ -897,7 +911,7 @@ export function GitGraphView({
           )
         )
           page = null
-        if (!page && fallbackTarget) {
+        if (!page && fallbackTarget && canExpand()) {
           for (const candidate of gitJumpFilterCandidates(
             { scope, branch, remoteSource, remoteMode, tagMode, search: search.trim() },
             locationIntent?.kind === 'commit' ? undefined : (locationIntent?.ref ?? jumpRef),
@@ -921,6 +935,7 @@ export function GitGraphView({
               fallbackTarget,
             )
             if (version !== generation.current) return
+            if (!canExpand()) break
             if (!expanded?.commits.some((commit) => commit.sha === fallbackTarget)) continue
             // An earlier relaxation can find the same SHA without exposing the requested ref.
             if (
@@ -981,6 +996,7 @@ export function GitGraphView({
         if (version !== generation.current) return
         if (!page) {
           if (target && gitGraphJumpTargets.get(root) === target) {
+            if (stateRef.current.filtersLocked) showUnlockHint()
             gitGraphJumpTargets.delete(root)
             gitGraphJumpRefs.delete(root)
             gitGraphFollowTargets.delete(root)
@@ -1160,13 +1176,15 @@ export function GitGraphView({
           }
         }
         if (page.sources) {
+          const available = page.sources
+          const missing = source && !available.includes(source)
+          const next = missing && !canExpand() ? [source, ...available] : available
           setSources((current) =>
-            current.length === page.sources!.length &&
-            current.every((name, index) => name === page.sources![index])
+            current.length === next.length && current.every((name, index) => name === next[index])
               ? current
-              : page.sources!,
+              : next,
           )
-          if (source && !page.sources.includes(source)) setSource('')
+          if (missing && canExpand()) setSource('')
         }
         loadedQuery.current = querySignature
         presentedSignature.current = signature
@@ -1566,8 +1584,11 @@ export function GitGraphView({
       if (!target.preview) pendingLocationIntent.current = null
       scrollToStartGeneration.current = null
       if (target.sha === '*') {
-        if (knownClean) {
+        if (knownClean || (filtersLocked && search.trim())) {
+          if (!knownClean) showUnlockHint()
           gitGraphJumpTargets.delete(root)
+          gitGraphJumpRefs.delete(root)
+          gitGraphFollowTargets.delete(root)
           return
         }
         if (search) {
@@ -1577,6 +1598,7 @@ export function GitGraphView({
       }
       const ref = target.ref ?? (!target.preview ? gitGraphJumpRefs.get(root) : undefined)
       const refAllowed =
+        filtersLocked ||
         !ref ||
         gitJumpReferenceAllowed(
           {
@@ -1632,8 +1654,7 @@ export function GitGraphView({
         setScrollTarget(target.sha)
         return
       }
-      setSelected(target.sha)
-      stateRef.current.selected = target.sha
+      // Non-resident targets become selected only after the locator confirms the SHA.
       setReload((value) => value + 1)
     }
     const preview = (event: Event) => {
@@ -1670,6 +1691,7 @@ export function GitGraphView({
     rememberView,
     knownClean,
     renderWorking,
+    filtersLocked,
   ])
   useEffect(() => {
     const release = onMemoryReclaim(() => {
@@ -1966,6 +1988,10 @@ export function GitGraphView({
     setSearch('')
   }
   const locateSearchResult = (sha: string) => {
+    if (filtersLocked) {
+      jumpToGitCommit(root, sha)
+      return
+    }
     rememberSearch(search)
     beginLocationIntent({ kind: 'commit', sha })
     setSelected('')
@@ -2304,12 +2330,19 @@ export function GitGraphView({
           </div>
         </div>
       )}
-      <div className="git-history-filterbar flex h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line-soft bg-panel px-1">
+      <div
+        className="git-history-filterbar flex h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line-soft bg-panel px-1"
+        onPointerDownCapture={(event) => {
+          if (filtersLocked && event.target instanceof Element && event.target.closest(':disabled'))
+            showUnlockHint()
+        }}
+      >
         <div
           className={`git-input-with-actions git-history-search${search ? ' git-input-with-actions-two' : ''}`}
         >
           <input
             ref={searchInput}
+            disabled={filtersLocked}
             value={search}
             maxLength={512}
             onChange={(event) => {
@@ -2333,6 +2366,7 @@ export function GitGraphView({
             <button
               type="button"
               className={iconButton}
+              disabled={filtersLocked}
               aria-label={t('git.searchHistory')}
               data-tip={t('git.searchHistory')}
               aria-haspopup="dialog"
@@ -2348,6 +2382,7 @@ export function GitGraphView({
               <button
                 type="button"
                 className={iconButton}
+                disabled={filtersLocked}
                 aria-label={t('git.graph.clearSearch')}
                 data-tip={t('git.graph.clearSearch')}
                 onClick={() => {
@@ -2381,6 +2416,24 @@ export function GitGraphView({
         >
           <Icon name="chevron-down" className="rotate-180" size={14} />
         </button>
+        <button
+          type="button"
+          className={iconButton}
+          aria-label={lockLabel}
+          data-tip={lockLabel}
+          aria-pressed={filtersLocked}
+          onClick={() => {
+            setSearchMenu(null)
+            if (!filtersLocked) lockVersion.current++
+            setFiltersLocked(!filtersLocked)
+          }}
+        >
+          <Icon
+            name={filtersLocked ? 'lock' : 'unlock'}
+            size={14}
+            className={filtersLocked ? 'text-accent' : undefined}
+          />
+        </button>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {filterLoading ? (
             <span
@@ -2402,6 +2455,7 @@ export function GitGraphView({
           ) : null}
           {sources.length > 1 ? (
             <Picker
+              disabled={filtersLocked}
               label={t('git.settings.remoteName')}
               hideLabel
               searchable
@@ -2433,6 +2487,7 @@ export function GitGraphView({
             </span>
           ) : null}
           <Picker
+            disabled={filtersLocked}
             label={t('git.graph.graph')}
             searchable
             hideLabel
@@ -2501,6 +2556,7 @@ export function GitGraphView({
             ]}
           />
           <RefVisibilityCheckbox
+            disabled={filtersLocked}
             label={t('git.graph.remote')}
             value={remoteMode}
             onChange={(value) => {
@@ -2512,6 +2568,7 @@ export function GitGraphView({
             }}
           />
           <RefVisibilityCheckbox
+            disabled={filtersLocked}
             label={t('git.graph.tags')}
             value={tagMode}
             onChange={(value) => {
