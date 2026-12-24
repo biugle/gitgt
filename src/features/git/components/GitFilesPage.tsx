@@ -22,7 +22,21 @@ import {
 import { useGit, branchMutation, pushSelection } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
-import { useT } from '../i18n'
+import { useT, useLocale } from '../i18n'
+import { useSettings } from '../store/settings'
+import {
+  AI_LOCATE_EVENT,
+  aiLabel,
+  attachAi,
+  openAi,
+  recordAiBehavior,
+  reviewAi,
+  resultSummaryAi,
+  takeAiLocation,
+  useAiRunning,
+  useAiAvailable,
+} from '../../ai/entry'
+import { useCommitSuggestion } from '../../ai/commit-suggestion'
 import { reportGitError } from '../lib/gitErrors'
 import type { GitLineSelection } from '../lib/gitLineSelection'
 import { GitStatusFiles } from './GitStatusFiles'
@@ -49,6 +63,17 @@ const operationLabel: Record<GitOperationKind, string> = {
 }
 type Selection = { staged: boolean; paths: string[]; anchor: string }
 export function GitFilesPage({ root }: { root: string }) {
+  const aiSettings = useSettings((state) => state.ai)
+  const aiEnabled = useAiAvailable()
+  const conflictAiRunning = useAiRunning(root, 'conflict')
+  const stagedAiRunning = useAiRunning(root, 'staged')
+  const changesAiRunning = useAiRunning(root, 'changes')
+  const aiLocale = useLocale()
+  const aiT = (key: Parameters<typeof aiLabel>[1]) => aiLabel(aiLocale, key)
+  const aiResolve = (paths: string[], blockId?: string) =>
+    void import('../../ai/conflict').then(({ resolveWithAi }) =>
+      resolveWithAi(root, paths, aiT('AI 处理'), blockId),
+    )
   const { view: remembered, patch: rememberView } = useRepositoryView(root)
   const saved = gitFilesNavigation.get(root)
   const t = useT(),
@@ -108,6 +133,11 @@ export function GitFilesPage({ root }: { root: string }) {
       remembered.pushAfterCommit ?? DEFAULT_REPOSITORY_VIEW.pushAfterCommit,
     ),
     [forcePush, setForcePush] = useState(false)
+  const {
+    suggestion,
+    regenerate,
+    loading: suggestionLoading,
+  } = useCommitSuggestion(root, status, epoch, aiSettings, Boolean(message), aiEnabled)
   const [firstPushChoices, setFirstPushChoices] = useState<Record<string, boolean>>({})
   const [firstPushPlan, setFirstPushPlan] = useState<{
     branch: string
@@ -334,6 +364,29 @@ export function GitFilesPage({ root }: { root: string }) {
       ].filter((file) => file.path.toLowerCase().includes(search.toLowerCase())),
     [status, conflictIntent, search],
   )
+  const [aiLine, setAiLine] = useState<{ path: string; line: number } | null>(null)
+  useEffect(() => {
+    const locate = () => {
+      const location = takeAiLocation(root)
+      if (!location) return
+      const file =
+        status?.staged.find((file) => file.path === location.path) ??
+        status?.changes.find((file) => file.path === location.path) ??
+        status?.untracked.find((file) => file.path === location.path)
+      if (!file) return
+      const isStaged = Boolean(status?.staged.some((item) => item.path === file.path))
+      setSearch('')
+      setChosen({ file, staged: isStaged })
+      setSelection({ paths: [file.path], staged: isStaged, anchor: file.path })
+      setAiLine({ path: file.path, line: location.line })
+    }
+    const listener = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === root) locate()
+    }
+    locate()
+    window.addEventListener(AI_LOCATE_EVENT, listener)
+    return () => window.removeEventListener(AI_LOCATE_EVENT, listener)
+  }, [root, status])
   const locked = Boolean(busy),
     pendingIndex = useGit((s) => Boolean(s.indexPending[root]))
   useEffect(() => {
@@ -589,8 +642,57 @@ export function GitFilesPage({ root }: { root: string }) {
       true,
     )
   }
+  const selectedAiScope = menu
+    ? {
+        kind: menu.staged ? ('staged' as const) : ('changes' as const),
+        paths:
+          selection.staged === menu.staged && selection.paths.includes(menu.file.path)
+            ? selection.paths
+            : [menu.file.path],
+      }
+    : null
   const menuItems: MenuItem[] = menu
     ? [
+        ...(aiEnabled
+          ? [
+              {
+                label: aiT('AI 总结'),
+                tone: 'ai' as const,
+                icon: 'sparkle' as const,
+                onClick: () => reviewAi(root, selectedAiScope!, aiT('AI 总结')),
+              },
+              {
+                label: aiT('AI 结果与建议'),
+                tone: 'ai' as const,
+                icon: 'sparkle' as const,
+                onClick: () => resultSummaryAi(root, selectedAiScope!, aiT('AI 结果与建议')),
+              },
+              {
+                label: aiT('加入会话'),
+                tone: 'ai' as const,
+                icon: 'sparkle' as const,
+                onClick: () => attachAi(root, selectedAiScope!, selectedAiScope!.paths.join(', ')),
+              },
+              ...(conflictPaths.has(menu.file.path)
+                ? [
+                    {
+                      label: aiT('AI 处理'),
+                      tone: 'ai' as const,
+                      icon: 'sparkle' as const,
+                      onClick: () =>
+                        aiResolve(
+                          selection.paths
+                            .filter((path) => conflictPaths.has(path))
+                            .includes(menu.file.path)
+                            ? selection.paths.filter((path) => conflictPaths.has(path))
+                            : [menu.file.path],
+                        ),
+                    },
+                  ]
+                : []),
+              { type: 'separator' as const },
+            ]
+          : []),
         {
           label: t(menu.staged ? 'git.unstageSelected' : 'git.stageSelected'),
           disabled: locked,
@@ -973,13 +1075,34 @@ export function GitFilesPage({ root }: { root: string }) {
                     ]}
                   />
                   <span className="text-xs text-muted">{staged.length}</span>
-                  <button
-                    className="ml-auto text-xs text-fg-emphasis hover:text-accent disabled:text-muted"
-                    disabled={locked || !staged.length}
-                    onClick={() => toggle(staged, true)}
-                  >
-                    {t('git.unstageAll')}
-                  </button>
+                  {aiEnabled && (
+                    <button
+                      className="ai-accent ai-icon-control"
+                      aria-label={aiT('提交前风险检查')}
+                      data-tip={aiT('提交前风险检查')}
+                      disabled={!status?.staged.length || stagedAiRunning}
+                      aria-busy={stagedAiRunning}
+                      onClick={() => reviewAi(root, { kind: 'staged' }, aiT('提交前风险检查'))}
+                    >
+                      <span
+                        className={`ai-glyph ${stagedAiRunning ? 'ai-busy' : ''}`}
+                        style={{ width: 14, height: 14 }}
+                        aria-hidden="true"
+                      />
+                      {stagedAiRunning && (
+                        <span className="ai-inline-loading">({aiT('生成中')})</span>
+                      )}
+                    </button>
+                  )}
+                  <div className="ml-auto flex items-center gap-2">
+                    <button
+                      className="text-xs text-fg-emphasis hover:text-accent disabled:text-muted"
+                      disabled={locked || !staged.length}
+                      onClick={() => toggle(staged, true)}
+                    >
+                      {t('git.unstageAll')}
+                    </button>
+                  </div>
                 </div>
                 <GitStatusFiles
                   files={staged}
@@ -1035,13 +1158,50 @@ export function GitFilesPage({ root }: { root: string }) {
                     ]}
                   />
                   <span className="text-xs text-muted">{changes.length}</span>
-                  <button
-                    className="ml-auto text-xs text-fg-emphasis hover:text-accent disabled:text-muted"
-                    disabled={locked || !changes.length}
-                    onClick={() => toggle(changes, false)}
-                  >
-                    {t('git.stageAll')}
-                  </button>
+                  {aiEnabled && (
+                    <button
+                      className="ai-accent ai-icon-control"
+                      aria-label={aiT('AI 总结')}
+                      data-tip={aiT('AI 总结')}
+                      disabled={!changes.length || changesAiRunning}
+                      aria-busy={changesAiRunning}
+                      onClick={() => reviewAi(root, { kind: 'changes' }, aiT('AI 总结'))}
+                    >
+                      <span
+                        className={`ai-glyph ${changesAiRunning ? 'ai-busy' : ''}`}
+                        style={{ width: 14, height: 14 }}
+                        aria-hidden="true"
+                      />
+                      {changesAiRunning && (
+                        <span className="ai-inline-loading">({aiT('生成中')})</span>
+                      )}
+                    </button>
+                  )}
+                  <div className="ml-auto flex items-center gap-2">
+                    {aiEnabled && Boolean(status?.conflicts.length) && (
+                      <button
+                        className="ai-accent ai-icon-control"
+                        aria-label={aiT('AI 处理全部冲突')}
+                        data-tip={aiT('AI 处理全部冲突')}
+                        disabled={locked}
+                        aria-busy={conflictAiRunning}
+                        onClick={() => aiResolve(status?.conflicts.map((file) => file.path) ?? [])}
+                      >
+                        <span
+                          className="ai-glyph"
+                          style={{ width: 14, height: 14 }}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    )}
+                    <button
+                      className="text-xs text-fg-emphasis hover:text-accent disabled:text-muted"
+                      disabled={locked || !changes.length}
+                      onClick={() => toggle(changes, false)}
+                    >
+                      {t('git.stageAll')}
+                    </button>
+                  </div>
                 </div>
                 <GitStatusFiles
                   files={changes}
@@ -1122,6 +1282,25 @@ export function GitFilesPage({ root }: { root: string }) {
                     </span>
                   </div>
                   <div className="conflict-actions" role="group" aria-label={t('git.conflictView')}>
+                    {aiEnabled && (
+                      <button
+                        className={`${settingsButton} ai-accent ai-icon-control`}
+                        aria-label={aiT('AI 处理')}
+                        data-tip={aiT('AI 处理')}
+                        disabled={locked || conflictPreview.refreshing}
+                        aria-busy={conflictAiRunning}
+                        onClick={() => aiResolve([chosen.file.path])}
+                      >
+                        <span
+                          className="ai-glyph"
+                          style={{ width: 16, height: 16 }}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    )}
+                    {conflictAiRunning && (
+                      <span className="ai-inline-loading">({aiT('生成中')})</span>
+                    )}
                     {(
                       [
                         ['ours', currentSideLabel],
@@ -1164,6 +1343,9 @@ export function GitFilesPage({ root }: { root: string }) {
               ) : selectedConflict && (activeView === 'conflict' || activeView === 'unified') ? (
                 <Suspense fallback={<span>{t('diff.loading')}</span>}>
                   <GitConflictPreview
+                    onAiResolve={aiEnabled ? (id) => aiResolve([chosen.file.path], id) : undefined}
+                    aiLabel={aiT('AI 处理')}
+                    aiRunning={conflictAiRunning}
                     key={`${root}:${chosen.file.path}`}
                     data={conflictPreview.data}
                     refreshing={conflictPreview.refreshing}
@@ -1193,6 +1375,24 @@ export function GitFilesPage({ root }: { root: string }) {
               ) : (
                 <GitPatchPreview
                   patch={patch}
+                  locateLine={aiLine?.path === chosen.file.path ? aiLine.line : undefined}
+                  onLocated={() => setAiLine(null)}
+                  aiExplain={
+                    aiEnabled
+                      ? {
+                          label: aiT('AI 总结'),
+                          run: (selection) =>
+                            openAi(root, {
+                              label: aiT('AI 总结'),
+                              scope: {
+                                kind: chosen.staged ? 'staged' : 'changes',
+                                paths: [chosen.file.path],
+                              },
+                              prompt: `Explain this selected diff excerpt and potential issues in ${chosen.file.path}:\n${selection.slice(0, 24000)}`,
+                            }),
+                        }
+                      : undefined
+                  }
                   initialScrollTop={scrollPosition.current.diff}
                   onScrollPosition={(top) => {
                     scrollPosition.current.diff = top
@@ -1244,9 +1444,30 @@ export function GitFilesPage({ root }: { root: string }) {
               : t('git.identityUnset')}
             <Icon name="chevron-down" size={10} />
           </button>
+          {aiEnabled && (
+            <button
+              type="button"
+              className="ml-auto flex h-7 w-7 items-center justify-center rounded ai-accent hover:bg-hover"
+              aria-label={aiT('生成提交说明')}
+              data-tip={aiT('生成提交说明')}
+              disabled={
+                locked ||
+                Boolean(message) ||
+                suggestionLoading ||
+                (!staged.length && !changes.length)
+              }
+              aria-busy={suggestionLoading}
+              onClick={regenerate}
+            >
+              <span
+                className={`ai-glyph ${suggestionLoading ? 'ai-busy' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+          )}
           <button
             type="button"
-            className="ml-auto flex h-7 items-center gap-1 rounded px-2 text-xs text-muted hover:bg-hover"
+            className={`${aiEnabled ? '' : 'ml-auto'} flex h-7 items-center gap-1 rounded px-2 text-xs text-muted hover:bg-hover`}
             aria-label={t('git.commitHistory')}
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect()
@@ -1268,18 +1489,43 @@ export function GitFilesPage({ root }: { root: string }) {
             <Icon name="chevron-down" size={10} />
           </button>
         </div>
-        <textarea
-          ref={textarea}
-          className={`${settingsInput} h-[74px] resize-none py-2 font-mono text-xs`}
-          value={message}
-          onChange={(event) => {
-            operationMessage.current = ''
-            setMessage(event.target.value)
-          }}
-          aria-label={t('git.commitPlaceholder')}
-          placeholder={t('git.commitPlaceholder')}
-          disabled={locked}
-        />
+        <div className="relative">
+          <textarea
+            ref={textarea}
+            className={`${settingsInput} h-[74px] resize-none py-2 font-mono text-xs`}
+            value={message}
+            onChange={(event) => {
+              operationMessage.current = ''
+              setMessage(event.target.value)
+            }}
+            aria-label={t('git.commitPlaceholder')}
+            placeholder={
+              aiEnabled && !message && (suggestion || suggestionLoading)
+                ? ''
+                : t('git.commitPlaceholder')
+            }
+            onKeyDown={(event) => {
+              if (event.key === 'Tab' && !event.shiftKey && !message && suggestion) {
+                event.preventDefault()
+                setMessage(suggestion)
+                void recordAiBehavior(root, 'commitDraftAccepted', suggestion)
+              }
+            }}
+            onDoubleClick={() => {
+              if (!message && suggestion) {
+                setMessage(suggestion)
+                void recordAiBehavior(root, 'commitDraftAccepted', suggestion)
+              }
+            }}
+            disabled={locked}
+          />
+          {aiEnabled && !message && (suggestion || suggestionLoading) && (
+            <div className="ai-commit-placeholder font-mono text-xs" aria-hidden="true">
+              {suggestion || t('git.commitPlaceholder')}{' '}
+              <em>({suggestionLoading ? aiT('生成中') : aiT('Tab 或双击接受')})</em>
+            </div>
+          )}
+        </div>
         <div className="mt-2 flex items-center gap-4">
           <div className="flex min-w-0 max-w-[58%] items-center gap-2">
             <label

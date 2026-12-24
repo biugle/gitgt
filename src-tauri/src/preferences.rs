@@ -94,6 +94,9 @@ pub fn save_preferences(app: tauri::AppHandle, preferences: Value) -> Result<(),
             .join("preferences.json"),
         &preferences,
     )?;
+    if preferences["ai"]["enabled"] != true {
+        crate::commands::ai::cancel_owner(None);
+    }
     app.emit("shell-preferences-changed", &preferences)
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -118,6 +121,9 @@ pub fn patch_preferences(app: tauri::AppHandle, patch: Value) -> Result<Value, S
         target.insert(key.clone(), field.clone());
     }
     save(&path, &value)?;
+    if value["ai"]["enabled"] != true {
+        crate::commands::ai::cancel_owner(None);
+    }
     app.emit("shell-preferences-changed", &patch)
         .map_err(|e| e.to_string())?;
     Ok(value)

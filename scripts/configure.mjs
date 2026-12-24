@@ -50,6 +50,14 @@ export function validateConfig(config) {
     config.preferences.maxBytes > 1048576
   )
     throw new Error('preferences: invalid size limit')
+  const retention = config.preferences.aiContextDays
+  if (
+    !Array.isArray(retention) ||
+    !retention.length ||
+    retention.some((days) => !Number.isSafeInteger(days) || days < 1 || days > 30) ||
+    !retention.includes(config.preferences.defaultAiContextDays)
+  )
+    throw new Error('preferences: invalid AI context retention')
   const appearance = config.appearance
   if (
     !appearance ||

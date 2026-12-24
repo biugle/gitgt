@@ -14,6 +14,7 @@ GitGT 是适用于 macOS 和 Windows 的轻量 Git 图形客户端。在清晰�
 - **历史与差异**：提交图保留 Git 日期顺序和真实父提交关系，以稳定车道绘制对齐的直线组，净空充分且均匀的过渡采用短曲线。支持三种密度、筛选、分支定位、作者与提交者溯源和跟随重命名的文件历史。统一差异及并排差异支持 Hunk 与块内选行暂存，Blame 高亮本次改动；支持文本、图片与 SVG 对比及逐块处理冲突。
 - **文件类型图标**：常见代码、配置、文档、图片与归档类型各有对应图标，未知类型有清晰兜底；变动状态独立展示。
 - **并行工作树**：建议分支名称和目录，关闭标签保留工作树，随时重新打开；另有 Git-flow、可选 Git LFS 和 macOS 快速查看。
+- **本地 AI Agent**：可在设置中开启，连接本机 Codex、Claude Code、OpenCode、Gemini CLI、GitHub Copilot、Cursor Agent，使用已有账户或自定义模型供应商。每个工作树拥有独立对话，提供提交说明建议、变更总结与风险检查、冲突协助、分支对比、错误分析和 Actions 脚本草稿。
 - **精美界面与体验**：紧凑对齐、圆角控件、流畅分支定位和项目切换，兼容两种系统与浅深色主题。
 - **随心外观与语言**：浅色、深色与 21 套本地配色，独立界面和差异字体；通用界面与 Git 操作区可分别选择语言。
 - **一键配置迁移**：导出、导入软件偏好，可包含安全的通用 Git 配置；包含 Git 姓名和邮箱、常用文本、分组结构与同系统脚本；项目路径、SSH、凭据和签名密钥不随配置迁移。
@@ -37,9 +38,11 @@ GitGT 是适用于 macOS 和 Windows 的轻量 Git 图形客户端。在清晰�
 
 打开现有仓库、克隆仓库或新建仓库，然后在欢迎页和分组标签中管理项目。Git 凭据与 SSH 解锁由系统 Git、凭据管理器和代理管理。
 
+AI 功能默认关闭。需要时在设置中选择已安装且兼容的 Agent、模型和推理强度，再从 Git 工作区底部打开项目对话。上下文默认保留 3 天，可在设置中调整。会话复用未变化的项目上下文，支持查看 Token 用量、压缩及失效恢复。Actions 脚本支持在对话中连续修改并回填草稿，提交说明接受、脚本回填、冲突及补丁处理的实际结果会成为后续项目对话的上下文。
+
 ## 更多信息
 
-[功能与行为规范](docs/spec.md) · [Git 操作及 hooks](docs/git.md) · [提交图绘制规范](docs/git-graph.md) · [开发与构建](docs/development.md) · [发布流程](docs/releases.md) · [官网部署](docs/website.md) · [实机与源码验证记录](docs/verification.md) · [架构](docs/architecture.md)
+[功能与行为规范](docs/spec.md) · [AI Agent](docs/ai.md) · [Git 操作及 hooks](docs/git.md) · [提交图绘制规范](docs/git-graph.md) · [开发与构建](docs/development.md) · [发布流程](docs/releases.md) · [官网部署](docs/website.md) · [实机与源码验证记录](docs/verification.md) · [架构](docs/architecture.md)
 
 GitGT 使用 [MIT](LICENSE) 许可。第三方来源及必要版权记录见 [NOTICE.md](NOTICE.md)。
 

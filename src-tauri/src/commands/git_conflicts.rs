@@ -15,6 +15,180 @@ pub struct Selection {
     pub id: String,
     pub fingerprint: String,
 }
+#[derive(Deserialize)]
+pub struct AiReplacement {
+    pub id: String,
+    pub content: String,
+}
+
+/// AI candidates use the same live marker and fingerprint checks as manual block resolution.
+#[tauri::command(async)]
+pub fn git_apply_ai_conflict(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    window: Window,
+    root: String,
+    rel: String,
+    fingerprint: String,
+    replacements: Vec<AiReplacement>,
+) -> AppResult<()> {
+    let preferences = crate::preferences::load_preferences(app).map_err(AppError::new)?;
+    if preferences["ai"]["enabled"] != true {
+        return Err(AppError::new("AI functionality is disabled."));
+    }
+    let _write = state.begin_git_write()?;
+    let root = state.authorize_window(window.label(), &root)?;
+    let target = crate::state::resolve_in_root(&root, &rel)?;
+    crate::state::assert_inside(&root, &target)?;
+    if rel
+        .split(['/', '\\'])
+        .any(|segment| segment.eq_ignore_ascii_case(".git"))
+        || !git::read_status(&root)?
+            .conflicts
+            .iter()
+            .any(|file| file.path == rel)
+        || replacements.is_empty()
+        || replacements.len() > 256
+        || replacements
+            .iter()
+            .map(|replacement| replacement.content.len())
+            .sum::<usize>()
+            > MAX_TEXT
+    {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let (ok, entries) = git::run_text_limited(
+        &root.to_string_lossy(),
+        &["--literal-pathspecs", "ls-files", "--unmerged", "--", &rel],
+        64 * 1024,
+    )?;
+    if !ok
+        || entries.is_empty()
+        || entries
+            .lines()
+            .any(|line| !matches!(line.split_whitespace().next(), Some("100644" | "100755")))
+    {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let original = text(&target, None)?.ok_or_else(|| AppError::c("git.invalidQuery"))?;
+    let updated = apply_ai_replacements(&original, &fingerprint, &replacements)?;
+    if text(&target, None)?.as_deref() != Some(original.as_str()) {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    paths::write_atomic(&target, updated.as_bytes())?;
+    if !updated
+        .lines()
+        .any(|line| has_marker_prefix(line.as_bytes()))
+    {
+        super::git_mark_resolved::mark(&root, &[rel])?;
+    }
+    Ok(())
+}
+
+fn apply_ai_replacements(
+    original: &str,
+    expected: &str,
+    replacements: &[AiReplacement],
+) -> AppResult<String> {
+    if fingerprint(original) != expected {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    let blocks = parse(original)?;
+    let mut matched = 0;
+    let mut output = String::new();
+    let mut end = 0;
+    for block in &blocks {
+        output.push_str(&original[end..block.start]);
+        let id = block_id(original, block);
+        if let Some(replacement) = replacements.iter().find(|replacement| replacement.id == id) {
+            if replacement.content.contains('\0')
+                || replacement
+                    .content
+                    .lines()
+                    .any(|line| has_marker_prefix(line.as_bytes()))
+            {
+                return Err(AppError::c("git.invalidQuery"));
+            }
+            let mut content = replacement.content.clone();
+            if original[block.start..block.end].contains("\r\n") {
+                content = content.replace("\r\n", "\n").replace('\n', "\r\n");
+            }
+            if !content.is_empty() && !content.ends_with('\n') && block.end < original.len() {
+                content.push_str(if original.contains("\r\n") {
+                    "\r\n"
+                } else {
+                    "\n"
+                });
+            }
+            output.push_str(&content);
+            matched += 1;
+        } else {
+            output.push_str(&original[block.start..block.end]);
+        }
+        end = block.end;
+    }
+    output.push_str(&original[end..]);
+    if matched != replacements.len() || output.len() > MAX_TEXT {
+        return Err(AppError::c("git.graphChanged"));
+    }
+    Ok(output)
+}
+
+#[cfg(test)]
+mod ai_candidate_tests {
+    use super::*;
+    #[test]
+    fn candidates_preserve_other_blocks_and_reject_stale_or_marker_content() {
+        for newline in ["\n", "\r\n"] {
+            let original = [
+                "before",
+                "<<<<<<< ours",
+                "local",
+                "=======",
+                "remote",
+                ">>>>>>> theirs",
+                "middle",
+                "<<<<<<< ours",
+                "a",
+                "=======",
+                "b",
+                ">>>>>>> theirs",
+                "after",
+                "",
+            ]
+            .join(newline);
+            let blocks = parse(&original).unwrap();
+            let id = block_id(&original, &blocks[0]);
+            let replacement = AiReplacement {
+                id: id.clone(),
+                content: "merged\n".into(),
+            };
+            let rewritten =
+                apply_ai_replacements(&original, &fingerprint(&original), &[replacement]).unwrap();
+            assert!(rewritten.starts_with(&format!("before{newline}merged{newline}middle")));
+            assert_eq!(parse(&rewritten).unwrap().len(), 1);
+            assert!(rewritten.ends_with(&format!("after{newline}")));
+            assert!(apply_ai_replacements(
+                &original,
+                "stale",
+                &[AiReplacement {
+                    id: id.clone(),
+                    content: "x".into()
+                }]
+            )
+            .is_err());
+            assert!(apply_ai_replacements(
+                &original,
+                &fingerprint(&original),
+                &[AiReplacement {
+                    id,
+                    content: "<<<<<<< bad\n".into()
+                }]
+            )
+            .is_err());
+        }
+    }
+}
 #[derive(Serialize)]
 pub struct Preview {
     pub fingerprint: String,

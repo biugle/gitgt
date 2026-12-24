@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   api,
   type GitAction,
@@ -8,7 +9,17 @@ import {
   type GitActionTriggerConfig,
   type GitActions,
 } from '../lib/ipc'
-import { useT } from '../i18n'
+import { useT, useLocale } from '../i18n'
+import {
+  useAiAvailable,
+  aiLabel,
+  bindAiActionDraft,
+  openAi,
+  recordAiBehavior,
+  useAiRunning,
+  type AiTask,
+} from '../../ai/entry'
+import { actionScript } from '../../ai/action-draft'
 import { useGit } from '../store/git'
 import { useUi } from '../store/ui'
 import { gitActionTitleClass, runGitAction } from '../lib/gitActions'
@@ -101,6 +112,9 @@ export function GitActionsDialog({
   onOutputStarted: (executionId: string) => void
   onClose: () => void
 }) {
+  const aiEnabled = useAiAvailable()
+  const aiRunning = useAiRunning(root, 'action')
+  const aiLocale = useLocale()
   const t = useT(),
     busy = useGit((state) => Boolean(state.busy)),
     actionExecution = useGit((state) => state.actionExecution)
@@ -133,6 +147,59 @@ export function GitActionsDialog({
   const action = effectiveActions.find((action) => action.id === selected),
     locked = running || saving || busy || Boolean(actionExecution),
     runLoading = running || Boolean(actionExecution)
+  const [aiDraftId, setAiDraftId] = useState('')
+  const draftState = useRef({ action, locked })
+  draftState.current = { action, locked }
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const actionTask = (id: string, request: string): AiTask | null => {
+    const draft = draftState.current
+    if (!mounted.current || draft.locked || draft.action?.id !== id) return null
+    const previous = draft.action.command
+    const name = draft.action.name
+    return {
+      label: `${aiLabel(aiLocale, 'AI 创建 Actions')} · ${name}\n${request}`,
+      scope: { kind: 'action' },
+      prompt: `Generate or revise the editable shell script for the current operating system and project. Return exactly one fenced shell code block containing the complete script. Preserve existing behavior unless the request changes it. GitGT will fill the draft; never execute it. Action name: ${name}\nCurrent draft: ${previous}\nRequest: ${request}`,
+      autoApply: () => true,
+      onResult: (reply) => {
+        const command = actionScript(reply.text, defaults.limits.commandBytes)
+        if (!command) throw new Error(aiLabel(aiLocale, '脚本生成失败'))
+        const latest = draftState.current
+        if (
+          !mounted.current ||
+          latest.locked ||
+          latest.action?.id !== id ||
+          latest.action.command !== previous
+        )
+          throw new Error(aiLabel(aiLocale, '脚本草稿已变更'))
+        flushSync(() => {
+          setActions((current) =>
+            current.map((item) =>
+              item.id === id && item.command === previous ? { ...item, command } : item,
+            ),
+          )
+        })
+        if (draftState.current.action?.id !== id || draftState.current.action.command !== command)
+          throw new Error(aiLabel(aiLocale, '脚本草稿已变更'))
+        void recordAiBehavior(root, 'actionDraftFilled', name)
+      },
+    }
+  }
+  useEffect(() => {
+    if (!aiEnabled || !aiDraftId || selected !== aiDraftId || !action) return
+    return bindAiActionDraft(root, {
+      label: action.name,
+      task: (request) => actionTask(aiDraftId, request),
+    })
+    // The task reads the current selected draft through a ref, including its latest content.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root, aiEnabled, aiDraftId, selected, action?.name])
   const selectedIndex = effectiveActions.findIndex((item) => item.id === selected)
   const showSaveNotice = (message: string, kind: GitActionSaveNotice['kind']) =>
     setSaveNotice({ id: ++saveNoticeId.current, message, kind })
@@ -523,7 +590,39 @@ export function GitActionsDialog({
                   />
                 </label>
                 <label className="flex shrink-0 flex-col text-xs text-muted">
-                  {t('git.actions.command')}
+                  <span className="flex items-center justify-between">
+                    {t('git.actions.command')}
+                    {aiEnabled && (
+                      <button
+                        type="button"
+                        className="ai-accent ai-icon-control"
+                        aria-label={aiLabel(aiLocale, 'AI 创建 Actions')}
+                        data-tip={aiLabel(aiLocale, 'AI 创建 Actions')}
+                        disabled={locked}
+                        onClick={async () => {
+                          const request = await useUi.getState().prompt({
+                            title: aiLabel(aiLocale, 'AI 创建 Actions'),
+                            message: aiLabel(aiLocale, '描述所需脚本'),
+                            placeholder: aiLabel(aiLocale, '描述所需脚本'),
+                          })
+                          if (!request?.trim()) return
+                          const task = actionTask(action.id, request)
+                          if (task) {
+                            setAiDraftId(action.id)
+                            openAi(root, task)
+                          }
+                        }}
+                      >
+                        <span
+                          className={`ai-glyph ${aiRunning ? 'ai-busy' : ''}`}
+                          aria-hidden="true"
+                        />
+                        {aiRunning && (
+                          <span className="ai-inline-loading">({aiLabel(aiLocale, '生成中')})</span>
+                        )}
+                      </button>
+                    )}
+                  </span>
                   <textarea
                     className={`${settingsInput} mt-1 h-[160px] shrink-0 resize-none font-mono`}
                     value={action.command}

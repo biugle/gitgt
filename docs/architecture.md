@@ -36,6 +36,16 @@ The Git history graph's line, lane-color and reference-display contract is docum
 
 Migration copies Git behavior from the source project without its code editor, AI, terminal sessions or unrelated file/project services. System terminal and file-manager actions are explicit native operations. Git uses the installed Git CLI, passed argument arrays rather than interpolated shell commands. Repository paths, references and file paths are validated natively.
 
+The optional [AI Agent feature](ai.md) integrates user-installed local Agent CLIs on explicit opt-in.
+AI owns its lazy UI, typed tasks/events, capability-based adapters, project session state, and native
+process/persistence lifecycle. Shell settings and window/status-menu routing supply only their existing
+responsibilities. The Git domain supplies fresh bounded context and validated operation callbacks;
+AI requests use canonical worktree identity, versioned snapshots and task ownership. Installed Agent
+authentication, model providers and execution protocols remain with each adapter. All existing Git
+IPC, resource budgets and native write/confirmation policies continue to govern the integration.
+
+Native HTTPS clients share the process-wide ring TLS crypto provider initialized before Tauri starts. This covers provider metadata and configuration import even when update checking is disabled.
+
 Git actions refresh affected status/references after completion. A tab stores compact identity/view preferences; hidden views do not retain full diffs; at most two recent graph pages share the bounded, short presentation handoff described in performance.md. Window disposal cancels feature reads and releases resources. Multiple worktree tabs represent separate working directories even when they share Git objects.
 
 Native repository open results establish canonical path identity. Confirmed path aliases are remapped

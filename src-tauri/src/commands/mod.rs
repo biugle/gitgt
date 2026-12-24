@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod blame;
 pub mod git;
 pub mod git_actions;

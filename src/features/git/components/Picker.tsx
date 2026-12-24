@@ -32,6 +32,7 @@ export type PickerProps = {
   valueClassName?: string
   minMenuWidth?: number
   maxMenuWidth?: number
+  menuLayer?: number
 }
 
 /** Compact selector for references and fixed application choices. */
@@ -52,6 +53,7 @@ export function Picker({
   valueClassName,
   minMenuWidth = 190,
   maxMenuWidth = 240,
+  menuLayer,
 }: PickerProps) {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<{
@@ -137,6 +139,7 @@ export function Picker({
       {menu ? (
         <ContextMenu
           x={menu.x}
+          layer={menuLayer}
           y={menu.y}
           items={menu.context ?? items}
           searchLabel={searchable && !menu.context ? label : undefined}

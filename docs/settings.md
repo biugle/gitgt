@@ -47,6 +47,34 @@ system's light/dark appearance. Explicit saved/imported choices take precedence.
 enhancer styles native values consistently and preserves change events, disabled fieldsets and keyboard
 focus; it introduces no runtime dependency.
 
+For AI settings, the [AI Agent specification](ai.md) owns the defaults and feature behavior. Add a dedicated
+AI section to Settings, using the existing preference schema/default and atomic persistence boundary.
+AI is off by default; Agent, model and reasoning are the first selectors after enabling. Project and status-bar AI controls require a detected installed supported selected Agent. The enable switch has a help tooltip explaining installation and redetection. Context retention is 3 days by default, with 1, 3, 5, 7 and 15 day choices. Automatic
+commit suggestions and the status-bar AI entry use switches. Gold Rose is the default AI accent,
+with five presets and a custom solid/gradient color field under the [design rules](../DESIGN.md). Five fixed AI icon choices follow that accent.
+Prompt editing, custom provider configuration and connection testing precede the local Agent list at
+the bottom, showing only the six supported products with provider marks, version and installation status. Portable AI preferences contain user choices, prompts, colors and non-secret supplier
+metadata. API keys use OS credential storage and local CLI discovery is refreshed on the destination
+machine; project transcripts and original Agent session identifiers are local project data.
+The custom-provider disclosure contains labelled fields for the selected provider and an editable
+model-ID list. Its provider selector scrolls within two visible rows when needed, with full-name
+tooltips, a visible Add button and automatic reveal of the selected provider. Adding a provider
+creates an unsaved draft until its fields are valid and saved.
+Provider testing accepts only name, URL and credential, uses the Agent's default model when no
+model IDs are entered, and normalizes semicolon-separated model IDs with deduplication. Compatible
+Agents can be selected together for one provider while each project route still chooses one active
+Agent. Local Agent redetection is a right-aligned primary action with an in-progress state.
+Keep credentials write-only and allow explicit clearing. The provider test uses its saved Agent,
+model and endpoint independently of the global default test. Both tests display muted progress,
+green success and red failure, disable competing tests while pending and retain results through a
+settings rerender.
+Group the model selector by the installed Agent's own model source and each enabled GitGT
+custom provider. The default follows the Agent's own configuration, including its existing custom
+providers. Selecting a model in an explicitly configured GitGT provider applies only that provider's
+runtime configuration, with its own credentials. Keep the selected source stable across provider
+edits; report an invalid selection and let the user repair it. The connection test uses the selected
+source and model, disables the Test button while running, and displays a spinner after its label. The project conversation independently selects an installed Agent, model source and reasoning level; the source selectors reuse the shared controls. A native configured model outside the visible Codex catalog is included in the catalog without a duplicate manual model-ID row.
+
 Configuration export contains `format`, product id, timestamp, portable preferences, groups, system-labeled Actions and Actions environment variables. Import accepts
 both that envelope and legacy plain JSON, validates known fields, defaults missing fields and preserves
 future fields. Unsupported formats, arrays, invalid JSON and oversized documents fail before application.

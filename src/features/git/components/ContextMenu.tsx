@@ -10,7 +10,7 @@ export type MenuItem =
       description?: string
       shortcut?: string
       danger?: boolean
-      tone?: 'accent' | 'emphasis' | 'emphasis-light' | 'success' | 'warning' | 'danger'
+      tone?: 'accent' | 'emphasis' | 'emphasis-light' | 'success' | 'warning' | 'danger' | 'ai'
       disabled?: boolean
       /** Checkable item: state is exposed as an aria-pressed toggle. */
       checked?: boolean
@@ -43,6 +43,7 @@ type Props = {
   /** Keyboard-opened row menus close on horizontal navigation, returning focus to the row. */
   dismissOnHorizontalArrow?: boolean
   focusFirstOnOpen?: boolean
+  layer?: number
 }
 
 export function ContextMenu({
@@ -58,6 +59,7 @@ export function ContextMenu({
   align = 'start',
   searchLabel,
   pageSize,
+  layer = 260,
   dismissOnHorizontalArrow = false,
   focusFirstOnOpen = false,
 }: Props) {
@@ -167,10 +169,11 @@ export function ContextMenu({
   return createPortal(
     <div
       ref={ref}
-      className="fixed z-[80] flex min-w-0 flex-col max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-panel py-1 shadow-popup"
+      className="fixed flex min-w-0 flex-col max-w-[calc(100vw-16px)] rounded-popup border border-line-soft bg-panel py-1 shadow-popup"
       role="menu"
       data-context-menu
       style={{
+        zIndex: layer,
         left: x,
         top: y,
         width,
@@ -299,6 +302,7 @@ export function ContextMenu({
               const highlighted = Boolean(item.checked && !item.checkOnly)
               const tone = item.danger ? 'danger' : item.tone
               const toneClasses = {
+                ai: 'ai-accent',
                 accent: 'text-accent',
                 emphasis: 'text-fg-emphasis',
                 'emphasis-light': 'text-fg-emphasis-light',
@@ -339,7 +343,15 @@ export function ContextMenu({
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     {item.icon ? (
-                      <Icon name={item.icon} size={14} className={`shrink-0 ${iconToneClass}`} />
+                      tone === 'ai' ? (
+                        <span
+                          className="ai-glyph"
+                          style={{ width: 14, height: 14 }}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Icon name={item.icon} size={14} className={`shrink-0 ${iconToneClass}`} />
+                      )
                     ) : null}
                     <span className="min-w-0">
                       <span className="block truncate" title={item.label}>

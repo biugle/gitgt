@@ -10,6 +10,8 @@ import { useUi } from './ui'
 import { recordCapturedError } from '../../../lib/error-log-api'
 type GraphDensity = 'compact' | 'default' | 'comfortable'
 type Settings = {
+  ai: typeof DEFAULT_PREFERENCES.ai
+  locale: typeof DEFAULT_PREFERENCES.locale
   gitLocale: string
   gitRepositoryViews: Record<string, RepositoryView>
   gitAutoRefresh: boolean
@@ -28,6 +30,8 @@ type Settings = {
   patch: (patch: Partial<Omit<Settings, 'patch'>>) => Promise<boolean>
 }
 const defaults = {
+  ai: DEFAULT_PREFERENCES.ai,
+  locale: DEFAULT_PREFERENCES.locale,
   gitLocale: DEFAULT_PREFERENCES.gitLocale,
   gitRepositoryViews: DEFAULT_PREFERENCES.gitRepositoryViews,
   gitAutoRefresh: DEFAULT_PREFERENCES.gitAutoRefresh,
@@ -47,6 +51,8 @@ const defaults = {
 function normalize(raw: Record<string, unknown>) {
   const shared = normalizePreferences(raw)
   return {
+    ai: shared.ai,
+    locale: shared.locale,
     gitLocale: shared.gitLocale,
     gitRepositoryViews: shared.gitRepositoryViews,
     gitAutoRefresh: shared.gitAutoRefresh,

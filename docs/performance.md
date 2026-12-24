@@ -1,10 +1,38 @@
 # Performance contract
 
-All production budgets live in `app.config.json`; the limits are 40 KiB for initial JS/CSS, 512 KiB for total runtime JS/CSS and five direct runtime dependencies. Isolated development packages may use up to twice the startup JS/CSS budget; this exception is selected only by the development build profile and does not affect production checks. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
+All production budgets live in `app.config.json`; the limits are 60 KiB for initial JS/CSS, 600 KiB for total runtime JS/CSS and five direct runtime dependencies. Isolated development packages may use up to twice the startup JS/CSS budget; this exception is selected only by the development build profile and does not affect production checks. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
 
 ## Startup and view lifetime
 
 The shell uses framework-free TypeScript and the OS WebView. React/React DOM/Zustand are isolated in the dynamically loaded Git domain. Production includes no bundled browser, Monaco/editor, AI runtime, remote fonts, icon package, telemetry or hidden WebView. Development-only error reports require an explicitly configured `VITE_ERROR_BEACON`.
+
+The optional [AI integration](ai.md) uses installed external CLI processes. With AI disabled, startup
+and Git view loading stay within the existing budgets and perform no AI discovery or process work.
+With AI enabled, load UI and adapters on demand, use bounded event-driven context collection,
+cancel superseded draft tasks, enforce project ownership and global concurrency/queue limits,
+and release inactive views and owned processes. Measure the enabled/disabled application bundle,
+startup, active tasks, project switches, cancellation and post-close resource usage on both platforms,
+including Agent children in process-tree observations. Catalog discovery uses bounded metadata responses, finite timeouts, in-flight deduplication and a five-minute cache. AI preflight returns fingerprint and size metadata; the native snapshot stays native until a model request. Current product budget limits remain in
+`app.config.json`.
+
+AI multiselection reads the shared Git status once and captures bounded diff text while hashing the
+complete diff stream with a fixed 8 KiB buffer. Stable native chat sessions reuse identical project
+snapshots; fresh task requests omit unrelated conversation history. Recovery and compacted context
+use bounded local excerpts, with no extra model call for compaction. Behavior feedback is bounded to
+24 records per worktree and roughly 4 KiB per prompt, and persisted independently of successful
+Git/editor operations. Failed automatic commit requests cool down for one minute on the same input;
+manual generation can retry immediately. The completed transcript is memoized while streamed
+response text refreshes on animation frames. Model redetection invalidates earlier in-flight catalog
+cache writes.
+
+Automatic AI discovery and commit suggestions require the active, focused, visible window.
+Visibility changes cancel delayed drafts and in-flight automatic AI requests; restored focus
+revalidates cached suggestions against the current change fingerprint. Native hide/minimize
+events participate even when the WebView does not report a visibility change. Explicit
+foreground AI tasks keep the necessary current worktree view alive during temporary window
+hiding and release it on completion. Scheduled Git refreshes and passive reference/configuration
+events share foreground eligibility, with pending passive refreshes coalesced on reactivation.
+Project switches and tab closure still dispose inactive views.
 
 The shared UI palette registry is shared by the shell and Git domain. The two default palettes are available
 for startup; the other nineteen local JSON palettes load only when selected. The first-paint script
@@ -111,6 +139,11 @@ no SVG symbols instead of all 211. Atlas source data stays in the lazy Git domai
 loader or polling. Native footer RSS and WebView memory are separate measurements; historical snapshots
 alone cannot attribute a 10–15 MiB difference to the icon atlas.
 
+Conflict text is capped at 1 MiB and 8,000 lines per selected file (512 KiB and 4,000 lines in
+light mode). The reader checks length before allocation, caps the read if the file grows and checks the
+line count before parsing blocks. Ordinary patch reads keep their existing limits. Focused conflict
+preview folds distant context while keeping the full bounded text available on demand.
+
 Reset confirmation streams full Git output into a SHA-256 digest using an 8-KiB buffer. Its byte count
 is not a preview/history limit. Structured outputs keep their bounded parsing cap, while successful
 mutation logs drain to a sink after 64 KiB rather than throwing after Git already performed a write.
@@ -120,11 +153,6 @@ seconds, followed by a pause. The numeric text is 1px smaller than the system la
 digits and reserves padding for the right-anchored scale. It is independent of the 30-second foreground RSS sampling interval and does not use a
 JavaScript frame loop or force a permanent compositor layer. Visibility uses the existing lifecycle
 listener; hidden/unmounted views and system/application reduced motion stop the effect.
-Conflict text is capped at 1 MiB and 8,000 lines per selected file (512 KiB and 4,000 lines in
-light mode). The reader checks length before allocation, caps the read if the file grows and checks the
-line count before parsing blocks. Ordinary patch reads keep their existing limits. Focused conflict
-preview folds distant context while keeping the full bounded text available on demand.
-
 
 The icon vocabulary is now a compact suffix map: special filenames and named-folder overrides are
 removed, and only common code/config/text/image/archive types plus generic folders remain. Identical

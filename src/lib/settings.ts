@@ -3,6 +3,7 @@ import { appearance as productAppearance } from '../../app.config.json'
 import { normalizeSavedSearches, normalizeRecentSearches } from '../shared/saved-searches'
 import { normalizeLocale, type Locale } from '../shared/locale'
 import { normalizeThemeSlot, type AppearanceMode } from '../theme/palettes'
+import { DEFAULT_AI, normalizeAi, type AiPreferences } from '../features/ai/preferences'
 export type { Locale }
 export type Theme = 'system' | 'light' | 'dark'
 export type Preferences = {
@@ -17,6 +18,7 @@ export type Preferences = {
   reduceMotion: boolean
   menuBarEnabled: boolean
   menuBarIcon: string
+  ai: AiPreferences
   checkUpdatesOnLaunch: boolean
   downloadUpdatesAutomatically: boolean
   lastUpdateCheckAt: number
@@ -56,6 +58,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   reduceMotion: false,
   menuBarEnabled: false,
   menuBarIcon: 'logo',
+  ai: DEFAULT_AI,
   checkUpdatesOnLaunch: true,
   downloadUpdatesAutomatically: true,
   lastUpdateCheckAt: 0,
@@ -100,6 +103,7 @@ export function normalizePreferences(value: unknown): Preferences {
     typeof value === 'number' && productAppearance.fontWeights.includes(value) ? value : 400
   return {
     ...raw,
+    ai: normalizeAi(raw.ai),
     configBackupEnabled: raw.configBackupEnabled === true,
     configBackupFolder:
       typeof raw.configBackupFolder === 'string' &&

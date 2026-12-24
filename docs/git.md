@@ -1,5 +1,11 @@
 # Git behavior
 
+The optional [AI Agent feature](ai.md) defines the Git-facing contract for automatic commit drafts,
+conflict resolution, file and commit review, branch comparisons, error analysis, and Actions script
+generation. These entry points reuse the Git domain's existing scope selection, authoritative Git
+state, native validation, write serialization, confirmation and refresh behavior. The AI specification
+defines the request scope, draft validity, result routing and fallback rules.
+
 ## Optional review and workflow tools
 
 File context menus open a dedicated file history that follows renames and previews each commit using

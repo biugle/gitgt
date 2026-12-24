@@ -124,3 +124,13 @@
   cursor: not-allowed;
   opacity: 0.4;
 }
+
+.select-group-label {
+  padding: 5px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--c-muted);
+  font-size: 11px;
+  user-select: none;
+}

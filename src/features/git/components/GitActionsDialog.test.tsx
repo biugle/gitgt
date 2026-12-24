@@ -6,6 +6,10 @@ import { gitActionProjectKey, gitActionTriggerConditionMessageKey } from '../lib
 import { applyLocale, t } from '../i18n'
 import { useGit } from '../store/git'
 import { useUi } from '../store/ui'
+import { useSettings } from '../store/settings'
+import { flushAiBehaviors, takeAiTask, useAiActionDraft, type AiActionDraft } from '../../ai/entry'
+import { aiApi } from '../../ai/api'
+import { discoverAgents } from '../../ai/models'
 import { GitActionsDialog } from './GitActionsDialog'
 
 it('expands saved trigger settings and keeps manual output and branch controls clear', async () => {
@@ -453,6 +457,122 @@ it('clears the inline save notice after a short delay', async () => {
     useUi.setState(initialUi, true)
     vi.restoreAllMocks()
     vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('continues a generated Action against the latest draft and releases the binding on close', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const initialUi = useUi.getState()
+  const initialSettings = useSettings.getState()
+  const root = '/demo/ai-action'
+  const recordBehavior = vi.spyOn(aiApi, 'recordBehavior').mockResolvedValue(undefined)
+  let draft: AiActionDraft | undefined
+  function DraftProbe() {
+    draft = useAiActionDraft(root)
+    return null
+  }
+  const detect = vi
+    .spyOn(aiApi, 'detect')
+    .mockResolvedValue([
+      { id: 'codex', name: 'Codex', installed: true, supported: true, version: '' },
+    ])
+  await discoverAgents(true)
+  useSettings.setState({
+    ai: { ...initialSettings.ai, enabled: true, agent: 'codex' },
+    locale: 'en',
+  })
+  useUi.setState({ prompt: async () => 'Add a greeting' })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const renderer = createRoot(host)
+  const context = { fingerprint: 'test', estimatedTokens: 1, large: false, truncated: false }
+  const reply = (script: string) => ({ text: `\`\`\`sh\n${script}\n\`\`\``, recovered: false })
+  try {
+    await act(async () =>
+      renderer.render(
+        <>
+          <DraftProbe />
+          <GitActionsDialog
+            root={root}
+            config={{
+              revision: 'r1',
+              showOutput: true,
+              actions: [{ id: 'a', name: 'Hello', command: 'echo old' }],
+            }}
+            onSaved={() => {}}
+            onOutputStarted={() => {}}
+            onClose={() => {}}
+          />
+        </>,
+      ),
+    )
+    const button = host.querySelector<HTMLButtonElement>('button.ai-icon-control')!
+    await act(async () => button.click())
+    const task = takeAiTask(root)!
+    expect(task.prompt).toContain('echo old')
+    await act(async () => task.onResult!(reply('echo hello'), context))
+    expect(host.querySelector('textarea')?.value).toBe('echo hello')
+    const followup = draft!.task('Add completion')!
+    expect(followup.prompt).toContain('echo hello')
+    expect(followup.label).toContain('Add completion')
+    await act(async () => followup.onResult!(reply('echo hello\necho done'), context))
+    expect(host.querySelector('textarea')?.value).toBe('echo hello\necho done')
+    await flushAiBehaviors(root)
+    expect(recordBehavior.mock.calls).toEqual([
+      [root, 'actionDraftFilled', 'Hello'],
+      [root, 'actionDraftFilled', 'Hello'],
+    ])
+    const pending = draft!.task('Change again')!
+    const textarea = host.querySelector('textarea')!
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+      textarea,
+      'echo manual',
+    )
+    await act(async () => textarea.dispatchEvent(new Event('input', { bubbles: true })))
+    expect(() => pending.onResult!(reply('echo stale'), context)).toThrow()
+    expect(textarea.value).toBe('echo manual')
+    const beforeClose = draft!.task('Change once more')!
+    await act(async () => renderer.render(<DraftProbe />))
+    expect(draft).toBeUndefined()
+    expect(() => beforeClose.onResult!(reply('echo stale'), context)).toThrow()
+    await flushAiBehaviors(root)
+    expect(recordBehavior).toHaveBeenCalledTimes(2)
+    detect.mockResolvedValue([
+      { id: 'codex', name: 'Codex', installed: false, supported: true, version: '' },
+    ])
+    await act(async () => {
+      await discoverAgents(true)
+    })
+    await act(async () =>
+      renderer.render(
+        <GitActionsDialog
+          root={root}
+          config={{
+            revision: 'r1',
+            showOutput: true,
+            actions: [{ id: 'a', name: 'Hello', command: 'echo old' }],
+          }}
+          onSaved={() => {}}
+          onOutputStarted={() => {}}
+          onClose={() => {}}
+        />,
+      ),
+    )
+    expect(host.querySelector('button.ai-icon-control')).toBeNull()
+    detect.mockResolvedValue([
+      { id: 'codex', name: 'Codex', installed: true, supported: true, version: '' },
+    ])
+    await act(async () => {
+      await discoverAgents(true)
+    })
+    expect(host.querySelector('button.ai-icon-control')).not.toBeNull()
+  } finally {
+    await act(async () => renderer.unmount())
+    host.remove()
+    useUi.setState(initialUi, true)
+    useSettings.setState(initialSettings, true)
+    detect.mockRestore()
     vi.unstubAllGlobals()
   }
 })

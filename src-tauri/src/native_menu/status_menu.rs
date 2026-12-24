@@ -133,6 +133,7 @@ struct Snapshot {
     icon: &'static str,
     labels: MenuLabels,
     projects: Vec<DockRecentProject>,
+    ai: bool,
 }
 
 struct Installed {
@@ -149,6 +150,7 @@ enum ProjectAction {
     Open,
     Terminal,
     Folder,
+    Ai,
 }
 
 impl ProjectAction {
@@ -157,10 +159,11 @@ impl ProjectAction {
             Self::Open => "open",
             Self::Terminal => "terminal",
             Self::Folder => "folder",
+            Self::Ai => "ai",
         }
     }
     fn from_id(id: &str) -> Option<Self> {
-        [Self::Open, Self::Terminal, Self::Folder]
+        [Self::Open, Self::Terminal, Self::Folder, Self::Ai]
             .into_iter()
             .find(|action| action.id() == id)
     }
@@ -169,6 +172,7 @@ impl ProjectAction {
             Self::Open => labels.text("open_project", "Open project"),
             Self::Terminal => labels.text("open_terminal", "Open project terminal"),
             Self::Folder => labels.text("open_folder", "Open project folder"),
+            Self::Ai => labels.text("open_ai", "Open project AI Agent"),
         }
     }
 }
@@ -219,7 +223,7 @@ fn project_menu(
 fn make_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri::Wry>> {
     let labels = &snapshot.labels;
     let item = |id, key, fallback| super::action(app, labels, id, key, fallback, true, None);
-    Menu::with_items(
+    let menu = Menu::with_items(
         app,
         &[
             &item("status:show", "show", "Show GitGT")?,
@@ -238,7 +242,11 @@ fn make_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri::
             &PredefinedMenuItem::separator(app)?,
             &item("status:quit", "quit", "Quit GitGT")?,
         ],
-    )
+    )?;
+    if snapshot.ai {
+        menu.insert(&project_menu(app, snapshot, ProjectAction::Ai)?, 8)?;
+    }
+    Ok(menu)
 }
 
 fn remove(app: &AppHandle) {
@@ -275,6 +283,7 @@ fn sync_on_main(
         projects: workspace_projects(preferences, &dock_open_projects()?, preferred_label),
         labels,
         icon,
+        ai: crate::commands::ai::status_available(&preferences["ai"]),
     };
     INSTALLED
         .with(|current| -> tauri::Result<()> {
@@ -289,6 +298,7 @@ fn sync_on_main(
                 }
                 if installed.snapshot.projects != snapshot.projects
                     || installed.snapshot.labels != snapshot.labels
+                    || installed.snapshot.ai != snapshot.ai
                 {
                     installed.tray.set_menu(Some(make_menu(app, &snapshot)?))?;
                     installed.snapshot = snapshot;
@@ -325,7 +335,7 @@ pub(crate) fn sync(
     receiver.recv().map_err(|error| error.to_string())?
 }
 
-pub(crate) fn window_closed(app: &AppHandle) {
+pub(crate) fn refresh(app: &AppHandle) {
     let labels = INSTALLED.with(|current| {
         current
             .borrow()
@@ -350,18 +360,24 @@ fn report_error(app: &AppHandle, error: AppError) {
 
 fn dispatch_project(app: &AppHandle, action: ProjectAction, project: DockRecentProject) {
     let root = project.root;
-    if action == ProjectAction::Open {
+    if matches!(action, ProjectAction::Open | ProjectAction::Ai) {
         let active = dock_open_projects().unwrap_or_default();
         let known = crate::preferences::load_preferences(app.clone()).is_ok_and(|prefs| {
-            workspace_projects(&prefs, &active, None)
-                .iter()
-                .any(|project| project.root == root)
+            (action != ProjectAction::Ai || crate::commands::ai::status_available(&prefs["ai"]))
+                && workspace_projects(&prefs, &active, None)
+                    .iter()
+                    .any(|project| project.root == root)
         });
         if !known {
             report_error(app, AppError::c("workspace.notAuthorized"));
             return;
         }
         let preferred = window_activation::preferred_window(app);
+        let event = if action == ProjectAction::Ai {
+            "shell-open-ai"
+        } else {
+            "shell-open-recent"
+        };
         let active_window = active
             .iter()
             .find(|entry| {
@@ -377,7 +393,7 @@ fn dispatch_project(app: &AppHandle, action: ProjectAction, project: DockRecentP
             let _ = window_activation::activate(app, window.label());
             // The owning window can be showing Settings or Welcome even
             // while it has a current project. Use the existing open route.
-            let _ = window.emit("shell-open-recent", root);
+            let _ = window.emit(event, root);
         } else {
             let owners = app.state::<AppState>().project_tab_windows(&root);
             let window = preferred
@@ -392,7 +408,7 @@ fn dispatch_project(app: &AppHandle, action: ProjectAction, project: DockRecentP
                 .or(preferred);
             if let Some(window) = window {
                 let _ = window_activation::activate(app, window.label());
-                let _ = window.emit("shell-open-recent", root);
+                let _ = window.emit(event, root);
             }
         }
         return;
@@ -419,7 +435,7 @@ fn dispatch_project(app: &AppHandle, action: ProjectAction, project: DockRecentP
             match action {
                 ProjectAction::Terminal => project_tools::open_terminal(&path),
                 ProjectAction::Folder => project_tools::open_directory(&path),
-                ProjectAction::Open => unreachable!(),
+                ProjectAction::Open | ProjectAction::Ai => unreachable!(),
             }
         })();
         if let Err(error) = result {

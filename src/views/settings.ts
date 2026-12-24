@@ -19,6 +19,8 @@ import { THEME_OPTIONS, THEME_GROUPS } from '../theme/palettes'
 import { repositoryText } from '../repository-copy'
 import { THEME_LABELS } from './settings-labels'
 import menuBarIcons from '../shared/menu-bar-icons.json'
+import { aiMask } from '../features/ai/icons'
+import { bindAiSettings, renderAiSettings } from '../features/ai/settings-view'
 const menuBarAssets = import.meta.glob<string>('../../src-tauri/icons/menu-bar/*.png', {
   eager: true,
   query: '?url&no-inline',
@@ -27,6 +29,7 @@ const menuBarAssets = import.meta.glob<string>('../../src-tauri/icons/menu-bar/*
 const SECTIONS: Record<Section, Key> = {
   appearance: '外观',
   general: '通用',
+  ai: 'AI 功能',
   configuration: '配置',
   about: '关于',
 }
@@ -188,6 +191,8 @@ export function renderSettings(context: Context): string {
         `<div class="font-preview-row"><div class="ui-font-preview" aria-label="${h(t('界面字体预览'))}">${h(t('界面字体预览'))}</div></div>`,
     )
     content += card('', row(h(t('减少动态效果')), toggle('reduceMotion', '减少动态效果')))
+  } else if (section === 'ai') {
+    content = renderAiSettings(p)
   } else if (section === 'general') {
     content = `<div class="settings-group">${row(h(t('语言')), `<select data-language aria-label="${h(t('语言'))}">${LOCALES.map((locale) => `<option value="${locale.id}" ${p.locale === locale.id ? 'selected' : ''}>${locale.label}</option>`).join('')}</select>`)}${row(h(t('日期格式')), `<select data-date-format aria-label="${h(t('日期格式'))}">${DATE_FORMATS.map((format) => `<option value="${format.id}" ${p.dateFormat === format.id ? 'selected' : ''}>${h(format.id === 'system' ? t('跟随系统') : format.label)}</option>`).join('')}</select>`)}${row(h(t('启动时检查更新')), toggle('checkUpdatesOnLaunch', '启动时检查更新', !info.updatesReady || loadFailed))}</div>`
     if (native && info.platform === 'macos') {
@@ -275,7 +280,7 @@ export function renderSettings(context: Context): string {
   )
     .map(
       ([value, label]) =>
-        `<button data-section="${value}" aria-label="${h(t(label))}" aria-current="${section === value ? 'page' : 'false'}">${icon(value === 'appearance' ? 'sun' : value === 'general' ? 'settings' : value === 'configuration' ? 'folder' : 'info', 14)}<span>${h(t(label))}</span></button>`,
+        `<button data-section="${value}" aria-label="${h(t(label))}" aria-current="${section === value ? 'page' : 'false'}">${value === 'ai' ? `<span class="ai-glyph ai-icon-preview" style="--ai-mask:${h(aiMask(p.ai.icon))};--ai-icon-size:14px"></span>` : icon(value === 'appearance' ? 'sun' : value === 'general' ? 'settings' : value === 'configuration' ? 'folder' : 'info', 14)}<span>${h(t(label))}</span></button>`,
     )
     .join(
       '',
@@ -288,6 +293,7 @@ export function bindAppearanceControls(
   preferences: Preferences,
   patch: (value: Partial<Preferences>) => Promise<boolean>,
 ) {
+  bindAiSettings(root, preferences, patch)
   root.querySelectorAll<HTMLElement>('[data-theme-choice]').forEach((button) =>
     button.addEventListener('click', () => {
       void patch({ theme: button.dataset.themeChoice as Preferences['theme'] })

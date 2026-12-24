@@ -7,6 +7,7 @@ import { useGit } from './store/git'
 import { useSettings } from './store/settings'
 import { gitFilesNavigation, saveGitFilesNavigation } from './lib/gitFilesState'
 import { gitGraphNavigation } from './lib/gitGraphState'
+import { setAiBackground, setAiForeground } from '../ai/entry'
 const counts = vi.hoisted(() => ({ mounted: 0, unmounted: 0 }))
 const visibilityBridge = vi.hoisted(() => ({
   callback: undefined as ((visible: boolean) => void) | undefined,
@@ -207,4 +208,34 @@ it('registers one native visibility listener across repeated focus and preserves
   expect(visibilityBridge.register).toHaveBeenCalledTimes(1)
   await act(async () => dispose())
   expect(visibilityBridge.stop).toHaveBeenCalledTimes(1)
+})
+
+it('keeps an explicit AI task alive while hidden and suspends the view after it completes', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  vi.spyOn(shellApi, 'loadPreferences').mockResolvedValue(normalizePreferences({ locale: 'en' }))
+  const root = '/ai-hidden-task'
+  const host = document.createElement('div')
+  document.body.append(host)
+  let dispose!: () => void
+  await act(async () => {
+    dispose = mountGitWorkspace(host, {
+      root,
+      name: 'Repo',
+      locale: 'en',
+      onWorktree: vi.fn(),
+      onSettings: vi.fn(),
+    })
+  })
+  try {
+    await act(async () => setAiForeground(root, 'explicit', 'chat'))
+    await act(async () => visibilityBridge.callback?.(false))
+    expect(counts.unmounted).toBe(0)
+    await act(async () => setAiBackground(root, 'automatic', true))
+    await act(async () => setAiForeground(root, 'explicit', null))
+    expect(counts.unmounted).toBe(1)
+  } finally {
+    setAiBackground(root, 'automatic', false)
+    await act(async () => dispose())
+  }
 })

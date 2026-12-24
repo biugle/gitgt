@@ -1,4 +1,5 @@
 import { gitActionEnabled } from './lib/gitActionAvailability'
+import { isWindowForeground, observeWindowForeground } from '../../lib/application-visibility'
 import { VirtualList } from './components/VirtualList'
 import { gitOperationLabel } from './lib/gitOperationLabel'
 import { FileIconSprite } from './components/FileIcon'
@@ -65,6 +66,7 @@ import { ContextMenu, type MenuItem } from './components/ContextMenu'
 import { branchContextMenuItems } from './components/branchContextMenu'
 import { BranchMenu } from './components/BranchMenu'
 import { Splitter } from './components/Splitter'
+import { useAiAvailable, AI_LOCATE_EVENT, aiLabel, attachAi, reviewAi } from '../ai/entry'
 export type GitWorkspaceOptions = {
   root: string
   name: string
@@ -84,6 +86,7 @@ const GitFetchDialog = lazy(() => import('./components/GitFetchDialog'))
 const GitFlowDialog = lazy(() => import('./components/GitFlowDialog'))
 const GitLfsDialog = lazy(() => import('./components/GitLfsDialog'))
 const GitFileHistoryDialog = lazy(() => import('./components/GitFileHistoryDialog'))
+const AiHost = lazy(() => import('../ai/AiHost'))
 const emptyActionProjects: GitActionProjectOption[] = []
 const recentFetch = new Map<string, number>()
 const pageNavigation = new Map<string, 'files' | 'history'>()
@@ -103,8 +106,7 @@ async function fetchRepositoryIfDue(root: string) {
   if (
     !preferences.backgroundFetch ||
     git.busy ||
-    document.visibilityState !== 'visible' ||
-    !document.hasFocus() ||
+    !isWindowForeground() ||
     Date.now() - (recentFetch.get(root) ?? 0) <= 15 * 60 * 1000
   )
     return false
@@ -138,6 +140,14 @@ export function GitWorkspace({
   onSettings,
   onOpenRepositoryList,
 }: GitWorkspaceOptions) {
+  const aiEnabled = useAiAvailable()
+  useEffect(() => {
+    const locate = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === root) setPage('files')
+    }
+    window.addEventListener(AI_LOCATE_EVENT, locate)
+    return () => window.removeEventListener(AI_LOCATE_EVENT, locate)
+  }, [root])
   const savedSidebar = sidebarNavigation.get(root)
   const sidebarScroll = useRef<HTMLDivElement>(null)
   const locale = useLocale()
@@ -612,7 +622,11 @@ export function GitWorkspace({
   )
   useEffect(() => {
     let alive = true,
-      stops: UnlistenFn[] = []
+      stops: UnlistenFn[] = [],
+      activeWindow = isWindowForeground(),
+      pendingRefresh = false,
+      pendingStashes = false,
+      initialVisibility = true
     const git = useGit.getState()
     void Promise.all([
       git.refresh(root, true),
@@ -621,7 +635,7 @@ export function GitWorkspace({
       git.loadPreferences(),
       git.loadProjectPreferences(root),
     ]).then(() => {
-      if (alive) fetchIfDue()
+      if (alive && activeWindow) fetchIfDue()
     })
     const refresh = () => {
       void git.refresh(root, true)
@@ -634,21 +648,25 @@ export function GitWorkspace({
       void git.loadIdentity(root, true)
     }
     const fetchIfDue = () => void fetchRepositoryIfDue(root)
-    const focus = () => {
-      config()
-      fetchIfDue()
+    const refreshWhenActive = (stashes = false) => {
+      if (!activeWindow) {
+        pendingRefresh = true
+        pendingStashes ||= stashes
+        return
+      }
+      if (stashes) setStashRevision((value) => value + 1)
+      refresh()
     }
     const historyEvent = () => navigate('history'),
       filesEvent = () => {
         if (
           (useGit.getState().projectPreferences[root] ?? useGit.getState().preferences).autoRefresh
         )
-          refresh()
+          refreshWhenActive()
       }
     void listen('git:refs-changed', () => {
       if (alive) {
-        setStashRevision((value) => value + 1)
-        refresh()
+        refreshWhenActive(true)
       }
     })
       .then((stop) => {
@@ -656,19 +674,36 @@ export function GitWorkspace({
         else stop()
       })
       .catch(() => {})
-    void listen('git:config-changed', config)
+    void listen('git:config-changed', () => {
+      if (alive && activeWindow) config()
+    })
       .then((stop) => {
         if (alive) stops.push(stop)
         else stop()
       })
       .catch(() => {})
-    window.addEventListener('focus', focus)
+    const stopVisibility = observeWindowForeground((active) => {
+      activeWindow = active
+      if (initialVisibility) {
+        initialVisibility = false
+        return
+      }
+      if (!active || !alive) return
+      config()
+      if (pendingRefresh) {
+        if (pendingStashes) setStashRevision((value) => value + 1)
+        pendingRefresh = false
+        pendingStashes = false
+        refresh()
+      }
+      fetchIfDue()
+    })
     window.addEventListener('git:open-history', historyEvent)
     window.addEventListener('gitgt:repository-changed', filesEvent)
     return () => {
       alive = false
       for (const stop of stops) stop()
-      window.removeEventListener('focus', focus)
+      stopVisibility()
       window.removeEventListener('git:open-history', historyEvent)
       window.removeEventListener('gitgt:repository-changed', filesEvent)
     }
@@ -676,29 +711,24 @@ export function GitWorkspace({
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined,
       alive = true,
-      reading = false
+      reading = false,
+      activeWindow = isWindowForeground()
     const schedule = () => {
       clearTimeout(timer)
-      if (alive && document.visibilityState === 'visible' && document.hasFocus())
+      if (alive && activeWindow)
         timer = setTimeout(
           refresh,
           (autoRefresh ? refreshInterval : Math.max(180, refreshInterval)) * 1000,
         )
     }
     const refresh = async () => {
-      if (
-        !alive ||
-        reading ||
-        useGit.getState().busy ||
-        document.visibilityState !== 'visible' ||
-        !document.hasFocus()
-      ) {
+      if (!alive || reading || useGit.getState().busy || !activeWindow) {
         schedule()
         return
       }
       reading = true
       const fetched = await fetchRepositoryIfDue(root)
-      if (!fetched && alive)
+      if (!fetched && alive && activeWindow)
         await Promise.allSettled([
           autoRefresh ? useGit.getState().refresh(root, true) : Promise.resolve(),
           useGit.getState().loadBranches(root, true),
@@ -706,20 +736,15 @@ export function GitWorkspace({
       reading = false
       schedule()
     }
-    const visibility = () => {
+    const stopVisibility = observeWindowForeground((active) => {
+      activeWindow = active
       clearTimeout(timer)
       if (!reading) schedule()
-    }
-    schedule()
-    document.addEventListener('visibilitychange', visibility)
-    window.addEventListener('focus', visibility)
-    window.addEventListener('blur', visibility)
+    })
     return () => {
       alive = false
       clearTimeout(timer)
-      document.removeEventListener('visibilitychange', visibility)
-      window.removeEventListener('focus', visibility)
-      window.removeEventListener('blur', visibility)
+      stopVisibility()
     }
   }, [root, autoRefresh, refreshInterval])
   useEffect(() => {
@@ -1060,6 +1085,34 @@ export function GitWorkspace({
     branchContextMenuItems({
       branch,
       busy: Boolean(busy),
+      aiAttach: aiEnabled
+        ? {
+            label: aiLabel(locale, '加入会话'),
+            onClick: (target) =>
+              attachAi(
+                root,
+                {
+                  kind: 'branch',
+                  revision: `refs/${target.kind === 'local' ? 'heads' : 'remotes'}/${target.name}`,
+                },
+                target.name,
+              ),
+          }
+        : undefined,
+      aiCompare: aiEnabled
+        ? {
+            label: aiLabel(locale, 'AI 分支对比'),
+            onClick: (target) =>
+              reviewAi(
+                root,
+                {
+                  kind: 'branch',
+                  revision: `refs/${target.kind === 'local' ? 'heads' : 'remotes'}/${target.name}`,
+                },
+                aiLabel(locale, 'AI 分支对比'),
+              ),
+          }
+        : undefined,
       labels: {
         jump: t('git.graph.jump'),
         checkout: t('git.checkoutBranch'),
@@ -1681,7 +1734,12 @@ export function GitWorkspace({
           )}
         </div>
       </div>
-      <div className="flex h-6 shrink-0 items-center gap-3 border-t border-line-soft bg-panel pl-3 pr-1 text-2xs text-muted">
+      <div className="relative flex h-6 shrink-0 items-center gap-3 border-t border-line-soft bg-panel pl-3 pr-1 text-2xs text-muted">
+        {aiEnabled && (
+          <Suspense fallback={null}>
+            <AiHost key={root} root={root} name={name} />
+          </Suspense>
+        )}
         <button
           type="button"
           aria-label={t('git.commandHistory.title')}

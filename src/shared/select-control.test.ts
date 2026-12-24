@@ -88,3 +88,35 @@ it('tracks fieldset availability and retains native programmatic changes', async
   select.dispatchEvent(new Event('change', { bubbles: true }))
   expect(trigger.textContent).toContain('B')
 })
+
+it('retains the complete group label for compact grouped model choices', () => {
+  const root = document.querySelector<HTMLElement>('#controls')!
+  root.innerHTML = '<select><optgroup label="Native"><option>Default</option></optgroup></select>'
+  const group = document.createElement('optgroup')
+  group.label = 'LongProviderName'.repeat(5)
+  group.append(new Option('Model', 'model'))
+  root.querySelector('select')!.append(group)
+  dispose = enhanceSelects(root)
+  const heading = document.querySelectorAll<HTMLElement>('.select-group-label')[1]
+  expect(heading.textContent).toBe(group.label)
+  expect(heading.dataset.tip).toBe(group.label)
+})
+
+it('keeps multiple select choices open and synchronizes all selected values', () => {
+  const root = document.querySelector<HTMLElement>('#controls')!
+  root.innerHTML =
+    '<select multiple aria-label="Agents"><option value="codex">Codex</option><option value="claude">Claude</option><option value="open">OpenCode</option></select>'
+  const select = root.querySelector('select')!
+  const changed = vi.fn()
+  select.addEventListener('change', changed)
+  dispose = enhanceSelects(root)
+  const trigger = root.querySelector<HTMLButtonElement>('.select-trigger')!
+  trigger.click()
+  const options = [...document.querySelectorAll<HTMLElement>('.select-option')]
+  options[0].click()
+  options[1].click()
+  expect([...select.selectedOptions].map((option) => option.value)).toEqual(['codex', 'claude'])
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  expect(trigger.textContent).toContain('Codex, Claude')
+  expect(changed).toHaveBeenCalledTimes(2)
+})

@@ -11,6 +11,172 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## Local AI Agent integration — 2026-12-23
+
+The complete sequential `pnpm verify:local` gate passed on Apple Silicon, including format and
+eight-language catalog checks, desktop and website typechecks, 119 frontend suites / 710 tests,
+55 script tests, Rust format/check and 286 native tests (six existing optional tests ignored),
+and both production build budgets. New regression
+coverage includes provider-source identity, gradient validation, context limits, stream EOF,
+timeout and cancellation, Codex session recovery and usage de-duplication, ACP tool-permission
+denial and stale conflict candidates with CRLF preservation.
+
+The approved desktop JS/CSS gzip ceilings are 60/600 KiB, retaining five direct runtime
+dependencies. This source build measures 43,645/536,972 bytes against 61,440/614,400 bytes.
+Website JS/CSS measures 47,326/49,152 bytes; configured screenshot bytes remain 484,630/1,048,576.
+
+On this host Codex CLI 0.134.0 completed a minimal actual App Server turn with an OK reply.
+Claude Code 2.1.352 completed Stream JSON communication and returned HTTP 403 from its network
+access path; a successful model reply requires a permitted connection. OpenCode, Gemini CLI,
+GitHub Copilot and Cursor CLI were unavailable on this host. Shared ACP protocol behavior is
+covered by a local simulated peer. On macOS Apple Silicon, the isolated GitGT Dev bundle was
+used to verify the default-off setting, local Agent discovery and selection, successful Codex
+connection, generation of a staged-file commit draft matching recent commit-message conventions,
+Tab insertion into the editable commit field, and a streamed risk review with file and follow-up
+actions. The optimized one-shot build was then launched and exercised on a synthetic staged diff.
+One commit suggestion repeated an earlier subject; generated drafts remain editable and can be
+regenerated. A snapshot-based review correctly described the changed export and potential
+consumer compatibility risks, reporting 16,821 tokens compared with 72,152 in the earlier
+small-diff review. These are individual CLI-reported usage observations. The rebuilt Dev bundle
+is 9.66 MiB and was opened for user acceptance. The acceptance worktree contained synthetic code
+and no real project data. Native GUI
+and model-provider acceptance for the other Agent versions, Intel macOS and Windows require
+their actual environments.
+
+### AI interaction follow-up — 2026-12-23
+
+The full sequential `pnpm verify` passed after the interaction changes, including 119 frontend
+suites / 712 tests, 55 script tests, Rust formatting, check and native tests, desktop and website
+build budgets. New regressions cover selection ranges in displayed order, legacy unsupported Agent
+preferences and icon normalization, and bounded context compaction retaining display history while
+releasing the native session. Desktop production gzip measured 44,015 / 549,164 bytes against
+61,440 / 614,400 bytes; website gzip measured 47,461 / 49,152 bytes.
+
+A local Codex App Server catalog/config query returned five public model choices and a configured
+model outside that catalog. The active native model provider advertised 33 entries from its metadata
+endpoint. Discovery uses the actual endpoint list, enriches matching CLI capabilities and excludes
+the internal review-only model; an unavailable endpoint retains the bounded CLI/config fallback.
+Dev acceptance caught a native HTTPS initialization panic before the updater had installed its TLS
+crypto provider. The startup path now initializes the already-linked ring provider once, and the
+regression tests cover HTTPS client construction with updating disabled.
+
+In the rebuilt Dev application the native model directory was visible, reasoning labels localized,
+Agent logos and five icon previews rendered, advanced settings expanded, and the right-aligned Test
+returned success. On the synthetic worktree, automatic commit generation displayed the inline loading
+hint and gold footer outline, reproduced the historical `[FED-0]feat(demo)` format, and accepted the
+message using Tab. Shift-selected staged files opened the context menu and returned a real Codex
+review of both files, including a public API compatibility risk. The usage details and manual
+compression succeeded while retaining the visible review. The subsequent interaction fixes cover
+outside dismissal, confirmation priority, configurable retention, and Action draft follow-ups.
+
+The final `pnpm verify:local` source gate passed with 120 frontend suites / 716 tests, 55 script
+tests, Rust formatting, check and native tests, all eight locale catalogs, and both production build
+budgets. The new regressions exercise valid and invalid retention values, timestamped compacted
+context expiry, complete bounded Action scripts, subsequent draft revisions, stale manual edits and
+late responses after the editor closes. Production desktop initial / total gzip is 44,305 / 548,705
+bytes against 61,440 / 614,400 bytes. Website gzip is 47,556 / 49,152 bytes; screenshot budget is
+484,630 / 1,048,576 bytes. The local verification lifecycle removed its generated outputs before
+starting the final optimized Dev build.
+
+In the final optimized Dev build, the three-day retention selector showed all five options. The
+clear button used danger styling, its confirmation appeared unobstructed, cancel restored the
+conversation, and outside clicking dismissed it. The Test button disabled during the actual Codex
+request and re-enabled on success. Settings and chat were inspected in dark and eye-care light
+themes. A temporary Action draft generated `echo hello`; a second chat request appended
+`echo done` and both lines were observed in the editor. The draft was discarded after the test.
+
+The availability follow-up passed the complete source gate again with 120 frontend suites /
+717 tests, 55 script tests and 291 passing native tests (six existing optional tests ignored).
+The regression matrix covers missing, uninstalled, unsupported and selected Agents; a rendered
+Actions editor hides its AI entry when detection reports no available Agent and restores it after
+redetection. The native status menu uses the same detected selection rule. Production desktop
+gzip is 44,607 / 550,522 bytes against 61,440 / 614,400 bytes, and website gzip is 47,592 / 49,152
+bytes. Selected icon previews now use the same accessible gradient adjustment as project AI icons.
+
+In the restarted optimized Dev, the AI switch displayed an accessible help icon. Clearing the
+Agent selection while leaving AI enabled disabled the model, reasoning and Test controls and hid
+the project AI footer and history summary button. Selecting Codex again restored both project
+entries. The installed Agents remained unchanged during this check.
+
+The context and behavior review follow-up passed `pnpm verify:local` with 121 frontend suites /
+719 tests, all 55 script tests, Rust format/check/native tests, all eight locale catalogs,
+and desktop and website production budgets. Desktop initial / total gzip is 44,730 / 552,810 bytes
+against 61,440 / 614,400 bytes; website gzip is 47,592 / 49,152 bytes.
+Added regressions cover full diff identity beyond the visible excerpt, bounded project metadata,
+recent intent and outcome retention, session/context recovery classification, final streamed item
+reconciliation, missing usage and model-catalog invalidation. The rendered Actions test verifies
+that two successful draft fills produce two project behavior records and stale or closed drafts
+produce none. The source gate cleaned its generated outputs before starting a new optimized Dev.
+
+The optimized Apple Silicon Dev generated a real Codex draft against a disposable two-file
+staged snapshot, following the fixture's recent Conventional Commit and issue-prefix format.
+The persisted project usage recorded 13,326 input tokens, including 11,008 cached tokens,
+and 103 output tokens; this is the Agent's reported usage, including its own prompt overhead.
+The fixture's history also recorded a `commitDraftAccepted` behavior without a new Git commit.
+After the next Dev restart, a real Codex chat recovered the exact previously accepted draft from
+the fixture's behavior record and correctly stated that the editor fill had created no commit.
+A follow-up question correctly returned the two staged files. Comparing the reply usage against
+the associated synthetic Codex session's actual token events exposed replayed cumulative usage
+on resume: the second turn reported 14,234 input tokens (14,018 cached) and five output tokens,
+while the earlier UI incorrectly included the first turn in its total. The adapter now persists
+the native cumulative baseline, filters other-turn replay notifications and reports only the
+current turn's increment. A protocol regression covers the observed values both with and without
+a persisted baseline.
+
+After the native Token accounting correction, Rust formatting/check and all native regressions
+passed (298 passing, six existing optional tests ignored). The previously verified frontend
+and website sources were unchanged by this native-only correction.
+
+The foreground scheduling follow-up passed `pnpm verify` with 123 frontend suites / 722 tests,
+55 script tests, 297 passing native tests (six existing optional tests ignored), eight locale
+catalogs and both production build budgets. Desktop initial / total gzip is
+45,439 / 553,156 bytes against 61,440 / 614,400 bytes. Website gzip is 47,592 / 49,152 bytes.
+Regressions verify automatic draft cancellation on blur, matching-fingerprint reuse on return,
+native hiding with an unchanged WebView visibility state, retention of explicit AI tasks while
+hidden, release after completion and coalescing of passive Git refreshes when focus returns.
+The source gate ran while the existing packaged Dev was in use; local cleanup and the new
+acceptance launch were deferred until it could exit normally.
+
+The old Dev exited normally, its generated outputs and temporary fixtures were cleaned through
+the lifecycle, and a final optimized Dev with the native Token accounting correction launched.
+The AI settings and installed Agent list were visible. The final live token-correction retest
+was paused when the user resumed interacting with the app; the exact observed prior/next-turn
+usage numbers are covered by the native protocol regression.
+
+The provider settings follow-up passed `pnpm verify` with 124 frontend suites / 724 tests,
+55 script tests, 300 passing native tests (six existing optional tests ignored), eight locale
+catalogs and both production build budgets. Desktop initial / total gzip is
+45,663 / 557,616 bytes against 61,440 / 614,400 bytes. Tests cover local unsaved provider drafts,
+validating and storing only completed metadata, write-only keys, testing a provider bound to a
+different Agent from the default, disabled competing tests, progress and independent
+success/failure state. A native regression verifies the rootless test route and the shared
+worktree job lock across windows.
+
+The final optimized Apple Silicon Dev launched successfully. Inspected the provider selector,
+labelled settings rows, shared Agent dropdown, write-only key input, editable model rows,
+separate provider test and save/cancel/delete controls. Adding a provider displayed an unsaved
+draft and cancel restored the existing list. The real default Codex connection request displayed
+the disabled loading state, then a green success result. Provider-specific routing and red failure
+state were verified by the rendered regression without using a user credential or external test
+endpoint. Closed the two stale disposable repository tabs after lifecycle cleanup.
+
+The provider-layout follow-up passed eight targeted frontend suites / 22 tests, including all
+eight language catalog key and placeholder checks. A local browser fixture rendered the actual
+provider controls with zero, one and twelve providers, up to 40 models each, long names, the
+900-pixel minimum desktop width, 16-pixel UI typography, Chinese dark and Russian light themes.
+The selected provider was visible within two scrollable rows, the Add button remained visible,
+and the selector had no horizontal overflow. Switching an offscreen provider restored its
+labelled form and kept the selected control's keyboard focus. The fixture was removed. The
+optimized macOS Dev UI was inspected read-only for the provider settings, project conversation,
+searchable model menu, Token detail panel, outside dismissal, empty commit state, history and
+branch menus and the Actions editor. No live conflict or error task was generated in this pass.
+The source checks cover the AI accent names in multiple languages, while the actual desktop
+layout stress fixture is a browser rendering check. Intel macOS and Windows GUI acceptance
+remain separate.
+The final optimized Dev build measured 45,815 / 558,777 bytes initial / total JS/CSS gzip and
+was restarted. The localized color choices, aligned provider controls and complete six-Agent
+list were confirmed in the native window.
+
 | Target                         | User-confirmed functional hardware acceptance | Latest source review                                                                 |
 | ------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------ |
 | macOS Apple Silicon (M-series) | Passed, 2026-12-21                            | Source gate rerun on arm64 macOS 15.7.9                                              |

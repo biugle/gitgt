@@ -32,6 +32,9 @@ export function GitPatchPreview({
   initialScrollTop = 0,
   onScrollPosition,
   hunkActions,
+  locateLine,
+  onLocated,
+  aiExplain,
 }: {
   initialScrollTop?: number
   onScrollPosition?: (top: number) => void
@@ -40,6 +43,9 @@ export function GitPatchPreview({
   small?: boolean
   split?: boolean
   onSelection?: (lines: GitLineSelection[]) => void
+  locateLine?: number
+  onLocated?: () => void
+  aiExplain?: { label: string; run: (selection: string) => void }
   hunkActions?: {
     staged: boolean
     disabled: boolean
@@ -89,6 +95,19 @@ export function GitPatchPreview({
   const pointer = useRef<{ x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; text: string } | null>(null)
   const [viewport, setViewport] = useState({ top: 0, height: 400, width: 0 })
+  useEffect(() => {
+    if (!locateLine || !rows.length) return
+    const index = rows.findIndex((row) => row.newLine === locateLine || row.oldLine === locateLine)
+    if (index >= 0) {
+      const panes = ref.current?.querySelectorAll<HTMLDivElement>('[data-diff-pane]')
+      if (panes?.length) {
+        const top = Math.max(0, offsets[index] - rowHeight * 2)
+        for (const pane of panes) pane.scrollTop = top
+        setViewport((current) => ({ ...current, top }))
+      }
+    }
+    onLocated?.()
+  }, [locateLine, rows, offsets, rowHeight, onLocated])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const selectedLines = useMemo(() => changedSelection(rows, selected), [rows, selected])
   const anchor = useRef<number | null>(null)
@@ -431,6 +450,17 @@ export function GitPatchPreview({
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
+            ...(aiExplain
+              ? [
+                  {
+                    label: aiExplain.label,
+                    tone: 'ai' as const,
+                    icon: 'sparkle' as const,
+                    disabled: !menu.text,
+                    onClick: () => aiExplain.run(menu.text),
+                  },
+                ]
+              : []),
             {
               label: t('diff.copy'),
               disabled: !menu.text,

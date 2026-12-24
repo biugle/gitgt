@@ -60,6 +60,7 @@ export function dockMenuLabels(locale: Locale, menuBarEnabled: boolean) {
           open_project: t('打开项目'),
           open_terminal: t('打开项目终端'),
           open_folder: repository('打开项目文件夹'),
+          open_ai: t('打开项目 AI Agent'),
           settings: t('设置') + '…',
           restart: repository('重启应用'),
           fullscreen: t('全屏'),

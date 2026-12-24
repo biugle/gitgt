@@ -636,6 +636,30 @@ pub fn git_action_environments(
     let _lock = LOCK.lock();
     read_environments(&app, &root_path)
 }
+/// Names and scopes are sufficient for assistant context; values never cross this boundary.
+pub(super) fn ai_environment_names(
+    app: &tauri::AppHandle,
+    root: &Path,
+) -> AppResult<(String, Vec<String>, Vec<String>)> {
+    let _lock = LOCK.lock();
+    let (project_key, _, _) = project_environment_identity(root)?;
+    let environments = read_environments(app, root)?;
+    Ok((
+        project_key,
+        environments
+            .global
+            .variables
+            .into_iter()
+            .map(|variable| variable.name)
+            .collect(),
+        environments
+            .project
+            .variables
+            .into_iter()
+            .map(|variable| variable.name)
+            .collect(),
+    ))
+}
 #[tauri::command(async)]
 pub fn git_action_environments_export(
     app: tauri::AppHandle,

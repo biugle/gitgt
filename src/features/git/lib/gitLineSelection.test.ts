@@ -58,3 +58,20 @@ describe('Git line selection', () => {
     expect([...changedPatchLines(patch, 'new', 5)]).toEqual([5])
   })
 })
+
+import { selectListedRows } from './gitLineSelection'
+
+it('uses displayed order and preserves explicit nonadjacent selections', () => {
+  const rows = ['c', 'a', 'd', 'b']
+  const plain = { ctrlKey: false, metaKey: false, shiftKey: false }
+  const range = selectListedRows(rows, ['a'], 'a', 'b', { ...plain, shiftKey: true })
+  expect(range).toEqual({ paths: ['a', 'd', 'b'], anchor: 'a' })
+  const toggled = selectListedRows(rows, range.paths, range.anchor, 'd', {
+    ...plain,
+    metaKey: true,
+  })
+  expect(toggled.paths).toEqual(['a', 'b'])
+  expect(
+    selectListedRows(rows, toggled.paths, 'missing', 'c', { ...plain, shiftKey: true }).paths,
+  ).toEqual(['c'])
+})

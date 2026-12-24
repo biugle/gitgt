@@ -1,5 +1,8 @@
 import type { Key } from '../i18n'
 export const catalog: Record<Key, string> = {
+  '本地 AI Agent': 'AI Agent local',
+  本地AI说明:
+    'Activez les agents installés pour les conversations par projet, les suggestions de commit, les conflits, la revue du code et les brouillons Actions modifiables par échanges. Choisissez la source du modèle.',
   轻量设计: 'Léger dès la conception',
   轻量设计说明:
     'Une petite interface native utilise les WebView et Git du système. Les vues se chargent à la demande, les listes sont virtualisées et les lectures sont limitées et annulables. Les projets inactifs libèrent leurs données lourdes, tandis que les écritures Git se terminent en sécurité.',

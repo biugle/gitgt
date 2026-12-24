@@ -38,6 +38,8 @@ export function branchContextMenuItems<T extends BranchMenuTarget>({
   showPull = false,
   canDelete,
   onDelete,
+  aiCompare,
+  aiAttach,
 }: {
   branch: T
   busy: boolean
@@ -55,9 +57,31 @@ export function branchContextMenuItems<T extends BranchMenuTarget>({
   showPull?: boolean
   canDelete?: (branch: T) => boolean
   onDelete: (branch: T) => void
+  aiCompare?: { label: string; onClick: (branch: T) => void }
+  aiAttach?: { label: string; onClick: (branch: T) => void }
 }): MenuItem[] {
   const current = Boolean(branch.current)
   return [
+    ...(aiCompare && !current
+      ? [
+          {
+            label: aiCompare.label,
+            tone: 'ai' as const,
+            icon: 'sparkle' as const,
+            onClick: () => aiCompare.onClick(branch),
+          },
+        ]
+      : []),
+    ...(aiAttach && !current
+      ? [
+          {
+            label: aiAttach.label,
+            tone: 'ai' as const,
+            icon: 'sparkle' as const,
+            onClick: () => aiAttach.onClick(branch),
+          },
+        ]
+      : []),
     { label: labels.jump, onClick: () => onJump(branch) },
     ...(showPull && branch.kind === 'local'
       ? [

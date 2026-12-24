@@ -23,6 +23,28 @@ export function selectDiffRows(
   return { selected, anchor: index }
 }
 
+/** Selection by stable row identity, with ranges in the displayed order. */
+export function selectListedRows(
+  rows: readonly string[],
+  current: readonly string[],
+  anchor: string,
+  target: string,
+  gesture: SelectionGesture,
+) {
+  const index = rows.indexOf(target)
+  if (index < 0) return { paths: [], anchor: '' }
+  const indices = new Set(current.map((key) => rows.indexOf(key)).filter((value) => value >= 0))
+  const start = rows.indexOf(anchor)
+  const result = selectDiffRows(
+    indices,
+    start < 0 ? null : start,
+    index,
+    gesture,
+    (row) => row >= 0 && row < rows.length,
+  )
+  return { paths: Array.from(result.selected, (row) => rows[row]), anchor: rows[result.anchor] }
+}
+
 export type PatchRow = GitLineSelection & {
   oldText: string | null
   newText: string | null

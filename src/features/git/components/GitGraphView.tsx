@@ -75,6 +75,14 @@ import { logGitError, reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
 import { GitGraphFiles } from './GitGraphFiles'
 import { useSettings } from '../store/settings'
+import {
+  useAiAvailable,
+  aiLabel,
+  attachAi,
+  openAi,
+  reviewAi,
+  resultSummaryAi,
+} from '../../ai/entry'
 import { GitRepositoryDialog } from './GitRepositoryDialog'
 import { GitTagsDialog } from './GitTagsDialog'
 import { GitDialogs, type GitDialog } from './GitDialogs'
@@ -86,6 +94,8 @@ const GitImagePreview = lazy(() => import('./GitImagePreview'))
 import { GitAvatar } from './GitAvatar'
 import { gitCommitDay } from '../lib/gitGraphFiles'
 import { Splitter } from './Splitter'
+import { selectListedRows } from '../lib/gitLineSelection'
+import type { AiScope } from '../../ai/api'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitPatchPreview } from './GitPatchPreview'
 import { GitFilePreviewTitle } from './GitFilePreviewTitle'
@@ -269,6 +279,8 @@ export function GitGraphView({
   const density = useSettings((s) => s.graphDensity),
     ROW_HEIGHT = { compact: 22, default: 28, comfortable: 36 }[density]
   const t = useT()
+  const aiEnabled = useAiAvailable()
+  const aiSummary = aiLabel(currentLocale(), 'AI 总结')
   const { view: remembered, patch: rememberView } = useRepositoryView(root)
   const saved = navigation.get(root)
   const [scope, setScope] = useState<ViewState['scope']>(saved?.scope ?? remembered.scope ?? 'all'),
@@ -329,6 +341,8 @@ export function GitGraphView({
     pages[0] ? { ...pages[0], commits: [], refs: [] } : null,
   )
   const [selected, setSelected] = useState(saved?.selected ?? '')
+  const [multiSelected, setMultiSelected] = useState<string[]>([])
+  const selectionAnchor = useRef('')
   const presentedSignature = useRef(pages.length ? signature : '')
   // Keep showing old rows during a transition, but never extend them with
   // another query's pages or cache them under that query when switching tabs.
@@ -588,6 +602,40 @@ export function GitGraphView({
   const layout = layoutState.rows
   const graphTruncated = layoutState.truncated
   const rows = useMemo(() => layout.filter((row) => row.commit.sha !== '*'), [layout])
+  const rowIds = useMemo(() => rows.map((row) => row.commit.sha), [rows])
+  const selectedIds = useMemo(
+    () => new Set(multiSelected.length ? multiSelected : [selected]),
+    [multiSelected, selected],
+  )
+  useEffect(() => {
+    setMultiSelected([])
+    selectionAnchor.current = ''
+  }, [signature, root, aiEnabled])
+  useEffect(() => {
+    if (!multiSelected.includes(selected)) setMultiSelected([])
+  }, [selected])
+  const selectRow = (
+    sha: string,
+    gesture: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean },
+  ) => {
+    if (!aiEnabled || (!gesture.shiftKey && !gesture.ctrlKey && !gesture.metaKey)) {
+      selectionAnchor.current = sha
+      setMultiSelected([])
+      setSelected(sha)
+      return
+    }
+    const result = selectListedRows(
+      rowIds,
+      multiSelected.length ? multiSelected : [selected],
+      selectionAnchor.current || selected,
+      sha,
+      gesture,
+    )
+    selectionAnchor.current = result.anchor
+    setMultiSelected(result.paths)
+    setSelected(result.paths.includes(sha) ? sha : (result.paths.at(-1) ?? ''))
+  }
+
   const leadingRows = renderWorking && !displayedAscending ? 1 : 0
   const markerIndex = displayedAscending ? rows.length : 0
   useEffect(() => {
@@ -1937,110 +1985,160 @@ export function GitGraphView({
       if (copyId.current === id) copyId.current = ''
     }
   }
+  const scopedCommits = menu
+    ? multiSelected.includes(menu.commit.sha)
+      ? multiSelected
+      : [menu.commit.sha]
+    : []
+  const aiScope: AiScope =
+    scopedCommits.length > 1
+      ? {
+          kind: 'selection',
+          items: scopedCommits.map((sha) => ({
+            kind: 'commit',
+            revision: sha,
+            parent: sha === selected ? (selectedParent ?? '') : '',
+          })),
+        }
+      : {
+          kind: 'commit',
+          revision: menu?.commit.sha ?? '',
+          parent: menu?.commit.sha === selected ? (selectedParent ?? '') : '',
+        }
+  const aiMenu: MenuItem[] =
+    aiEnabled && menu && menu.commit.sha !== '*'
+      ? [
+          {
+            label: aiSummary,
+            tone: 'ai',
+            icon: 'sparkle',
+            onClick: () => reviewAi(root, aiScope, aiSummary),
+          },
+          {
+            label: aiLabel(currentLocale(), 'AI 结果与建议'),
+            tone: 'ai',
+            icon: 'sparkle',
+            onClick: () =>
+              resultSummaryAi(root, aiScope, aiLabel(currentLocale(), 'AI 结果与建议')),
+          },
+          {
+            label: aiLabel(currentLocale(), '加入会话'),
+            tone: 'ai',
+            icon: 'sparkle',
+            onClick: () =>
+              attachAi(root, aiScope, scopedCommits.map((sha) => sha.slice(0, 8)).join(', ')),
+          },
+        ]
+      : []
   const menuItems: MenuItem[] = menu
-    ? [
-        {
-          label: t('git.graph.checkout'),
-          disabled: Boolean(busy),
-          onClick: () => openAction(menu.commit, 'checkout'),
-        },
-        {
-          label: t('git.checkoutAs'),
-          disabled: Boolean(busy),
-          onClick: () => openAction(menu.commit, 'checkout-as'),
-        },
-        {
-          label: t('git.graph.merge'),
-          tone: 'accent',
-          disabled: Boolean(busy) || !metadata?.branch,
-          onClick: () => openAction(menu.commit, 'merge'),
-        },
-        {
-          label: t('git.graph.rebase'),
-          tone: 'accent',
-          disabled: Boolean(busy) || !metadata?.branch,
-          onClick: () => openAction(menu.commit, 'rebase'),
-        },
-        {
-          label: t('git.graph.interactive'),
-          tone: 'warning',
-          disabled: Boolean(busy) || !metadata?.branch,
-          onClick: () => openAction(menu.commit, 'interactive'),
-        },
-        { type: 'separator' },
-        {
-          label: t('git.graph.tag'),
-          disabled: Boolean(busy),
-          onClick: () => openAction(menu.commit, 'tag'),
-        },
-        {
-          label: t('git.graph.branch'),
-          disabled: Boolean(busy),
-          onClick: () => openAction(menu.commit, 'branch'),
-        },
-        {
-          label: t('git.graph.reset'),
-          danger: true,
-          disabled: Boolean(busy) || !metadata?.branch,
-          onClick: () => openAction(menu.commit, 'reset'),
-        },
-        {
-          label: t('git.graph.revert'),
-          disabled: Boolean(busy),
-          onClick: () => openAction(menu.commit, 'revert'),
-        },
-        {
-          label: t('git.graph.pick'),
-          tone: 'success',
-          disabled: Boolean(busy),
-          onClick: () => openAction(menu.commit, 'cherry-pick'),
-        },
-        ...(status?.operation
-          ? [
-              { type: 'separator' } as MenuItem,
-              {
-                label: t('git.menu.continue'),
-                disabled: Boolean(busy),
-                onClick: () =>
-                  void useGit.getState().continueOperation(root, status.pendingMessage),
-              },
-              {
-                label: t('git.menu.abort'),
-                danger: true,
-                disabled: Boolean(busy),
-                onClick: () => void useGit.getState().abortOperation(root),
-              },
-            ]
-          : []),
-        { type: 'separator' },
-        {
-          label: t('git.graph.copy'),
-          onClick: () =>
-            void copyText(
-              [
-                menu.commit.subject,
-                menu.commit.sha,
-                `${menu.commit.author} <${menu.commit.email}>`,
-                date(menu.commit.time),
-              ].join('\n'),
-              t('git.graph.copy'),
-            ),
-        },
-        {
-          label: t('git.graph.copyShownLabels'),
-          disabled: !menu.shownLabels.length,
-          onClick: () => void copyText(menu.shownLabels.join(' '), t('git.graph.copyShownLabels')),
-        },
-        { label: t('git.graph.copyMessage'), onClick: () => void copyMessage(menu.commit) },
-        {
-          label: t('git.graph.copySha'),
-          onClick: () => void copyText(menu.commit.sha, t('git.graph.copySha')),
-        },
-        {
-          label: t('git.graph.copyCommitId'),
-          onClick: () => void copyText(menu.commit.sha.slice(0, 8), t('git.graph.copyCommitId')),
-        },
-      ]
+    ? scopedCommits.length > 1 && aiMenu.length
+      ? aiMenu
+      : [
+          ...aiMenu,
+          ...(aiMenu.length ? [{ type: 'separator' as const }] : []),
+          {
+            label: t('git.graph.checkout'),
+            disabled: Boolean(busy),
+            onClick: () => openAction(menu.commit, 'checkout'),
+          },
+          {
+            label: t('git.checkoutAs'),
+            disabled: Boolean(busy),
+            onClick: () => openAction(menu.commit, 'checkout-as'),
+          },
+          {
+            label: t('git.graph.merge'),
+            tone: 'accent',
+            disabled: Boolean(busy) || !metadata?.branch,
+            onClick: () => openAction(menu.commit, 'merge'),
+          },
+          {
+            label: t('git.graph.rebase'),
+            tone: 'accent',
+            disabled: Boolean(busy) || !metadata?.branch,
+            onClick: () => openAction(menu.commit, 'rebase'),
+          },
+          {
+            label: t('git.graph.interactive'),
+            tone: 'warning',
+            disabled: Boolean(busy) || !metadata?.branch,
+            onClick: () => openAction(menu.commit, 'interactive'),
+          },
+          { type: 'separator' },
+          {
+            label: t('git.graph.tag'),
+            disabled: Boolean(busy),
+            onClick: () => openAction(menu.commit, 'tag'),
+          },
+          {
+            label: t('git.graph.branch'),
+            disabled: Boolean(busy),
+            onClick: () => openAction(menu.commit, 'branch'),
+          },
+          {
+            label: t('git.graph.reset'),
+            danger: true,
+            disabled: Boolean(busy) || !metadata?.branch,
+            onClick: () => openAction(menu.commit, 'reset'),
+          },
+          {
+            label: t('git.graph.revert'),
+            disabled: Boolean(busy),
+            onClick: () => openAction(menu.commit, 'revert'),
+          },
+          {
+            label: t('git.graph.pick'),
+            tone: 'success',
+            disabled: Boolean(busy),
+            onClick: () => openAction(menu.commit, 'cherry-pick'),
+          },
+          ...(status?.operation
+            ? [
+                { type: 'separator' } as MenuItem,
+                {
+                  label: t('git.menu.continue'),
+                  disabled: Boolean(busy),
+                  onClick: () =>
+                    void useGit.getState().continueOperation(root, status.pendingMessage),
+                },
+                {
+                  label: t('git.menu.abort'),
+                  danger: true,
+                  disabled: Boolean(busy),
+                  onClick: () => void useGit.getState().abortOperation(root),
+                },
+              ]
+            : []),
+          { type: 'separator' },
+          {
+            label: t('git.graph.copy'),
+            onClick: () =>
+              void copyText(
+                [
+                  menu.commit.subject,
+                  menu.commit.sha,
+                  `${menu.commit.author} <${menu.commit.email}>`,
+                  date(menu.commit.time),
+                ].join('\n'),
+                t('git.graph.copy'),
+              ),
+          },
+          {
+            label: t('git.graph.copyShownLabels'),
+            disabled: !menu.shownLabels.length,
+            onClick: () =>
+              void copyText(menu.shownLabels.join(' '), t('git.graph.copyShownLabels')),
+          },
+          { label: t('git.graph.copyMessage'), onClick: () => void copyMessage(menu.commit) },
+          {
+            label: t('git.graph.copySha'),
+            onClick: () => void copyText(menu.commit.sha, t('git.graph.copySha')),
+          },
+          {
+            label: t('git.graph.copyCommitId'),
+            onClick: () => void copyText(menu.commit.sha.slice(0, 8), t('git.graph.copyCommitId')),
+          },
+        ]
     : []
   const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - 12),
     end = Math.min(rows.length, Math.ceil((viewport.top + viewport.height) / ROW_HEIGHT) + 12)
@@ -2092,7 +2190,10 @@ export function GitGraphView({
     <div
       className={`grid h-7 cursor-pointer items-center text-xs ${selected === '*' ? 'bg-row-selected' : 'hover:bg-hover'}`}
       style={{ gridTemplateColumns: rowColumns, height: ROW_HEIGHT }}
-      onClick={() => setSelected('*')}
+      onClick={() => {
+        setMultiSelected([])
+        setSelected('*')
+      }}
     >
       <GraphCell />
       <span className="font-semibold">{workingCommit.subject}</span>
@@ -2654,22 +2755,31 @@ export function GitGraphView({
                     <div
                       key={row.commit.sha}
                       role="row"
-                      aria-selected={selected === row.commit.sha}
+                      aria-selected={selectedIds.has(row.commit.sha)}
                       tabIndex={0}
-                      className={`grid h-7 cursor-pointer items-center text-xs ${selected === row.commit.sha ? 'bg-row-selected text-fg' : 'text-fg hover:bg-hover'} ${row.commit.sha === metadata?.head ? 'font-semibold' : ''}`}
+                      className={`grid h-7 cursor-pointer items-center text-xs ${selectedIds.has(row.commit.sha) ? 'bg-row-selected text-fg' : 'text-fg hover:bg-hover'} ${row.commit.sha === metadata?.head ? 'font-semibold' : ''}`}
                       style={{ gridTemplateColumns: rowColumns, height: ROW_HEIGHT }}
-                      onClick={() => setSelected(row.commit.sha)}
-                      onDoubleClick={() =>
-                        displayedSearching
-                          ? locateSearchResult(row.commit.sha)
-                          : openAction(row.commit, 'checkout')
+                      onClick={(event) => selectRow(row.commit.sha, event)}
+                      onDoubleClick={(event) =>
+                        event.shiftKey || event.ctrlKey || event.metaKey
+                          ? undefined
+                          : displayedSearching
+                            ? locateSearchResult(row.commit.sha)
+                            : openAction(row.commit, 'checkout')
                       }
                       onKeyDown={(event) => {
-                        if (event.key === 'Enter') setSelected(row.commit.sha)
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          selectRow(row.commit.sha, event)
+                        }
                       }}
                       onContextMenu={(event) => {
                         event.preventDefault()
-                        setSelected(row.commit.sha)
+                        if (!selectedIds.has(row.commit.sha)) {
+                          setMultiSelected([])
+                          selectionAnchor.current = row.commit.sha
+                          setSelected(row.commit.sha)
+                        }
                         const shownLabels = [
                           ...event.currentTarget.querySelectorAll<HTMLElement>('[data-ref-kind]'),
                         ]
@@ -2826,10 +2936,38 @@ export function GitGraphView({
                   { id: 'tree', label: t('git.graph.fileTree') },
                 ]}
               />
+              {aiEnabled && (
+                <button
+                  className="ml-auto ai-accent"
+                  aria-label={aiSummary}
+                  data-tip={aiSummary}
+                  onClick={() =>
+                    reviewAi(
+                      root,
+                      selected && selected !== '*'
+                        ? selectedIds.size > 1
+                          ? {
+                              kind: 'selection',
+                              items: [...selectedIds].map((revision) => ({
+                                kind: 'commit' as const,
+                                revision,
+                                parent: revision === selected ? (selectedParent ?? '') : '',
+                              })),
+                            }
+                          : { kind: 'commit', revision: selected, parent: selectedParent ?? '' }
+                        : { kind: 'branch', revision: metadata?.head ?? '' },
+                      aiSummary,
+                    )
+                  }
+                >
+                  <span className="ai-glyph" aria-hidden="true" />
+                </button>
+              )}
             </div>
             <GitGraphFiles
               files={visibleFiles}
               revision={selected === '*' ? null : selected}
+              parent={selectedParent ?? ''}
               tree={fileMode === 'tree'}
               selected={visibleFile}
               onSelect={setFile}
@@ -3052,6 +3190,24 @@ export function GitGraphView({
             <div className="p-4 text-xs text-danger">{visibleDiffError}</div>
           ) : (
             <GitPatchPreview
+              aiExplain={
+                aiEnabled && selected && selected !== '*'
+                  ? {
+                      label: aiSummary,
+                      run: (selection) =>
+                        openAi(root, {
+                          label: aiSummary,
+                          scope: {
+                            kind: 'commit',
+                            revision: selected,
+                            parent: selectedParent ?? '',
+                            paths: visibleFile ? [visibleFile] : [],
+                          },
+                          prompt: `Explain the selected historical diff excerpt and any issues:\n${selection.slice(0, 24000)}`,
+                        }),
+                    }
+                  : undefined
+              }
               patch={diffKey === selectedDiffKey ? patch : ''}
               split={view === 'split'}
             />

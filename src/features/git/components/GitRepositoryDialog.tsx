@@ -10,7 +10,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import { api, errorCode, type GitRepositoryRef, type GitRepositoryRefs } from '../lib/ipc'
-import { useT } from '../i18n'
+import { useT, useLocale } from '../i18n'
+import { useAiAvailable, aiLabel, attachAi, reviewAi } from '../../ai/entry'
 import { useBranchPages } from '../lib/useBranchPages'
 import { branchMutation, useGit, pushSelection } from '../store/git'
 import { useUi } from '../store/ui'
@@ -47,6 +48,8 @@ export function GitRepositoryDialog({
   onClose: () => void
   onChanged: () => void
 }) {
+  const aiEnabled = useAiAvailable()
+  const locale = useLocale()
   const t = useT(),
     busy = useGit((state) => Boolean(state.busy))
   const [pushSnapshot, setSnapshot] = useState<GitRepositoryRefs | null>(null),
@@ -1095,6 +1098,34 @@ export function GitRepositoryDialog({
                     current: menu.branch.kind === 'local' && menu.branch.name === snapshot?.current,
                   },
                   busy: locked,
+                  aiAttach: aiEnabled
+                    ? {
+                        label: aiLabel(locale, '加入会话'),
+                        onClick: (target) =>
+                          attachAi(
+                            root,
+                            {
+                              kind: 'branch',
+                              revision: `refs/${target.kind === 'local' ? 'heads' : 'remotes'}/${target.name}`,
+                            },
+                            target.name,
+                          ),
+                      }
+                    : undefined,
+                  aiCompare: aiEnabled
+                    ? {
+                        label: aiLabel(locale, 'AI 分支对比'),
+                        onClick: (branch) =>
+                          reviewAi(
+                            root,
+                            {
+                              kind: 'branch',
+                              revision: `refs/${branch.kind === 'local' ? 'heads' : 'remotes'}/${branch.name}`,
+                            },
+                            aiLabel(locale, 'AI 分支对比'),
+                          ),
+                      }
+                    : undefined,
                   labels: {
                     jump: t('git.graph.jump'),
                     checkout: t('git.checkoutBranch'),

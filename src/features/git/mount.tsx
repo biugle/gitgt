@@ -1,4 +1,5 @@
 import { onApplicationVisibility } from '../../lib/application-visibility'
+import { AI_BUSY_EVENT, aiForegroundActive } from '../ai/entry'
 import { forgetGitFiles } from './lib/gitFilesState'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
@@ -7,7 +8,7 @@ import { useWorkspace } from './store/workspace'
 import { useTabs } from './store/tabs'
 import { useGit } from './store/git'
 import { useUi } from './store/ui'
-import { loadGitSettings, receiveGitSettings } from './store/settings'
+import { loadGitSettings, receiveGitSettings, useSettings } from './store/settings'
 import { awaitCatalog } from './i18n'
 import { gitGraphNavigation } from './lib/gitGraphState'
 import { reclaimGitMemory } from './lib/memory'
@@ -61,6 +62,10 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
       const effective = await loadGitSettings(locale, active)
       if (!active()) return
       await awaitCatalog(effective)
+      if (useSettings.getState().ai.enabled) {
+        const { loadShellCatalog } = await import('../../i18n')
+        await loadShellCatalog(effective)
+      }
       if (active()) root.render(<GitWorkspace {...options} />)
     } catch (error) {
       if (!active()) return
@@ -83,6 +88,7 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
       useGit.getState().pendingActionTriggers ||
       useGit.getState().pendingActionPrompts ||
       useGit.getState().isIndexPending(options.root) ||
+      aiForegroundActive(options.root) ||
       document.querySelector('[role="dialog"],dialog[open],[data-git-no-suspend="true"]')
     )
       return
@@ -117,6 +123,7 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
   window.addEventListener('gitgt:preferences', preferences)
   window.addEventListener('focus', visibility)
   window.addEventListener('git:busy', visibility)
+  window.addEventListener(AI_BUSY_EVENT, visibility)
   document.addEventListener('visibilitychange', visibility)
   void resume()
   return () => {
@@ -128,6 +135,7 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
     window.removeEventListener('gitgt:palette', palette)
     window.removeEventListener('focus', visibility)
     window.removeEventListener('git:busy', visibility)
+    window.removeEventListener(AI_BUSY_EVENT, visibility)
     document.removeEventListener('visibilitychange', visibility)
     root.unmount()
     releaseView()

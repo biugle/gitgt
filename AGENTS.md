@@ -1,7 +1,7 @@
 # GitGT — development rules
 
 Follow the user's RTK command policy: prefix shell commands with `rtk`; use `rtk proxy` when no specialized adapter exists. RTK's official source is [rtk-ai/rtk](https://github.com/rtk-ai/rtk). If RTK is unavailable, follow the user's explicit fallback for that task; do not block work on an optional command wrapper.
-Read [architecture](docs/architecture.md) first and only the touched domain: UI → [DESIGN.md](DESIGN.md), Git → [Git behavior](docs/git.md), resources → [performance](docs/performance.md), release → [releases](docs/releases.md), website → [website](docs/website.md), settings → [settings](docs/settings.md). All changes follow [code standards](docs/code-standards.md).
+Read [architecture](docs/architecture.md) first and only the touched domain: UI → [DESIGN.md](DESIGN.md), Git → [Git behavior](docs/git.md), resources → [performance](docs/performance.md), release → [releases](docs/releases.md), website → [website](docs/website.md), settings → [settings](docs/settings.md), AI Agent → [AI specification](docs/ai.md). All changes follow [code standards](docs/code-standards.md).
 
 ## Shared AI workflows
 
@@ -33,7 +33,7 @@ extra scope or override product contracts.
 
 ## Product and delivery rules
 
-- Keep the native platform shell independent of the Git rendering domain. Load Git on demand, cancel abandoned reads, bound graph/diff/process data and release inactive views. No idle polling outside the explicitly enabled active-project refresh schedule, bundled browser, hidden WebView, editor/AI service, remote fonts or production telemetry. Development error reports may use an explicitly configured `VITE_ERROR_BEACON`; production builds must never send them.
+- Keep the native platform shell independent of the Git rendering domain. Load Git on demand, cancel abandoned reads, bound graph/diff/process data and release inactive views. No idle polling outside the explicitly enabled active-project refresh schedule, bundled browser, hidden WebView, bundled editor or AI runtime/service, remote fonts or production telemetry. The opt-in AI integration uses user-installed Agent CLIs and follows [its specification](docs/ai.md) for per-worktree isolation, task permissions, token limits, lazy loading and process cleanup. Development error reports may use an explicitly configured `VITE_ERROR_BEACON`; production builds must never send them.
 - Product identity, version, window, update feed and budgets belong to `app.config.json`; preferences have one schema/default source. Preserve future preference fields and default missing fields independently. Ask before exceeding approved budgets.
 - Shell i18n uses readable Chinese semantic keys and synchronized catalogs/placeholders. Preserve stable migrated Git IPC and JSON contracts. Translate at UI boundaries, escape external content and never execute remote rendering code.
 - Custom native calls go through typed API modules. Shell owns official Tauri window/updater integrations. Grant minimum capabilities, validate repository/ref/path inputs, pass command arguments as data and never expose arbitrary shell/filesystem access.
@@ -54,6 +54,7 @@ extra scope or override product contracts.
 - Give conflict text its own bounded preview limits above the ordinary diff defaults. Show the complete file within those limits with collapsible context; use danger text when a safe preview is unavailable. Keep binary, path and write validation in force.
 - Native writes are bounded and serialized; settings persistence is atomic. Recheck actual Git status after mutations. Destructive discard/reset/worktree deletion requires a clear confirmation and cannot silently add force flags.
 - Tab close releases the view and keeps the worktree; worktree deletion is a separate confirmed action. After confirmed removal succeeds, clear matching tabs in every window. Refuse main, locked or stale worktrees and open nested projects with recovery information.
+- Reuse the shared settings and Git control components for equivalent interactions, including dropdown, selection, disclosure, tooltip, and modal behavior. Extend the shared component when a new common capability is needed.
 - All clickable controls use cursor: pointer; selectable text and editable fields use cursor: text. Search fields do not include decorative magnifying-glass icons. Omit unsolicited settings descriptions. Do not register application shortcuts; retain native text editing, standard control keyboard navigation and selection modifiers.
 - Preserve the existing layout for scoped fixes and express defaults through existing editable
   controls. Do not replace a checkbox with unsolicited policy notices, add explanatory rows or add

@@ -57,6 +57,7 @@ export function enhanceSelects(root: HTMLElement): () => void {
     menu.setAttribute('aria-label', select.getAttribute('aria-label') || '')
     trigger.setAttribute('aria-controls', menu.id)
     let options: HTMLElement[] = []
+    const multiple = select.multiple
     function rebuild(): void {
       close()
       options = Array.from(select.options, (option, index) => {
@@ -73,7 +74,27 @@ export function enhanceSelects(root: HTMLElement): () => void {
         item.dataset.index = String(index)
         return item
       })
-      menu.replaceChildren(...options)
+      const groups = Array.from(select.children).filter(
+        (child) => child instanceof HTMLOptGroupElement,
+      )
+      if (groups.length > 1) {
+        const contents: HTMLElement[] = []
+        let lastGroup: Element | null = null
+        for (const [index, option] of Array.from(select.options).entries()) {
+          const group = option.parentElement
+          if (group !== lastGroup && group instanceof HTMLOptGroupElement) {
+            const heading = document.createElement('div')
+            heading.className = 'select-group-label'
+            heading.setAttribute('role', 'presentation')
+            heading.textContent = group.label
+            heading.dataset.tip = group.label
+            contents.push(heading)
+          }
+          contents.push(options[index])
+          lastGroup = group
+        }
+        menu.replaceChildren(...contents)
+      } else menu.replaceChildren(...options)
       sync()
     }
     ;(select.closest('dialog') ?? document.body).append(menu)
@@ -83,12 +104,15 @@ export function enhanceSelects(root: HTMLElement): () => void {
     let typedAt = 0
 
     function sync(): void {
-      value.textContent = select.selectedOptions[0]?.textContent || ''
+      value.textContent = Array.from(
+        select.selectedOptions,
+        (option) => option.textContent || '',
+      ).join(', ')
       trigger.title = select.title || value.textContent
       trigger.disabled = select.matches(':disabled')
       if (trigger.disabled) close()
       options.forEach((option, index) =>
-        option.setAttribute('aria-selected', String(index === select.selectedIndex)),
+        option.setAttribute('aria-selected', String(select.options[index]?.selected ?? false)),
       )
     }
     function highlight(index: number): void {
@@ -127,6 +151,12 @@ export function enhanceSelects(root: HTMLElement): () => void {
     function choose(index: number): void {
       if (select.matches(':disabled') || !select.options[index] || select.options[index].disabled)
         return
+      if (multiple) {
+        select.options[index].selected = !select.options[index].selected
+        sync()
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+        return
+      }
       select.selectedIndex = index
       sync()
       close()

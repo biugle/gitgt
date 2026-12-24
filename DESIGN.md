@@ -61,6 +61,60 @@ and the selected local palette load next. This cache never writes preferences or
 Default Light and Default Dark are available immediately. Other palettes load as local data on selection and
 reuse their loaded module. Palette previews do not instantiate an editor, terminal or Git view.
 
+### AI appearance
+
+Use the shared dropdown, disclosure, selection and tooltip controls for AI surfaces. The five icon choices share the active gradient and selected preview; the default double sparkle is also the settings glyph. The project AI entry stays above ordinary in-app controls, and running requests use a breathing glyph and gold outline. Shared confirmation and prompt dialogs take precedence over the AI bubble; clear conversation uses danger styling. Outside clicks dismiss the bubble while preserving its conversation and active tasks. The compact usage details distinguish active context from project token totals.
+
+Custom model providers use a compact provider selector with a shared service icon and one labelled settings form, with model
+IDs in individual editable rows. Keep independent connection tests for the default AI route and
+the selected provider. Test controls align their result and button to the right; progress uses a
+muted status and a busy indicator, success uses the theme success color and failure uses the
+theme danger color. Running tests disable all competing test actions in the same window.
+Provider choices wrap into at most two visible rows in a scrollable region. The Add button stays
+outside it; long names retain full-value tooltips, and reopening or selecting a provider reveals
+its button while preserving keyboard focus during selection.
+Provider group names in shared model selectors retain their full-value tooltip. AI accent previews
+and invalid color feedback follow the application language. Inline generation hints may truncate at
+narrow pane widths so they leave room for the neighboring Git controls.
+
+The [AI Agent design](docs/ai.md) adds an independent AI accent choice in AI settings. Gold-to-rose
+is the default. Five built-in gradient presets use the same visual identity in both light and dark
+schemes. The following seed colors establish their intended hues; rendered stops adapt to the active
+palette and foreground contrast requirements.
+
+| Preset                 | Light scheme stops    | Dark scheme stops     |
+| ---------------------- | --------------------- | --------------------- |
+| Gold Rose（金粉）      | `#805400` → `#A32869` | `#F4CE77` → `#F2A7CE` |
+| Violet Blue（紫蓝）    | `#7139A6` → `#3259A3` | `#D3ADFF` → `#91B9FF` |
+| Ocean Cyan（海蓝）     | `#215CA8` → `#006878` | `#8CBFFF` → `#82E2EE` |
+| Jade（青玉）           | `#00654F` → `#426C19` | `#77DFCA` → `#B7E986` |
+| Coral Sunset（珊瑚橙） | `#884800` → `#A23A47` | `#FFD093` → `#FFA6A8` |
+
+Show five selectable swatches and a Custom option with a color-value text field and a live preview.
+A custom value accepts a solid hex color (for example `#D8A85A`) or a linear gradient (for example
+`linear-gradient(135deg, #F4CE77, #F2A7CE)`). Parse a bounded set of known color and gradient
+syntax to structured values, including optional stop positions, and render local CSS/SVG from those
+values. An invalid edit displays its validation error and retains the last valid selection. Save the
+user's original valid colors, adapting only their rendered appearance. Presets and custom colors
+follow the active palette across theme and system scheme changes. Validate text contrast (4.5:1)
+and icon contrast (3:1) against their actual backgrounds, including hover/selection and intermediate
+gradient colors; adjust stop luminance or use an accessible solid color derived from the selection
+where rendering or contrast requires it. AI controls share the selected accent and a recognizable
+sparkle icon. Success, warning and danger retain their own semantic styling for results and confirmations.
+
+The AI accent applies to in-app AI buttons, icons, contextual menu labels and task states. Native macOS
+status menus follow system monochrome icon and text conventions. The Git footer AI entry is centered
+independently of the branch/path groups and is about 4px larger than neighboring icons. Its compact,
+upward-anchored nonmodal chat bubble has a directional arrow, a header close button, a scrollable
+conversation and a composer with compact model and reasoning selectors and a wider right-aligned send/stop button. Typed text and user messages use high-contrast theme-adapted foreground and medium weight. Group model choices by the Agent's
+configured source and GitGT custom providers and show the selected source unambiguously. Display
+recent task Token usage in a compact, optional status control with current-project totals on demand.
+Opening or closing it preserves the
+Git layout; interaction elsewhere leaves it open and changing projects selects the current project's
+conversation. Constrain the bubble to the viewport and respect focus, pointer, tooltips and reduced
+motion. Task-specific AI controls follow their adjacent control size. See the [AI specification](docs/ai.md)
+for interaction behavior and acceptance.
+
 ## Typography
 
 UI and code/diff typography have independent size, weight and italic controls. The interface uses the

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { useT } from '../i18n'
+import { useT, useLocale } from '../i18n'
+import { useAiAvailable, aiLabel, openAi } from '../../ai/entry'
 import { copyText } from '../lib/clipboard'
 import { useTaskStore } from '../store/tasks'
 import { blockEscapeDismissal } from './dialogBackdrop'
@@ -15,6 +16,8 @@ export function GitActionResultDialog({
   onClose: () => void
 }) {
   const t = useT()
+  const locale = useLocale()
+  const aiEnabled = useAiAvailable()
   const execution = useTaskStore((state) => state.executions[executionId])
   const outputRef = useRef<HTMLPreElement>(null)
   const outputPinned = useRef(true)
@@ -123,6 +126,21 @@ export function GitActionResultDialog({
           </pre>
         </section>
         <div className="flex shrink-0 justify-end border-t border-line px-3 py-2">
+          {aiEnabled && execution && ['failed', 'timeout'].includes(status) && (
+            <button
+              className={`${settingsButton} ai-accent mr-2`}
+              onClick={() =>
+                openAi(execution.root, {
+                  label: aiLabel(locale, 'AI 修复错误'),
+                  scope: { kind: 'error' },
+                  prompt: `Analyze and propose a safe fix for Action ${execution.label}. Command: ${execution.command}\nExit code: ${execution.code}\nOutput: ${execution.output.slice(-24000)}`,
+                })
+              }
+            >
+              <span className="ai-glyph" aria-hidden="true" />
+              {aiLabel(locale, 'AI 修复错误')}
+            </button>
+          )}
           <button
             className={`${settingsButton} cursor-pointer disabled:cursor-not-allowed`}
             disabled={running}

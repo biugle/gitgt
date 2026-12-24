@@ -18,6 +18,9 @@ export default function GitConflictPreview({
   currentLabel,
   incomingLabel,
   onResolve,
+  onAiResolve,
+  aiLabel,
+  aiRunning,
 }: {
   data: Preview | null
   refreshing: boolean
@@ -31,6 +34,9 @@ export default function GitConflictPreview({
   currentLabel: string
   incomingLabel: string
   onResolve: (strategy: 'ours' | 'theirs' | 'both', region: GitConflictSelection) => Promise<void>
+  onAiResolve?: (id: string) => void
+  aiLabel?: string
+  aiRunning?: boolean
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number; text: string } | null>(null)
   const t = useT(),
@@ -201,6 +207,17 @@ export default function GitConflictPreview({
                 className="conflict-actions select-none border-y border-line-soft bg-panel px-3 py-2"
                 style={{ fontFamily: 'var(--font-sans)' }}
               >
+                {onAiResolve && (
+                  <button
+                    className={`${settingsButton} ai-accent ai-icon-control`}
+                    aria-label={aiLabel}
+                    data-tip={aiLabel}
+                    disabled={locked || running || refreshing}
+                    onClick={() => onAiResolve(block.id)}
+                  >
+                    <span className={`ai-glyph ${aiRunning ? 'ai-busy' : ''}`} aria-hidden="true" />
+                  </button>
+                )}
                 <button
                   className={settingsButton}
                   disabled={locked || running || refreshing}

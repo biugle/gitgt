@@ -51,6 +51,8 @@ const localFields = new Set([
   'configBackupFolder',
   'configBackupLastAt',
   'lastUpdateCheckAt',
+  'customCommand',
+  'customArgs',
 ])
 function portableFields(raw: Record<string, unknown>, depth = 0): Record<string, unknown> {
   if (depth > 32) throw new Error('Settings nesting is too deep')
@@ -65,7 +67,7 @@ function portableFields(raw: Record<string, unknown>, depth = 0): Record<string,
       .filter(
         ([key]) =>
           !localFields.has(key) &&
-          !/(?:password|credential|secret|token|privatekey|signingkey|path|directory|folder)$/i.test(
+          !/(?:password|credential|secret|token|apikey|privatekey|signingkey|path|directory|folder)$/i.test(
             key,
           ),
       )

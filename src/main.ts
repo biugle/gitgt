@@ -22,6 +22,7 @@ import { enhanceSelects } from './shared/lazy-select'
 import { installErrorReporting } from './shell-errors'
 import { recordCapturedError } from './lib/error-log-api'
 import { installInputFocus } from './shared/input-focus'
+import { isWindowForeground } from './lib/application-visibility'
 
 installErrorReporting()
 const root = document.querySelector<HTMLDivElement>('#app')!
@@ -44,6 +45,7 @@ let unlistenClose: (() => void) | undefined
 let unlistenMenu: (() => void) | undefined
 let unlistenPreferences: (() => void) | undefined
 let unlistenDockRecent: (() => void) | undefined
+let unlistenOpenAi: (() => void) | undefined
 let menuContext = ''
 let gitMenuLabels: Record<string, string> = {}
 let gitMenuEnabled: Record<string, boolean> = {}
@@ -158,12 +160,18 @@ async function receiveSharedPreferences(value: Record<string, unknown>) {
   const updatePreferencesChanged =
     previous.checkUpdatesOnLaunch !== next.checkUpdatesOnLaunch ||
     previous.downloadUpdatesAutomatically !== next.downloadUpdatesAutomatically
-  const menuBarChanged = 'menuBarEnabled' in value || 'menuBarIcon' in value
+  const menuBarChanged =
+    'menuBarEnabled' in value ||
+    'menuBarIcon' in value ||
+    previous.ai.statusBar !== next.ai.statusBar ||
+    previous.ai.enabled !== next.ai.enabled ||
+    previous.ai.agent !== next.ai.agent
   const shouldDownloadAvailableUpdate =
     !previous.downloadUpdatesAutomatically &&
     next.downloadUpdatesAutomatically &&
     updateState === 'available'
   preferences = next
+  if (next.ai.enabled && !previous.ai.enabled) refreshAiAvailability(true)
   if (menuBarChanged || (next.menuBarEnabled && 'workspace' in value)) syncDockRecentMenu(true)
   window.dispatchEvent(new CustomEvent('gitgt:preferences', { detail: next }))
   if (!appearanceChanged) {
@@ -238,6 +246,27 @@ function syncNativeMenu(force = false) {
   })
 }
 
+let aiDetectionPending = false
+function refreshAiAvailability(force = false) {
+  if (!native || !preferences.ai.enabled) return
+  if (!isWindowForeground()) {
+    aiDetectionPending ||= force
+    return
+  }
+  const refresh = force || aiDetectionPending
+  aiDetectionPending = false
+  void import('./features/ai/models')
+    .then(({ discoverAgents }) => {
+      if (!preferences.ai.enabled) return
+      if (!isWindowForeground()) {
+        aiDetectionPending ||= refresh
+        return
+      }
+      return discoverAgents(refresh)
+    })
+    .catch(() => {})
+}
+
 function syncDockRecentMenu(force = false) {
   if (!native || info.platform !== 'macos' || !applicationReady || !dockRecentListenerReady) return
   const activeProject = repositoryShell.state.tabs.find(
@@ -248,7 +277,13 @@ function syncDockRecentMenu(force = false) {
     preferences.locale,
     activeProject ? [activeProject.name, activeProject.root] : null,
     recent,
-    preferences.menuBarEnabled && [preferences.menuBarIcon, repositoryShell.state.tabs],
+    preferences.menuBarEnabled && [
+      preferences.menuBarIcon,
+      preferences.ai.enabled,
+      preferences.ai.agent,
+      preferences.ai.statusBar,
+      repositoryShell.state.tabs,
+    ],
   ])
   if (!force && dockRecentContext === context) return
   dockRecentContext = context
@@ -296,6 +331,7 @@ async function patch(value: Partial<Preferences>, replace = false): Promise<bool
   if ('theme' in value && !('appearance' in value)) value = { ...value, appearance: value.theme }
   if (loadFailed && !replace) return false
   if (replace) loadFailed = false
+  const wasAiEnabled = preferences.ai.enabled
   preferences = normalizePreferences(replace ? value : { ...preferences, ...value })
   if (replace && 'workspace' in value) repositoryShell.initialize(value.workspace)
   const snapshot = { ...preferences }
@@ -357,6 +393,12 @@ async function patch(value: Partial<Preferences>, replace = false): Promise<bool
     if (request === saveRequest) saveState = 'error'
   }
   if (request === saveRequest) renderStatus()
+  if (saved && 'ai' in value) {
+    if (preferences.ai.enabled && !wasAiEnabled) refreshAiAvailability(true)
+    window.dispatchEvent(new CustomEvent('gitgt:preferences', { detail: preferences }))
+    syncDockRecentMenu(true)
+    if (page === 'settings' && settingsPage === 'ai') render()
+  }
   if (saved && preferences.downloadUpdatesAutomatically && updateState === 'available')
     void downloadUpdate()
   return saved
@@ -885,6 +927,7 @@ async function start() {
     if (lastUsed) await repositoryShell.open(lastUsed)
   }
   applicationReady = true
+  refreshAiAvailability()
   syncDockRecentMenu(true)
   if (info.updatesReady) {
     // Register update ownership after the initial repository has mounted. This
@@ -925,6 +968,7 @@ window.addEventListener(
 window.addEventListener(
   'focus',
   () => {
+    refreshAiAvailability()
     syncNativeMenu(true)
     syncDockRecentMenu(true)
   },
@@ -975,6 +1019,22 @@ if (native)
       dockRecentListenerReady = true
       syncDockRecentMenu(true)
     }
+    const offAi = await listen<string>('shell-open-ai', async ({ payload }) => {
+      if (!preferences.ai.enabled || !preferences.ai.statusBar) return
+      const { discoverAgents, isAiAvailable } = await import('./features/ai/models')
+      const available = await discoverAgents().catch(() => [])
+      if (!isAiAvailable(preferences.ai, available)) return
+      const candidate =
+        repositoryShell.state.tabs.find((repo) => repo.root === payload) ??
+        repositoryShell.state.recent.find((repo) => repo.root === payload)
+      await repositoryShell.open(candidate ?? { root: payload, groupId: 'default' })
+      if (repositoryShell.activeRoot === payload && !lifecycle.signal.aborted) {
+        const { openAi } = await import('./features/ai/entry')
+        openAi(payload)
+      }
+    })
+    if (lifecycle.signal.aborted) offAi()
+    else unlistenOpenAi = offAi
   })
 if (native)
   void import('@tauri-apps/api/window')
@@ -1017,6 +1077,7 @@ export function disposeApplication(): void {
   unlistenMenu?.()
   unlistenPreferences?.()
   unlistenDockRecent?.()
+  unlistenOpenAi?.()
   updateController?.dispose()
 }
 if (import.meta.hot) import.meta.hot.dispose(disposeApplication)

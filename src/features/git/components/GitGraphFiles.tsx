@@ -8,6 +8,8 @@ import { gitFileRows, gitFileRowPadding, gitFileTreeMinWidth } from '../lib/gitG
 import { currentLocale } from '../i18n'
 import { Icon } from './Icon'
 import { FileIcon, fileStatusClass, isConflictFileStatus } from './FileIcon'
+import { selectListedRows } from '../lib/gitLineSelection'
+import { useAiAvailable, aiLabel, attachAi, reviewAi, resultSummaryAi } from '../../ai/entry'
 
 export function GitGraphFiles({
   files,
@@ -15,13 +17,18 @@ export function GitGraphFiles({
   selected,
   onSelect,
   revision = null,
+  parent = '',
 }: {
   files: GitFile[]
   tree: boolean
   selected: string
   onSelect: (path: string) => void
   revision?: string | null
+  parent?: string
 }) {
+  const aiEnabled = useAiAvailable()
+  const [multi, setMulti] = useState<string[]>([])
+  const anchor = useRef('')
   const root = useWorkspace((state) => state.activeRootId) ?? ''
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null)
   const exists = useGitFilePresence(root, menu?.path ?? null)
@@ -39,8 +46,10 @@ export function GitGraphFiles({
   )
   useEffect(() => {
     setCollapsed(new Set())
+    setMulti([])
+    anchor.current = ''
     if (container.current) container.current.scrollTop = 0
-  }, [files, tree])
+  }, [revision, parent, tree])
   useEffect(() => {
     const node = container.current
     if (!node) return
@@ -57,6 +66,16 @@ export function GitGraphFiles({
       else next.delete(path)
       return next
     })
+  const visiblePaths = useMemo(() => rows.filter((row) => row.file).map((row) => row.path), [rows])
+  const selectedPaths = multi.length ? multi : selected ? [selected] : []
+  const selectedSet = useMemo(() => new Set(selectedPaths), [multi, selected])
+  const menuPaths = menu ? (selectedSet.has(menu.path) ? selectedPaths : [menu.path]) : []
+  const scope = {
+    kind: revision ? ('commit' as const) : ('changes' as const),
+    revision: revision ?? '',
+    parent,
+    paths: menuPaths,
+  }
   const start = Math.min(
       Math.max(0, rows.length - Math.ceil(viewport.height / 24)),
       Math.max(0, Math.floor(viewport.top / 24) - 6),
@@ -86,14 +105,44 @@ export function GitGraphFiles({
                 role={tree ? 'treeitem' : 'listitem'}
                 aria-level={tree ? row.depth + 1 : undefined}
                 aria-expanded={!row.file ? !collapsed.has(row.path) : undefined}
-                aria-selected={Boolean(row.file && selected === row.path)}
-                className={`git-file-row flex h-6 w-full items-center gap-1 pr-3 text-left text-xs ${row.file && selected === row.path ? 'bg-row-selected' : 'hover:bg-hover'}`}
+                aria-selected={Boolean(row.file && selectedSet.has(row.path))}
+                className={`git-file-row flex h-6 w-full items-center gap-1 pr-3 text-left text-xs ${row.file && selectedSet.has(row.path) ? 'bg-row-selected' : 'hover:bg-hover'}`}
                 style={{ paddingLeft: gitFileRowPadding(row.depth) }}
                 title={row.file?.originalPath ? `${row.file.originalPath} → ${row.path}` : row.path}
-                onClick={() => (row.file ? onSelect(row.path) : toggle(row.path))}
+                onClick={(event) => {
+                  if (!row.file) {
+                    toggle(row.path)
+                    return
+                  }
+                  if (aiEnabled && (event.metaKey || event.ctrlKey || event.shiftKey)) {
+                    const result = selectListedRows(
+                      visiblePaths,
+                      selectedPaths,
+                      anchor.current || selected,
+                      row.path,
+                      event,
+                    )
+                    anchor.current = result.anchor
+                    setMulti(result.paths)
+                    onSelect(
+                      result.paths.includes(row.path) ? row.path : (result.paths.at(-1) ?? ''),
+                    )
+                  } else {
+                    anchor.current = row.path
+                    setMulti([])
+                    onSelect(row.path)
+                  }
+                }}
                 onContextMenu={(event) => {
                   event.preventDefault()
-                  if (row.file) setMenu({ x: event.clientX, y: event.clientY, path: row.path })
+                  if (row.file) {
+                    if (!selectedSet.has(row.path)) {
+                      setMulti([])
+                      anchor.current = row.path
+                      onSelect(row.path)
+                    }
+                    setMenu({ x: event.clientX, y: event.clientY, path: row.path })
+                  }
                 }}
                 onKeyDown={(event) => {
                   if (!row.file && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
@@ -142,7 +191,33 @@ export function GitGraphFiles({
       {menu ? (
         <ContextMenu
           {...menu}
-          items={gitFileMenu(root, menu.path, revision, false, exists)}
+          items={[
+            ...(aiEnabled
+              ? [
+                  {
+                    label: aiLabel(locale, 'AI 总结'),
+                    tone: 'ai' as const,
+                    icon: 'sparkle' as const,
+                    onClick: () => reviewAi(root, scope, aiLabel(locale, 'AI 总结')),
+                  },
+                  {
+                    label: aiLabel(locale, 'AI 结果与建议'),
+                    tone: 'ai' as const,
+                    icon: 'sparkle' as const,
+                    onClick: () => resultSummaryAi(root, scope, aiLabel(locale, 'AI 结果与建议')),
+                  },
+                  {
+                    label: aiLabel(locale, '加入会话'),
+                    tone: 'ai' as const,
+                    icon: 'sparkle' as const,
+                    onClick: () => attachAi(root, scope, menuPaths.join(', ')),
+                  },
+                ]
+              : []),
+            ...(menuPaths.length > 1 && aiEnabled
+              ? []
+              : gitFileMenu(root, menu.path, revision, false, exists)),
+          ]}
           onClose={() => setMenu(null)}
         />
       ) : null}

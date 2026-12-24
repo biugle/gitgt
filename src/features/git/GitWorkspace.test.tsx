@@ -462,8 +462,15 @@ it('refreshes only the active visible focused project and cancels scheduling on 
   expect(refresh).toHaveBeenCalledTimes(2)
   vi.mocked(document.hasFocus).mockReturnValue(false)
   await act(async () => window.dispatchEvent(new Event('blur')))
-  await act(async () => vi.advanceTimersByTimeAsync(10000))
+  await act(async () => {
+    window.dispatchEvent(new Event('gitgt:repository-changed'))
+    window.dispatchEvent(new Event('gitgt:repository-changed'))
+    await vi.advanceTimersByTimeAsync(10000)
+  })
   expect(refresh).toHaveBeenCalledTimes(2)
+  vi.mocked(document.hasFocus).mockReturnValue(true)
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  expect(refresh).toHaveBeenCalledTimes(3)
 })
 
 it('invalidates the selected preview on explicit refresh even when status and branch tips are unchanged', async () => {

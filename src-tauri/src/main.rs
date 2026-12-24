@@ -100,12 +100,21 @@ fn open_repository() -> Result<(), String> {
     }
 }
 
+fn initialize_tls() {
+    // The updater initializes ring only on an update request. Other native HTTPS consumers
+    // must also work before the updater runs (including Dev and updates-disabled configurations).
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
 fn main() {
     if let Some(code) = commands::git_graph_actions::editor_helper()
         .or_else(commands::git_environment::credential_askpass)
     {
         std::process::exit(code);
     }
+    initialize_tls();
     tauri::Builder::default()
         .manage(state::AppState::default())
         .plugin(tauri_plugin_dialog::init())
@@ -226,6 +235,18 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            commands::ai::ai_detect,
+            commands::ai::ai_models,
+            commands::ai::ai_secret_set,
+            commands::ai::ai_context,
+            commands::ai::ai_history,
+            commands::ai::ai_record_behavior,
+            commands::ai::ai_compact,
+            commands::ai::ai_clear,
+            commands::ai::ai_cancel,
+            commands::ai::ai_run,
+            commands::ai::ai_apply_patch,
+            commands::git_conflicts::git_apply_ai_conflict,
             update_coordinator::shell_update_claim,
             update_coordinator::shell_update_release,
             update_coordinator::shell_update_publish,
@@ -463,6 +484,7 @@ fn main() {
                 ..
             } => {
                 update_coordinator::window_destroyed(app, &label);
+                commands::ai::cancel_owner(Some(&label));
                 app.state::<state::AppState>()
                     .quick_look
                     .close(Some(&label));
@@ -474,7 +496,7 @@ fn main() {
                     app.exit(0);
                 } else {
                     #[cfg(target_os = "macos")]
-                    native_menu::status_menu::window_closed(app);
+                    native_menu::status_menu::refresh(app);
                 }
             }
             #[cfg(target_os = "macos")]
@@ -482,10 +504,22 @@ fn main() {
                 let _ = window_activation::activate(app, "main");
             }
             tauri::RunEvent::Exit => {
+                commands::ai::cancel_owner(None);
                 app.state::<state::AppState>().cleanup_external_files();
                 app.state::<state::AppState>().quick_look.close(None);
                 app.state::<state::AppState>().kill_all_tasks();
             }
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tls_tests {
+    #[test]
+    fn configured_https_client_builds_without_an_update_request() {
+        super::initialize_tls();
+        assert!(reqwest::Client::builder().build().is_ok());
+        super::initialize_tls();
+        assert!(rustls::crypto::CryptoProvider::get_default().is_some());
+    }
 }

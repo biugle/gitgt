@@ -11,10 +11,12 @@ import { formatTimestamp } from '../../../shared/date-format'
 import { useGit } from '../store/git'
 import { canRetryStandaloneHookFailure } from '../lib/gitErrors'
 import type { GitStatus } from '../lib/ipc'
+import { useAiAvailable, aiLabel, openAi } from '../../ai/entry'
 
 export function GitErrorDialog() {
   const t = useT()
   const locale = useLocale()
+  const aiEnabled = useAiAvailable()
   const failure = useUi((s) => s.gitFailure)
   const close = useUi((s) => s.closeGitFailure)
   const status = useGit((s) => (failure?.root ? s.statuses[failure.root] : undefined))
@@ -136,6 +138,21 @@ export function GitErrorDialog() {
           ) : null}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
+          {aiEnabled && failure.root && (
+            <button
+              className={`${settingsButton} ai-accent`}
+              onClick={() =>
+                openAi(failure.root, {
+                  label: aiLabel(locale, 'AI 修复错误'),
+                  scope: { kind: 'error' },
+                  prompt: `Analyze this Git failure, explain the cause, and propose safe recovery steps. Error: ${text.slice(0, 24000)}`,
+                })
+              }
+            >
+              <span className="ai-glyph" aria-hidden="true" />
+              {aiLabel(locale, 'AI 修复错误')}
+            </button>
+          )}
           <button className={settingsButton} onClick={close}>
             <span className="min-w-0 truncate" title={t('common.close')}>
               {t('common.close')}

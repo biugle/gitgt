@@ -581,8 +581,22 @@ pub(super) fn run_text_limited(
     args: &[&str],
     limit: usize,
 ) -> AppResult<(bool, String)> {
-    let (ok, stdout, error) =
-        run_bytes_with_deadline(root, args, READ_TIMEOUT, "git.readTimeout", Some(limit))?;
+    run_text_limited_cancel(root, args, limit, None)
+}
+pub(super) fn run_text_limited_cancel(
+    root: &str,
+    args: &[&str],
+    limit: usize,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<(bool, String)> {
+    let (ok, stdout, error) = run_bytes_with_deadline_cancel(
+        root,
+        args,
+        READ_TIMEOUT,
+        "git.readTimeout",
+        Some(limit),
+        cancel,
+    )?;
     Ok((
         ok,
         if ok {

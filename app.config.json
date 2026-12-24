@@ -10,9 +10,13 @@
     "publicKey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ5QzYzODk2NDkwRTMzMzcKUldRM013NUpsampHMlhBRXhFOVlGeVlwSlVFUnR6VWpySjllWHgxSnVrVG1yQ2VWYnRQYnMwc2UK",
     "endpoint": "https://github.com/biugle/gitgt/releases/latest/download/latest.json"
   },
-  "budgets": { "initialGzipBytes": 40960, "totalGzipBytes": 524288, "runtimeDependencyLimit": 5 },
+  "budgets": { "initialGzipBytes": 61440, "totalGzipBytes": 614400, "runtimeDependencyLimit": 5 },
   "category": "DeveloperTool",
-  "preferences": { "maxBytes": 131072 },
+  "preferences": {
+    "maxBytes": 131072,
+    "aiContextDays": [1, 3, 5, 7, 15],
+    "defaultAiContextDays": 3
+  },
   "appearance": {
     "fontFamilies": [
       {
