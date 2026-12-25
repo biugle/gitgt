@@ -66,22 +66,21 @@ function ShellMascot({ locale, root, update }: Props) {
     const timer = window.setTimeout(() => setUpdateNotice(false), 4000)
     return () => window.clearTimeout(timer)
   }, [update.state, update.version])
-  const state: AiMascotState =
-    notice?.kind === 'error'
+  const state: AiMascotState = aiBusy
+    ? 'thinking'
+    : notice?.kind === 'error'
       ? 'error'
-      : aiBusy
-        ? 'thinking'
-        : project?.busy && ['push', 'pull', 'fetch'].includes(project.busy)
-          ? 'sending'
-          : project?.busy === 'commit'
-            ? 'working'
-            : project?.refreshing
-              ? 'refresh'
-              : project?.busy || notice?.kind === 'loading'
-                ? 'working'
-                : notice?.kind === 'success'
-                  ? 'success'
-                  : pose
+      : project?.busy && ['push', 'pull', 'fetch'].includes(project.busy)
+        ? 'sending'
+        : project?.busy === 'commit'
+          ? 'working'
+          : project?.refreshing
+            ? 'refresh'
+            : project?.busy || notice?.kind === 'loading'
+              ? 'working'
+              : notice?.kind === 'success'
+                ? 'success'
+                : pose
   useEffect(() => {
     setPose('idle')
     return () => window.clearTimeout(reaction.current)
@@ -106,11 +105,11 @@ function ShellMascot({ locale, root, update }: Props) {
       window.removeEventListener('gitgt:operation-error', result)
     }
   }, [root, react])
-  const showUpdate = foreground && (updating || updateNotice)
+  const showUpdate = foreground && !aiBusy && (updating || updateNotice)
   const updateCaption = showUpdate ? updateMessage(locale, update) : undefined
   const updatePose = update.state === 'error' ? 'error' : updating ? 'working' : 'celebrate'
-  const feedback = pose === 'click' ? 'click' : state
-  const hint = foreground && notice?.mascot ? notice.message : undefined
+  const feedback = !aiBusy && pose === 'click' ? 'click' : state
+  const hint = foreground && !aiBusy && notice?.mascot ? notice.message : undefined
   const speech = useMascotSpeech(
     locale,
     feedback,

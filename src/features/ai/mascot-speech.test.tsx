@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { act, useEffect } from 'react'
 import { notify } from '../../shared/notice'
 import { expect, it, vi } from 'vitest'
@@ -5,6 +6,7 @@ import { LOCALES } from '../../shared/locale'
 import { mountShellMascot } from './ShellMascot'
 import { idleMoves, nextIndex } from './mascot-speech'
 import { publishMascotProject } from './mascot-project'
+import { setAiBackground, setAiForeground } from './entry'
 import type { UpdateState } from '../../lib/api'
 
 vi.mock('./MascotCharacter', () => ({
@@ -47,6 +49,26 @@ it('avoids immediate repetitions across every choice and both random boundaries'
     }
   } finally {
     random.mockRestore()
+  }
+})
+
+it('keeps the caption above the AI entry without intercepting clicks', () => {
+  const styles = document.createElement('style')
+  styles.textContent = readFileSync('src/features/ai/ai.css', 'utf8')
+  const fixture = document.createElement('div')
+  fixture.innerHTML =
+    '<span data-ai-mascot-slot style="transform: translateX(100px)"><span class="ai-mascot-caption">Thinking</span></span><button class="ai-footer-entry"></button>'
+  document.head.append(styles)
+  document.body.append(fixture)
+  try {
+    const slot = getComputedStyle(fixture.querySelector('[data-ai-mascot-slot]')!)
+    const button = getComputedStyle(fixture.querySelector('.ai-footer-entry')!)
+    const caption = getComputedStyle(fixture.querySelector('.ai-mascot-caption')!)
+    expect(Number(slot.zIndex)).toBeGreaterThan(Number(button.zIndex))
+    expect(caption.pointerEvents).toBe('none')
+  } finally {
+    styles.remove()
+    fixture.remove()
   }
 })
 it('keeps update feedback live, restores click feedback and stops idle speech when hidden', async () => {
@@ -186,6 +208,73 @@ it('restarts the walking interval when AI activation interrupts an existing move
     slot.remove()
     vi.useRealTimers()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps thinking visible until the last active AI task ends and resumes normal feedback', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  vi.useFakeTimers()
+  const project = '/thinking'
+  const slot = document.createElement('span')
+  slot.dataset.aiMascotSlot = ''
+  document.body.append(slot)
+  const shell = mountShellMascot(slot)
+  const render = (root: string, state: UpdateState = 'idle') =>
+    act(async () =>
+      shell.render({ locale: 'en', root, update: { state, version: '', progress: '64%' } }),
+    )
+  const caption = () => slot.querySelector('.ai-mascot-caption')?.textContent
+  const focus = (type: 'blur' | 'focus') => act(async () => window.dispatchEvent(new Event(type)))
+  try {
+    await render(project)
+    await act(async () => vi.dynamicImportSettled())
+    await act(async () => setAiBackground(project, 'draft', true))
+    const thinking = caption()
+    expect(thinking).toBeTruthy()
+    await act(async () => {
+      vi.advanceTimersByTime(60000)
+      slot.querySelector('button')!.click()
+    })
+    expect(caption()).toBe(thinking)
+    await render(project, 'downloading')
+    expect(caption()).toBe(thinking)
+    await focus('blur')
+    expect(caption()).toBeUndefined()
+    await focus('focus')
+    expect(caption()).toBeTruthy()
+    await render('/other')
+    expect(caption()).toBeUndefined()
+    await render(project)
+    expect(caption()).toBeTruthy()
+    await act(async () => {
+      setAiForeground(project, 'chat', 'chat')
+      setAiBackground(project, 'draft', false)
+      vi.advanceTimersByTime(8000)
+    })
+    expect(caption()).toBeTruthy()
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('gitgt:operation-success', { detail: project }))
+      setAiForeground(project, 'chat', null)
+    })
+    const success = caption()
+    expect(success).toBeTruthy()
+    expect(success).not.toBe(thinking)
+    await act(async () => vi.advanceTimersByTime(3000))
+    expect(caption()).toBeUndefined()
+    await act(async () => setAiForeground(project, 'cancelled', 'chat'))
+    expect(caption()).toBeTruthy()
+    await act(async () => setAiForeground(project, 'cancelled', null))
+    expect(caption()).toBeUndefined()
+  } finally {
+    await act(async () => shell.dispose())
+    setAiForeground(project, 'cancelled', null)
+    setAiForeground(project, 'chat', null)
+    setAiBackground(project, 'draft', false)
+    slot.remove()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   }
 })

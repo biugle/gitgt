@@ -27,6 +27,7 @@ export function useMascotSpeech(
   const previous = useRef<Partial<Record<Speech, number>>>({})
   const lastMove = useRef<number | undefined>(undefined)
   const [reaction, setReaction] = useState<{ caption: string; gesture?: Gesture }>()
+  const repeatClick = state === 'click' ? clickId : 0
 
   useEffect(() => {
     let current = true
@@ -82,10 +83,11 @@ export function useMascotSpeech(
         gesture = idleMoves[lastMove.current]
       } else if (kind === 'click') gesture = 'wave'
       setReaction({ caption, gesture })
-      hideTimer = window.setTimeout(
-        () => setReaction(undefined),
-        kind === 'idle' ? 4000 : kind === 'click' ? 2400 : 1900,
-      )
+      if (kind !== 'thinking')
+        hideTimer = window.setTimeout(
+          () => setReaction(undefined),
+          kind === 'idle' ? 4000 : kind === 'click' ? 2400 : 1900,
+        )
     }
     if (state === 'idle') idleTimer = window.setInterval(() => say('idle'), 40000)
     else say(state)
@@ -93,6 +95,6 @@ export function useMascotSpeech(
       window.clearInterval(idleTimer)
       window.clearTimeout(hideTimer)
     }
-  }, [state, locale, foreground, reduced, catalog, clickId])
+  }, [state, locale, foreground, reduced, catalog, repeatClick])
   return reaction
 }

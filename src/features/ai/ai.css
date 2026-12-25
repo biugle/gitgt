@@ -221,7 +221,8 @@ button.ai-accent {
 [data-ai-mascot-slot] {
   display: inline-flex;
   position: relative;
-  z-index: 5;
+  /* The moving slot is a stacking context, including its non-interactive caption. */
+  z-index: 231;
   flex-shrink: 0;
 }
 [data-ai-mascot-slot][data-exiting] {
