@@ -52,7 +52,7 @@ export const AI_PROVIDER_AGENTS = {
 }
 type ProviderAgent = keyof typeof AI_PROVIDER_AGENTS
 const providerAgents = Object.keys(AI_PROVIDER_AGENTS) as ProviderAgent[]
-export const AI_AGENTS = [...providerAgents, 'antigravity'] as const
+export const AI_AGENTS = [...providerAgents, 'antigravity', 'deepseek', 'zcode', 'pi'] as const
 export const supportsAiProvider = (id: string): id is ProviderAgent =>
   Object.hasOwn(AI_PROVIDER_AGENTS, id)
 type AiColor = keyof typeof AI_PRESETS | 'custom'

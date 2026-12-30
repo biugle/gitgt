@@ -228,6 +228,8 @@ export default function AiHost({
   const historyRequest = useRef(0)
   const historyRead = useRef<Promise<boolean> | null>(null)
   const load = () => {
+    // Reopening the bubble mid-clear/compact must not restore a pre-write snapshot.
+    if (compactingRef.current) return Promise.resolve(false)
     const pending = loadHistory(++historyRequest.current).finally(() => {
       if (historyRead.current === pending) historyRead.current = null
     })

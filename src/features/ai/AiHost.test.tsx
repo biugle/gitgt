@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { useSettings } from '../git/store/settings'
+import { useUi } from '../git/store/ui'
 import AiHost from './AiHost'
 import { aiApi } from './api'
 import { normalizeAi } from './preferences'
@@ -70,6 +71,50 @@ it('preserves the latest dialog intent across repeated dismissals and ignores ca
     vi.unstubAllGlobals()
   }
   expect(bubble()).toBeNull()
+})
+
+it('does not restore the previous history when reopening during a confirmed clear', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const root = '/clearing-history'
+  const previous = useSettings.getState().ai
+  useSettings.setState({ ai: normalizeAi({ enabled: true, agent: 'codex', aoraEnabled: false }) })
+  vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+  vi.spyOn(aiApi, 'detect').mockResolvedValue([])
+  vi.spyOn(aiApi, 'models').mockResolvedValue([])
+  const history = vi.spyOn(aiApi, 'history').mockResolvedValue({
+    messages: [{ role: 'assistant', text: 'Discarded reply', at: 1 }],
+    usage: [],
+  })
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const clear = vi.spyOn(aiApi, 'clear').mockReturnValue(pending)
+  const container = document.body.appendChild(document.createElement('div'))
+  const renderer = createRoot(container)
+  try {
+    await act(async () => renderer.render(<AiHost root={root} name="demo" />))
+    await act(async () => openAi(root))
+    const bubble = () => document.querySelector('.ai-bubble')!
+    expect(bubble().textContent).toContain('Discarded reply')
+    await act(async () => bubble().querySelector<HTMLButtonElement>('button.text-danger')!.click())
+    expect(clear).toHaveBeenCalledWith(root)
+    const reads = history.mock.calls.length
+    await act(async () => openAi(root))
+    expect(history).toHaveBeenCalledTimes(reads)
+    await act(async () => finish())
+    expect(bubble().textContent).not.toContain('Discarded reply')
+    history.mockResolvedValue({ messages: [], usage: [] })
+    await act(async () => openAi(root))
+    expect(history).toHaveBeenCalledTimes(reads + 1)
+  } finally {
+    finish()
+    await act(async () => renderer.unmount())
+    container.remove()
+    useSettings.setState({ ai: previous })
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
 })
 
 it('coalesces hidden stream chunks, resumes the latest text and leaves no waiting timer after completion', async () => {

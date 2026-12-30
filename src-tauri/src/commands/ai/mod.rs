@@ -751,7 +751,7 @@ pub async fn ai_models(app: AppHandle, route: Route) -> AppResult<Value> {
                 "codex" => protocol::codex_models(&app, &route, &scratch(&app, "model-catalog")?),
                 "claude" => Ok((providers::model_catalog(&route)?, None)),
                 _ => Ok((
-                    protocol::acp_models(&app, &route, &scratch(&app, "model-catalog")?)?,
+                    protocol::session_models(&app, &route, &scratch(&app, "model-catalog")?)?,
                     None,
                 )),
             }
@@ -1434,25 +1434,35 @@ mod tests {
     }
 
     #[test]
-    fn antigravity_uses_only_the_native_account() {
-        let mut route = Route {
-            agent: "antigravity".into(),
-            ..Default::default()
-        };
-        let saved = serde_json::json!({"id":"relay","agent":"antigravity","baseUrl":"https://example.invalid","models":[]});
-        let settings = serde_json::json!({"agent":"antigravity","providers":[saved]});
-        assert!(validate_route(&settings, &route, false).is_ok());
-        assert!(select_provider(&settings, &route, None).unwrap().is_none());
-        route.provider = "relay".into();
-        let provider: Provider = serde_json::from_value(saved).unwrap();
-        for draft in [None, Some(&provider)] {
-            assert_eq!(
-                select_provider(&settings, &route, draft)
-                    .err()
-                    .unwrap()
-                    .code,
-                "ai.providerUnsupported"
-            );
+    fn local_only_agents_never_load_custom_credentials() {
+        for agent in [
+            "antigravity",
+            "pi",
+            "zcode",
+            "deepseek",
+            "gemini",
+            "cursor",
+            "copilot",
+        ] {
+            let mut route = Route {
+                agent: agent.into(),
+                ..Default::default()
+            };
+            let saved = serde_json::json!({"id":"relay","agent":agent,"baseUrl":"https://example.invalid","models":[]});
+            let settings = serde_json::json!({"agent":agent,"providers":[saved]});
+            assert!(validate_route(&settings, &route, false).is_ok());
+            assert!(select_provider(&settings, &route, None).unwrap().is_none());
+            route.provider = "relay".into();
+            let provider: Provider = serde_json::from_value(saved).unwrap();
+            for draft in [None, Some(&provider)] {
+                assert_eq!(
+                    select_provider(&settings, &route, draft)
+                        .err()
+                        .unwrap()
+                        .code,
+                    "ai.providerUnsupported"
+                );
+            }
         }
     }
 

@@ -6,7 +6,12 @@ import { aiMask, agentImages, monochromeAgent } from './icons'
 import { h, row, repositoryLink } from '../../views/controls'
 import { errorMessage, type AgentInfo, type AgentModel } from './api'
 import { bindProviderSettings, renderProviderSettings } from './provider-settings'
-import { prepareConnectionTest, runConnectionTest, setAiResult } from './connection-test'
+import {
+  invalidateConnectionTests,
+  prepareConnectionTest,
+  runConnectionTest,
+  setAiResult,
+} from './connection-test'
 import { modelRevision } from './availability'
 import {
   AI_PRESETS,
@@ -212,6 +217,8 @@ export function bindAiSettings(
         pendingAiEnable = undefined
         force = true
       }
+      // The same route may now resolve to a different CLI or account.
+      if (force) invalidateConnectionTests()
       result = await discoverAgents(force)
     } catch (error) {
       if (!panel.isConnected) return

@@ -108,6 +108,16 @@ fn interrupt_io<T>(worker: &JoinHandle<T>) {
 const LINE_LIMIT: usize = 2 * 1024 * 1024;
 const ERROR_LIMIT: usize = 16 * 1024;
 
+fn check_active(cancel: &AtomicBool, deadline: Instant) -> AppResult<()> {
+    if cancel.load(Ordering::Acquire) {
+        return Err(AppError::new("Agent request cancelled."));
+    }
+    if Instant::now() >= deadline {
+        return Err(AppError::new("Agent request timed out."));
+    }
+    Ok(())
+}
+
 fn terminate(child: &mut Child) {
     #[cfg(unix)]
     unsafe {
@@ -230,10 +240,12 @@ impl Process {
         })
     }
 
-    pub fn send(&self, value: &Value) -> AppResult<()> {
+    pub fn send(&self, value: &Value, cancel: &AtomicBool, deadline: Instant) -> AppResult<()> {
         let mut line =
             serde_json::to_vec(value).map_err(|error| AppError::new(error.to_string()))?;
         line.push(b'\n');
+        // Cancellation can race CLI startup or the last handshake response.
+        check_active(cancel, deadline)?;
         self.input
             .as_ref()
             .ok_or_else(|| AppError::new("Agent input closed."))?
@@ -247,14 +259,12 @@ impl Process {
 
     pub fn next_line(&self, cancel: &AtomicBool, deadline: Instant) -> AppResult<Option<String>> {
         loop {
-            if cancel.load(Ordering::Acquire) {
-                return Err(AppError::new("Agent request cancelled."));
-            }
-            if Instant::now() >= deadline {
-                return Err(AppError::new("Agent request timed out."));
-            }
+            check_active(cancel, deadline)?;
             match self.output.recv_timeout(Duration::from_millis(100)) {
-                Ok(line) => return line.map(Some),
+                Ok(line) => {
+                    check_active(cancel, deadline)?;
+                    return line.map(Some);
+                }
                 Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(None),
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
@@ -353,6 +363,22 @@ pub fn capture(command: Command, timeout: Duration, limit: usize) -> AppResult<S
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    #[test]
+    fn cancelled_or_expired_prompts_never_enter_the_agent_input_queue() {
+        let mut command = crate::proc::command("/bin/sh");
+        command.args(["-c", "read -r line; printf '%s\\n' \"$line\""]);
+        let process = Process::spawn(command).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let active = AtomicBool::new(false);
+        let cancelled = AtomicBool::new(true);
+        let stale = Value::String("stale".into());
+        assert!(process.send(&stale, &cancelled, deadline).is_err());
+        assert!(process.send(&stale, &active, Instant::now()).is_err());
+        let current = Value::String("current".into());
+        process.send(&current, &active, deadline).unwrap();
+        assert_eq!(process.next_json(&active, deadline).unwrap(), Some(current));
+    }
+
     #[test]
     fn bounded_process_reaps_on_timeout_and_cancellation() {
         let mut command = crate::proc::command("/bin/sh");

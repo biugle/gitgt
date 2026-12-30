@@ -38,9 +38,9 @@ export async function discoverAgents(force = false) {
   return discovery
 }
 
-// Antigravity returns reasoning levels for the active session model only.
+// These CLIs report reasoning levels only for the model active in the probe session.
 export const catalogModel = (route: AiRoute) =>
-  route.agent === 'antigravity' && !route.provider ? route.model : ''
+  !route.provider && ['antigravity', 'deepseek', 'pi'].includes(route.agent) ? route.model : ''
 
 export async function discoverModels(settings: AiPreferences): Promise<AgentModel[]> {
   if (!settings.agent) return []
@@ -139,6 +139,7 @@ export function modelSelection(value: string) {
 
 const effortKeys: Record<string, Key> = {
   none: '无推理',
+  off: '无推理',
   extra: '增强推理',
   minimal: '最小',
   low: '低',

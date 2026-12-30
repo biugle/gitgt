@@ -16,7 +16,7 @@ rtk proxy pnpm verify:local # 完整源码检查，前后自动清理
 
 浏览器预览不能操作真实仓库。应用使用系统 Git CLI，凭据与 SSH 解锁仍由系统 Git、凭据管理器和代理管理。
 
-验证[本地 Agent](ai.md) 时使用原生 Dev。先核对应用和终端实际调用的 CLI 路径、版本与登录方式，再比较模型目录。Codex 支持用 `CODEX_CLI_PATH` 指向已有程序。Antigravity CLI 需要 `agy acp`，只检测到桌面应用不足以验收。Windows 终端可用但应用未检测到的场景按[实机清单](windows-performance-checklist.md#agent-detection)记录。
+验证[本地 Agent](ai.md) 时使用原生 Dev。先核对应用和终端实际调用的 CLI 路径、版本与登录方式，再比较模型目录。Codex 支持用 `CODEX_CLI_PATH` 指向已有程序。Antigravity CLI 需要 `agy acp`，只检测到桌面应用不足以验收。分别核对 Gemini CLI 的 `gemini --acp`、DeepSeek Harness 的 `dsh --profile acp`、ZCode 的 `zcode app-server --stdio`、Pi 的 `pi --mode rpc`。协议模拟与真实账户测试分开记录。Windows 终端可用但应用未检测到的场景按[实机清单](windows-performance-checklist.md#agent-detection)记录。
 
 Dev 与正式版隔离 GitGT 配置、缓存和会话，但仍能访问同一仓库和本机工具。变更测试使用临时仓库、隔离的 Agent 配置或模拟服务。验证本地刷新时，在测试项目关闭「刷新时获取所有远端」或只配置临时远端。
 

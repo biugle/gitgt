@@ -20,6 +20,9 @@ pub const SPECS: &[(&str, &str, &[&str], bool)] = &[
     ("gemini", "Gemini CLI", &["gemini"], true),
     ("copilot", "GitHub Copilot", &["copilot"], true),
     ("cursor", "Cursor Agent", &["cursor-agent", "agent"], true),
+    ("deepseek", "DeepSeek Harness", &["dsh"], true),
+    ("zcode", "ZCode", &["zcode"], true),
+    ("pi", "Pi", &["pi"], true),
 ];
 
 #[derive(Clone, Serialize)]
@@ -39,6 +42,14 @@ pub struct Route {
     pub model: String,
     pub effort: String,
     pub provider: String,
+}
+
+impl Route {
+    pub(super) fn opencode_model_id(&self) -> &str {
+        self.model
+            .strip_prefix("gitgt-custom/")
+            .unwrap_or(&self.model)
+    }
 }
 
 #[derive(Clone, Deserialize)]
@@ -92,6 +103,10 @@ fn login_value(name: &str, provider_variable: bool) -> Option<String> {
             "GOOGLE_CLOUD_LOCATION",
             "OPENCODE_CONFIG",
             "OPENCODE_CONFIG_DIR",
+            "DSH_HOME",
+            "DEEPSEEK_API_KEY",
+            "PI_CODING_AGENT_DIR",
+            "ZCODE_DATA_BASE_DIR",
         ]
         .map(str::to_owned)
         .to_vec();
@@ -375,15 +390,82 @@ pub fn supported(id: &str) -> bool {
     SPECS.iter().any(|spec| spec.0 == id && spec.3)
 }
 
-// Older agy installations can report a version without offering an ACP server.
-fn supports_protocol(id: &str, dirs: &[PathBuf]) -> bool {
-    if id != "antigravity" {
+// Common command names such as dsh, agent and pi also belong to unrelated tools.
+// Only reuse a successful probe for the same executable. Explicit scans always probe anew.
+#[derive(PartialEq)]
+struct VerifiedCli {
+    path: PathBuf,
+    modified: std::time::SystemTime,
+    size: u64,
+}
+
+static VERIFIED: parking_lot::Mutex<std::collections::BTreeMap<String, VerifiedCli>> =
+    parking_lot::Mutex::new(std::collections::BTreeMap::new());
+
+fn compatible_help(id: &str, help: &str) -> bool {
+    match id {
+        "deepseek" => help.contains("--profile") && help.contains("DeepSeek Harness"),
+        "zcode" => {
+            help.contains("app-server")
+                && help.contains("--prompt")
+                && help.to_ascii_lowercase().contains("zcode")
+        }
+        "pi" => {
+            help.contains("--mode")
+                && help.contains("rpc")
+                && super::protocol::PI_ISOLATION_FLAGS
+                    .iter()
+                    .all(|flag| help.contains(flag))
+        }
+        "gemini" => help.contains("--acp") && help.to_ascii_lowercase().contains("gemini"),
+        "cursor" => help.to_ascii_lowercase().contains("cursor") && help.contains("acp"),
+        // A gemini alias may accept "acp --help" yet print its generic --acp flag.
+        "antigravity" => !compatible_help("gemini", help),
+        _ => false,
+    }
+}
+
+fn supports_protocol(id: &str, dirs: &[PathBuf], refresh: bool) -> bool {
+    if !matches!(
+        id,
+        "antigravity" | "gemini" | "cursor" | "deepseek" | "pi" | "zcode"
+    ) {
         return true;
     }
-    agent_command(id, dirs).is_some_and(|mut command| {
-        command.args(["acp", "--help"]);
-        capture(command, Duration::from_secs(3), 16 * 1024).is_ok()
-    })
+    let Some(mut command) = agent_command(id, dirs) else {
+        return false;
+    };
+    let path = Path::new(command.get_program());
+    // The installed cursor-agent binary is unambiguous. Its shorter alias is not.
+    if id == "cursor" && path.file_stem().is_some_and(|name| name == "cursor-agent") {
+        return true;
+    }
+    let identity = path.metadata().ok().and_then(|metadata| {
+        Some(VerifiedCli {
+            path: path.to_owned(),
+            modified: metadata.modified().ok()?,
+            size: metadata.len(),
+        })
+    });
+    if !refresh
+        && identity
+            .as_ref()
+            .is_some_and(|cli| VERIFIED.lock().get(id) == Some(cli))
+    {
+        return true;
+    }
+    if id == "antigravity" {
+        command.arg("acp");
+    }
+    command.arg("--help");
+    let ok = capture(command, Duration::from_secs(4), 64 * 1024)
+        .is_ok_and(|help| compatible_help(id, &help));
+    let mut verified = VERIFIED.lock();
+    verified.remove(id);
+    if let Some(cli) = identity.filter(|_| ok) {
+        verified.insert(id.to_owned(), cli);
+    }
+    ok
 }
 
 // Only executable discovery determines availability. The native menu reads this cached result on its UI thread.
@@ -417,7 +499,7 @@ pub fn discover() -> Vec<AgentInfo> {
                 id: (*id).into(),
                 name: (*name).into(),
                 installed,
-                supported: *supported && (!installed || supports_protocol(id, &dirs)),
+                supported: *supported && (!installed || supports_protocol(id, &dirs, true)),
                 version: version.trim().chars().take(100).collect(),
             }
         })
@@ -440,7 +522,19 @@ pub fn launch(route: &Route) -> AppResult<Command> {
     }
     let mut command = agent_command(&route.agent, &dirs)
         .ok_or_else(|| AppError::new("Agent is not installed."))?;
+    if !supports_protocol(&route.agent, &dirs, false) {
+        return Err(AppError::c("ai.taskUnavailable"));
+    }
     let names: &[&str] = match route.agent.as_str() {
+        "deepseek" => &["DSH_HOME", "DEEPSEEK_API_KEY"],
+        "zcode" => &["ZCODE_DATA_BASE_DIR"],
+        "pi" => &[
+            "PI_CODING_AGENT_DIR",
+            "OPENAI_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "GEMINI_API_KEY",
+            "DEEPSEEK_API_KEY",
+        ],
         "codex" => &[
             "CODEX_HOME",
             "CODEX_API_KEY",
@@ -870,10 +964,7 @@ pub fn configure_provider(
                 .env("ANTHROPIC_AUTH_TOKEN", &key);
         }
         "opencode" => {
-            let model = route
-                .model
-                .strip_prefix("gitgt-custom/")
-                .unwrap_or(&route.model);
+            let model = route.opencode_model_id();
             command.env("OPENCODE_CONFIG_CONTENT", json!({
                 "provider":{"gitgt-custom":{"npm":"@ai-sdk/openai-compatible","name":"GitGT custom","options":{"baseURL":base.as_str(),"apiKey":"{env:GITGT_AI_PROVIDER_KEY}"},"models":{(model):{"name":model}}}}
             }).to_string()).env("GITGT_AI_PROVIDER_KEY", key);
@@ -891,6 +982,30 @@ pub fn configure_provider(
 mod catalog_tests {
     use super::*;
 
+    #[test]
+    fn similar_command_names_do_not_imply_interchangeable_protocols() {
+        let pi = format!(
+            "pi --mode rpc {}",
+            super::super::protocol::PI_ISOLATION_FLAGS.join(" ")
+        );
+        let helps = [
+            ("gemini", "gemini cli --acp"),
+            ("deepseek", "DeepSeek Harness --profile <name>"),
+            ("zcode", "ZCode app-server --prompt"),
+            ("pi", pi.as_str()),
+            ("cursor", "Cursor Agent acp"),
+        ];
+        for (agent, _) in helps {
+            for (expected, help) in helps {
+                assert_eq!(compatible_help(agent, help), agent == expected);
+            }
+            assert!(!compatible_help(agent, "π 3.14 or distributed shell"));
+        }
+        for flag in super::super::protocol::PI_ISOLATION_FLAGS {
+            assert!(!compatible_help("pi", &pi.replace(flag, "")));
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn antigravity_requires_its_cli_and_acp_capability() {
@@ -904,13 +1019,18 @@ mod catalog_tests {
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
             assert_eq!(agent_command("antigravity", dirs).is_some(), name == "agy");
         }
+        std::fs::write(root.join("gemini"), "#!/bin/sh\necho 'Gemini CLI --acp'\n").unwrap();
+        std::fs::write(root.join("agy"), "#!/bin/sh\necho 'Gemini CLI --acp'\n").unwrap();
+        assert!(supports_protocol("gemini", dirs, true));
+        assert!(!supports_protocol("antigravity", dirs, true));
         for status in [1, 0] {
             std::fs::write(
                 root.join("agy"),
                 format!("#!/bin/sh\n[ \"$*\" = \"acp --help\" ] || exit 2\nexit {status}\n"),
             )
             .unwrap();
-            assert_eq!(supports_protocol("antigravity", dirs), status == 0);
+            assert_eq!(supports_protocol("antigravity", dirs, true), status == 0);
+            assert!(supports_protocol("gemini", dirs, false));
         }
         std::fs::remove_dir_all(root).unwrap();
     }

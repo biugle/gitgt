@@ -71,41 +71,44 @@ describe('optional AI preferences', () => {
       expect(normalizeAi({ contextDays }).contextDays).toBe(3)
   })
 
-  it('keeps Antigravity CLI native across global, task and imported provider preferences', () => {
-    const route = { agent: 'antigravity', model: 'native', effort: 'high', provider: '' }
-    const settings = normalizeAi({
-      enabled: true,
-      ...route,
-      providers: [
-        { id: 'local', agent: route.agent, models: ['third-party'] },
-        { id: 'mixed', agent: route.agent, agents: [route.agent, 'codex'], models: ['custom'] },
-        { id: 'legacy', agent: 'gemini', agents: ['copilot', 'cursor'], models: ['legacy'] },
-      ],
-    })
-    expect(aiRoute(settings)).toEqual(route)
-    expect(settings.providers.map(({ agent, agents }) => [agent, agents])).toEqual([
-      ['', []],
-      ['codex', ['codex']],
-      ['gemini', ['gemini', 'copilot', 'cursor']],
-    ])
-    const catalog = [{ id: route.model, label: 'Native', efforts: ['high'] }]
-    expect(
-      modelOptions(settings, catalog, 'en').flatMap((group) =>
-        group.options.map((option) => option.id),
-      ),
-    ).toEqual(['', 'native'])
-    expect(effortOptions(settings, catalog)).toEqual(['high'])
-    for (const task of AI_TASKS) {
-      expect(taskRoute(settings, task)).toEqual(route)
-      const overrides = normalizeAi({
-        agent: 'codex',
-        provider: 'mixed',
-        model: 'custom',
-        taskRoutes: { [task]: route },
+  it.each(['antigravity', 'deepseek', 'zcode', 'pi'])(
+    'keeps %s native across global, task and imported provider preferences',
+    (agent) => {
+      const route = { agent, model: 'native', effort: 'high', provider: '' }
+      const settings = normalizeAi({
+        enabled: true,
+        ...route,
+        providers: [
+          { id: 'local', agent: route.agent, models: ['third-party'] },
+          { id: 'mixed', agent: route.agent, agents: [route.agent, 'codex'], models: ['custom'] },
+          { id: 'legacy', agent: 'gemini', agents: ['copilot', 'cursor'], models: ['legacy'] },
+        ],
       })
-      expect(taskRoute(overrides, task)).toEqual(route)
-    }
-  })
+      expect(aiRoute(settings)).toEqual(route)
+      expect(settings.providers.map(({ agent, agents }) => [agent, agents])).toEqual([
+        ['', []],
+        ['codex', ['codex']],
+        ['gemini', ['gemini', 'copilot', 'cursor']],
+      ])
+      const catalog = [{ id: route.model, label: 'Native', efforts: ['high'] }]
+      expect(
+        modelOptions(settings, catalog, 'en').flatMap((group) =>
+          group.options.map((option) => option.id),
+        ),
+      ).toEqual(['', 'native'])
+      expect(effortOptions(settings, catalog)).toEqual(['high'])
+      for (const task of AI_TASKS) {
+        expect(taskRoute(settings, task)).toEqual(route)
+        const overrides = normalizeAi({
+          agent: 'codex',
+          provider: 'mixed',
+          model: 'custom',
+          taskRoutes: { [task]: route },
+        })
+        expect(taskRoute(overrides, task)).toEqual(route)
+      }
+    },
+  )
 
   it('migrates unsupported agents and normalizes the five icon choices', () => {
     for (const icon of AI_ICONS) expect(normalizeAi({ icon }).icon).toBe(icon)

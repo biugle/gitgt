@@ -1,10 +1,13 @@
 mod catalog;
+mod pi;
+mod zcode;
 use super::{
     process::Process,
     providers::{self, Provider, Route},
 };
 use crate::error::{AppError, AppResult};
 pub(super) use catalog::invalidate_codex_models;
+pub(super) use pi::ISOLATION_FLAGS as PI_ISOLATION_FLAGS;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -91,7 +94,7 @@ fn request_error(error: &Value, fallback: &str) -> AppError {
 
 impl Turn<'_> {
     fn send(&self, value: Value) -> AppResult<()> {
-        self.process.send(&value)
+        self.process.send(&value, self.cancel, self.deadline)
     }
     fn next(&mut self) -> AppResult<Value> {
         self.process
@@ -188,6 +191,7 @@ pub fn recoverable_session_error(message: &str) -> bool {
         "context window exceeded",
         "context window is full",
         "session missing",
+        "session is not resumable:",
         "session not found",
         "no conversation found",
         "no session found",
@@ -226,16 +230,24 @@ fn usage(data: &Value) -> Option<Usage> {
         output: output.unwrap_or(0),
         cached: number(&[
             "cachedInputTokens",
+            "cacheReadTokens",
             "cached_input_tokens",
             "cache_read_input_tokens",
             "cached_tokens",
         ])
         .unwrap_or(0),
-        cache_write: number(&["cache_creation_input_tokens", "cacheWriteInputTokens"]).unwrap_or(0),
+        cache_write: number(&[
+            "cache_creation_input_tokens",
+            "cacheWriteInputTokens",
+            "cacheWriteTokens",
+        ])
+        .unwrap_or(0),
         reasoning: number(&[
             "reasoningOutputTokens",
+            "reasoningTokens",
             "reasoning_output_tokens",
             "reasoning_tokens",
+            "reasoning",
         ])
         .unwrap_or(0),
     })
@@ -521,7 +533,10 @@ fn config_option<'a>(session: &'a Value, category: &str) -> Option<&'a Value> {
             options.iter().find(|o| {
                 o["id"] == category
                     || (category == "thought_level"
-                        && matches!(o["id"].as_str(), Some("variant" | "reasoning" | "effort")))
+                        && matches!(
+                            o["id"].as_str(),
+                            Some("variant" | "reasoning" | "effort" | "reasoning_effort")
+                        ))
             })
         })
 }
@@ -538,24 +553,43 @@ fn option_values(option: &Value) -> impl Iterator<Item = &Value> {
         })
 }
 
+fn check_acp_option(session: &Value, category: &str, expected: &str) -> AppResult<()> {
+    // Some older adapters just acknowledge the request. A reported value is authoritative.
+    if !expected.is_empty()
+        && config_option(session, category)
+            .and_then(|option| option["currentValue"].as_str())
+            .is_some_and(|current| current != expected)
+    {
+        return Err(if category == "model" {
+            AppError::c("ai.modelUnavailable")
+        } else {
+            AppError::new("The ACP Agent did not apply the requested session setting.")
+        });
+    }
+    Ok(())
+}
+
+// Returns true when the Agent supplies a fresh set of options.
 fn set_acp_option(
     turn: &mut Turn<'_>,
     session: &mut Value,
     id: u64,
     category: &str,
     value: &str,
-) -> AppResult<()> {
+) -> AppResult<bool> {
     if let Some(option) = config_option(session, category) {
         if option["currentValue"] == value {
-            return Ok(());
+            return Ok(false);
         }
-        let next = turn.request(
+        let mut next = turn.request(
             id,
             "session/set_config_option",
             json!({"sessionId":turn.result.session,"configId":option["id"],"value":value}),
         )?;
         if next["configOptions"].is_array() {
-            session["configOptions"] = next["configOptions"].clone();
+            check_acp_option(&next, category, value)?;
+            session["configOptions"] = next["configOptions"].take();
+            return Ok(true);
         }
     } else if category == "model" && session["models"].is_object() {
         turn.request(
@@ -568,16 +602,24 @@ fn set_acp_option(
             "The installed ACP Agent does not support this model setting.",
         ));
     }
-    Ok(())
+    Ok(false)
 }
 
 fn acp_setup(turn: &mut Turn<'_>, root: &Path, session: &str) -> AppResult<Value> {
     let capabilities = turn.request(1, "initialize", json!({"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},"clientInfo":{"name":"gitgt","version":env!("CARGO_PKG_VERSION")}}))?;
     if !session.is_empty() {
-        if capabilities["agentCapabilities"]["loadSession"] != false {
+        let agent = &capabilities["agentCapabilities"];
+        let resume =
+            agent["loadSession"] != true && agent["sessionCapabilities"]["resume"].is_object();
+        if resume || agent["loadSession"] != false {
+            // Resume skips transcript replay. Some servers (including dsh) only offer resume.
             match turn.request(
                 2,
-                "session/load",
+                if resume {
+                    "session/resume"
+                } else {
+                    "session/load"
+                },
                 json!({"sessionId":session,"cwd":root,"mcpServers":[]}),
             ) {
                 Ok(result) => {
@@ -623,7 +665,7 @@ fn acp(
         set_acp_option(turn, &mut result, 7, "mode", "default")?;
     }
     let model = if route.agent == "opencode" && !route.provider.is_empty() {
-        format!("gitgt-custom/{}", route.model)
+        format!("gitgt-custom/{}", route.opencode_model_id())
     } else {
         route.model.clone()
     };
@@ -634,7 +676,10 @@ fn acp(
         if value.is_empty() {
             continue;
         }
-        set_acp_option(turn, &mut result, id, category, value)?;
+        if set_acp_option(turn, &mut result, id, category, value)? && category == "thought_level" {
+            // Changing a dependent option can also switch the model.
+            check_acp_option(&result, "model", &model)?;
+        }
     }
     let prompt = if turn.result.recovered && !recovery.is_empty() {
         recovery
@@ -650,7 +695,7 @@ fn acp(
             }
             if matches!(
                 data["result"]["stopReason"].as_str(),
-                Some("cancelled" | "max_tokens" | "max_turn_requests")
+                Some("cancelled" | "max_tokens" | "max_turn_requests" | "refusal")
             ) {
                 return Err(AppError::new(
                     "Agent stopped before completing the response.",
@@ -668,7 +713,10 @@ fn acp(
                 continue;
             }
             let update = &data["params"]["update"];
-            if update["sessionUpdate"] == "agent_message_chunk" {
+            if update["sessionUpdate"] == "config_option_update" {
+                check_acp_option(update, "model", &model)?;
+                check_acp_option(update, "thought_level", &route.effort)?;
+            } else if update["sessionUpdate"] == "agent_message_chunk" {
                 if let Some(text) = update["content"]["text"].as_str() {
                     turn.text(text)?;
                 }
@@ -769,6 +817,13 @@ fn start(
                 .arg("acp")
                 .env("OPENCODE_PERMISSION", "{\"*\":\"deny\"}");
         }
+        "deepseek" => {
+            command.args(["--profile", "acp"]);
+        }
+        "pi" => pi::configure(&mut command),
+        "zcode" => {
+            command.args(["app-server", "--stdio"]);
+        }
         "gemini" | "copilot" => {
             command.arg("--acp");
         }
@@ -819,6 +874,8 @@ pub fn execute(
             baseline,
         ),
         "claude" => claude(&mut turn, prompt),
+        "pi" => pi::run(&mut turn, route, prompt),
+        "zcode" => zcode::run(&mut turn, root, route, prompt),
         _ => acp(&mut turn, route, root, prompt, session, recovery),
     };
     if let Err(mut error) = outcome {
@@ -880,7 +937,7 @@ pub fn codex_models(
     Ok((catalog, config))
 }
 
-pub fn acp_models(app: &AppHandle, route: &Route, root: &Path) -> AppResult<Value> {
+pub fn session_models(app: &AppHandle, route: &Route, root: &Path) -> AppResult<Value> {
     let cancelled = AtomicBool::new(false);
     let mut turn = Turn {
         process: start(app, route, None, root, "", false)?,
@@ -889,6 +946,11 @@ pub fn acp_models(app: &AppHandle, route: &Route, root: &Path) -> AppResult<Valu
         events: None,
         result: Reply::default(),
     };
+    match route.agent.as_str() {
+        "pi" => return pi::catalog(&mut turn, route),
+        "zcode" => return zcode::catalog(&mut turn, root),
+        _ => {}
+    }
     let result = acp_setup(&mut turn, root, "")?;
     acp_catalog(&mut turn, result, route)
 }
@@ -901,9 +963,9 @@ fn acp_catalog(turn: &mut Turn<'_>, mut result: Value, route: &Route) -> AppResu
             .take(100)
             .map(|m| json!({"id":m["value"],"label":m["name"],"efforts":[],"isDefault":m["value"] == initial}))
             .collect();
-        // Antigravity advertises thinking levels for the active model only. Ask only about
+        // Some agents advertise thinking levels for the active model only. Ask only about
         // the selected model, inside this disposable discovery session, without a prompt.
-        let per_model = route.agent == "antigravity";
+        let per_model = matches!(route.agent.as_str(), "antigravity" | "deepseek");
         if per_model && !route.model.is_empty() && models.iter().any(|m| m["id"] == route.model) {
             set_acp_option(turn, &mut result, 4, "model", &route.model)?;
         }
@@ -932,6 +994,20 @@ fn acp_catalog(turn: &mut Turn<'_>, mut result: Value, route: &Route) -> AppResu
         .take(100)
         .map(|model| json!({"id":model["modelId"],"label":model["name"],"efforts":[]}))
         .collect::<Vec<_>>()))
+}
+
+#[cfg(all(test, unix))]
+fn fixture(script: &str) -> Turn<'static> {
+    static CANCEL: AtomicBool = AtomicBool::new(false);
+    let mut command = crate::proc::command("/bin/sh");
+    command.args(["-c", script]);
+    Turn {
+        process: Process::spawn(command).unwrap(),
+        cancel: &CANCEL,
+        deadline: Instant::now() + Duration::from_secs(3),
+        events: None,
+        result: Reply::default(),
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -1153,6 +1229,46 @@ printf '%s\n' '{"method":"item/agentMessage/delta","params":{"delta":"hello"}}' 
     }
 
     #[test]
+    fn harness_resumes_without_replay_and_declines_tool_requests() {
+        let mut turn = fixture(
+            r#"
+read -r line
+printf '%s\n' '{"id":1,"result":{"agentCapabilities":{"loadSession":false,"sessionCapabilities":{"resume":{}}}}}'
+read -r line
+case "$line" in *'"session/resume"'*'"saved"'*) ;; *) exit 1 ;; esac
+printf '%s\n' '{"id":2,"result":{"configOptions":[{"id":"model","currentValue":"native"},{"id":"reasoning_effort","currentValue":"low"}]}}'
+read -r line
+case "$line" in *'reasoning_effort'*'high'*) ;; *) exit 2 ;; esac
+printf '%s\n' '{"id":5,"result":{"configOptions":[]}}'
+read -r line
+case "$line" in *'"session/prompt"'*'"question"'*) ;; *) exit 3 ;; esac
+printf '%s\n' '{"id":88,"method":"session/request_permission","params":{}}'
+read -r line
+case "$line" in *'"cancelled"'*) ;; *) exit 4 ;; esac
+printf '%s\n' '{"method":"session/update","params":{"sessionId":"other","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"wrong"}}}}' '{"method":"session/update","params":{"sessionId":"saved","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"answer"}}}}' '{"id":6,"result":{"stopReason":"end_turn"}}'
+"#,
+        );
+        let route = Route {
+            agent: "deepseek".into(),
+            model: "native".into(),
+            effort: "high".into(),
+            ..Default::default()
+        };
+        acp(
+            &mut turn,
+            &route,
+            Path::new("/"),
+            "question",
+            "saved",
+            "fallback",
+        )
+        .unwrap();
+        assert_eq!(turn.result.text, "answer");
+        assert_eq!(turn.result.session, "saved");
+        assert!(!turn.result.recovered);
+    }
+
+    #[test]
     fn antigravity_discovery_tracks_only_the_selected_models_thinking_levels() {
         let session = json!({"configOptions":[
             {"id":"model","currentValue":"native","options":[{"group":"g","options":[
@@ -1238,6 +1354,98 @@ printf '%s\n' '{"method":"session/update","params":{"sessionId":"prior","update"
             "failed",
         );
         assert_eq!(error.code, "ai.credentialsMissing");
+    }
+
+    #[test]
+    fn opencode_uses_one_custom_provider_prefix_and_keeps_the_model_namespace() {
+        let script = r#"
+read -r line
+printf '%s\n' '{"id":1,"result":{"protocolVersion":1}}'
+read -r line
+printf '%s\n' '{"id":3,"result":{"sessionId":"test","configOptions":[{"id":"model","currentValue":"native"}]}}'
+read -r line
+case "$line" in *'"value":"gitgt-custom/vendor/model"'*) ;; *) exit 1 ;; esac
+printf '%s\n' '{"id":4,"result":{"configOptions":[{"id":"model","currentValue":"gitgt-custom/vendor/model"}]}}'
+read -r line
+printf '%s\n' '{"id":6,"result":{"stopReason":"end_turn"}}'
+"#;
+        for model in ["vendor/model", "gitgt-custom/vendor/model"] {
+            let route = Route {
+                agent: "opencode".into(),
+                provider: "custom".into(),
+                model: model.into(),
+                ..Default::default()
+            };
+            assert_eq!(route.opencode_model_id(), "vendor/model");
+            acp(
+                &mut fixture(script),
+                &route,
+                Path::new("/"),
+                "prompt",
+                "",
+                "",
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn acp_rejects_unapplied_settings_before_prompting() {
+        let setup = r#"
+read -r line
+printf '%s\n' '{"id":1,"result":{"protocolVersion":1}}'
+read -r line
+printf '%s\n' '{"id":3,"result":{"sessionId":"test","configOptions":[{"id":"mode","currentValue":"auto"},{"id":"model","currentValue":"native"},{"id":"reasoning_effort","currentValue":"low"}]}}'
+read -r line
+printf '%s\n' 'RESULT'
+"#;
+        for (agent, model, effort, id, option, actual) in [
+            ("antigravity", "", "", 7, "mode", "auto"),
+            ("deepseek", "other", "", 4, "model", "native"),
+            ("deepseek", "native", "high", 5, "reasoning_effort", "low"),
+            ("deepseek", "native", "high", 5, "model", "other"),
+        ] {
+            let route = Route {
+                agent: agent.into(),
+                model: model.into(),
+                effort: effort.into(),
+                ..Default::default()
+            };
+            let reply =
+                json!({"id":id,"result":{"configOptions":[{"id":option,"currentValue":actual}]}});
+            let mut turn = fixture(&setup.replace("RESULT", &reply.to_string()));
+            let error = acp(&mut turn, &route, Path::new("/"), "prompt", "", "").unwrap_err();
+            if option == "model" {
+                assert_eq!(error.code, "ai.modelUnavailable");
+            } else {
+                assert!(error.to_string().contains("session setting"));
+            }
+        }
+    }
+
+    #[test]
+    fn acp_does_not_accept_partial_text_after_a_refusal_or_model_fallback() {
+        let script = r#"
+read -r line
+printf '%s\n' '{"id":1,"result":{"protocolVersion":1}}'
+read -r line
+printf '%s\n' '{"id":3,"result":{"sessionId":"test","configOptions":[{"id":"model","currentValue":"native"}]}}'
+read -r line
+printf '%s\n' '{"method":"session/update","params":{"sessionId":"test","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"partial"}}}}' 'EVENT' '{"id":6,"result":{"stopReason":"end_turn"}}'
+"#;
+        let route = Route {
+            model: "native".into(),
+            ..Default::default()
+        };
+        for event in [
+            json!({"id":6,"result":{"stopReason":"refusal"}}),
+            json!({"method":"session/update","params":{"sessionId":"test","update":{"sessionUpdate":"config_option_update","configOptions":[{"id":"model","currentValue":"other"}]}}}),
+        ] {
+            let mut turn = fixture(&script.replace("EVENT", &event.to_string()));
+            let error = acp(&mut turn, &route, Path::new("/"), "prompt", "", "").unwrap_err();
+            assert_eq!(turn.result.text, "partial");
+            assert!(error.code == "ai.modelUnavailable" || error.to_string().contains("stopped"));
+        }
     }
 
     #[test]

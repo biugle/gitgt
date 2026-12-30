@@ -115,46 +115,108 @@ it('shows actionable diagnostics in the application language', async () => {
   }
 })
 
-it('uses Antigravity CLI for native discovery and connection tests without offering it as a custom provider adapter', async () => {
-  const route = { agent: 'antigravity', provider: '', model: 'local', effort: '' }
-  const preferences = { ...DEFAULT_PREFERENCES, ai: normalizeAi({ enabled: true, ...route }) }
-  const root = document.body.appendChild(document.createElement('div'))
-  publishAgents([
-    { id: route.agent, name: 'Antigravity CLI', installed: true, supported: true, version: '' },
-  ])
-  const models = vi
-    .spyOn(aiApi, 'models')
-    .mockResolvedValue([{ id: 'local', label: 'Local model', efforts: [] }])
-  const run = vi.spyOn(aiApi, 'run').mockResolvedValue({ text: 'OK', recovered: false })
-  try {
-    root.innerHTML = renderAiSettings(preferences)
-    bindAiSettings(root, preferences, vi.fn())
-    await vi.waitFor(() =>
-      expect(root.querySelector('[data-ai-model]')?.textContent).toContain('Local model'),
-    )
-    expect(models).toHaveBeenCalledWith(
-      expect.objectContaining({ agent: route.agent, provider: '' }),
-    )
-    expect(root.querySelector<HTMLSelectElement>('[data-ai-agent]')?.value).toBe(route.agent)
-    expect(root.querySelector('[data-ai-agent-list]')?.textContent).toContain('Antigravity CLI')
-    expect(agentImages[route.agent]).toBeTruthy()
-    expect(root.querySelector('.ai-agent-logo-mask')?.getAttribute('style')).toContain(
-      agentImages[route.agent],
-    )
-    expect(root.querySelector('[data-provider-agents] option[value="antigravity"]')).toBeNull()
-    root.querySelector<HTMLButtonElement>('[data-ai-test]')!.click()
-    await vi.waitFor(() =>
-      expect(run).toHaveBeenCalledWith(
-        expect.objectContaining({ route, providerConfig: undefined }),
-      ),
-    )
-  } finally {
-    root.remove()
-    models.mockRestore()
-    run.mockRestore()
-    publishAgents([])
-  }
-})
+it.each([
+  ['antigravity', 'Antigravity CLI'],
+  ['deepseek', 'DeepSeek Harness'],
+  ['zcode', 'ZCode'],
+  ['pi', 'Pi'],
+])(
+  'uses %s for native discovery and connection tests without offering it as a custom provider adapter',
+  async (agent, name) => {
+    const route = { agent, provider: '', model: 'local', effort: '' }
+    const preferences = { ...DEFAULT_PREFERENCES, ai: normalizeAi({ enabled: true, ...route }) }
+    const root = document.body.appendChild(document.createElement('div'))
+    publishAgents([
+      { id: route.agent, name, installed: true, supported: true, version: '' },
+      { id: 'gemini', name: 'Gemini CLI', installed: true, supported: true, version: '' },
+    ])
+    const models = vi
+      .spyOn(aiApi, 'models')
+      .mockResolvedValue([{ id: 'local', label: 'Local model', efforts: [] }])
+    const run = vi.spyOn(aiApi, 'run').mockResolvedValue({ text: 'OK', recovered: false })
+    try {
+      root.innerHTML = renderAiSettings(preferences)
+      bindAiSettings(root, preferences, vi.fn())
+      await vi.waitFor(() =>
+        expect(root.querySelector('[data-ai-model]')?.textContent).toContain('Local model'),
+      )
+      expect(models).toHaveBeenCalledWith(
+        expect.objectContaining({ agent: route.agent, provider: '' }),
+      )
+      expect(root.querySelector<HTMLSelectElement>('[data-ai-agent]')?.value).toBe(route.agent)
+      expect(root.querySelector('[data-ai-agent-list]')?.textContent).toContain(name)
+      expect(root.querySelector('[data-ai-agent] option[value="gemini"]')?.textContent).toBe(
+        'Gemini CLI',
+      )
+      expect(agentImages[route.agent]).toBeTruthy()
+      expect(root.querySelector('.ai-agent-logo-mask')?.getAttribute('style')).toContain(
+        agentImages[route.agent],
+      )
+      expect(root.querySelector(`[data-provider-agents] option[value="${agent}"]`)).toBeNull()
+      root.querySelector<HTMLButtonElement>('[data-ai-test]')!.click()
+      await vi.waitFor(() =>
+        expect(run).toHaveBeenCalledWith(
+          expect.objectContaining({ route, providerConfig: undefined }),
+        ),
+      )
+    } finally {
+      root.remove()
+      models.mockRestore()
+      run.mockRestore()
+      publishAgents([])
+    }
+  },
+)
+
+it.each(['complete', 'pending'])(
+  'drops a %s connection test when re-detection replaces the same Agent',
+  async (state) => {
+    const preferences = {
+      ...DEFAULT_PREFERENCES,
+      locale: 'zh-CN' as const,
+      ai: normalizeAi({ enabled: true, agent: 'opencode' }),
+    }
+    const root = document.body.appendChild(document.createElement('div'))
+    const agent = { id: 'opencode', name: 'OpenCode', installed: true, supported: true }
+    publishAgents([{ ...agent, version: '1' }])
+    vi.spyOn(aiApi, 'detect').mockResolvedValue([{ ...agent, version: '2' }])
+    vi.spyOn(aiApi, 'models').mockResolvedValue([])
+    let finish!: () => void
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    vi.spyOn(aiApi, 'run').mockImplementation(async () => {
+      await pending
+      return { text: 'OK', recovered: false }
+    })
+    try {
+      root.innerHTML = renderAiSettings(preferences)
+      bindAiSettings(root, preferences, vi.fn())
+      const test = root.querySelector<HTMLButtonElement>('[data-ai-test]')!
+      const message = root.querySelector<HTMLElement>('[data-ai-default-test-result]')!
+      await vi.waitFor(() => expect(test.disabled).toBe(false))
+      test.click()
+      expect(message.dataset.status).toBe('pending')
+      if (state === 'complete') {
+        finish()
+        await vi.waitFor(() => expect(message.dataset.status).toBe('success'))
+      }
+      root.querySelector<HTMLButtonElement>('[data-ai-redetect]')!.click()
+      await vi.waitFor(() =>
+        expect(root.querySelector('[data-ai-agent-list]')?.textContent).toContain('2'),
+      )
+      finish()
+      await vi.waitFor(() => expect(test.disabled).toBe(false))
+      expect(message.textContent).toBe('')
+      expect(message.dataset.status).toBeUndefined()
+    } finally {
+      finish()
+      root.remove()
+      publishAgents([])
+      vi.restoreAllMocks()
+    }
+  },
+)
 
 it.each(['success', 'failure'])(
   'allows another Agent scan while models load and ignores a late catalog %s',

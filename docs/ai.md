@@ -37,25 +37,38 @@ GitGT 提供 Git 上下文、功能入口、操作授权和结果展示。模型
 
 ### 本地能力探测
 
+Gemini CLI 在设置和会话中使用原版渐变四角星，Antigravity CLI 使用独立的官方标志。重新检测会清除上次的连接测试结果。ACP 若明确回报模式、模型或推理强度与请求不符，或拒绝请求，任务按失败处理。旧版适配器可省略当前值。OpenCode 自定义模型只添加一次供应商前缀。
+
+关闭工作树、关闭窗口或停用 AI 会取消该范围内已预检的待执行任务。各协议在发送前和读到响应后复核取消及超时状态。清空会话时丢弃迟到的历史读取结果。
+
 设置底部展示下表中各 Agent 的图标、版本和安装状态。下拉列表仅可选择本机已安装的受支持 Agent。具体版本的认证、模型和工具能力以本机探测及测试连接结果为准。
 
 检测完成即可查看本地 Agent 列表并再次检测，无需等待模型目录。检测调用失败时清除失效的可用状态，保留保存的设置。旧目录返回的结果和错误均不会覆盖新一轮检测。
 
 只在已知路径中查找受支持的命令，按所选可执行文件读取版本。版本信息缺失时仍可根据已发现的命令判断安装状态。连接测试单独验证当前登录与模型是否可用。
 
-| Agent           | 首选协议              | 参考                                                                                                           |
-| --------------- | --------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Codex           | App Server / JSON-RPC | [官方协议](https://github.com/openai/codex/tree/main/codex-rs/app-server)                                      |
-| Claude Code     | 双向 Stream JSON      | [CLI](https://code.claude.com/docs/en/cli-reference)                                                           |
-| OpenCode        | `opencode acp` / ACP  | [OpenCode ACP](https://opencode.ai/docs/cli/acp/)、[ACP](https://agentclientprotocol.com/protocol/v1/overview) |
-| Antigravity CLI | `agy acp` / ACP       | [Antigravity ACP](https://antigravity.google/docs/ide/extensions/acp/)                                         |
-| Gemini CLI      | ACP                   | [ACP Registry](https://agentclientprotocol.com/get-started/registry)                                           |
-| GitHub Copilot  | ACP                   | [ACP Registry](https://agentclientprotocol.com/get-started/registry)                                           |
-| Cursor Agent    | ACP                   | [ACP Registry](https://agentclientprotocol.com/get-started/registry)                                           |
+| Agent            | 首选协议                   | 参考                                                                                                           |
+| ---------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Codex            | App Server / JSON-RPC      | [官方协议](https://github.com/openai/codex/tree/main/codex-rs/app-server)                                      |
+| Claude Code      | 双向 Stream JSON           | [CLI](https://code.claude.com/docs/en/cli-reference)                                                           |
+| OpenCode         | `opencode acp` / ACP       | [OpenCode ACP](https://opencode.ai/docs/cli/acp/)、[ACP](https://agentclientprotocol.com/protocol/v1/overview) |
+| Antigravity CLI  | `agy acp` / ACP            | [Antigravity ACP](https://antigravity.google/docs/ide/extensions/acp/)                                         |
+| Gemini CLI       | ACP                        | [ACP Registry](https://agentclientprotocol.com/get-started/registry)                                           |
+| GitHub Copilot   | ACP                        | [ACP Registry](https://agentclientprotocol.com/get-started/registry)                                           |
+| Cursor Agent     | ACP                        | [ACP Registry](https://agentclientprotocol.com/get-started/registry)                                           |
+| DeepSeek Harness | `dsh --profile acp`        | [DeepSeek Harness ACP](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/README.md) |
+| ZCode            | `zcode app-server --stdio` | [ZCode Protocol](https://github.com/zai-org/ZCode/blob/main/packages/shared/src/zcode-protocol/index.ts)       |
+| Pi               | `pi --mode rpc`            | [Pi RPC](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md)                     |
 
 Antigravity CLI（`antigravity`）要求本地 `agy` 支持 `agy acp`。请先在终端运行 `agy` 登录，再在 GitGT 中重新检测。IDE 启动器和 Gemini CLI 均不能替代该命令。GitGT 沿用 CLI 的原生认证，按 ACP 返回的能力展示可用模型，暂不支持为该 Agent 配置 GitGT 自定义供应商。
 
 检测时用 `agy acp --help` 确认协议可用，已安装但探测未通过时显示「需要更新」，暂不可选。按当前模型查询推理档位，界面将 `None` 和 `Extra` 分别显示为「无推理」和「增强推理」，发送时保留原始选项 ID。探测模型不会提交提示词。会话在隔离工作目录中运行，启动时请求终端沙箱并关闭遥测，避免继承自动批准编辑的会话模式，拒绝外部工具授权请求。CLI 本身的沙箱、全局配置和钩子仍由本机管理。
+
+[Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/acp-mode.md) 通过 `gemini --acp` 启动。与 Antigravity 单独检测、选择和保存，模型相同也不复用对方的会话。若本机为两者配置了同一 Google 凭据，仍按各 CLI 自身规则使用。
+
+- DeepSeek Harness 使用本机 `dsh` 的 ACP 配置，读取原始模型和 `reasoning_effort` 选项。服务器仅支持恢复时使用 `session/resume`，原会话失效后带上有界历史重建。GitGT 不提供文件系统、终端、MCP 服务或工具授权。ACP 会话的持久化和插件行为由本机 Harness 配置决定。
+- ZCode 使用 Agent CLI，在隔离目录建立延迟保存的草稿读取模型，再通过 `workspace/generateText` 单次返回文本。不走 `--prompt` 自动审批路径，不传工具，不改本机默认模型。需要宿主补充认证头的账户请在 CLI 中配置可直接使用的模型。
+- Pi 需要支持禁用会话存盘、工具、MCP、扩展、技能、提示模板、主题、上下文文件和项目授权的版本。通过 RPC 读取、设置和复核模型与推理档位；流式显示答复，等待 `agent_settled` 确认最终状态。ZCode 和 Pi 按来源区分重名模型，通过 GitGT 当前工作树的近期记录续聊，提示正文仅通过标准输入发送。
 
 OpenCode 通过 ACP 探测会话、模型、推理档位和权限请求能力，选项以本机版本实际返回值为准。
 
@@ -69,7 +82,7 @@ macOS 桌面进程优先使用已有环境，缺失项从交互式登录 shell �
 
 模型选择具有明确来源及稳定身份，由 Agent、来源、供应商 ID（适用时）和模型 ID 共同确定。设置和项目会话的模型下拉都按来源分组。
 
-设置、任务配置和对话复用原生目录请求。前端按 Agent 缓存，Antigravity 还区分当前模型。最多保留 12 份结果，有效期五分钟。相同请求合并，重新检测后忽略旧结果。目录不可用时保留已保存的手选模型。原生目录非空但不包含已选模型，或自定义供应商缺少已选模型时，显示「未列出」。
+设置、任务配置和对话复用原生目录请求。前端按 Agent 缓存，Antigravity、DeepSeek Harness 和 Pi 还区分当前模型。最多保留 12 份结果，有效期五分钟。相同请求合并，重新检测后忽略旧结果。目录不可用时保留已保存的手选模型。原生目录非空但不包含已选模型，或自定义供应商缺少已选模型时，显示「未列出」。
 
 - 「默认」为初始默认，沿用已安装 Agent 自身的登录状态、供应商、默认模型、推理强度及项目级配置。Agent 本地已配置的自定义供应商和模型属于该来源；如果能通过原生协议枚举，则展示已配置的可选模型。无法枚举时保留默认项并继承原生配置。Codex 从当前原生配置取得实际供应商的模型目录（有界元数据请求，使用该供应商已配置的认证），匹配 CLI 可见目录补充能力，隐藏内部审查模型；Claude 使用 CLI 模型别名及可识别的原生配置模型；自定义端点模型 ID 在供应商中管理。
 - 「GitGT 自定义供应商」下每个已启用供应商拥有独立模型分组。用户明确选择某个供应商下的模型后，才使用其端点、认证、模型 ID 和适配器支持的配置。名称或模型 ID 相同的跨供应商选项保留各自的来源标识。模型和推理强度联动显示实际支持的选项。
@@ -77,7 +90,7 @@ macOS 桌面进程优先使用已有环境，缺失项从交互式登录 shell �
 
 新建或启用自定义供应商后，保持当前模型选择。只有用户明确选择该来源才改变后续请求。测试连接针对当前所选来源与模型，显示实际来源及验证结果。失效的选择提供修复或重新选择入口，避免自动切换端点、账号或计费来源。
 
-自定义供应商支持名称、兼容 Agent、Base URL、API Key 和模型 ID 列表。实际可注入端点的适配器为 Codex、Claude Code 和 OpenCode，分别使用临时 provider 配置、兼容环境变量和进程级配置。保留旧版单项 `agent` 字段和多选 `agents`，包括已有的 Gemini CLI、GitHub Copilot、Cursor Agent 元数据。适配器无法配置端点时明确报错。Antigravity CLI 只使用本机登录和模型，不参与自定义供应商配置。
+自定义供应商支持名称、兼容 Agent、Base URL、API Key 和模型 ID 列表。实际可注入端点的适配器为 Codex、Claude Code 和 OpenCode，分别使用临时 provider 配置、兼容环境变量和进程级配置。保留旧版单项 `agent` 字段和多选 `agents`，包括已有的 Gemini CLI、GitHub Copilot、Cursor Agent 元数据。适配器无法配置端点时明确报错。Antigravity CLI、DeepSeek Harness、ZCode 和 Pi 只使用本机登录和模型，不参与自定义供应商配置。
 
 自定义供应商区使用供应商切换按钮和同一组有标签的表单，选择区最多显示两行，超出时独立滚动，长名称支持完整悬浮提示，自动定位当前供应商，新增按钮始终可见。模型 ID 支持逐行编辑、分号分隔和去重。新增先建立本地草稿，校验后保存；API Key 输入为只写字段，留空保留已有凭据，明确清除后移除对应凭据。
 

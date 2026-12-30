@@ -83,30 +83,31 @@ it('rejects stale or imported custom Antigravity routes before starting a connec
   ).rejects.toMatchObject({ code: 'ai.taskUnavailable' })
 })
 
-it('coalesces Antigravity discovery per model and bounds parallel task probes', async () => {
-  const settings = normalizeAi({ agent: 'antigravity', enabled: true })
-  publishAgents([
-    { id: 'antigravity', name: 'Antigravity CLI', version: '', installed: true, supported: true },
-  ])
-  let active = 0
-  let peak = 0
-  const models = vi.spyOn(aiApi, 'models').mockImplementation(async ({ model }) => {
-    peak = Math.max(peak, ++active)
-    await Promise.resolve()
-    active--
-    return [{ id: model, label: model, efforts: [model + '-only'] }]
-  })
-  try {
-    const ids = ['first', 'second', 'first', 'third', 'fourth', 'third']
-    const results = await Promise.all(ids.map((model) => discoverModels({ ...settings, model })))
-    expect(peak).toBeLessThanOrEqual(2)
-    expect(models).toHaveBeenCalledTimes(new Set(ids).size)
-    expect(results.map((list) => list[0].efforts[0])).toEqual(ids.map((id) => id + '-only'))
-  } finally {
-    publishAgents([])
-    vi.restoreAllMocks()
-  }
-})
+it.each(['antigravity', 'deepseek', 'pi'])(
+  'coalesces %s discovery per model and bounds parallel task probes',
+  async (agent) => {
+    const settings = normalizeAi({ agent, enabled: true })
+    publishAgents([{ id: agent, name: agent, version: '', installed: true, supported: true }])
+    let active = 0
+    let peak = 0
+    const models = vi.spyOn(aiApi, 'models').mockImplementation(async ({ model }) => {
+      peak = Math.max(peak, ++active)
+      await Promise.resolve()
+      active--
+      return [{ id: model, label: model, efforts: [model + '-only'] }]
+    })
+    try {
+      const ids = ['first', 'second', 'first', 'third', 'fourth', 'third']
+      const results = await Promise.all(ids.map((model) => discoverModels({ ...settings, model })))
+      expect(peak).toBeLessThanOrEqual(2)
+      expect(models).toHaveBeenCalledTimes(new Set(ids).size)
+      expect(results.map((list) => list[0].efforts[0])).toEqual(ids.map((id) => id + '-only'))
+    } finally {
+      publishAgents([])
+      vi.restoreAllMocks()
+    }
+  },
+)
 
 it('does not probe a restored route when its CLI is missing or incompatible', async () => {
   const saved = normalizeAi({ enabled: true, agent: 'antigravity', model: 'saved' })

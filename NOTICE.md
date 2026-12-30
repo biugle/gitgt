@@ -13,7 +13,10 @@ Authors, Fira Code Project Authors, IBM Corp., Adobe Systems Incorporated and at
 respectively. The Plex and Source reserved names remain unchanged. Smiley Sans is the upstream v2.0.1
 oblique resource with its native slanted glyphs. Consolas and system font files are not redistributed.
 
-Interface icons are original geometric SVG. File-type artwork includes Material Icon Theme 5.40.0 under MIT; its notice is retained in `public/licenses/MaterialIconTheme-MIT.txt`. Desktop and website screenshots are captures of GitGT's actual UI,
+Local Agent logos identify third-party products. See the [sources and trademark notices](src/features/ai/agent-icons/README.md),
+[MIT notices](public/licenses/AgentIcons-MIT.txt) and [ZCode license](public/licenses/ZCode-Apache-2.0.txt).
+
+Other interface icons are original geometric SVG. File-type artwork includes Material Icon Theme 5.40.0 under MIT; its notice is retained in `public/licenses/MaterialIconTheme-MIT.txt`. Desktop and website screenshots are captures of GitGT's actual UI,
 when configured; no reference application images are presented as GitGT screenshots. Runtime packages
 retain their respective package licenses. Developer skills are not shipped in the application.
 

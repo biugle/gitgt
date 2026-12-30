@@ -216,22 +216,28 @@ pub(super) fn cancel_request(owner: &str, id: &str) {
             job.cancel.store(true, Ordering::Release);
         }
     }
-    jobs.contexts.remove(&(owner.to_owned(), id.to_owned()));
+    let key = (owner.to_owned(), id.to_owned());
+    jobs.contexts.remove(&key);
     // A stop can arrive before the blocking worker starts, or between preflight and execution.
-    jobs.cancelled.retain(|_, time| time.elapsed() < CACHE_TTL);
-    if jobs.cancelled.len() >= CANCEL_LIMIT {
-        if let Some(oldest) = jobs
-            .cancelled
+    remember_cancellation(&mut jobs.cancelled, key);
+    FINISHED.notify_all();
+}
+
+fn remember_cancellation(
+    cancelled: &mut HashMap<(String, String), Instant>,
+    key: (String, String),
+) {
+    cancelled.retain(|_, time| time.elapsed() < CACHE_TTL);
+    if cancelled.len() >= CANCEL_LIMIT && !cancelled.contains_key(&key) {
+        if let Some(oldest) = cancelled
             .iter()
             .min_by_key(|(_, time)| *time)
             .map(|(key, _)| key.clone())
         {
-            jobs.cancelled.remove(&oldest);
+            cancelled.remove(&oldest);
         }
     }
-    jobs.cancelled
-        .insert((owner.to_owned(), id.to_owned()), Instant::now());
-    FINISHED.notify_all();
+    cancelled.insert(key, Instant::now());
 }
 
 pub fn cancel_owner(owner: Option<&str>) {
@@ -252,8 +258,20 @@ fn cancel_matching(owner: Option<&str>, root: Option<&str>) {
             job.cancel.store(true, Ordering::Release);
         }
     }
-    jobs.contexts
-        .retain(|_, entry| !matches(&entry.owner, &entry.root));
+    // A queued worker may already have passed authorization. Removing its cached
+    // preflight alone would let it recollect the project and launch the Agent.
+    let Registry {
+        contexts,
+        cancelled,
+        ..
+    } = &mut *jobs;
+    contexts.retain(|key, entry| {
+        let remove = matches(&entry.owner, &entry.root);
+        if remove {
+            remember_cancellation(cancelled, key.clone());
+        }
+        !remove
+    });
     for ((window, _), project) in &mut jobs.waiting {
         if project.as_deref().is_some_and(|root| matches(window, root)) {
             *project = None;
@@ -308,7 +326,26 @@ mod tests {
         drop(foreign);
         cancel_request("third", &id);
         assert!(ActiveJob::new(root.clone(), "third", id, false).is_err());
-        assert!(ActiveJob::new(root, "third", "replacement".into(), true).is_ok());
+        assert!(ActiveJob::new(root.clone(), "third", "replacement".into(), true).is_ok());
+        for close in ["project", "window", "disable"] {
+            let id = uuid::Uuid::new_v4().to_string();
+            let job = ActiveJob::new(root.clone(), "third", id.clone(), false).unwrap();
+            job.cache_context(scope.clone(), &context).unwrap();
+            drop(job);
+            cancel_root("third", "elsewhere");
+            cancel_owner(Some("fourth"));
+            assert!(JOBS
+                .lock()
+                .contexts
+                .contains_key(&("third".into(), id.clone())));
+            match close {
+                "project" => cancel_root("third", &root),
+                "window" => cancel_owner(Some("third")),
+                _ => cancel_owner(None),
+            }
+            assert!(ActiveJob::new(root.clone(), "third", id.clone(), false).is_err());
+            assert!(ActiveJob::new(root.clone(), "fourth", id, false).is_ok());
+        }
     }
 
     #[test]
