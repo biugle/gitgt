@@ -199,3 +199,23 @@ it('restores exported group order and pinning while preserving unmentioned group
     })),
   )
 })
+
+it('counts each nested array or object toward the same transfer depth limit', () => {
+  for (const shape of ['array', 'object', 'mixed']) {
+    let value: unknown = 'future'
+    for (let i = 1; i <= 33; i++) {
+      value = shape === 'array' || (shape === 'mixed' && i % 2) ? [value] : { value }
+      const input = { ...DEFAULT_PREFERENCES, future: value }
+      if (i === 32) {
+        expect(mergeImportedPreferences(exportDocument(input), DEFAULT_PREFERENCES).future).toEqual(
+          value,
+        )
+      } else if (i === 33) {
+        expect(() => exportDocument(input)).toThrow('nesting is too deep')
+        expect(() => mergeImportedPreferences(input, DEFAULT_PREFERENCES)).toThrow(
+          'nesting is too deep',
+        )
+      }
+    }
+  }
+})

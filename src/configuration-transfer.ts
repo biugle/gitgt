@@ -20,6 +20,7 @@ export function createConfigurationTransfer(host: {
   let configurationRenderer: typeof import('./configuration-dialog').configurationDialog | undefined
   let configurationUrl = ''
   let transferBusy = false
+  const gitChoices = { exportGit: true, importGit: true }
   let importedDocument: unknown
   let importedActions: import('./lib/config-transfer').PortableActions | undefined
   let importedActionsRevision = ''
@@ -27,7 +28,23 @@ export function createConfigurationTransfer(host: {
   let importedPreferences: Preferences | null = null
   let resetRequested = false
   let dialogOrigin = '[data-import-file]'
+  function syncControls() {
+    for (const name of ['exportGit', 'importGit'] as const) {
+      const input = root.querySelector<HTMLInputElement>(`[name=${name}]`)
+      if (!input) continue
+      input.checked = gitChoices[name]
+      input.disabled = transferBusy
+      input.onchange = () => {
+        gitChoices[name] = input.checked
+      }
+    }
+    for (const button of root.querySelectorAll<HTMLButtonElement>(
+      '#configuration-dialog button, [data-reset]',
+    ))
+      button.disabled = transferBusy
+  }
   function bind() {
+    syncControls()
     root.querySelector('[data-export]')?.addEventListener('click', () => {
       void exportSettings()
     })
@@ -45,10 +62,18 @@ export function createConfigurationTransfer(host: {
         void stageImport(() => api.readSettingsUrl(value))
       })
     root.querySelector('[data-reset]')?.addEventListener('click', async () => {
-      configurationRenderer = (await import('./configuration-dialog')).configurationDialog
-      dialogOrigin = '[data-reset]'
-      resetRequested = true
-      render()
+      if (transferBusy) return
+      transferBusy = true
+      try {
+        configurationRenderer = (await import('./configuration-dialog')).configurationDialog
+        dialogOrigin = '[data-reset]'
+        resetRequested = true
+      } catch (error) {
+        repositoryShell.error(error)
+      } finally {
+        transferBusy = false
+        render()
+      }
     })
     root.querySelector('[data-dialog-cancel]')?.addEventListener('click', closeConfigurationDialog)
     root.querySelector('[data-dialog-apply]')?.addEventListener('click', async () => {
@@ -58,6 +83,7 @@ export function createConfigurationTransfer(host: {
         ? importedGitPreferences
         : undefined
       transferBusy = true
+      syncControls()
       try {
         const { applyConfiguration } = await import('./configuration-apply')
         const skipped = await applyConfiguration({
@@ -88,8 +114,6 @@ export function createConfigurationTransfer(host: {
           t(skipped ? '配置已导入脚本已跳过' : wasReset ? '配置已恢复' : '配置已导入'),
           skipped ? 'warning' : 'success',
         )
-        render()
-        root.querySelector<HTMLElement>(dialogOrigin)?.focus({ preventScroll: true })
       } catch (error) {
         repositoryShell.error(error)
       } finally {
@@ -110,7 +134,9 @@ export function createConfigurationTransfer(host: {
       ) ?? ''
     )
   }
-  function closeConfigurationDialog() {
+  function closeConfigurationDialog(event?: Event) {
+    event?.preventDefault()
+    if (transferBusy) return
     importedGitPreferences = undefined
     importedPreferences = null
     importedDocument = undefined
@@ -135,6 +161,7 @@ export function createConfigurationTransfer(host: {
         importedActions = staged.actions
         importedActionsRevision = staged.actionsRevision
         importedGitPreferences = staged.gitPreferences
+        gitChoices.importGit = true
       }
     } catch (error) {
       recordCapturedError(error, 'configuration-import', t('配置导入失败'))
@@ -147,6 +174,7 @@ export function createConfigurationTransfer(host: {
   }
   async function exportSettings() {
     if (transferBusy) return
+    const includeGit = native && root.querySelector<HTMLInputElement>('[name=exportGit]')?.checked
     transferBusy = true
     render()
     try {
@@ -162,9 +190,7 @@ export function createConfigurationTransfer(host: {
         await api.exportSettings(
           exportDocument(
             await api.loadPreferences(),
-            root.querySelector<HTMLInputElement>('[name=exportGit]')?.checked && native
-              ? await api.exportGitPreferences()
-              : undefined,
+            includeGit ? await api.exportGitPreferences() : undefined,
             actions
               ? {
                   platform: platform,

@@ -79,11 +79,17 @@ pub async fn export_settings_file(
     .map_err(|e| e.to_string())?
 }
 
+// Keep signed download links and their query parameters out of diagnostics.
+fn transfer_error(error: reqwest::Error) -> String {
+    error.without_url().to_string()
+}
+
 #[tauri::command]
 pub async fn import_settings_url(url: String) -> Result<Value, String> {
     let url = checked_url(&url)?;
     let client = reqwest::Client::builder()
         .https_only(true)
+        .referer(false)
         .redirect(reqwest::redirect::Policy::limited(3))
         .timeout(std::time::Duration::from_secs(10))
         .build()
@@ -92,15 +98,15 @@ pub async fn import_settings_url(url: String) -> Result<Value, String> {
         .get(url)
         .send()
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(transfer_error)?
         .error_for_status()
-        .map_err(|e| e.to_string())?;
+        .map_err(transfer_error)?;
     let limit = crate::preferences::max_bytes();
     if response.content_length().is_some_and(|size| size > limit) {
         return Err("Settings file is too large".into());
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+    while let Some(chunk) = response.chunk().await.map_err(transfer_error)? {
         if bytes.len() as u64 + chunk.len() as u64 > limit {
             return Err("Settings file is too large".into());
         }
@@ -116,6 +122,27 @@ pub async fn import_settings_url(url: String) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn transfer_errors_do_not_disclose_download_links() {
+        crate::initialize_tls();
+        for raw in [
+            "https://example.org/private.json?key=hidden",
+            "https://example.org/hidden",
+        ] {
+            let url = checked_url(raw).unwrap();
+            let error = reqwest::Client::new()
+                .get(url.clone())
+                .header("bad header", "invalid")
+                .build()
+                .unwrap_err()
+                .with_url(url);
+            assert!(error.to_string().contains("hidden"));
+            let message = transfer_error(error);
+            assert!(!message.contains("hidden"));
+            assert!(!message.is_empty());
+        }
+    }
+
     #[test]
     fn imported_urls_require_https_without_credentials() {
         assert!(checked_url("https://example.org/settings.json").is_ok());

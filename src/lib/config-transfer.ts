@@ -55,13 +55,13 @@ const localFields = new Set([
   'customArgs',
 ])
 function portableFields(raw: Record<string, unknown>, depth = 0): Record<string, unknown> {
-  if (depth > 32) throw new Error('Settings nesting is too deep')
-  const copy = (value: unknown): unknown =>
-    Array.isArray(value)
-      ? value.map(copy)
-      : value && typeof value === 'object'
-        ? portableFields(value as Record<string, unknown>, depth + 1)
-        : value
+  const copy = (value: unknown, level: number): unknown => {
+    if (!value || typeof value !== 'object') return value
+    if (level > 32) throw new Error('Settings nesting is too deep')
+    return Array.isArray(value)
+      ? value.map((item) => copy(item, level + 1))
+      : portableFields(value as Record<string, unknown>, level)
+  }
   return Object.fromEntries(
     Object.entries(raw)
       .filter(
@@ -71,7 +71,7 @@ function portableFields(raw: Record<string, unknown>, depth = 0): Record<string,
             key,
           ),
       )
-      .map(([key, value]) => [key, copy(value)]),
+      .map(([key, value]) => [key, copy(value, depth + 1)]),
   )
 }
 export function mergeImportedPreferences(document: unknown, current: Preferences): Preferences {

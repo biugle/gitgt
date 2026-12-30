@@ -57,7 +57,8 @@ export async function applyStagedActionEnvironmentImport(
 ): Promise<void> {
   if (!document || typeof document !== 'object') return
   const staged = pendingImports.get(document)
-  pendingImports.delete(document)
-  if (!shouldApply || !staged) return
-  await importActionEnvironments(staged.transfer, staged.revisions)
+  if (!staged) return
+  // A failed write must retry with the same revisions. Retire only the applied preview.
+  if (shouldApply) await importActionEnvironments(staged.transfer, staged.revisions)
+  if (pendingImports.get(document) === staged) pendingImports.delete(document)
 }

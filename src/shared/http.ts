@@ -21,26 +21,27 @@ export async function readLimitedJson(response: Response, maximumBytes: number):
     void response.body?.cancel().catch(() => {})
     throw new Error(`Request failed: ${response.status}`)
   }
-  const reader = response.body.getReader(),
-    chunks: Uint8Array[] = []
+  const reader = response.body.getReader()
+  let bytes = new Uint8Array(Math.min(maximumBytes, 8192))
   let size = 0
   try {
     while (true) {
       const result = await reader.read()
       if (result.done) break
-      size += result.value.byteLength
-      if (size > maximumBytes) throw new Error('JSON response exceeds the size limit')
-      chunks.push(result.value)
+      const next = size + result.value.byteLength
+      if (next > maximumBytes) throw new Error('JSON response exceeds the size limit')
+      if (next > bytes.length) {
+        const larger = new Uint8Array(Math.min(maximumBytes, Math.max(next, bytes.length * 2)))
+        larger.set(bytes)
+        bytes = larger
+      }
+      bytes.set(result.value, size)
+      size = next
     }
   } finally {
-    await reader.cancel().catch(() => {})
+    // A stalled transport must not hold the size error or the reader lock.
+    void reader.cancel().catch(() => {})
     reader.releaseLock()
   }
-  const bytes = new Uint8Array(size)
-  let offset = 0
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size)))
 }
