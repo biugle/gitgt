@@ -78,12 +78,16 @@ The eleven feature groups and six FAQs cover the same workflows in every languag
 
 - Keep Refresh with repository controls. Refresh and double-clicking MeiMei fetch all remotes by
   default, independently of AI. The switch lives in Git settings.
+- Explain that a branch without an upstream defaults to local commits. Switching to it or removing
+  tracking restores the mixed Push checkbox. The READMEs explain when the first push needs review.
 - Describe sidebar ↑ and ↓ previews, literal and regex code search in cancellable batches of ten,
   read-only comparisons, background merge estimates and navigation across conflicted files.
 - Cover hunk and line staging, filtered selections, changed-line Blame, file renames, graph density,
   copying commit information and the different hook defaults for new commits and rewrites.
-- Describe task-specific Agent choices, Antigravity CLI’s `agy acp` requirement, the CLI and account
-  behind the Codex catalog, and confirmation for assistant writes. The storage FAQ distinguishes
+- Name DeepSeek Harness, ZCode and Pi among the per-task Agent choices. The READMEs identify their
+  local commands (`dsh`, the `zcode` Agent CLI and `pi`) and the lack of GitGT endpoint overrides.
+  Keep Antigravity CLI (`agy acp`) and Gemini CLI distinct in names and icons. Describe the CLI and
+  account behind the Codex catalog and confirmation for assistant writes. The storage FAQ distinguishes
   Dev and production and gives the default three-day history per worktree.
 - Keep system Git requirements, optional Git LFS, macOS menu bar access, appearance, reduced motion,
   preference transfer and updates consistent with the desktop app.

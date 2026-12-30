@@ -13,9 +13,11 @@ GitGT is a lightweight Git desktop client for macOS and Windows. Manage reposito
 - **Everyday Git** — Stage, commit, pull, push, manage branches, tags and stashes, merge, rebase, cherry-pick and reset. Work with submodules, subtrees, Git-flow and optional Git LFS.
 - **Protect local work** — when a file and directory replace each other, Stage and Unstage identify any additional paths you must select. Switching to a missing branch leaves same-name files alone. Undo stops at a missing parent in a shallow clone and keeps the branch intact.
 - **Appearance and languages** — Choose from 21 local palettes, light and dark themes, separate UI and diff fonts, and independent languages for the shell and Git views. Project switches, search, chat and window highlights respect reduced motion.
-- **Preferences and updates** — Transfer preferences, common Git settings, name and email, saved text, groups and same-OS scripts. Project paths, SSH settings, credentials and signing keys stay local. By default, GitGT checks for updates at launch, downloads them and verifies signatures. You confirm installation and can turn off automatic downloads.
+- **Preferences and updates** — Transfer preferences, saved text, groups and same-OS scripts. Clear the Git settings checkbox to exclude your Git name and email. Project paths, SSH settings, credentials and signing keys stay local. By default, GitGT checks for updates at launch, downloads them and verifies signatures. You confirm installation and can turn off automatic downloads.
 
 ## In the workspace
+
+Workspace progress and results appear at the top left of the app. The Actions editor, Git settings and commit recovery show feedback in their own top-left headers. Ordinary notices last four seconds. Progress follows the task.
 
 ### See what needs syncing
 
@@ -23,16 +25,34 @@ Hover over **↑** beside a sidebar branch for commits unique to the local branc
 
 Click **Refresh** or double-click MeiMei to refresh local state and then fetch from all remotes by default. For a local refresh only, turn off **Fetch all remotes on refresh** in global or project Git settings. Manual Fetch and background refresh keep their own settings. After renaming a branch, choose its new name in Push or turn Track off and on to publish and track it under that name.
 
+Click **Remote** to open the repository website. A single remote opens directly. With several, choose a name. Manage them in **Configuration → Remotes**. Inspect tracking branches, test read access and edit the fetch URL and separate push URLs. Use the Git config file for special configurations or URLs with hidden credentials. Read access does not guarantee write access. The Push dialog lists and rechecks the actual destinations. Git pushes to every configured push URL for that remote, and some destinations may succeed while others fail. Deleting or renaming a remote branch requires a single push URL.
+
+Right-click a local branch and choose **Set upstream** to track an existing remote-tracking branch, change it or stop tracking. A single remote opens directly with matching fetch and push addresses shown once.
+
+After you switch to a branch without an upstream or stop tracking, **Push changes immediately** shows a dash. Your commit stays local. Check the box to preview the first push. Tracking starts only after a successful push. If the upstream or target changes during the commit, GitGT keeps the commit and opens Push for review.
+
+Tags stay local unless you select Push or push them later. A different tag with the same name is rejected. Tag sync mirrors a selected remote into local tags. Check replacements and deletions before confirming.
+
+Push and Pull each let you select a configured remote. Check the direction beside the confirmation button, for example `upstream/main → Local topic`. Push shows the number of destinations for multiple URLs. Hover over Push to see up to five branch mappings. Refresh in either dialog fetches only the selected remote. Filter the graph by remote name for branches and tags without changing where you push or pull.
+
 ### Find and copy commits
 
 - **Normal search** filters as you type a message, SHA, tag or author. The graph has three densities, stable parent links and a filter lock. File history follows renames across pages.
 - **Code search** is available from the icon on the left of the search field. Find commits that change the number of occurrences of a literal, or turn on `.*` to match added and removed lines with a regex. Press Enter or click Search to start. The field shows progress. Click Cancel or press Esc in the field to stop. Load ten results at a time using the footer. The last five code queries stay in memory for this view only.
 - **Inspect results** in either mode with a single click. With filters unlocked, double-click a result to clear the field, return to normal history and locate the commit.
 - **Copy** selected rows with Command+C or Ctrl+C. For the subject and body with their original line breaks, right-click and choose **Copy commit message only**.
+- Choose **Git → Recover a commit** to browse this worktree’s HEAD reflog, a branch reflog or a GitGT recovery point. Check the commit subject, compare with HEAD and inspect Blame on either side. Create a local branch at the old commit without switching branches or changing staged or working files. Reflog entries can expire. This tool cannot recover pruned objects or changes that were never committed.
+- **Export source ZIP** from a commit’s context menu. Check progress or cancel in the top-left title bar. The archive follows Git’s `export-ignore` and excludes uncommitted changes and submodule contents. LFS files stay as pointers. The ZIP limit is 1 GiB.
 
 ### Compare, stage and merge
 
-- Hold Command or Ctrl and select two commits, then right-click and choose **Compare selected commits**. The same read-only dialog compares branches, tags and the working tree. Swap sides, refresh and inspect commits unique to each revision. Untracked files appear separately.
+- Right-click a branch, local tag or commit and choose **Compare…**. You can also select two commits with Command or Ctrl and choose **Compare selected commits**. Switch between **Compare tips**, **Branch review** and **Compare working tree** in the same read-only dialog. Replace either side, swap sides or refresh.
+- **Compare tips** compares the files at two revisions. History loads separately and shows whether the tips match, one contains the other or both have new commits. Click **Latest shared commit** to locate it in history.
+- Click either side’s unique commit count to see up to 50 commits per page. For longer lists, the range, total and controls for the first, previous, next and last pages stay at the top.
+- **Branch review** shows net changes on the right since the latest shared commit. Swap sides to review the other revision. Use **Compare tips** if the histories are unrelated, have multiple merge bases or lack a visible merge base in a shallow clone.
+- **Compare working tree** lists untracked files separately. Leaving this mode restores the revision the working tree replaced. If you started with just one revision, choose another branch, tag or commit.
+- In all three modes, open **Blame** on a text file to inspect one side at a time. It prefers the right side and uses the side that still has the file for deletions. Switch sides when both contain the file. Uncommitted working-tree lines are marked.
+- Temporarily ignore whitespace in text previews. File lists and totals stay unfiltered. Restore all changes for line and hunk actions.
 - File icons and change status are separate. Compare text, images and SVGs. Stage hunks or lines in unified or split text diffs and see changed lines in Blame. When a file replaces a directory or vice versa, the tree shows both sides. Bulk actions apply only to selected files matching the filter in the current section.
 - Open Merge from a branch or history to estimate conflicts between committed revisions in the background. Expand the count to see up to 20 paths. The estimate excludes uncommitted changes. You can merge while it runs.
 - The text conflict preview counts unresolved blocks in the current file. Jump to the previous or next conflict across files matching the filter. Resolve one block or all remaining blocks in the current file.
@@ -60,12 +80,13 @@ Download the macOS Universal DMG or Windows x64 EXE from [Releases](https://gith
 
 ## Local AI Agents
 
-AI is off by default. Turn it on in **Settings → AI features** and choose an installed, signed-in **Codex, Claude Code, OpenCode, Gemini CLI, Antigravity CLI, GitHub Copilot or Cursor Agent**. Choose a model and reasoning effort, click **Test** to check that selection and open chat from the workspace footer.
+AI is off by default. Turn it on in **Settings → AI features** and choose a locally configured Agent. GitGT supports **Codex, Claude Code, OpenCode, Gemini CLI, Antigravity CLI, GitHub Copilot, Cursor Agent, DeepSeek Harness, ZCode and Pi**. Choose a model and reasoning effort, click **Test** to check that selection and open chat from the workspace footer.
 
 ### Choose models
 
 - **Detect again** shows Agent status before the model catalogs finish loading. Codex uses the same CLI for listing models and sending requests. A valid `CODEX_CLI_PATH` takes priority, followed by the local search order. With ChatGPT sign-in, the list reflects the models that CLI exposes for your account. GitGT preserves explicit choices.
-- [Antigravity CLI](https://antigravity.google/docs/ide/extensions/acp/) requires a version with `agy acp`. It uses the CLI’s own sign-in and the models returned over ACP. GitGT custom providers work with Codex, Claude Code and OpenCode, with separate catalogs for each provider.
+- GitGT detects [Antigravity CLI](https://antigravity.google/docs/ide/extensions/acp/) and Gemini CLI separately and gives each its own icon. Antigravity requires a version with `agy acp`. It uses the CLI’s own sign-in and the models returned over ACP.
+- DeepSeek Harness (`dsh`), the ZCode Agent CLI (`zcode`) and Pi (`pi`) use their own local settings. GitGT does not support custom endpoints for these three Agents. GitGT custom providers work with Codex, Claude Code and OpenCode, with separate catalogs for each provider.
 - All ten tasks in **Task models** inherit global settings by default. Choose a lighter model for commit drafts and a stronger one for risk checks. An explicit project selection takes priority for chat. Retries keep the original task’s settings source.
 
 ### Chat and actions

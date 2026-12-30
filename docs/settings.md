@@ -69,12 +69,14 @@ Gold Rose is the default of five accent presets. A custom solid or gradient foll
 [design rules](../DESIGN.md). Five icon choices, prompts, custom providers and a connection
 test precede the local Agent list.
 
-The list reports installation and version for the seven supported Agents. Only installed,
+The list reports installation and version for the ten supported Agents. Only installed,
 supported Agents are selectable. Project and status-bar AI entries require a usable selection.
 The enable switch's tooltip explains installation and redetection. Antigravity CLI requires
 `agy acp`. An installed CLI that fails the ACP probe shows **Update required** and remains
 unavailable. Its login and models come from the local CLI. Reasoning choices follow the selected
-model and keep their original protocol IDs when labels are translated.
+model and keep their original protocol IDs when labels are translated. Gemini CLI uses its own
+`gemini --acp` command and independent identity. DeepSeek Harness, ZCode and Pi require their
+respective local CLI protocols. Discovery cannot authorize a model request.
 
 Redetect shows progress until Agent discovery completes. The list updates immediately, without
 waiting for model catalogs. A failed scan clears stale availability and retains preferences.
@@ -89,7 +91,7 @@ The provider selector scrolls within two rows and reveals the selected provider.
 are available in tooltips and Add stays visible. New entries are drafts until validated and
 saved. The editor accepts semicolon-separated model IDs, removes duplicates and allows several
 Agents per provider. Codex, Claude Code and OpenCode can apply custom endpoints. Legacy Agent
-metadata is retained. Antigravity CLI is excluded from the provider editor and imported
+metadata is retained. Antigravity CLI, DeepSeek Harness, ZCode and Pi are excluded from the provider editor and imported
 compatibility lists.
 
 Provider tests use the current form independently of global defaults. Name, URL and credentials
@@ -215,7 +217,7 @@ Pinned workspace group/tab booleans are normalized independently and retained wh
 
 ## Portable Git preference transfer
 
-Configuration optionally exports a separate `gitPreferences` object. Export and import include that safe object by default; the import preview lets the user deselect it. Missing safe values export the recommended defaults from `src/shared/git-config-defaults.json`. `src/shared/git-config-preferences.json` is the common frontend
+Configuration optionally exports a separate `gitPreferences` object. Export and import include that safe object by default; the import preview lets the user deselect it. Preserve both choices through redraws and retries, capture the export selection before reading settings and reset the import choice on a new preview. A confirmed write cannot be dismissed in flight. A failed Actions environment write retains its original revisions for retry. A conflict still requires reopening the preview. Limit nested portable fields to 32 levels across arrays and objects. Omit source URLs from transfer errors and redirect referrers. Missing safe values export the recommended defaults from `src/shared/git-config-defaults.json`. `src/shared/git-config-preferences.json` is the common frontend
 and native allowlist; invalid keys/values fail before writes. It covers merge/pull/fetch, line endings,
 submodule and large-file defaults, Git name/email, SSL validation, NTFS protection and signing format. Portable non-shell aliases and credential-free URL rewrites are included; signing keys, SSH, credentials, shell/executable aliases and machine-local rewrites are excluded. Import merges selected values into the global
 Git file under Git's standard lock, preserving other contents/permissions and replacing atomically.
@@ -228,8 +230,8 @@ reported and is not an atomic cross-file transaction.
 The Git configuration window has one fixed Save/Close footer. Its Save applies all edited, visited
 groups, preserves drafts while navigating groups, and skips unchanged settings. Visited forms remain
 mounted only for the dialog lifetime; unvisited groups do not mount or fetch configuration data. Save snapshots the registered
-actions and serializes them; complete success shows a success title notice, while a failed or incomplete
-save shows an error title notice and retains unsaved drafts for retry. Persistence remains atomic per file,
+actions and serializes them. The dialog’s top-left header reports success or a failed or incomplete
+save. Retain unsaved drafts for retry. Persistence remains atomic per file,
 not an all-or-nothing transaction across application preferences and Git files. Current-project status refresh is a
 single explicit option (on by default) with a 5–3600-second interval. Default clone directory and a
 2-MiB image-preview limit share the preference schema. Clone validates the address before enabling OK
@@ -368,10 +370,13 @@ independently; partial multi-file failures remain visible, and stale Actions-env
 reloaded before retrying, without claiming a cross-file transaction. Automatic local backups retain
 their existing local-recovery snapshot contract rather than exporting a portable device profile.
 
-All non-operation feedback uses the shared top title notice, with success, warning, error, info,
-loading and default semantic colors. Non-loading notices expire after four seconds; loading requires
-its owner to cancel it. An obsolete cancellation cannot remove a newer notice. Only active operations
-retain the centered progress toast. Config transfer no longer adds a separate inline status area.
+Workspace operations and configuration transfer use the top-left application title bar. Independent
+dialogs keep feedback in their own top-left headers, including Actions validation, Git configuration
+saves and branch creation in commit recovery. Use the success, warning, error, info, loading and
+default semantic colors. Ordinary messages expire after four seconds. Replacing a message restarts
+its timer. Loading follows the task, and stale cleanup cannot clear a newer message. A brief notice can temporarily
+replace progress text while the ZIP cancel control remains available. Keep confirmations, detailed
+logs and local loading indicators in context. Avoid duplicate inline or centered notices.
 Fetch and store tags defaults off; saved project choices override global preferences, and an explicit
 existing global choice remains authoritative.
 
@@ -380,3 +385,26 @@ Optional packaged font-face CSS loads only after a packaged font is selected; sy
 Portable import restores exported group order/pinning, appends unmentioned local groups and preserves project membership. Imports without group data retain the local group order. Backup stays disabled on a device without a selected local backup folder.
 
 Repository scanning has a three-column import table: selection, project identity/path and destination group. A second read-only summary is required before one preference save. Cancel leaves records untouched; no repositories are mounted or Git data modified. Existing projects are excluded by working-directory identity across tabs and saved records. The table header toggles all choices, with a mixed state for partial selection. Imports never regroup existing projects; a concurrent duplicate is refused before saving. Selection is bounded by the existing recent-record capacity.
+
+## Current project remotes
+
+Configuration → Remotes is the only management entry. It lists names first and reads the selected
+details. Remote opens the chosen repository website. Push and Pull only select configured names. Test read runs a cancellable HEAD query only
+when clicked. It changes no local refs and makes no claim about write permissions. There is no
+hosting account service. Keep authentication in Git's existing credential and SSH configuration.
+
+With only one remote the editor opens its details directly. Collapse identical fetch and push
+addresses only when they really match. Always show separate push targets when present. The branch
+context menu can edit an upstream independently of Push without changing the push override.
+
+A simple local remote can use one fetch URL for both directions or up to 16 distinct push URLs of
+at most 4096 bytes each. Multiple fetch URLs, inherited or rewritten values and addresses with
+concealed credentials remain protected from editing. A read-only view shows effective destinations.
+Tracking branches are listed before a rename or confirmed removal. The latter removes the local
+association and Git-managed tracking refs, leaving local branches and the server repository intact.
+
+Compare the captured addresses, fetch refspecs and tracking branches before modifying an existing
+configuration. Git owns rename and remove. URL changes acquire the shared Git config lock and replace
+the bounded file atomically. A rename and a following URL change are separate steps. Report partial
+success and reread the actual state. A rejected edit can be corrected or cancelled. The active graph
+and earlier graph selections follow a successful rename. No new app preference stores remote URLs.

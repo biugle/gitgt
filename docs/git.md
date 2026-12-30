@@ -100,7 +100,11 @@ File status has staged and unstaged collections, list/tree layouts, selected-fil
 
 Ordinary nonempty commits do not ask for an extra confirmation. An empty or whitespace-only message keeps the Commit action enabled and requires a confirmation; only the confirmed native request passes Git's `--allow-empty-message` option. Continuing an active Git operation still requires its operation message. Existing Amend and Force push confirmations remain in effect.
 
-The after-commit Push checkbox starts enabled and saves an explicit choice in that repository's view preferences. Toggling it off for one repository does not change another. A programmatically enabled, one-operation Force push does not rewrite this preference. A checked-out branch without an upstream shows a mixed checkbox until the user explicitly chooses after-commit Push for that branch. Its first push targets the same branch name and sets tracking only after the push succeeds. The remote is selected in this order: `branch.<name>.pushRemote`, `remote.pushDefault`, `origin`, then the sole configured remote; when multiple remotes remain, the user chooses one. A target absent from the local remote-tracking refs appears after the target on the same commit-option row with the target name in the accent color and the parenthetical “created on push” annotation in warning yellow. A failed push leaves the commit in place and does not configure tracking.
+The after-commit Push checkbox starts enabled and saves an explicit choice in that repository's view preferences. Toggling it off for one repository does not change another. A programmatically enabled, one-operation Force push does not rewrite this preference.
+
+A checked-out branch without an upstream starts with a mixed checkbox. A commit in this state stays local. Only an explicit choice to push loads a first-push preview. Clearing the checkbox cancels that read and keeps the option off through ordinary refreshes. Switching branches or changing the upstream clears the choice, preview and one-operation Force selection. Returning to an untracked branch or removing its upstream therefore restores the mixed checkbox.
+
+The first push targets the same branch name and sets tracking only after the push succeeds. GitGT prefers `branch.<name>.pushRemote`, then `remote.pushDefault`, `origin` and finally the sole configured remote. When multiple remotes remain, the user chooses one. A target absent from the local remote-tracking refs appears after the target on the same commit-option row with the target name in the accent color and the parenthetical “created on push” annotation in warning yellow. A failed push leaves the commit in place and does not configure tracking.
 
 In the Push dialog, the checked-out local branch without an upstream is also shown in a mixed state; the Track checkbox starts unchecked and the destination stays empty. Selecting that branch for push opts into tracking and fills the same-name destination. The destination selector always includes the local name alongside known remote branches. A local rename keeps the configured upstream initially. Turning Track off clears a differently named inherited destination and returns a selected row to mixed. Rechecking Track, selecting the mixed row or selecting all fills the local name. Toggling Track preserves a manually chosen target for an already tracked branch. Only local refs can be push sources, even if another remote has an identically displayed ref. A refreshed upstream supersedes any cached first-push preview in the commit editor. Destinations absent from the local remote-tracking refs use a muted dashed “created on push” label; the selector's missing-ref snapshot is local and can lag until Fetch. Existing upstreams are checked only when they belong to the selected remote. Unchecking Track for a no-upstream branch clears its pending destination and returns its row checkbox to mixed while keeping the branch selected; unchecking the branch clears its push selection, Track choice and destination. When Force push is checked, the Push action keeps its normal accent fill and gains a solid 2px danger border; the commit action keeps its existing force appearance.
 
@@ -388,20 +392,45 @@ Clearing the code field releases the results and keeps code mode selected.
 
 ### Read-only comparisons
 
-Select two commits with Command or Ctrl and choose **Compare selected commits** from the context menu.
-This works with AI off and preserves AI multi-selection when enabled. A single commit or branch
-offers **Compare with working tree**. Other branches also offer **Compare with current revision**
-when HEAD exists.
+Use the single **Compare…** item on a commit, local or remote-tracking branch, or local tag that
+resolves to a commit. A commit, tag or current branch opens against the working tree. Other branches
+open against the current revision when HEAD exists. Select two commits with Command or Ctrl and
+choose **Compare selected commits** to start with that pair. This works with AI off and preserves
+AI multi-selection when enabled.
 
-The shared dialog accepts commits, local branches, remote-tracking branches and local tags. Either
-side can be the current working tree. Changing an endpoint, swapping sides or refreshing resolves
-the pair again. For two revisions, click either count to inspect commits unique to that side.
+The same dialog switches between **Compare tips**, **Branch review** and **Compare working tree**.
+The last mode compares one revision directly with the live working tree. Switching to it replaces
+the right revision by default. Either side can hold the working tree. Leaving this mode restores
+the replaced revision on that side, even after a swap. If no second revision was selected, choose
+a branch, tag or commit. Cancelling the picker keeps the working-tree comparison.
 
-The file list compares the endpoints directly, up to 100 paths per page. Review unified or split
-text and supported images. Renames appear as a deletion and an addition. Working-tree previews read
+Changing mode or endpoint, swapping sides or refreshing resolves the pair again. The comparison
+dialog loads file changes separately from history. Both **Compare tips** and **Branch review**
+show the relationship between the original commit IDs. A failed history read can be retried
+without reloading the files. Working-tree comparisons skip this history read.
+
+Matching IDs identify the same commit. If only one side has unique commits, the other tip is its
+ancestor. Diverged tips can have a unique merge base, several best bases or no visible base.
+Distinguish unrelated histories from a missing base in a shallow clone. Click
+**Latest shared commit** to locate the unique merge base in history. Different commits can have
+identical file contents.
+
+Click a nonzero count to inspect that side’s unique commits in pages of up to 50. Longer lists
+keep the direction, range, total and first, previous, next and last page controls above the list.
+Disable jumps beyond the native offset limit of 10,000,000. A failed page retries at its own offset.
+
+The file list shows up to 100 paths per page. Review unified or split text and supported images.
+Renames appear as a deletion and an addition. Working-tree previews read
 the live file, including the combined effect of staged and unstaged edits. Nonignored untracked paths
 appear separately. An untracked replacement appears once and contributes no tracked deletion to
 the line totals. Comparing leaves refs, working files and staging unchanged.
+
+All three modes and **Recover a commit** share **Blame** for text previews. Load only the selected
+side, preferring the right. Additions use the right side and deletions the left. When both versions
+exist, switch between them to see changed lines in old or new coordinates. Branch review uses the
+merge base on the left. The working tree marks uncommitted lines. Select a line’s attribution to
+locate its commit or the working row in history. Ignore-whitespace filtering applies only to text
+diffs. Images and binary files have no Blame view.
 
 “Remote” uses a repository glyph and the existing validated native remote-opening action.
 Git hosting services are not guessed from a generic external-link icon or fetched artwork.
@@ -632,9 +661,11 @@ synchronization fetches/prunes against origin without deleting all tags before a
 confirm once. The editor's `Show run output` switch defaults off: off keeps silent execution and shows
 output only on failure; on streams task output and the final state in a standalone result dialog, while
 the editor stays open until the user closes it. The main Actions menu confirms and executes through
-the shared runner without opening the editor. Every completed run also shows a short top title notice:
-green for success, red for failure and yellow for a user-stopped run. The switch controls only the result
-dialog, not these notices. Changing the switch saves it immediately without changing the run-button
+the shared runner without opening the editor. The editor reports its own runs in its top-left header.
+Toolbar and automatic runs report in the application title bar. A run finishing after the editor closes
+can report there while the same project is active. Discard stale notices after a project switch.
+Use green for success, red for failure or timeout and yellow for a user-stopped run.
+The switch controls only the result dialog. Changing it saves it immediately without changing the run-button
 label. While a script runs, the main Actions button and the editor Run control show loading and block another run. A script is stopped with a failed result after 300 seconds, even when run silently. The main Actions menu and editor Runs use the shared result queue. It is included in Actions import/export across platforms; only scripts themselves are restricted
 to same-platform import. Legacy action arrays default it to off. The output header places a copy icon
 before the execution state; it copies the visible log, and the log text itself can be selected and
@@ -659,10 +690,9 @@ selection in its tooltip. Branch labels are `Conditions`, `Projects` and `Branch
 `Trigger` prefix, and stay on one line. After one second without input, and on blur, Save or Run, the
 editor trims whitespace around each name and formats separators as `; `; the branch count remains
 visible. The 48px prompt-duration input accepts 1–99 seconds. An Actions document is limited to 65,536
-UTF-8 bytes; Save validates on click and reports one concise notice beside Show run output instead of
-showing persistent inline errors or disabling Save. The notice is ellipsized with its full text available
-in a tooltip, and clears after three seconds. Valid saves report success in the same place; failed saves
-also use it before reporting details through the existing error path. Run remains guarded by validation,
+UTF-8 bytes. Save stays enabled for validation on click. Validation warnings and save results appear
+in the editor’s top-left header for four seconds. A tooltip exposes clipped messages in full. Failed saves
+retain the usual error details. Run remains guarded by validation,
 and import rejects oversized documents. Each enabled
 project/event/branch combination can belong to only one Action, enforced by both the editor and native
 save/import validation. Scheduled background fetches and Git commands run inside an Action script do
@@ -1005,7 +1035,7 @@ opens the selected version: real working paths, or read-only owned temporary ind
 capped at 8 MiB. At most eight copies remain on disk per application session. Cancel/failure removes
 its copy; application exit cleans retained copies. Git is unchanged and external apps stay user-owned.
 Paths/app selections stay native argument data. Config Edit uses the OS default text editor.
-Reset All is one confirmed workflow: end unfinished Git operations, reset tracked changes, remove ordinary untracked files, and remain on the current local branch. Merge/pick/revert/am use quit so post-conflict edits do not block cleanup and successfully completed commits remain; rebase discards confirmed edits before aborting back to its original branch. Detached HEAD returns to the most recently checked-out local branch; an in-progress rebase uses its original branch. No master/main preference applies to Reset All. It uses a streaming confirmation fingerprint and rechecks HEAD/target/content before writes. The target must not be checked out in another worktree. Ignored files and nested repositories remain protected. Sidebar stash context menus share SHA-validated Apply/Delete with the browser; Delete confirms, Apply retains the entry.
+Reset All is one confirmed workflow: end unfinished Git operations, reset tracked changes, remove ordinary untracked files, and remain on the current local branch. Merge/pick/revert/am use quit so post-conflict edits do not block cleanup and successfully completed commits remain; rebase discards confirmed edits before aborting back to its original branch. Detached HEAD returns to the most recently checked-out local branch; an in-progress rebase uses its original branch. No master/main preference applies to Reset All. It uses a streaming confirmation fingerprint and rechecks HEAD/target/content before writes. The target must not be checked out in another worktree. Ignored files and nested repositories remain protected. Before resetting, check paths restored by both the intermediate HEAD and the final branch. When retaining untracked files, protect replacements of staged deletions, including file and directory collisions. Sidebar stash context menus share SHA-validated Apply/Delete with the browser; Delete confirms, Apply retains the entry.
 
 Reset All preview and confirmation belong to the active Git view; switching projects invalidates the
 pending request before it can show a stale confirmation or begin the reset. Git errors returned for an
@@ -1266,3 +1296,112 @@ are omitted from the recent section. Long names are truncated in the row with th
 tooltip. Selecting an open entry activates its owning window; a recent entry uses the preferred
 existing window or creates a repository window if all windows are closed. This is a shell action and
 does not mount a second Git renderer in another window.
+
+### Branch review and recovering an old commit
+
+Branch comparison, working-tree comparison and review share one dialog. A new comparison
+discards the previous query, page and open picker. The recovery dialog keeps the selected commit
+subject visible and compares the current HEAD on the left with the old commit on the right.
+The reflog movement remains available on the record. Failed searches clear stale candidates.
+
+Two revisions default to **Compare tips**, which compares their trees directly even when the
+history view shows a merge base. **Branch review** needs one best common ancestor. Its file
+list, totals, text and images use that ancestor and the right tip. Both unique commit counts and
+lists still use the original tips.
+Swapping sides changes the reviewed branch. The page identity includes the base. Missing history,
+unrelated roots and multiple best ancestors require an explicit choice to change modes. Review
+shows net changes since divergence and does not predict the merge result.
+
+**Git → Recover a commit** reads this worktree’s HEAD reflog, a local branch reflog, or that branch’s
+GitGT recovery point. Reflog pages contain 50 entries. An overlapping record identifies the previous
+tip across a page boundary. Rebase steps are distinguished from the branch move. Raw command messages
+are not returned. Confirm a new local branch name to recover the selected commit. After validating
+the name, repository state and HEAD, GitGT creates the branch at the fixed commit ID and reports
+the result in the recovery dialog’s header. It never switches branches or writes the index or
+worktree. An active operation still permits reading.
+Uncommitted changes, expired records and missing objects are outside the recovery guarantee.
+The separate hard-reset action retains its confirmation.
+
+### Project remotes and source filters
+
+Manage remotes only in Configuration → Remotes. Remote is a single toolbar button. It shares the
+native menu and graph navigation behavior. Read only configured names on activation, open a single
+remote directly and offer a name picker for several. Resolve only the selected fetch URL and fail
+if its remote has disappeared. Never substitute origin. Cancel stale lookups on project changes.
+Push and Pull select configured remotes independently of one another and of graph filters.
+A failed initial options read can be retried without starting a network operation.
+Pull initially uses the Fetch remote. Refresh within either Push or Pull fetches only the chosen remote with the
+project's pruning and tag options, without persisting a new Fetch preference. Switching remote
+drops the previous branch override. Push initializes from the project's push choice and clears
+force and tag choices on a destination switch. A renamed selection follows its new name. A removed
+selection stays empty until deliberately replaced. Graph source follows a rename or returns to
+all sources after removal, without relaxing unrelated filters or changing tracking.
+
+The longest configured prefix owns a tracking ref or a source tag, including names such as
+`team/fork`. Fetch and repair protect child namespaces. Overlapping operations that would move,
+prune or misattribute another source's refs are rejected. Rename the longer remote to a distinct
+name first. On add, removal, rename or a fetch address change, invalidate only the affected private
+tag caches using a bounded, old-ID checked, no-dereference transaction. Refresh with tag fetching
+to repopulate them. Never delete local tags for this maintenance.
+
+The Push and Pull footers and the confirmation tooltips preview the selected direction.
+Use only the existing request data, including selected rows hidden by search. For multiple branches
+the tooltip lists the first five mappings and a count of any others. Identify all-tag pushes and
+multiple push URLs separately. Hide incomplete routes. Reject duplicate destinations and overlapping
+remote namespaces before sending. Disable tag selection when the snapshot contains no local tags.
+A refresh clears force and all-tag intent. Keep valid manual mappings on the same push destination.
+Clear a pruned target and require reselection before pushing. If a selected
+local branch or an explicitly chosen Pull source disappears, wait for a new selection. When a Pull
+switches local branches, recheck the effective fetch URL before any transfer. If the switch succeeded
+but the transfer failed, refresh the local snapshot before a manual retry. For a
+configured upstream, check the remote name and use the configured remote branch as the destination,
+even when a custom fetch mapping renames its local tracking ref.
+
+A Push preview shows the effective addresses in Git order. Before a selected or first push, compare
+the fetch identity, push destinations and applicable leases against the confirmed plan. A changed
+first-push plan after commit returns to manual Push. An automatic first push also requires the
+same local branch to remain checked out without an upstream. If the only existing tracking key
+is a single repository-local `branch.<name>.remote` matching the selected remote, keep it and add
+only the missing `branch.<name>.merge` after success. The remote selection order stays the same.
+Conflicting, inherited or repeated values require manual Push review before transfer.
+If tracking changes during transfer, keep the newer configuration and report that the push
+succeeded but tracking could not be set.
+Commit and Push are separate outcomes.
+Multiple addresses can succeed independently. There is no rollback across servers or whole-list
+hook retry. An ordinary push to the tracked destination retains the existing upstream behavior.
+
+After an explicit push, save the tracking pair together under the Git config lock. Send only tag
+objects from the confirmed snapshot. Remote branch actions resolve custom fetch mappings back to
+server branch names. Rename and deletion require one push URL even when the fetch URL differs.
+
+When history cannot append a page of changed files, retain prior pages and the preview. Retry from
+the failed offset. If the selected file leaves the bounded cache, select a retained file. The shared
+commit picker keeps the query and page when retrying a failed read.
+
+### Upstreams, tag objects and review tools
+
+- A local branch context menu can set, change or remove its upstream without pushing. List only
+  fetched and uniquely mapped branches. Check the local tip, tracking configuration, mapped target
+  and destination again under the write guard. Edit only branch remote and merge keys. Keep the
+  push override, index, worktree and branch refs intact. Reject ambiguous and inherited edits.
+- With one remote, go straight to its details. Combine equal addresses only when the configuration
+  permits it. Show all push destinations even when only one remote name exists.
+- Create ordinary Git tags locally by default. For immediate and later pushes,
+  pin the unpeeled object ID and effective push URLs. Do not force or follow other tags.
+  A rejected push retains the local tag. Different messages on the same commit are different tag
+  objects. Sync from a remote still confirms a mirror preview. Deleting by local name also checks
+  object identity. Remote deletion requires one matching fetch and push URL. Never dereference a
+  symbolic tag when deleting it.
+- Ignoring whitespace uses `git diff -w` for the current text patch only.
+  Keep counts and file lists unchanged and restore the original patch before partial writes.
+  Images, conflicts and Blame stay unfiltered.
+- The history context menu exports the chosen commit via `git archive --format=zip` with its full
+  ID, a repository and short-ID prefix and the usual archive attributes. No checkout, external
+  smudge filters, fetching missing objects or submodule expansion. LFS entries remain pointers.
+  Use the native save dialog, guard repository metadata, tracked files and links, and recheck the
+  destination before publication. New ZIP files use a same-directory hard link without overwrite,
+  so their filesystem must support hard links. Replace existing regular files only after native
+  confirmation. Show export progress and Cancel in the top-left title bar. While cancellation is
+  pending, prevent another request and wait for the native result before reporting success, failure
+  or cancellation there. If the cancellation request fails, re-enable Cancel for the active export.
+  Clean up temporary output on cancellation, timeout, overflow or failure.

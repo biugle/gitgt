@@ -11,6 +11,223 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## Remote navigation and reliability review
+
+On Apple Silicon with macOS 15.7.9 and Apple Git 2.50.1, the working tree based on
+`a93a60e` passed `pnpm verify:local` with 1,088 frontend, 58 script and 436 native tests.
+All six opt-in tests passed separately with an isolated keyring and an offline repository
+containing 824 commits, 5,161 refs and 2,040 tags.
+
+- Checked sole and multiple remote navigation from toolbar and native menu, empty and cancelled
+  lookups, stale projects, a removed target and separate fetch/push URLs. UI tests simulated opening
+  the browser. Native tests used real temporary repositories and stopped at URL resolution.
+- Checked remapped fetch refs, multi-address branch guards, tracking writes, tag identity, protected
+  reset paths, retry after cancellation in Push/Pull/Fetch, file pagination and commit selection.
+- Covered Git preference opt-out, redrawing a confirmation, failed environment import, depth and
+  byte bounds, URL redaction, original Gemini artwork, ACP selection failures and Agent cancellation.
+  Protocol tests used local fixtures. No authenticated model requests were made for this pass.
+- The npm audit returned no advisories. Compared locked registry packages with the crates.io OSV
+  feed. Updated zbus and zvariant. The remaining [glib notice](https://rustsec.org/advisories/RUSTSEC-2024-0429.html)
+  and maintenance notices concerned packages outside the macOS arm64/x86_64 and Windows x86_64
+  MSVC normal/build trees checked with `cargo tree --locked`. This is dependency inspection only.
+- In the restarted optimized Dev build, the single Remote button listed only `origin` and
+  `upstream`. Escape restored focus. Switching the push preview changed the two-address
+  `origin` route to `upstream/feature/export`. Pull independently offered `origin/feature/export`
+  and switched to `upstream/main`. Both previews were cancelled without transferring commits.
+  Configuration → Remotes showed the second push URL and a successful local read test.
+  Confirmed the original gradient Gemini star and distinct Antigravity symbol in AI settings.
+- Production JS and CSS measured 49,550 / 61,440 bytes initially and 1,082,030 / 1,126,400 total gzip.
+  Website JS and CSS measured 49,141 / 49,152 bytes. Vite still advises on chunk size and future
+  native config loading. Intel Mac, Windows, installers and signed upgrades were not exercised.
+
+## First push and local Agent compatibility
+
+On Apple Silicon macOS with Apple Git 2.50.1, the working tree based on `a93a60e` passed
+`pnpm verify:local` with 1,071 frontend, 58 script and 424 native tests. All six opt-in tests
+also passed with an isolated keyring and an offline fixture of 824 commits, 5,161 refs and
+2,040 tags. Production JS and CSS measured 49,548 bytes gzip initially and 1,081,348 total.
+The website measured 49,034 bytes gzip.
+
+- Checked mixed first-push state, explicit opt-out, branch switching, setting and unsetting
+  upstream, stale previews, upstream changes during commit, protected hook retries and normal
+  tracking. Native temporary repositories covered a pre-push hook changing the upstream, a lone
+  matching remote, inherited and ambiguous configuration, and a checkout at the same commit.
+- Exercised Gemini and Antigravity as distinct commands and all ten local SVG marks. Process
+  fixtures covered DeepSeek ACP resume and tool rejection, ZCode host preferences, text-only
+  routing and credential requests, Pi RPC cancellation, retries, model identity and usage.
+- DeepSeek Harness 0.4.0-rc.2 with Node 24.22.3 in a network-denied clean home passed the
+  help check and ACP v1 initialization. A new session returned grouped model IDs and four
+  reasoning levels. No prompt was sent. ZCode used simulated protocol responses only.
+- Pi CLI 1.12.0 in a clean home with a loopback model fixture exposed all isolation flags.
+  Checked model and reasoning selection, no tools, text deltas, usage and final settlement.
+- The optimized Dev app showed ten separate icons, detected the two installed Agents and
+  retained the chosen Agent, model and reasoning level after redetection.
+  No signed-in inference, Windows or Intel Mac acceptance was performed for this change.
+
+## Comparison blame, recovery and dialog messages
+
+On macOS 15.7.9 arm64 with Apple Git 2.50.1, the working tree based on `a93a60e` passed
+`pnpm verify:local` with 1,051 frontend, 58 script and 411 native tests. The six opt-in tests
+passed separately with a temporary keyring and an offline synthetic repository containing 824
+commits, 5,161 refs and 2,040 tags. No production repository or signing identity was used.
+
+- Verified lazy single-side loading, merge-base versus tip selection, added, deleted and untracked
+  files in both directions, switching away during reads, retry, virtualized rows, binary and image
+  handling, and restoration of whitespace settings. Recovery keeps its selected SHA when inspecting
+  HEAD. Dialog messages cover validation, execution, copying, cancellation and stale callbacks.
+- Native tests covered SHA-1 and SHA-256 repositories, captured index and worktree bytes, staged
+  additions, unborn and untracked files, text conversion, cancellation and resource limits.
+- The optimized Dev app showed the original `export.ts` at the review base `990c0d6d` and
+  the current file at `6adad595` in the direct and working-tree comparisons. Clicking attribution
+  navigated to the commit. Recovery showed the extra column in the pre-amend `7d5b2b5b`, the
+  deleted file only at HEAD, and created a local branch at the old commit while HEAD stayed put.
+  An invalid Actions draft displayed its validation warning in the editor header only.
+- After observing that closing the recovery form lost keyboard focus, added focus restoration and
+  two regression cases. The affected gates were rerun with `pnpm check` (1,053 frontend and 58
+  script tests) and `pnpm build:assets`. The native and website sources were unchanged.
+  In the rebuilt Dev app, cancelling focused the branch creation button. Creating
+  `qa/recover-check` focused Close and Escape returned to the original worktree. Reopened
+  `main` versus `feature/export` with right-side attribution for `export.ts`.
+- Desktop assets measured 49,533 / 61,440 bytes initial and 1,081,102 / 1,126,400 total gzip.
+  Website JS and CSS measured 48,924 / 49,152 bytes. These are asset sizes, not runtime memory.
+  Windows, Intel Mac, installers and signed upgrades were outside this run.
+
+## Top-left operation feedback
+
+On Apple Silicon the title-bar changes passed `pnpm check` with 1,031 frontend and 58 script tests.
+Covered the ZIP save picker result, retrying cancellation, late results after a project switch,
+redacted failures, Actions editor feedback, and the title action during a short message or shell
+redraw. Native calls in these tests were simulated. Desktop assets measured 49,535 / 61,440 bytes
+initially and 1,079,598 / 1,126,400 total gzip. Website JS and CSS measured 48,654 / 49,152 bytes.
+This frontend pass did not repeat native tests or desktop GUI acceptance.
+
+## Comparison dialog and long histories
+
+The working tree based on `a93a60e` passed `pnpm verify:local` on Apple Silicon, macOS 15.7.9
+and Apple Git 2.50.1. The run passed 1,017 frontend, 58 script and 408 native tests. The six
+opt-in tests passed separately with an isolated signing keyring and a local repository containing
+800 commits, 5,161 refs and 2,040 tags.
+
+- An isolated Git repository had 127 unique commits on one side and 12,345 on the other with
+  identical file trees. Checked the tip counts, shared commit, first, middle and last 50-entry
+  pages, the partial final page and containment after a merge. The test uses timestamps relative
+  to the parent. With artificially backdated children years older than their parent, Apple Git
+  itself counted an extra commit after the merge. The comparison follows Git's range traversal.
+- Covered direct versus review file ranges, shallow and unrelated histories, multiple merge
+  bases, reversing counts, stale results, restoring a displaced tip and clearing on refresh.
+  UI tests also checked first and last page controls at the native offset limit, cancellation,
+  focus, retry, image preview recovery, and selection in a virtual file list.
+- Desktop gzip sizes were 49,528 / 61,440 bytes initially and 1,079,515 / 1,126,400 in total.
+  Website JS and CSS measured 48,543 / 49,152 bytes. Budgets are unchanged. These are build
+  measurements only. The existing lazy chunk and Vite config loader warnings remain.
+
+In the restarted optimized Dev app, the disposable two-remote repository showed 12,345 unique
+commits on the left and two on the right. The first page ran from 1 to 50. The last ran from
+12,301 to 12,345, starting at `b28270f` and ending at `bafdc5d`, matching Git. Checked the
+previous page, return to first, Escape and jumping to the shared commit `990c0d6d`. The smaller
+main and feature/export pair showed 3 files (+4/−2) directly, 2 (+3/−1) in review and 1 (+1/−1)
+in reverse review. The working-tree comparison reversed from +4/−2 to +2/−4 and restored the
+displaced revision on leaving that mode. No live remote was written. Windows, Intel Mac, signed
+installation and upgrade acceptance were outside this Mac run.
+
+## Upstream, refresh, archive and tag compatibility
+
+On macOS 15.7.9 arm64 with Apple Git 2.50.1, the local working tree based on `a93a60e` passed
+`pnpm verify:local` with 993 frontend, 58 script and 406 native tests. Six opt-in cases passed
+separately on isolated local history (800 commits, 5,161 refs and 2,040 tags) and a disposable
+signing keyring. The final build keeps ordinary tag creation without an annotation editor.
+
+- Checked upstream changes against moved tips, disappearing tracking refs, ambiguous refspecs
+  and inherited settings. Checked selected-source Fetch, pruned manual mappings, clearing force
+  and tag intent, single and multiple push destinations and stale address rejection.
+- Existing annotated tags retain their object IDs. Tested rejection of different tag objects
+  on the same commit, protection of symbolic tag targets, no implicit deletion across different
+  push addresses and the confirmed remote-to-local mirror.
+- Checked comparison ranges and swaps, whitespace-only previews and partial-write guards,
+  history context menu selection, ZIP contents, archive exclusions, file protection, cancellation
+  and the output cap.
+- Compressed desktop assets measured 49,539 / 61,440 bytes initially and 1,074,630 / 1,126,400
+  bytes total. Website JS and CSS measured 48,190 / 49,152 bytes. No budget increases. These
+  measurements do not establish runtime memory or frame latency.
+
+In the restarted optimized Dev app on the same Mac, the isolated two-remote fixture showed
+3 files (+4/−2) for the two tips, 2 (+3/−1) for the feature review and 1 (+1/−1) for the reverse
+review, matching Git. Checked the whitespace toggle, an exclusive commit jump, working-tree
+comparison, the recovery title, the upstream selector, switching remote details, explicit Push and
+Pull refresh and the ordinary tag form with an optional two-address push. No live server write was
+performed. From history, exported `123fe046` while HEAD was `6adad595`. The ZIP passed CRC checks.
+Its commit comment, path list and all three files matched the selected commit byte for byte.
+The fixture stayed clean. This pass covers Apple Silicon Dev only. Windows, Intel Mac, signed
+installation and upgrades were not exercised for these changes.
+
+## Sync direction and comparison follow-up
+
+On Apple Silicon, macOS 15.7.9 and Git 2.50.1, the updated working tree based on `a93a60e`
+passed `pnpm verify:local`. This run covered 972 frontend tests, 58 script tests and 396 native
+tests. All six optional native tests passed separately. The five history scenarios used a local-only
+copy with 800 commits, 5,161 refs and 2,040 tags. The signing case used an isolated keyring.
+
+- Covered reopening comparison from different entry points, changing repository, cancelling reads,
+  errors in the nested commit picker, long recovery subjects and zero/nonzero per-side counts.
+- Checked selected, hidden, removed and duplicate targets, tag-only plans and an empty tag set.
+  A 120-branch selection showed five mappings and the remainder while submitting all 120.
+  When a transfer failed after switching branches, a manual Pull retry used the refreshed HEAD.
+- Local test repositories exercised differently named Push and Pull branches, multiple push URLs,
+  stale destinations, a conditional URL change on checkout, nested remote names and custom fetch
+  mappings. Checked actual refs and files, including the source that must remain untouched.
+- Initial and total compressed desktop assets measured 49,532 / 61,440 and 1,065,346 / 1,126,400
+  bytes. Website JS and CSS measured 49,071 / 49,152 bytes. These measurements cover build output,
+  not process memory. The existing lazy chunk size and Vite config loader warnings remain.
+
+In optimized macOS Dev, the pre-amend Chinese subject was fully visible and aligned with the first
+row. The preview matched Git at two files (+1, −3). Branch comparison, review, swapped review and
+working-tree comparison in one window showed 3, 2, 1 and 0 files respectively. The graph switched
+between upstream, origin and all sources. Push updated on remapping, adding tags and switching
+remotes. Pull refreshed just upstream, tested read access and retained the selected release branch
+after opening remote management.
+
+In the disposable demo, recovery created a new branch at `7d5b2b5b8` without changing HEAD. Pushing
+only this branch wrote the same full object ID to origin and mirror, leaving upstream untouched.
+Pulling the existing ancestor of the current branch returned to the same HEAD, still one commit
+ahead. Removed the temporary branch and verified the original config and clean worktree. Production
+repositories, hosted credentials, Windows and Intel Mac GUI runs were outside this acceptance.
+
+## Branch review, recovery and project remotes
+
+On Apple Silicon with Git 2.50.1, the working tree based on `a93a60e` passed `pnpm verify:local`.
+There were 955 frontend tests, 58 script tests and 390 native tests in the main run. All six
+opt-in native cases then passed separately. Five used a disposable copy of GitGT history
+expanded with 650 synthetic commits (800 total), 5,161 refs, 2,040 tags and a local-only remote.
+The signing test used a temporary GnuPG keyring. The fixture was removed after the run.
+
+- Compared both review directions and guarded ambiguous, disconnected and shallow history.
+  Checked cancellation, image previews, counts, file paging, direct comparison and worktree mode.
+- Read previous reflog tips across page boundaries, including reset, amend and rebase scenarios.
+  Creating a rescue branch preserved the checked-out HEAD, staging and worktree.
+- Covered management from Push and Pull, a renamed or removed selection, temporary single-source
+  Fetch, stale first-push plans and multiple destinations. File-only repositories exercised a
+  complete and a partially successful push. Tests checked hidden credentials, tag cache
+  invalidation and the isolation of overlapping remote names during filtering, Fetch and repair.
+- Desktop initial and total compressed JS and CSS measured 49,533 and 1,063,460 bytes. The initial
+  baseline was 49,535 bytes and total was 1,045,903 bytes. The website measured 49,004 of 49,152
+  bytes. These are asset measurements only. No Windows or Intel Mac acceptance, authenticated
+  hosting-provider writes, installer or two-version update was exercised for this change.
+
+The macOS optimized Dev app opened a separate two-remote demonstration repository. Pull selected
+upstream, opened the same settings editor, passed a local read probe and retained the selection.
+Push independently selected origin and displayed both local destinations. Selecting upstream in
+the history graph hid origin decorations and retained local branches. Restored all sources.
+Direct comparison showed three paths (+4, −2), review showed two (+3, −1), and swapping sides
+showed just the main-line change (+1, −1), consistent with Git. The recovery dialog opened on
+the pre-amend entry and displayed a two-path preview. The UI run did not execute a recovery write.
+
+The automated window capture once showed an empty Git view after a dismissal. Switching tabs also
+showed no Git view until the window became visible. The Dev error log was empty. Both full-screen
+and regular foreground dismissals then returned to the graph. The exact visibility sequence was
+not recorded. Added two tests for both orders of native and document visibility restoration after a
+dialog closes while hidden. Both passed in the subsequent 58-case targeted frontend run, along with
+type checking, script tests and runtime contract checks. No runtime code changed after the full gate.
+
 ## Index selection, branch safety and workspace regression
 
 On Apple Silicon, the working tree based on `766cf7b` passed `pnpm verify:local`.

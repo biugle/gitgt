@@ -65,6 +65,7 @@ reuse their loaded module. Palette previews do not instantiate an editor, termin
 
 Use the shared dropdown, disclosure, selection and tooltip controls for AI surfaces. The five icon choices share the active gradient and selected preview; the default double sparkle is also the settings glyph. The project AI entry stays above ordinary in-app controls, and running requests use a breathing glyph and gold outline. Shared confirmation and prompt dialogs take precedence over the AI bubble; clear conversation uses danger styling. Outside clicks dismiss the bubble while preserving its conversation and active tasks. The compact usage details distinguish active context from project token totals.
 
+Match each CLI to its own local product mark, including separate Antigravity and Gemini CLI icons.
 Show local Agent detection results as soon as they arrive. A pending model list must leave
 redetection available. Distinguish an installed CLI that needs an update from a missing one.
 Settings, task overrides and project chat use the same model and reasoning controls. Preserve
@@ -113,7 +114,7 @@ AI motion uses one shared policy. `data-reduce-motion="true"` and the system red
 
 The AI activation burst uses a warm accent sweep along the application's outer frame with a soft glow that travels at the same speed and a soft title sparkle synchronized with the AI switch. The AI trigger uses a 0.96 press scale, shallow inset shadow and a 300–400ms capsule-to-panel transition in both directions without magnetic displacement. If the user toggles the bubble mid-transition, reverse from its current size and position. Active tasks use a gentle pulse, a 1.5–2s shimmer and a 2.8s border beam. The AI dialog keeps a static emphasized border. Show the first reply chunk and single characters immediately. Keep cursor, short reply tail and chat control transitions subtle.
 
-小美 crosses from the footer center to the version area in three progressively smaller hops with soft landings. While the window is active, local face and nose variants rotate on a bounded timer or operation state change, with the same three-hop motion to a new resting point in the free footer space. The dialog mirrors the footer character. Activation replays the introduction and disabling the character reverses it. Interrupted movement continues from the current pose. Light follows an arc in both directions when MeiMei toggles the conversation. Double-clicking changes the expression and invokes workspace Refresh on the active repository with AI on or off. The dialog title, operation feedback and idle greetings use the theme-adjusted AI accent. Quotes sit above the composer with a two-line preview, expansion and removal. MeiMei scales to 1.25 on hover and reacts to a single click with a small hop and a short line. AI thinking keeps a caption visible for the active task, above the AI footer button and clear of pointer input. Update progress changes the caption without cycling the character. Loading uses a subtle inner sweep with the original toast and no frame trace. A long press can replay one slower outer-frame easter-egg sweep. 小美 is a full lazy-loaded Aora Bot animation engine with local Git-operation states, no Aora logo usage and an MIT attribution in `NOTICE.md`. The independent 小美 switch stays available when AI is disabled.
+小美 crosses from the footer center to the version area in three progressively smaller hops with soft landings. While the window is active, local face and nose variants rotate on a bounded timer or operation state change, with the same three-hop motion to a new resting point in the free footer space. The dialog mirrors the footer character. Activation replays the introduction and disabling the character reverses it. Interrupted movement continues from the current pose. Light follows an arc in both directions when MeiMei toggles the conversation. Double-clicking changes the expression and invokes workspace Refresh on the active repository with AI on or off. The dialog title, operation feedback and idle greetings use the theme-adjusted AI accent. Quotes sit above the composer with a two-line preview, expansion and removal. MeiMei scales to 1.25 on hover and reacts to a single click with a small hop and a short line. AI thinking keeps a caption visible for the active task, above the AI footer button and clear of pointer input. Update progress changes the caption without cycling the character. Loading uses a subtle inner sweep without tracing the frame. A long press can replay one slower outer-frame easter-egg sweep. 小美 is a full lazy-loaded Aora Bot animation engine with local Git-operation states, no Aora logo usage and an MIT attribution in `NOTICE.md`. The independent 小美 switch stays available when AI is disabled.
 
 The AI accent applies to in-app AI buttons, icons, contextual menu labels and task states. Native macOS
 status menus follow system monochrome icon and text conventions. The Git footer AI entry is centered
@@ -204,6 +205,13 @@ selected path in that status line only while the scan is running. The
 confirmation offers Import and Import and open; the latter imports every selected record with its
 chosen group and opens only the last selected project.
 
+Show progress, results and stop messages at the top left of the surface that owns the operation.
+Workspace operations use the main title bar. Keep independent dialog feedback in a single line
+beside that dialog’s title, without shifting its content or repeating it in the shell. Ordinary
+notices last four seconds. Loading follows its task. Keep the ZIP cancel action beside its progress
+and show cancellation in progress until the native result arrives. Preserve confirmations, error
+details, logs, control states and local loading indicators where users need them.
+
 Deleting a non-default group defaults to moving its projects to Default. Turning that option off
 reveals an unchecked red folder-deletion option; leaving it unchecked removes project records only.
 Folder deletion closes and releases open tabs first, applies the same path and worktree protections as
@@ -250,9 +258,10 @@ and defaults it off. Off preserves silent execution with failure-only error deta
 and the result state in a compact standalone dialog. Running from the external Actions dropdown
 executes directly after confirmation without opening the editor. Running from the editor keeps it
 open for both visible and silent runs; visible output opens its result dialog above the editor, while
-silent success opens no result dialog. Every completed run also receives a short top title notice in
-green for success, red for failure and yellow when stopped; the notice is independent of the output
-switch. The result dialog ignores backdrop and Escape dismissal and can be closed explicitly after
+silent success opens no result dialog. Runs started in the editor report there. Toolbar and automatic
+runs report in the application title bar. Show success in green, failure or timeout in red and a
+manual stop in yellow regardless of the output switch. The result dialog ignores backdrop and Escape
+dismissal and can be closed explicitly after
 execution finishes. Changing the switch saves it immediately and does not change the run-button label.
 The setting travels with Actions import/export across platforms; scripts remain same-platform imports.
 The output header places an accessible copy icon before the execution state; the log body supports
@@ -272,9 +281,8 @@ escaped literal semicolons. Keep the duration field 48px wide and allow values f
 Keep shared control heights and switch dimensions fixed across value changes, align selection counts to
 the right edge, and scroll the editor's content column instead of compressing its fields. Bound event
 and project selections, truncate picker summaries with the complete selection in the shared tooltip,
-and retain the branch count. Validate on Save instead of disabling it or leaving warnings in the form;
-show one concise, ellipsized notice beside `Show run output`, expose its full text in a tooltip and clear
-it after three seconds. Report successful and failed saves in that same notice. Save and run still reject
+and retain the branch count. Validate on Save and show validation warnings and save results in the
+editor’s own top-left header. Keep the editor controls in place. Save and run still reject
 invalid configurations, and import rejects an Actions document over 64 KiB. The prompt is a small
 nonmodal popover anchored to the Actions toolbar button, with a direction
 arrow, explicit Run and Cancel actions, no backdrop or outside-click dismissal, and a timeout that begins
@@ -490,6 +498,8 @@ concepts keep their own names. Action/title labels omit trailing ellipses; promp
 necessary punctuation. Do not show extra explanatory microcopy under ordinary controls. Actual
 status/error text, remote URLs on hover and warnings required by an active setting stay available.
 
+The Remote toolbar action uses one button without a chevron. Open a sole remote directly or show a list of names at the button. Management belongs in Configuration → Remotes.
+
 Configuration navigation uses short single-line labels, 28px rows and complete tooltips. Compact toolbar/menu labels stay on one line and ellipsize inside their allocated
 width. Settings labels may use two lines; editable content, Git output and error/detail bodies retain
 their own scrolling/selection behavior. No label expands the window, column or control bounds.
@@ -594,9 +604,28 @@ footer owns paging in batches of ten and cancellation. In both modes a single cl
 With filters unlocked, double-clicking a result clears the query and locates the commit in normal
 history. Preserve the lock and current results when a jump would require changing locked filters.
 
-Use one read-only comparison dialog for revisions and the working tree. Keep both endpoints,
-swap and refresh together. For two revisions, the counts open each side’s exclusive commits.
-Reuse file selection and text or image previews. Show untracked files separately from tracked line totals.
+Use one **Compare…** action per single-item context menu. Keep **Compare tips**, **Branch review**,
+**Compare working tree** and refresh in the read-only dialog header. Place swap between the two
+revision pickers and show resolved IDs beside branch and tag names. Keep file previews usable while
+commit counts load. Show the file range separately from the relationship between the two tips.
+
+For two revisions, center the clickable shared commit between the sides. Collapse matching tips
+to one label. Use a straight line for containment and a fork for divergence. Draw solid lines on
+demand in Canvas, keeping text and actions in the DOM. In review, highlight only changes on the
+right since the merge base. If a unique base is unavailable, show the reason and omit the line.
+Omit the history row for the working tree.
+
+Only nonzero counts open a unique commit list. Keep its direction above the rows and, for multiple
+pages, pin the localized range, total and paging controls there. Reuse file selection and text or
+image previews. Show untracked files separately from tracked line totals. Keep file totals and
+paging in the footer.
+
+For text in all comparison modes and commit recovery, offer **Blame** beside Unified and Split.
+Show one side at a time, initially the right when available. Label the available side for added
+or deleted files. Let users switch when both sides have content. Identify the merge base on the
+left in branch review. Keep the selected commit subject visible in recovery, distinguish HEAD
+from the old commit and report branch creation in the recovery dialog’s own top-left header.
+
 Branch and history Merge dialogs show a compact advisory estimate. Only expand conflict paths on
 request. Keep actions and options usable while the estimate loads. Use subtle visual feedback for
 search, comparison, sidebar previews, merge estimates and conflict navigation. Keep timing, focus and
@@ -684,7 +713,7 @@ button. Progress is noninteractive and remains visible through page changes.
 
 Git Configuration includes **Fetch all remotes on refresh**, enabled by default. It applies to workspace Refresh and double-clicking MeiMei. Turning it off keeps both actions local. Standalone Fetch and background Fetch keep their own settings.
 
-The Git configuration dialog uses one Save/Close footer for all edited groups. Group changes retain drafts; unchanged values are skipped. A complete save displays a success title notice, and incomplete/failed saves display an error title notice with unsaved drafts retained. Hidden visited groups cannot receive keyboard focus; unvisited groups do not mount.
+The Git configuration dialog uses one Save/Close footer for all edited groups. Group changes retain drafts; unchanged values are skipped. Its own header shows success for a complete save or an error for a failed or incomplete save. Retain unsaved drafts. Hidden visited groups cannot receive keyboard focus; unvisited groups do not mount.
 
 The history graph footer places an icon-only, tooltip-labeled scroll-to-bottom control immediately before Load more. It requests the last page of the active history directly, skips intermediate pages, then scrolls to its final row while respecting reduced-motion preferences.
 

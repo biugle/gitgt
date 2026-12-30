@@ -35,6 +35,9 @@ The shell uses framework-free TypeScript and the OS WebView. React/React DOM/Zus
 
 The optional [AI integration](ai.md) uses installed external CLI processes. With AI disabled, startup
 and Git view loading stay within the existing budgets and perform no AI discovery or process work.
+Protocol probes only run for installed commands. A successful check is reused for the same
+executable path, modification time and size until redetection. Pi and ZCode use short-lived
+stdio processes with the existing cancellation, response limits and worktree queue.
 
 Load the operations panel on demand. Keep only the current plan of up to six steps. Each approval checks at most 256 working files and 32 MiB locally. The planning request carries a bounded path summary. Task selectors share Agent catalogs and request additional catalogs only on expansion.
 With AI enabled, load UI and adapters on demand, use bounded event-driven context collection,
@@ -128,8 +131,8 @@ entries on access after the read timeout, without a background timer.
 
 Read-only comparisons combine paths and line counts in one `git diff --raw --numstat` traversal per
 page. Tracked output and untracked names share a 2 MiB budget. Each page returns up to 100 paths.
-Paging checks a fingerprint of the resolved endpoints and listing. Changing endpoints, swapping
-or refreshing resets the cursor. Only the selected file requests a text or image preview.
+Paging checks a fingerprint of the resolved endpoints and listing. Changing modes or endpoints,
+swapping or refreshing resets the cursor. Only the selected file requests a text or image preview.
 Sidebar tracking reads wait for deliberate hover or activation and use 50-row pages.
 Closing a preview cancels its outstanding read.
 
@@ -221,8 +224,12 @@ The optional footer measurement reports native-process RSS in MB, explicitly exc
 processes. It reads on visible startup and every 30 seconds while visible and focused, pauses hidden or unfocused, and
 releases its timer on disposal. Double-click or Enter/Space on the readout requests an immediate sample;
 the existing foreground and in-flight guards apply, and a completed sample reuses the same single
-30-second timer. Operation feedback uses one temporary centered toast and no continuous animation after
-completion. Branch-only refresh remains limited to the active visible/focused project.
+30-second timer. Branch-only refresh remains limited to the active visible/focused project.
+
+Workspace operations reuse the application title bar. Dialog feedback uses the dialog’s own header.
+Neither adds a second overlay. Ordinary notices expire after four seconds. Loading follows its task,
+stops animating on completion and respects reduced motion. Dispose timers and action handlers with
+their owner.
 
 The local Material icon atlas mounts only symbols referenced by currently mounted virtualized file rows.
 Reference counts release unused types after scrolling, view changes and unmount; an empty view retains
@@ -471,3 +478,41 @@ Open title menus keep one disposable state listener per menu and update only dis
 Silent streaming Git reads skip the 12 KiB history capture buffer. Recorded reads capture a bounded prefix in the stdout thread. The cache publishes a shared snapshot to the bounded writer queue before releasing its lock. The worker serializes outside both locks. A queued or in-flight snapshot takes precedence over disk after eviction. Normal application exit waits up to one second for pending history writes.
 
 Command history is read only when its dialog opens and is isolated by the authorized repository root. It keeps at most 99 user-initiated operation records per repository, sorted newest first; silent status, graph, reference and configuration reads are excluded, as is scheduled background fetch. The UI expands only the newest record on open. Its default checked mode allows multiple open rows, with a dropdown for single-row or all-row expansion. A copied record includes its timestamp, operation, command, output streams and result. Routine sync, ordinary changes and destructive/history-rewriting operations use distinct theme-aware operation hues; success, failure, cancellation, abort and other outcomes have separate status colors. The shared record header and bounded transcript renderer present matching command metadata and output in history and error details. Each command and each output stream has a byte cap, the on-disk JSON read is capped, and the in-memory LRU keeps a bounded number of projects. A single condition-variable writer coalesces pending snapshots per project and performs atomic writes off the Git command path. Starting a command persists a bounded running row; completion replaces it, and the next read marks a leftover running row as interrupted. The history view subscribes only while mounted and ignores events for other repository roots.
+
+## Review, recovery and remote selection
+
+The comparison dialog requests file pages with `skipCounts`. Once the endpoints are pinned,
+previews can load while a separate cancellable read runs `git rev-list --left-right --count`.
+Identical IDs resolve locally. For one-way containment the ancestor is already known.
+When both sides have unique commits, history checks `git merge-base --all` even in **Compare tips**.
+**Branch review** separately requires a unique base for its file diff. Working trees skip history.
+
+Keep only the last completed history summary per dialog, keyed by repository and both original
+commit IDs. Reuse it across file pages and reverse the counts on swap. A changed review base
+prevents reuse. Refresh clears the summary. Unique commit lists load one page of up to 50 on demand.
+Cancel obsolete reads on source changes and close, and discard late results.
+
+Comparison and recovery share the virtualized Blame view. Only opening Blame for a text file
+requests attribution, one side at a time. Changing the side or file or leaving the view cancels
+the old read. Reuse the 1 MiB file and 2 MiB Git output limits, showing up to 3,000 lines or
+1,500 in lightweight mode. Images and binary files skip attribution.
+
+Recovery loads a 50-record page and debounces the selected commit preview. Closing a dialog,
+changing sources or leaving the remote settings section cancels obsolete reads. Hidden draft
+controls can still participate in Save. Inactive reads drop their results.
+
+The graph and remote settings list use names without resolving every URL. Details and tracking
+branches load for the selected remote. Push addresses are resolved for explicit branch or tag pushes and first-push
+planning. Lists use the existing ref, output and virtual row limits. Remote probes run on demand.
+No polling, background index, new runtime dependency or extra webview is required by these features.
+Compressed asset budgets measure delivery size. They do not measure process memory or input latency.
+
+The comparison diagram draws solid lines on a canvas from the resolved history. It paints on
+mount and redraws for relationship, mode, size, pixel ratio or palette changes. It caps the pixel
+ratio at 3, releases observers and listeners on unmount and needs no polling or extra Git reads.
+
+Ignoring whitespace reruns the selected text patch only.
+Tag listing and sync use object IDs without loading tag messages. Upstream selection uses local
+refs and configuration. Only an explicit refresh in the Push or Pull dialog initiates Fetch there.
+A single cancellable ZIP export streams to disk under the operation timeout and 1 GiB compressed
+output limit. No ZIP contents cross IPC or enter command history.
