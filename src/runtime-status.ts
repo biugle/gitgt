@@ -1,14 +1,19 @@
 import { api, native } from './lib/api'
 import { onApplicationVisibility } from './lib/application-visibility'
-import { icon } from './lib/icons'
 import './runtime-status.css'
 import { translate } from './i18n'
 import type { Locale } from './lib/settings'
-import { clearNotice, currentNotice, type Notice } from './shared/notice'
+import {
+  clearNotice,
+  clearWindowNotices,
+  currentNotice,
+  currentNoticeAction,
+  noticeDurationMs,
+  type Notice,
+} from './shared/notice'
 export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
   let memory: number | undefined,
     timer: ReturnType<typeof setTimeout> | undefined,
-    toast: HTMLDivElement | undefined,
     reading = false,
     lastRead = -Infinity,
     notice: Notice | null = currentNotice(),
@@ -19,24 +24,40 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
     if (!label) return
     const message = notice?.message ?? operationText
     const loading = Boolean(message && (notice ? notice.kind === 'loading' : operationText))
-    if (loading) {
+    const action = currentNoticeAction()
+    if (loading || action) {
       const content = document.createElement('span')
-      content.className = 'operation-loading-text'
+      content.className = loading ? 'operation-loading-text' : 'operation-message'
       content.textContent = message
       label.replaceChildren(content)
+      if (action) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'operation-cancel'
+        button.textContent = action.label
+        button.title = action.label
+        button.disabled = !!action.disabled
+        button.onclick = () => {
+          if (!signal.aborted && !button.disabled && currentNoticeAction() === action) action.run()
+        }
+        label.append(button)
+      }
     } else label.textContent = message
-    root.toggleAttribute('data-operation-loading', Boolean(operationText || loading))
+    root.toggleAttribute('data-operation-loading', Boolean(operationText || loading || action))
     label.title = message
     label.dataset.noticeKind = notice?.kind ?? (operationText ? 'loading' : 'default')
     label.setAttribute('role', notice?.kind === 'error' ? 'alert' : 'status')
   }
   const noticeChanged = () => {
-    clearTimeout(noticeTimer)
+    const previous = notice
     notice = currentNotice()
     title()
+    if (noticeTimer && notice === previous) return
+    clearTimeout(noticeTimer)
+    noticeTimer = undefined
     if (notice && notice.kind !== 'loading') {
       const id = notice.id
-      noticeTimer = setTimeout(() => clearNotice(id), 4000)
+      noticeTimer = setTimeout(() => clearNotice(id), noticeDurationMs)
     }
   }
   let nativeVisible = true
@@ -111,20 +132,8 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
     void read()
   }
   const operation = (event: Event) => {
-    const text = (event as CustomEvent<string>).detail
-    operationText = text
+    operationText = (event as CustomEvent<string>).detail
     title()
-    toast?.remove()
-    toast = undefined
-    if (!text || signal.aborted) return
-    toast = document.createElement('div')
-    toast.className = 'operation-toast'
-    toast.setAttribute('role', 'status')
-    toast.innerHTML = icon('refresh', 18)
-    const label = document.createElement('span')
-    label.textContent = text
-    toast.append(label)
-    document.body.append(toast)
   }
   void onApplicationVisibility((visible) => {
     if (signal.aborted) return
@@ -152,10 +161,10 @@ export function installRuntimeStatus(signal: AbortSignal, root: HTMLElement) {
     () => {
       stop()
       clearTimeout(noticeTimer)
-      if (notice) clearNotice(notice.id)
+      clearWindowNotices()
+      root.querySelector('.operation-title')?.replaceChildren()
       delete root.dataset.runtimeVisible
       root.removeAttribute('data-operation-loading')
-      toast?.remove()
       const value = root.querySelector<HTMLElement>('[data-memory]')
       value?.removeAttribute('role')
       value?.removeAttribute('tabindex')

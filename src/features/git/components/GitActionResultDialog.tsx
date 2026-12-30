@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useT, useLocale } from '../i18n'
 import { useAiAvailable, aiLabel, openAi } from '../../ai/entry'
-import { copyText } from '../lib/clipboard'
 import { useTaskStore } from '../store/tasks'
 import { blockEscapeDismissal } from './dialogBackdrop'
 import { Icon } from './Icon'
 import { settingsButton } from './SettingsControls'
+import { useDialogCopy, useDialogNotice } from './useDialogNotice'
 import actionDefaults from '../lib/gitActionDefaults.json'
 
 export function GitActionResultDialog({
@@ -19,6 +19,9 @@ export function GitActionResultDialog({
   const locale = useLocale()
   const aiEnabled = useAiAvailable()
   const execution = useTaskStore((state) => state.executions[executionId])
+  const { notice, showNotice, dismissNotice } = useDialogNotice(execution?.root ?? null)
+  const copy = useDialogCopy(showNotice, executionId)
+  useLayoutEffect(dismissNotice, [executionId, dismissNotice])
   const outputRef = useRef<HTMLPreElement>(null)
   const outputPinned = useRef(true)
   const status = execution?.status ?? 'starting'
@@ -74,9 +77,13 @@ export function GitActionResultDialog({
         className="flex max-h-[75vh] w-[560px] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
       >
         <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5">
-          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={execution?.label}>
+          <h2
+            className="min-w-0 max-w-[50%] truncate text-sm font-semibold"
+            title={execution?.label || t('git.actions.output')}
+          >
             {execution?.label || t('git.actions.output')}
           </h2>
+          {notice}
           <button
             type="button"
             className="shrink-0 cursor-pointer rounded p-1 hover:bg-hover disabled:cursor-not-allowed"
@@ -100,7 +107,7 @@ export function GitActionResultDialog({
                 data-tip={t('git.actions.copyOutput')}
                 title={t('git.actions.copyOutput')}
                 onClick={() =>
-                  void copyText(
+                  copy(
                     execution?.output || t('git.actions.resultEmpty'),
                     t('git.actions.copyOutput'),
                   )

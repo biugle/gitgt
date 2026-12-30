@@ -5,15 +5,16 @@ export async function copyText(
   text: string | Promise<string>,
   label?: string,
   current = () => true,
+  feedback: (message: string, kind: 'success' | 'error') => void = useUi.getState().toast,
 ) {
   try {
     await writeClipboard(text, current)
-    if (label && current()) useUi.getState().toast(label, 'success')
+    if (label && current()) feedback(label, 'success')
   } catch (error) {
     if (!current()) return
     // A failed read belongs to the originating Git operation, not the clipboard.
     if (typeof text !== 'string') await text
     recordCapturedError(error, 'git-clipboard-operation')
-    useUi.getState().toast(error instanceof Error ? error.message : String(error), 'error')
+    feedback(error instanceof Error ? error.message : String(error), 'error')
   }
 }

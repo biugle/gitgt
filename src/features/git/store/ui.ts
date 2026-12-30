@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { StandaloneHookOperation } from '../lib/gitErrors'
-import { notify, type NoticeKind } from '../../../shared/notice'
+import { notify, noticeDurationMs, type NoticeKind } from '../../../shared/notice'
 export type ConfirmDetail =
   string | { label: string; tone?: 'default' | 'remote' | 'added' | 'updated' | 'removed' }
 type Confirm = {
@@ -99,7 +99,7 @@ export const useUi = create<UiState>((set, get) => ({
     clearTimeout(noticeTimer)
     set({ notice: { message, kind } })
     cancelNotice = notify(message, kind)
-    if (kind !== 'loading') noticeTimer = setTimeout(() => set({ notice: null }), 4000)
+    if (kind !== 'loading') noticeTimer = setTimeout(() => set({ notice: null }), noticeDurationMs)
   },
   showGitFailure: (gitFailure) => set({ gitFailure }),
   closeGitFailure: () => set({ gitFailure: null }),

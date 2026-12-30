@@ -55,6 +55,11 @@ extra scope or override product contracts.
 - Native writes are bounded and serialized; settings persistence is atomic. Recheck actual Git status after mutations. Destructive discard/reset/worktree deletion requires a clear confirmation and cannot silently add force flags.
 - Tab close releases the view and keeps the worktree; worktree deletion is a separate confirmed action. After confirmed removal succeeds, clear matching tabs in every window. Refuse main, locked or stale worktrees and open nested projects with recovery information.
 - Reuse the shared settings and Git control components for equivalent interactions, including dropdown, selection, disclosure, tooltip, and modal behavior. Extend the shared component when a new common capability is needed.
+- Keep progress, cancellation controls and transient messages in the upper-left title area of the
+  surface that owns the action. Workspace actions such as ZIP export use the application title bar.
+  Independent dialogs such as Actions, Git settings and commit recovery show their own feedback in
+  their headers. Avoid duplicate messages in the shell, content, footers or centered overlays.
+  Preserve confirmations, detailed logs and local state such as search loading where users need them.
 - All clickable controls use cursor: pointer; selectable text and editable fields use cursor: text. Search fields do not include decorative magnifying-glass icons. Omit unsolicited settings descriptions. Do not register application shortcuts; retain native text editing, standard control keyboard navigation and selection modifiers.
 - Preserve the existing layout for scoped fixes and express defaults through existing editable
   controls. Do not replace a checkbox with unsolicited policy notices, add explanatory rows or add

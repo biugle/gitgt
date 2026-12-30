@@ -1,6 +1,6 @@
 import { cycleDialogTab } from './useDialogDismiss'
 import { isCompositionKey } from '../../../shared/keyboard'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { useT } from '../i18n'
 import { useUi } from '../store/ui'
 import { Icon } from './Icon'
@@ -14,6 +14,9 @@ export function GitToolDialog({
   onClose,
   busy = false,
   wide = false,
+  headerActions,
+  headerNotice,
+  closeButtonRef,
   footer,
   fill = false,
   scroll = true,
@@ -24,6 +27,9 @@ export function GitToolDialog({
   onClose: () => void
   busy?: boolean
   wide?: boolean
+  headerActions?: ReactNode
+  headerNotice?: ReactNode
+  closeButtonRef?: Ref<HTMLButtonElement>
   footer?: ReactNode
   fill?: boolean
   scroll?: boolean
@@ -33,7 +39,9 @@ export function GitToolDialog({
     dialog = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
-    dialog.current?.querySelector<HTMLElement>('button')?.focus()
+    // Starting on the first mode would suggest it is selected even when another mode is active.
+    if (headerActions) dialog.current?.focus({ preventScroll: true })
+    else dialog.current?.querySelector<HTMLElement>('button')?.focus()
     return () => {
       if (previous?.isConnected) previous.focus({ preventScroll: true })
     }
@@ -51,6 +59,7 @@ export function GitToolDialog({
     >
       <div
         ref={dialog}
+        tabIndex={-1}
         role="dialog"
         data-git-dialog
         aria-modal="true"
@@ -72,9 +81,14 @@ export function GitToolDialog({
         }}
       >
         <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3">
-          <h2 className="min-w-0 flex-1 truncate font-semibold" title={title}>
+          <h2
+            className={`min-w-0 truncate font-semibold ${headerNotice ? 'max-w-[50%]' : 'flex-1'}`}
+            title={title}
+          >
             {title}
           </h2>
+          {headerNotice}
+          {headerActions}
           <button
             disabled={busy}
             onClick={onClose}
@@ -92,7 +106,7 @@ export function GitToolDialog({
         </div>
         <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3">
           {footer}
-          <button disabled={busy} className={settingsButton} onClick={onClose}>
+          <button ref={closeButtonRef} disabled={busy} className={settingsButton} onClick={onClose}>
             <span className="min-w-0 truncate" title={t('common.close')}>
               {t('common.close')}
             </span>

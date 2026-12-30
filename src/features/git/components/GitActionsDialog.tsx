@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import {
   api,
+  errorCode,
   type GitAction,
   type GitActionProjectOption,
   type GitActionTitleColor,
@@ -34,7 +35,7 @@ import {
   isValidGitActionTrigger,
   parseGitActionTriggerBranches,
 } from '../lib/gitActionTriggers'
-import { reportGitError } from '../lib/gitErrors'
+import { logGitError, reportGitError } from '../lib/gitErrors'
 import defaults from '../lib/gitActionDefaults.json'
 import { Icon } from './Icon'
 import { Picker } from './Picker'
@@ -42,12 +43,7 @@ import { settingsInput, settingsButton, settingsPicker, Toggle } from './Setting
 import { MultiPicker, type MultiPickerOption } from './MultiPicker'
 import { blockEscapeDismissal } from './dialogBackdrop'
 import { GitActionEnvironmentDialog } from './GitActionEnvironmentDialog'
-
-type GitActionSaveNotice = {
-  id: number
-  message: string
-  kind: 'success' | 'warning' | 'error'
-}
+import { useDialogNotice } from './useDialogNotice'
 
 function emptyGitActionTrigger(): GitActionTriggerConfig {
   return {
@@ -132,8 +128,6 @@ export function GitActionsDialog({
   const [branchDrafts, setBranchDrafts] = useState<Record<string, string>>({})
   const branchDraftsRef = useRef<Record<string, string>>({})
   const branchCommitTimers = useRef(new Map<string, number>())
-  const [saveNotice, setSaveNotice] = useState<GitActionSaveNotice | null>(null)
-  const saveNoticeId = useRef(0)
   const effectiveActions = useMemo(
     () => applyGitActionBranchDrafts(actions, branchDrafts),
     [actions, branchDrafts],
@@ -151,12 +145,34 @@ export function GitActionsDialog({
   const draftState = useRef({ action, locked })
   draftState.current = { action, locked }
   const mounted = useRef(true)
+  const { notice, showNotice, dismissNotice } = useDialogNotice(
+    root,
+    actionExecution?.inDialog && actionExecution.root === root
+      ? { message: t('git.actions.runningTooltip', { name: actionExecution.name }), kind: 'info' }
+      : undefined,
+  )
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
     }
   }, [])
+  const reportFailure = (
+    error: unknown,
+    operation = t('git.actions.title'),
+    run?: { showDetails: boolean },
+  ) => {
+    if (errorCode(error) === 'git.readCancelled') return
+    const shown = run
+      ? showNotice(
+          `${t('git.actions.resultFailed')}: ${operation}`,
+          'error',
+          useUi.getState().toast,
+        )
+      : showNotice(t('git.actions.notice.failed'), 'error')
+    if (shown && (!run || run.showDetails)) reportGitError(error, root, operation)
+    else logGitError(error, root, operation)
+  }
   const actionTask = (id: string, request: string): AiTask | null => {
     const draft = draftState.current
     if (!mounted.current || draft.locked || draft.action?.id !== id) return null
@@ -201,8 +217,6 @@ export function GitActionsDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root, aiEnabled, aiDraftId, selected, action?.name])
   const selectedIndex = effectiveActions.findIndex((item) => item.id === selected)
-  const showSaveNotice = (message: string, kind: GitActionSaveNotice['kind']) =>
-    setSaveNotice({ id: ++saveNoticeId.current, message, kind })
   const commitBranchDraft = (actionId: string, value = branchDraftsRef.current[actionId]) => {
     const timer = branchCommitTimers.current.get(actionId)
     if (timer !== undefined) {
@@ -274,14 +288,6 @@ export function GitActionsDialog({
     },
     [],
   )
-  useEffect(() => {
-    if (!saveNotice) return
-    const id = saveNotice.id
-    const timer = window.setTimeout(() => {
-      setSaveNotice((current) => (current?.id === id ? null : current))
-    }, 3000)
-    return () => window.clearTimeout(timer)
-  }, [saveNotice])
   const run = async () => {
     if (!action || locked) return
     const actionsToRun = flushBranchDrafts()
@@ -300,14 +306,17 @@ export function GitActionsDialog({
       }))
     )
       return
+    dismissNotice()
     setRunning(true)
     let taskStarted = false
+    let savingDraft = changedBeforeRun
     try {
       if (changedBeforeRun) {
         const saved = await api.gitSaveActions(actionsToRun, showOutput, revision)
         setRevision(saved.revision)
         resetBranchDrafts(saved.actions)
         onSaved(saved)
+        savingDraft = false
       }
       await runGitAction(
         root,
@@ -319,9 +328,14 @@ export function GitActionsDialog({
           }
         },
         effectiveShowOutput,
+        (message, kind) => showNotice(message, kind, useUi.getState().toast),
       )
     } catch (error) {
-      if (!effectiveShowOutput || !taskStarted) reportGitError(error, root, actionToRun.name)
+      reportFailure(
+        error,
+        actionToRun.name,
+        savingDraft ? undefined : { showDetails: !effectiveShowOutput || !taskStarted },
+      )
     } finally {
       setRunning(false)
     }
@@ -346,7 +360,7 @@ export function GitActionsDialog({
           new TextEncoder().encode(item.name).length > defaults.limits.nameBytes ||
           new TextEncoder().encode(item.command).length > defaults.limits.commandBytes,
       )
-      showSaveNotice(
+      showNotice(
         saveValidation.tooLarge
           ? t('git.actions.notice.tooLarge')
           : hasMissingText
@@ -366,10 +380,9 @@ export function GitActionsDialog({
       setRevision(saved.revision)
       resetBranchDrafts(saved.actions)
       onSaved(saved)
-      showSaveNotice(t('git.actions.notice.saved'), 'success')
+      showNotice(t('git.actions.notice.saved'), 'success')
     } catch (error) {
-      showSaveNotice(t('git.actions.notice.failed'), 'error')
-      reportGitError(error, root, t('git.actions.title'))
+      reportFailure(error)
     } finally {
       setSaving(false)
     }
@@ -383,8 +396,7 @@ export function GitActionsDialog({
       setShowOutput(saved.showOutput)
       onSaved(saved)
     } catch (error) {
-      showSaveNotice(t('git.actions.notice.failed'), 'error')
-      reportGitError(error, root, t('git.actions.title'))
+      reportFailure(error)
     } finally {
       setSaving(false)
     }
@@ -420,6 +432,7 @@ export function GitActionsDialog({
           >
             {t('git.actions.title')}
           </h2>
+          {notice}
           <div className="ml-4 flex min-w-0 shrink items-center gap-1 text-2xs text-muted">
             <Toggle
               value={showOutput}
@@ -429,20 +442,10 @@ export function GitActionsDialog({
               role="switch"
             />
             <span className="shrink-0">{t('git.actions.showOutput')}</span>
-            <span
-              role="status"
-              aria-live="polite"
-              data-git-action-save-notice
-              className={`ml-2 max-w-[180px] min-w-0 truncate ${saveNotice?.kind === 'success' ? 'text-success' : saveNotice?.kind === 'error' ? 'text-danger' : saveNotice ? 'text-warning' : ''}`}
-              data-tip={saveNotice?.message}
-              title={saveNotice?.message}
-            >
-              {saveNotice?.message}
-            </span>
           </div>
           <button
             type="button"
-            className="ml-auto shrink-0 cursor-pointer rounded p-1 hover:bg-hover disabled:cursor-not-allowed"
+            className="ml-3 shrink-0 cursor-pointer rounded p-1 hover:bg-hover disabled:cursor-not-allowed"
             disabled={locked}
             onClick={onClose}
             aria-label={t('common.close')}

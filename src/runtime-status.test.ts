@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installRuntimeStatus } from './runtime-status'
-import { notify, currentNotice } from './shared/notice'
+import { notify, currentNotice, currentNoticeAction } from './shared/notice'
 const visibility = vi.hoisted(() => ({ change: (_visible: boolean) => {}, stop: vi.fn() }))
 vi.mock('./lib/application-visibility', () => ({
   onApplicationVisibility: async (change: (visible: boolean) => void) => {
@@ -205,5 +205,82 @@ it('stops work and pauses motion during native hide even if WebView focus is unc
   expect(memory).toHaveBeenCalledTimes(2)
   controller.abort()
   expect(visibility.stop).toHaveBeenCalled()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('keeps the title action reachable across messages and redraws without duplicating progress', async () => {
+  vi.useFakeTimers()
+  const controller = new AbortController(),
+    root = document.createElement('div')
+  const render = () => {
+    root.innerHTML = '<span class="operation-title"></span>'
+    window.dispatchEvent(new Event('gitgt:rendered'))
+  }
+  document.body.append(root)
+  render()
+  installRuntimeStatus(controller.signal, root)
+  const title = () => root.querySelector<HTMLElement>('.operation-title')!
+  const button = () => title().querySelector<HTMLButtonElement>('button')!
+  const operation = (detail: string) =>
+    window.dispatchEvent(new CustomEvent('gitgt:operation', { detail }))
+  try {
+    operation('Pull…')
+    expect(title().textContent).toBe('Pull…')
+    expect(document.querySelector('.operation-toast')).toBeNull()
+    const run = vi.fn()
+    const finish = notify('Export…', 'loading', { action: { label: 'Cancel export', run } })
+    expect(title().title).toBe('Export…')
+    notify('Copied', 'success')
+    expect(title().title).toBe('Copied')
+    expect(button().textContent).toBe('Cancel export')
+    button().click()
+    expect(run).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(title().title).toBe('Export…')
+    render()
+    const oldButton = button()
+    oldButton.click()
+    expect(run).toHaveBeenCalledTimes(2)
+    notify('Saved', 'success')
+    await vi.advanceTimersByTimeAsync(2500)
+    finish()
+    expect(title().title).toBe('Saved')
+    expect(button()).toBeNull()
+    oldButton.click()
+    expect(run).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(title().textContent).toBe('Pull…')
+    operation('')
+    expect(title().textContent).toBe('')
+    expect(root.hasAttribute('data-operation-loading')).toBe(false)
+  } finally {
+    controller.abort()
+  }
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('rejects replaced and disabled title actions and releases both messages on disposal', async () => {
+  vi.useFakeTimers()
+  const controller = new AbortController(),
+    root = document.createElement('div')
+  root.innerHTML = '<span class="operation-title"></span>'
+  installRuntimeStatus(controller.signal, root)
+  const run = vi.fn()
+  const finish = notify('First', 'loading', { action: { label: 'Stop', run } })
+  const stale = root.querySelector('button')!
+  notify('Second', 'loading', { action: { label: 'Stopping', run, disabled: true } })
+  finish()
+  stale.click()
+  const disabled = root.querySelector('button')!
+  expect(disabled.disabled).toBe(true)
+  disabled.click()
+  expect(run).not.toHaveBeenCalled()
+  expect(currentNotice()?.message).toBe('Second')
+  notify('A warning', 'warning')
+  controller.abort()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(currentNotice()).toBeNull()
+  expect(currentNoticeAction()).toBeUndefined()
+  expect(root.textContent).toBe('')
   expect(vi.getTimerCount()).toBe(0)
 })

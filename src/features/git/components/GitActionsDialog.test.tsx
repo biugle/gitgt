@@ -1,16 +1,32 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import { currentNotice, noticeDurationMs, notify } from '../../../shared/notice'
 import { api, type GitAction, type GitActions } from '../lib/ipc'
+import * as actions from '../lib/gitActions'
+import * as errors from '../lib/gitErrors'
 import { gitActionProjectKey, gitActionTriggerConditionMessageKey } from '../lib/gitActionTriggers'
 import { applyLocale, t } from '../i18n'
 import { useGit } from '../store/git'
 import { useUi } from '../store/ui'
+import { useWorkspace } from '../store/workspace'
 import { useSettings } from '../store/settings'
 import { flushAiBehaviors, takeAiTask, useAiActionDraft, type AiActionDraft } from '../../ai/entry'
 import { aiApi } from '../../ai/api'
 import { discoverAgents } from '../../ai/models'
 import { GitActionsDialog } from './GitActionsDialog'
+
+const activeNotice = (host: HTMLElement) =>
+  host.querySelector('h2')!.parentElement!.querySelector<HTMLElement>('[data-notice-kind]')
+
+function expectNotice(host: HTMLElement, kind: string, message: string) {
+  const local = activeNotice(host)
+  expect(local?.dataset.noticeKind).toBe(kind)
+  expect(local?.getAttribute('role')).toBe(kind === 'error' ? 'alert' : 'status')
+  expect(local?.textContent).toBe(message)
+  expect(local?.title).toBe(message)
+  expect(currentNotice()?.message).not.toBe(message)
+}
 
 it('expands saved trigger settings and keeps manual output and branch controls clear', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -312,6 +328,8 @@ it('shows concise save feedback without persistent validation alerts', async () 
   applyLocale('en')
   const initialGit = useGit.getState()
   const initialUi = useUi.getState()
+  const workspace = useWorkspace.getState()
+  workspace.setActiveRoot('/demo/repo')
   useGit.setState({ busy: null })
   const host = document.createElement('div')
   document.body.append(host)
@@ -366,9 +384,7 @@ it('shows concise save feedback without persistent validation alerts', async () 
     )!
     expect(saveButton.disabled).toBe(false)
     await act(async () => saveButton.click())
-    expect(host.querySelector('[data-git-action-save-notice]')?.textContent).toBe(
-      t('git.actions.notice.trigger'),
-    )
+    expectNotice(host, 'warning', t('git.actions.notice.trigger'))
     expect(save).not.toHaveBeenCalled()
 
     await act(async () => renderer.render(null))
@@ -399,67 +415,211 @@ it('shows concise save feedback without persistent validation alerts', async () 
     )!
     expect(oversizedSaveButton.disabled).toBe(false)
     await act(async () => oversizedSaveButton.click())
-    expect(host.querySelector('[data-git-action-save-notice]')?.textContent).toBe(
-      t('git.actions.notice.tooLarge'),
-    )
+    expectNotice(host, 'warning', t('git.actions.notice.tooLarge'))
     expect(save).not.toHaveBeenCalled()
   } finally {
     await act(async () => renderer.unmount())
     host.remove()
     useGit.setState(initialGit, true)
     useUi.setState(initialUi, true)
+    useWorkspace.setState(workspace, true)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   }
 })
 
-it('clears the inline save notice after a short delay', async () => {
+async function noticeEditor() {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  vi.useFakeTimers()
   applyLocale('en')
   const initialGit = useGit.getState()
   const initialUi = useUi.getState()
+  const workspace = useWorkspace.getState()
+  workspace.setActiveRoot('/demo/repo')
   useGit.setState({ busy: null })
-  const save = vi.spyOn(api, 'gitSaveActions')
   const host = document.createElement('div')
   document.body.append(host)
   const renderer = createRoot(host)
-
-  try {
-    await act(async () =>
-      renderer.render(
-        <GitActionsDialog
-          root="/demo/repo"
-          config={{
-            revision: 'r1',
-            actions: [{ id: 'deploy', name: '', command: '' }],
-            showOutput: false,
-          }}
-          onSaved={() => {}}
-          onOutputStarted={() => {}}
-          onClose={() => {}}
-        />,
+  const config: GitActions = {
+    revision: 'r1',
+    actions: [{ id: 'deploy', name: 'Deploy', command: 'echo deploy' }],
+    showOutput: false,
+  }
+  const save = vi.spyOn(api, 'gitSaveActions').mockResolvedValue({ ...config, revision: 'r2' })
+  const report = vi.spyOn(errors, 'reportGitError').mockImplementation(() => {})
+  const log = vi.spyOn(errors, 'logGitError').mockImplementation(() => {})
+  const onSaved = vi.fn()
+  await act(async () =>
+    renderer.render(
+      <GitActionsDialog
+        root="/demo/repo"
+        config={config}
+        onSaved={onSaved}
+        onOutputStarted={() => {}}
+        onClose={() => {}}
+      />,
+    ),
+  )
+  return {
+    config,
+    save,
+    onSaved,
+    report,
+    log,
+    host,
+    unmount: () => act(async () => renderer.render(null)),
+    click: (label: string) =>
+      act(async () =>
+        [...host.querySelectorAll('button')]
+          .find(
+            (button) =>
+              button.textContent?.trim() === label || button.getAttribute('aria-label') === label,
+          )!
+          .click(),
       ),
+    edit: (value: string) =>
+      act(async () => {
+        const command = host.querySelector('textarea')!
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+          command,
+          value,
+        )
+        command.dispatchEvent(new Event('input', { bubbles: true }))
+      }),
+    close: async () => {
+      await act(async () => renderer.unmount())
+      host.remove()
+      useGit.setState(initialGit, true)
+      useUi.setState(initialUi, true)
+      useWorkspace.setState(workspace, true)
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    },
+  }
+}
+
+it('replaces and expires only the editor notice, leaving the window notice unchanged', async () => {
+  vi.useFakeTimers()
+  const editor = await noticeEditor()
+  const dismiss = notify('Another task', 'info')
+  try {
+    await editor.edit('')
+    await editor.click(t('common.save'))
+    expectNotice(editor.host, 'warning', t('git.actions.notice.required'))
+    expect(editor.save).not.toHaveBeenCalled()
+    await act(async () => vi.advanceTimersByTimeAsync(noticeDurationMs - 1))
+    await editor.edit('echo deploy')
+    await editor.click(t('common.save'))
+    await act(async () =>
+      useGit.setState({
+        actionExecution: { id: 'active', name: 'Deploy', root: '/demo/repo', inDialog: true },
+      }),
     )
-    const saveButton = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
-      (button) => button.textContent?.trim() === t('common.save'),
-    )!
-    await act(async () => saveButton.click())
-    const notice = host.querySelector<HTMLElement>('[data-git-action-save-notice]')!
-    expect(notice.textContent).toBe(t('git.actions.notice.required'))
-    await act(async () => vi.advanceTimersByTimeAsync(3000))
-    expect(notice.textContent).toBe('')
-    expect(save).not.toHaveBeenCalled()
+    await act(async () => vi.advanceTimersByTimeAsync(1))
+    expectNotice(editor.host, 'success', t('git.actions.notice.saved'))
+    expect(editor.onSaved).toHaveBeenCalledOnce()
+    await act(async () => vi.advanceTimersByTimeAsync(noticeDurationMs - 1))
+    expectNotice(editor.host, 'info', t('git.actions.runningTooltip', { name: 'Deploy' }))
+    await act(async () => useGit.setState({ actionExecution: null }))
+    expect(activeNotice(editor.host)).toBeNull()
+    expect(currentNotice()?.message).toBe('Another task')
   } finally {
-    await act(async () => renderer.unmount())
-    host.remove()
-    useGit.setState(initialGit, true)
-    useUi.setState(initialUi, true)
-    vi.restoreAllMocks()
+    await editor.close()
+    dismiss()
     vi.useRealTimers()
-    vi.unstubAllGlobals()
   }
 })
+
+it('routes results to the launching editor, falling back only after it closes in the same worktree', async () => {
+  const editor = await noticeEditor()
+  const toast = vi.spyOn(useUi.getState(), 'toast').mockImplementation(() => {})
+  vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+  const run = vi
+    .spyOn(actions, 'runGitAction')
+    .mockImplementation(async (_root, _action, _started, _output, feedback) => {
+      feedback!('Stopped', 'warning')
+      return true
+    })
+  try {
+    await editor.click(t('tasks.run'))
+    expectNotice(editor.host, 'warning', 'Stopped')
+    expect(toast).not.toHaveBeenCalled()
+    const feedback = run.mock.calls[0][4]!
+    await editor.unmount()
+    feedback('Done', 'success')
+    expect(toast).toHaveBeenCalledExactlyOnceWith('Done', 'success')
+    useWorkspace.getState().setActiveRoot('/other')
+    feedback('Outdated', 'error')
+    expect(toast).toHaveBeenCalledOnce()
+  } finally {
+    await editor.close()
+  }
+})
+
+it.each(['save', 'output', 'save before run', 'run'] as const)(
+  'keeps details and shows an editor error if %s throws',
+  async (step) => {
+    const editor = await noticeEditor()
+    const failure = new Error('private diagnostic')
+    editor.save.mockRejectedValue(failure)
+    const run = vi.spyOn(actions, 'runGitAction').mockRejectedValue(failure)
+    const confirm = vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+    try {
+      if (step === 'save before run') await editor.edit('echo changed')
+      const label = {
+        save: t('common.save'),
+        output: t('git.actions.showOutput'),
+        'save before run': `${t('common.save')} → ${t('tasks.run')}`,
+        run: t('tasks.run'),
+      }[step]
+      await editor.click(label)
+      expectNotice(
+        editor.host,
+        'error',
+        step === 'run'
+          ? `${t('git.actions.resultFailed')}: Deploy`
+          : t('git.actions.notice.failed'),
+      )
+      expect(editor.report).toHaveBeenCalledWith(
+        failure,
+        '/demo/repo',
+        step.includes('run') ? 'Deploy' : t('git.actions.title'),
+      )
+      expect(confirm).toHaveBeenCalledTimes(step.includes('run') ? 1 : 0)
+      expect(run).toHaveBeenCalledTimes(step === 'run' ? 1 : 0)
+      expect(editor.onSaved).not.toHaveBeenCalled()
+    } finally {
+      await editor.close()
+    }
+  },
+)
+
+it.each([true, false])(
+  'does not publish a late save result after switching away and back (success=%s)',
+  async (success) => {
+    const editor = await noticeEditor()
+    let finish!: () => void
+    editor.save.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          finish = () => (success ? resolve(editor.config) : reject(new Error('stale save')))
+        }),
+    )
+    const dismiss = notify('Current task', 'info')
+    try {
+      await editor.click(t('common.save'))
+      useWorkspace.getState().setActiveRoot('/demo/other')
+      useWorkspace.getState().setActiveRoot('/demo/repo')
+      await act(async () => finish())
+      expect(currentNotice()?.message).toBe('Current task')
+      expect(activeNotice(editor.host)).toBeNull()
+      expect(editor.report).not.toHaveBeenCalled()
+      expect(editor.log).toHaveBeenCalledTimes(success ? 0 : 1)
+    } finally {
+      await editor.close()
+      dismiss()
+    }
+  },
+)
 
 it('continues a generated Action against the latest draft and releases the binding on close', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

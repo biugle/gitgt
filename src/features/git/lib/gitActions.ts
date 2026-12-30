@@ -50,15 +50,22 @@ export async function runGitAction(
   action: GitAction,
   started: (id: string) => void,
   showOutput = false,
+  dialogFeedback?: (message: string, kind: 'success' | 'warning' | 'error') => void,
 ): Promise<boolean> {
   const state = useGit.getState()
+  const feedback = dialogFeedback ?? useUi.getState().toast
   if (state.actionExecution || state.busy) {
-    useUi.getState().toast(t('git.actions.runBusy'), 'warning')
+    feedback(t('git.actions.runBusy'), 'warning')
     return false
   }
   const actionExecutionId = crypto.randomUUID()
   useGit.setState({
-    actionExecution: { id: actionExecutionId, name: action.name, root },
+    actionExecution: {
+      id: actionExecutionId,
+      name: action.name,
+      root,
+      ...(dialogFeedback ? { inDialog: true } : {}),
+    },
   })
   publishBusyState()
   let taskStarted = false
@@ -117,18 +124,16 @@ export async function runGitAction(
               name: action.name,
             })
           : `${t('git.actions.resultFailed')}: ${action.name}`
-        useUi.getState().toast(failureMessage, 'error')
+        feedback(failureMessage, 'error')
         if (!showOutput || !taskStarted) reportGitError(error, root, action.name)
       },
     )
     if (completed) {
       const stopped = outcome === 'stopped'
-      useUi
-        .getState()
-        .toast(
-          `${t(stopped ? 'git.actions.resultStopped' : 'git.actions.resultSuccess')}: ${action.name}`,
-          stopped ? 'warning' : 'success',
-        )
+      feedback(
+        `${t(stopped ? 'git.actions.resultStopped' : 'git.actions.resultSuccess')}: ${action.name}`,
+        stopped ? 'warning' : 'success',
+      )
     }
     return completed
   } finally {

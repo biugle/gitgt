@@ -65,9 +65,11 @@ afterEach(() => {
 
 it('shows a green message after an Action completes successfully', async () => {
   const toast = vi.spyOn(useUi.getState(), 'toast')
+  const started = vi.fn(() => useGit.getState().actionExecution?.inDialog)
 
-  await runGitAction('/repo', action, vi.fn())
+  await runGitAction('/repo', action, started)
 
+  expect(started).toHaveReturnedWith(undefined)
   expect(toast).toHaveBeenCalledWith(expect.stringContaining(action.name), 'success')
 })
 
@@ -95,4 +97,30 @@ it('shows a warning instead of a success message when an Action is stopped', asy
   await runGitAction('/repo', action, vi.fn())
 
   expect(toast).toHaveBeenCalledWith(expect.stringContaining(action.name), 'warning')
+})
+
+it.each([
+  ['success', 'success'],
+  ['stopped', 'warning'],
+  ['failed', 'error'],
+  ['timeout', 'error'],
+] as const)('directs %s to the supplied dialog only', async (status, kind) => {
+  useTaskStore.setState({ executions: { execution: execution(status) } })
+  const feedback = vi.fn()
+  const toast = vi.spyOn(useUi.getState(), 'toast')
+  const started = vi.fn(() => useGit.getState().actionExecution?.inDialog)
+  await runGitAction('/repo', action, started, true, feedback)
+  expect(started).toHaveReturnedWith(true)
+  expect(feedback).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(action.name), kind)
+  expect(toast).not.toHaveBeenCalled()
+  expect(useUi.getState().gitFailure).toBeNull()
+})
+
+it('reports an already busy runner through the editor only', async () => {
+  useGit.setState({ busy: 'commit' })
+  const feedback = vi.fn()
+  const toast = vi.spyOn(useUi.getState(), 'toast')
+  expect(await runGitAction('/repo', action, vi.fn(), false, feedback)).toBe(false)
+  expect(feedback).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'warning')
+  expect(toast).not.toHaveBeenCalled()
 })
