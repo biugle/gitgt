@@ -3,13 +3,23 @@ import { useGitConflictPreview } from '../lib/useGitConflictPreview'
 import { useRepositoryView } from '../lib/repositoryView'
 import { DEFAULT_REPOSITORY_VIEW } from '../../../shared/repository-views'
 import { gitFileMenu } from '../lib/gitFileMenu'
+import { expectedFetchUrl, invalidPushTarget } from '../lib/remoteBranches'
 import { useGitFilePresence } from '../lib/useGitFilePresence'
 import {
   gitFilesNavigation,
   saveGitFilesNavigation,
   navigationPathsFit,
 } from '../lib/gitFilesState'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   api,
   errorCode,
@@ -23,6 +33,7 @@ import {
 import { useGit, branchMutation, pushSelection } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
+import { useWorkspace } from '../store/workspace'
 import { useT, useLocale } from '../i18n'
 import { useSettings } from '../store/settings'
 import {
@@ -42,12 +53,14 @@ import { reportGitError } from '../lib/gitErrors'
 import type { GitLineSelection } from '../lib/gitLineSelection'
 import { GitStatusFiles } from './GitStatusFiles'
 import { GitPatchPreview } from './GitPatchPreview'
+import { useGitWhitespace } from './useGitWhitespace'
 import { GitFilePreviewTitle } from './GitFilePreviewTitle'
 import { GitBlameView } from './GitBlameView'
 import { GitCommitHistory } from './GitCommitHistory'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { Picker } from './Picker'
+import { VirtualList } from './VirtualList'
 import { Checkbox } from './Checkbox'
 import { Icon } from './Icon'
 import { Splitter } from './Splitter'
@@ -117,12 +130,12 @@ export function GitFilesPage({ root }: { root: string }) {
       new Set(saved?.conflictIntent ?? []),
     ),
     [patch, setPatch] = useState(''),
+    [previewError, setPreviewError] = useState(''),
     [loadedPreview, setLoadedPreview] = useState(''),
     [skipped, setSkipped] = useState(false),
     [loading, setLoading] = useState(false)
   const [lines, setLines] = useState<GitLineSelection[]>([]),
     [view, setView] = useState<'unified' | 'split' | 'blame'>(saved?.diffView ?? 'unified')
-  const previewKey = `${root}\0${chosen?.file.path ?? ''}\0${chosen?.staged}`
   const image = chosen && isImagePath(chosen.file.path)
   const operationMessage = useRef(saved?.operationMessage ?? '')
   const [operationHooks, setOperationHooks] = useState(saved?.operationHooks)
@@ -143,28 +156,33 @@ export function GitFilesPage({ root }: { root: string }) {
     regenerate,
     loading: suggestionLoading,
   } = useCommitSuggestion(root, status, epoch, aiSettings, Boolean(message), aiEnabled)
-  const [firstPushChoices, setFirstPushChoices] = useState<Record<string, boolean>>({})
+  // One checkout owns its choice and preview together: undefined is mixed, null is opted out.
   const [firstPushPlan, setFirstPushPlan] = useState<{
     branch: string
     remotes: GitRemote[]
     refs: GitRepositoryRef[]
     remote: string
     loading: boolean
-  } | null>(null)
-  const firstPushPlanRequest = useRef('')
-  const branchPushChoice = firstPushChoices[currentBranchName]
-  const pushChecked: boolean | 'mixed' = untrackedBranch ? (branchPushChoice ?? 'mixed') : push
-  const shouldPushAfterCommit = forcePush || (untrackedBranch ? branchPushChoice === true : push)
+  } | null>()
+  const firstPushPlanRequest = useRef<{ id: string; preview: boolean } | null>(null)
   const activeFirstPushPlan =
     untrackedBranch && firstPushPlan?.branch === currentBranchName ? firstPushPlan : null
+  const pushChecked: boolean | 'mixed' = untrackedBranch
+    ? firstPushPlan === undefined
+      ? 'mixed'
+      : Boolean(activeFirstPushPlan)
+    : push
+  const shouldPushAfterCommit = forcePush || pushChecked === true
+  const plannedRemote = activeFirstPushPlan?.remotes.find(
+    (remote) => remote.name === activeFirstPushPlan.remote,
+  )
+  const plannedUrls = plannedRemote?.push?.urls
+  const invalidFirstPush = invalidPushTarget(plannedRemote)
   const firstPushTarget = activeFirstPushPlan?.remote
     ? `${activeFirstPushPlan.remote}/${currentBranchName}`
     : ''
-  const firstPushTargetExists = Boolean(
-    firstPushTarget &&
-    activeFirstPushPlan?.refs.some((ref) => ref.kind === 'remote' && ref.name === firstPushTarget),
-  )
-  const firstPushTargetText = firstPushTargetExists
+  const firstPushTargetRef = activeFirstPushPlan?.refs.find((ref) => ref.name === firstPushTarget)
+  const firstPushTargetText = firstPushTargetRef
     ? firstPushTarget
     : `${newRemoteBranchTemplate[0]}${firstPushTarget}${newRemoteBranchTemplate
         .slice(1)
@@ -243,15 +261,26 @@ export function GitFilesPage({ root }: { root: string }) {
       new TextEncoder().encode(message).length > 65536,
     [selection.paths, savedConflictPaths, message, lines.length, forcePush],
   )
+  const cancelFirstPushRead = useCallback(() => {
+    const request = firstPushPlanRequest.current
+    firstPushPlanRequest.current = null
+    if (request) void api.gitCancelRead(request.id).catch(() => {})
+  }, [])
+  useLayoutEffect(() => cancelFirstPushRead, [root, cancelFirstPushRead])
+  useLayoutEffect(() => {
+    // Let a post-commit check finish so a changed upstream can reopen Push for review.
+    if (firstPushPlanRequest.current?.preview) cancelFirstPushRead()
+    setFirstPushPlan(undefined)
+    setForcePush(false)
+  }, [root, currentBranchName, upstream, cancelFirstPushRead])
   const prepareFirstPushPlan = (branch: string) => {
     if (firstPushPlan?.branch === branch && !firstPushPlan.loading) return
-    if (firstPushPlanRequest.current)
-      void api.gitCancelRead(firstPushPlanRequest.current).catch(() => {})
-    const request = `commit-push-plan:${crypto.randomUUID()}`
+    cancelFirstPushRead()
+    const request = { id: `commit-push-plan:${crypto.randomUUID()}`, preview: true }
     firstPushPlanRequest.current = request
     setFirstPushPlan({ branch, remotes: [], refs: [], remote: '', loading: true })
     void api
-      .gitRepositoryRefs(root, request)
+      .gitRepositoryRefs(root, request.id, true)
       .then((snapshot) => {
         if (firstPushPlanRequest.current !== request) return
         const remote =
@@ -261,19 +290,21 @@ export function GitFilesPage({ root }: { root: string }) {
         setFirstPushPlan({
           branch,
           remotes: snapshot.remotes,
-          refs: snapshot.refs,
+          refs: snapshot.refs.filter(
+            (ref) => ref.kind === 'remote' && ref.name.endsWith(`/${branch}`),
+          ),
           remote,
           loading: false,
         })
       })
       .catch((error) => {
-        if (firstPushPlanRequest.current === request && errorCode(error) !== 'git.readCancelled') {
-          setFirstPushPlan(null)
-          reportGitError(error, root)
-        }
+        if (firstPushPlanRequest.current !== request) return
+        setFirstPushPlan(undefined)
+        setForcePush(false)
+        if (errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
       })
       .finally(() => {
-        if (firstPushPlanRequest.current === request) firstPushPlanRequest.current = ''
+        if (firstPushPlanRequest.current === request) firstPushPlanRequest.current = null
       })
   }
   const navigation = useRef({
@@ -359,6 +390,11 @@ export function GitFilesPage({ root }: { root: string }) {
       ? conflictView.mode
       : 'conflict'
     : view
+  const whitespace = useGitWhitespace(
+    !!chosen && !selectedConflict && !image && activeView !== 'blame',
+    true,
+  )
+  const previewKey = `${root}\0${chosen?.file.path ?? ''}\0${chosen?.staged}\0${whitespace.enabled}`
   const conflictPreview = useGitConflictPreview(root, selectedConflict, epoch)
   const navigateConflict = useRef<(direction: 1 | -1) => void>(null)
   const blockView = selectedConflict && (activeView === 'conflict' || activeView === 'unified')
@@ -413,15 +449,6 @@ export function GitFilesPage({ root }: { root: string }) {
   useEffect(() => {
     void useGit.getState().loadIdentity(root)
   }, [root])
-  useEffect(
-    () => () => {
-      if (firstPushPlanRequest.current) {
-        void api.gitCancelRead(firstPushPlanRequest.current).catch(() => {})
-        firstPushPlanRequest.current = ''
-      }
-    },
-    [root],
-  )
   useEffect(() => {
     if (!status) return
     const previous = operationMessage.current
@@ -502,6 +529,7 @@ export function GitFilesPage({ root }: { root: string }) {
     if (loadedPreview !== identity) {
       setPatch('')
       setSkipped(false)
+      setPreviewError('')
     }
     setLines([])
     if (!chosen || image) {
@@ -519,9 +547,11 @@ export function GitFilesPage({ root }: { root: string }) {
         conflictPaths.has(chosen.file.path),
         true,
         id,
+        whitespace.enabled,
       )
       .then((result) => {
         if (alive) {
+          setPreviewError('')
           setPatch(result.patch)
           setSkipped(result.truncated || result.binary)
         }
@@ -529,6 +559,11 @@ export function GitFilesPage({ root }: { root: string }) {
       .catch((error) => {
         if (!alive) return
         // A failed refresh must not re-enable hunk actions on the previous patch.
+        setPreviewError(
+          errorCode(error) === 'git.readCancelled'
+            ? t('error.git.readCancelled')
+            : errorText(error) || t('error.git.readFailed'),
+        )
         setPatch('')
         setSkipped(false)
         if (errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
@@ -543,7 +578,15 @@ export function GitFilesPage({ root }: { root: string }) {
       alive = false
       void api.gitCancelRead(id).catch(() => {})
     }
-  }, [root, chosen?.file.path, chosen?.staged, epoch, status?.head, conflictPaths])
+  }, [
+    root,
+    chosen?.file.path,
+    chosen?.staged,
+    epoch,
+    status?.head,
+    conflictPaths,
+    whitespace.enabled,
+  ])
   useEffect(() => setLines([]), [activeView])
   const select = (
     file: GitFile,
@@ -855,9 +898,7 @@ export function GitFilesPage({ root }: { root: string }) {
     else setSkipHooks(checked)
   }
   const firstPushReady =
-    !shouldPushAfterCommit ||
-    !untrackedBranch ||
-    Boolean(activeFirstPushPlan && !activeFirstPushPlan.loading && activeFirstPushPlan.remote)
+    !shouldPushAfterCommit || !untrackedBranch || Boolean(plannedRemote && !invalidFirstPush)
   const canCommit = Boolean(
     status &&
     !locked &&
@@ -872,64 +913,89 @@ export function GitFilesPage({ root }: { root: string }) {
     setPush(checked)
     if (remember) rememberView({ pushAfterCommit: checked })
     if (untrackedBranch && currentBranchName) {
-      setFirstPushChoices((current) => ({ ...current, [currentBranchName]: checked }))
       if (checked) prepareFirstPushPlan(currentBranchName)
+      else {
+        cancelFirstPushRead()
+        setFirstPushPlan(null)
+      }
     }
     if (!checked) setForcePush(false)
   }
-  const pushNewBranch = async (branch: string, remoteName: string, force: boolean) => {
-    const request = `commit-first-push:${crypto.randomUUID()}`
+  const pushNewBranch = async (branch: string) => {
+    const reviewPush = () => {
+      setFirstPushPlan((current) => (current === activeFirstPushPlan ? undefined : current))
+      if (useWorkspace.getState().activeRootId === root)
+        window.dispatchEvent(new CustomEvent('gitgt:git-action', { detail: 'push' }))
+    }
+    // A rebase may restore a previously hidden branch with no confirmed target.
+    if (activeFirstPushPlan?.branch !== branch || !plannedRemote?.push || invalidFirstPush)
+      return reviewPush()
+    const current = useGit
+      .getState()
+      .branches[root]?.branches.find((ref) => ref.kind === 'local' && ref.current)
+    if (current?.name !== branch || current.upstream) return reviewPush()
+    const request = { id: `commit-first-push:${crypto.randomUUID()}`, preview: false }
     firstPushPlanRequest.current = request
     let snapshot
     try {
-      snapshot = await api.gitRepositoryRefs(root, request)
+      snapshot = await api.gitRepositoryRefs(root, request.id, true)
       if (firstPushPlanRequest.current !== request) return
     } catch (error) {
+      const code = errorCode(error)
+      if (firstPushPlanRequest.current !== request || code === 'git.readCancelled') return
+      if (code === 'git.remoteChanged' || code === 'git.invalidRemote' || code === 'git.noRemote')
+        return reviewPush()
       reportGitError(error, root, t('git.push'))
       return
     } finally {
-      if (firstPushPlanRequest.current === request) firstPushPlanRequest.current = ''
+      if (firstPushPlanRequest.current === request) firstPushPlanRequest.current = null
     }
     if (snapshot.current !== branch) {
       reportGitError({ code: 'git.graphChanged' }, root, t('git.push'))
       return
     }
-    const remote = snapshot.remotes.find(
-      (item) =>
-        item.name ===
-        (remoteName ||
-          snapshot.defaultPushRemote ||
-          snapshot.remotes.find((item) => item.name === 'origin')?.name ||
-          (snapshot.remotes.length === 1 ? snapshot.remotes[0].name : '')),
+    // Only the local commit should advance. Never adopt another destination or a newer force lease.
+    const remote = snapshot.remotes.find((item) => item.name === plannedRemote.name)
+    const remoteRef = snapshot.refs.find(
+      (ref) => ref.kind === 'remote' && ref.name === firstPushTarget,
     )
-    if (!remote && snapshot.remotes.length > 1) {
-      window.dispatchEvent(new CustomEvent('gitgt:git-action', { detail: 'push' }))
-      return
-    }
+    if (
+      !remote ||
+      invalidPushTarget(remote) ||
+      expectedFetchUrl(remote) !== expectedFetchUrl(plannedRemote) ||
+      remote.push?.snapshot !== plannedRemote.push.snapshot ||
+      remoteRef?.sha !== firstPushTargetRef?.sha
+    )
+      return reviewPush()
     const local = snapshot.refs.find((ref) => ref.kind === 'local' && ref.name === branch)
-    if (!remote || !local) {
-      reportGitError({ code: remote ? 'git.graphChanged' : 'git.noRemote' }, root, t('git.push'))
+    if (!local) {
+      reportGitError({ code: 'git.graphChanged' }, root, t('git.push'))
       return
     }
-    await pushSelection(root, {
-      remote: remote.name,
-      expectedUrl: remote.url,
-      branches: [
-        {
-          local: branch,
-          remote: branch,
-          sha: local.sha,
-          remoteSha:
-            snapshot.refs.find(
-              (ref) => ref.kind === 'remote' && ref.name === `${remote.name}/${branch}`,
-            )?.sha ?? null,
-          track: true,
-        },
-      ],
-      tags: false,
-      tagSnapshot: snapshot.tagSnapshot,
-      force,
-    })
+    if (local.upstream) return reviewPush()
+    await pushSelection(
+      root,
+      {
+        requireNoUpstream: true,
+        remote: remote.name,
+        expectedUrl: expectedFetchUrl(plannedRemote),
+        expectedPush: plannedRemote.push.snapshot,
+        branches: [
+          {
+            local: branch,
+            remote: branch,
+            sha: local.sha,
+            remoteSha: firstPushTargetRef?.sha ?? null,
+            track: true,
+          },
+        ],
+        tags: false,
+        tagSnapshot: snapshot.tagSnapshot,
+        force: forcePush,
+      },
+      undefined,
+      reviewPush,
+    )
   }
   const submit = async () => {
     if (!canCommit) return
@@ -976,20 +1042,15 @@ export function GitFilesPage({ root }: { root: string }) {
       setSignOff(false)
       setSign(false)
       if (shouldPushAfterCommit) {
-        const completedBranch = operation
-          ? useGit
-              .getState()
-              .branches[root]?.branches.find((branch) => branch.current && branch.kind === 'local')
-          : currentBranch
-        if (completedBranch && !completedBranch.upstream && operation && !currentBranch) {
-          // Rebase hid the restored branch: let the user opt into first-push tracking explicitly.
-          window.dispatchEvent(new CustomEvent('gitgt:git-action', { detail: 'push' }))
-        } else if (completedBranch && !completedBranch.upstream)
-          await pushNewBranch(
-            completedBranch.name,
-            activeFirstPushPlan?.branch === completedBranch.name ? activeFirstPushPlan.remote : '',
-            forcePush,
-          )
+        const completedBranch =
+          operation && !untrackedBranch
+            ? useGit
+                .getState()
+                .branches[root]?.branches.find(
+                  (branch) => branch.current && branch.kind === 'local',
+                )
+            : currentBranch
+        if (completedBranch && !completedBranch.upstream) await pushNewBranch(completedBranch.name)
         else if (forcePush) await git.forcePush(root)
         else await git.push(root)
       }
@@ -1273,6 +1334,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   }
                   fallback={t('git.selectFile')}
                 />
+                {whitespace.control}
                 {!image ? (
                   <Picker
                     label={t('diff.view')}
@@ -1416,9 +1478,14 @@ export function GitFilesPage({ root }: { root: string }) {
                   patch={skipped ? '' : patch}
                   epoch={epoch}
                 />
+              ) : previewError ? (
+                <div role="status" className="p-4 text-xs text-danger">
+                  {previewError}
+                </div>
               ) : (
                 <GitPatchPreview
                   patch={patch}
+                  onShowWhitespace={whitespace.showAll}
                   locateLine={aiLine?.path === chosen.file.path ? aiLine.line : undefined}
                   onLocated={() => setAiLine(null)}
                   aiExplain={
@@ -1572,6 +1639,29 @@ export function GitFilesPage({ root }: { root: string }) {
             </div>
           )}
         </div>
+        {shouldPushAfterCommit && invalidFirstPush ? (
+          <p className="mt-2 text-xs text-danger">{t('error.git.invalidRemote')}</p>
+        ) : (
+          shouldPushAfterCommit &&
+          plannedUrls &&
+          plannedUrls.length > 1 && (
+            <div className="mt-2 text-xs">
+              <div className="font-medium text-warning">
+                {t('推送到全部地址', { count: plannedUrls.length })}
+              </div>
+              <VirtualList count={plannedUrls.length} rowHeight={20} maxHeight={48}>
+                {(index) => (
+                  <div
+                    className="cursor-text truncate select-text text-muted"
+                    title={plannedUrls[index]}
+                  >
+                    {plannedUrls[index]}
+                  </div>
+                )}
+              </VirtualList>
+            </div>
+          )
+        )}
         <div className="mt-2 flex items-center gap-4">
           <div className="flex min-w-0 max-w-[58%] items-center gap-2">
             <label
@@ -1587,7 +1677,7 @@ export function GitFilesPage({ root }: { root: string }) {
                 {firstPushTarget && shouldPushAfterCommit ? (
                   <>
                     {pushTemplate[0]}
-                    {firstPushTargetExists ? (
+                    {firstPushTargetRef ? (
                       <strong
                         className={`font-semibold ${forcePush ? 'text-danger' : 'text-accent'}`}
                       >
@@ -1622,7 +1712,7 @@ export function GitFilesPage({ root }: { root: string }) {
               </span>
               {forcePush ? `（${t('git.forceCommit')}）` : ''}
             </label>
-            {untrackedBranch && shouldPushAfterCommit && !firstPushTarget ? (
+            {untrackedBranch && shouldPushAfterCommit && (!firstPushTarget || invalidFirstPush) ? (
               activeFirstPushPlan?.loading ? (
                 <span className="shrink-0 text-2xs text-muted">{t('diff.loading')}</span>
               ) : activeFirstPushPlan && activeFirstPushPlan.remotes.length > 1 ? (
@@ -1640,7 +1730,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   }
                   className="h-6 w-[132px] shrink-0"
                 />
-              ) : activeFirstPushPlan ? (
+              ) : activeFirstPushPlan && !invalidFirstPush ? (
                 <span className="shrink-0 truncate text-2xs text-danger">
                   {t('error.git.noRemote')}
                 </span>

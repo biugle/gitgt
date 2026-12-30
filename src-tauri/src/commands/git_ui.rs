@@ -7,7 +7,11 @@ use crate::{
     state::AppState,
 };
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+};
 use tauri::State;
 
 #[derive(Serialize)]
@@ -27,6 +31,7 @@ pub struct RepositoryRefs {
     remotes: Vec<super::git_config::GitRemote>,
     default_push_remote: String,
     default_fetch_remote: String,
+    has_tags: bool,
     tag_snapshot: String,
 }
 
@@ -61,41 +66,186 @@ pub(super) fn resolve_default_fetch_remote(
         .unwrap_or_default())
 }
 
-fn resolve_default_push_remote(
-    root: &str,
-    current: &str,
-    remotes: &[super::git_config::GitRemote],
-) -> AppResult<String> {
-    if !current.is_empty() {
-        if let Some(remote) =
-            configured_remote(root, &format!("branch.{current}.pushRemote"), remotes)?
-        {
-            return Ok(remote);
+#[derive(Default)]
+pub(super) struct FetchRules {
+    direct: bool,
+    mappings: Vec<(String, String)>,
+    excluded: Vec<String>,
+}
+
+fn match_ref<'a>(pattern: &str, path: &'a str) -> Option<&'a str> {
+    if let Some((prefix, suffix)) = pattern.split_once('*') {
+        path.strip_prefix(prefix)?.strip_suffix(suffix)
+    } else {
+        (path == pattern).then_some("")
+    }
+}
+
+impl FetchRules {
+    pub(super) fn add(&mut self, remote: &str, spec: &str) {
+        if let Some(pattern) = spec.strip_prefix("^refs/heads/") {
+            self.excluded.push(pattern.to_owned());
+            return;
+        }
+        let Some((src, dst)) = spec.trim_start_matches('+').split_once(':') else {
+            return;
+        };
+        let (Some(src), Some(dst)) = (
+            src.strip_prefix("refs/heads/"),
+            dst.strip_prefix("refs/remotes/"),
+        ) else {
+            return;
+        };
+        if src == "*" && dst.strip_prefix(remote) == Some("/*") {
+            self.direct = true;
+        } else {
+            self.mappings.push((src.to_owned(), dst.to_owned()));
         }
     }
-    if let Some(remote) = configured_remote(root, "remote.pushDefault", remotes)? {
-        return Ok(remote);
+
+    // The ref under refs/remotes is a local cache key. Only a unique inverse mapping
+    // identifies a server branch and its force-with-lease object ID.
+    pub(super) fn branch(
+        &self,
+        remote: &str,
+        path: &str,
+        budget: &mut usize,
+    ) -> AppResult<Option<String>> {
+        let direct = &path[remote.len() + 1..];
+        let mut found = self.direct.then(|| direct.to_owned());
+        for (source, destination) in &self.mappings {
+            *budget = budget
+                .checked_sub(1)
+                .ok_or_else(|| AppError::c("git.outputLimit"))?;
+            let Some(capture) = match_ref(destination, path) else {
+                continue;
+            };
+            let branch = source.replacen('*', capture, 1);
+            if found.as_ref().is_some_and(|other| other != &branch) {
+                return Ok(None);
+            }
+            found = Some(branch);
+        }
+        if let Some(branch) = &found {
+            for pattern in &self.excluded {
+                *budget = budget
+                    .checked_sub(1)
+                    .ok_or_else(|| AppError::c("git.outputLimit"))?;
+                if match_ref(pattern, branch).is_some() {
+                    return Ok(None);
+                }
+            }
+        }
+        Ok(found)
     }
-    if let Some(remote) = remotes.iter().find(|remote| remote.name == "origin") {
-        return Ok(remote.name.clone());
+
+    // Rename must update the tracking ref that a later Fetch would update. Require
+    // the forward and inverse mappings to agree before changing the server.
+    fn tracking(&self, remote: &str, branch: &str) -> AppResult<String> {
+        let mut path = self.direct.then(|| format!("{remote}/{branch}"));
+        for (source, destination) in &self.mappings {
+            let Some(capture) = match_ref(source, branch) else {
+                continue;
+            };
+            let candidate = destination.replacen('*', capture, 1);
+            if path.as_ref().is_some_and(|other| other != &candidate) {
+                return Err(AppError::c("git.invalidBranch"));
+            }
+            path = Some(candidate);
+        }
+        let path = path.ok_or_else(|| AppError::c("git.invalidBranch"))?;
+        let mut budget = super::git_graph::limits().normal.output_bytes;
+        if !path.starts_with(&format!("{remote}/"))
+            || self.branch(remote, &path, &mut budget)?.as_deref() != Some(branch)
+        {
+            return Err(AppError::c("git.invalidBranch"));
+        }
+        Ok(path)
     }
-    if remotes.len() == 1 {
-        return Ok(remotes[0].name.clone());
+}
+
+// Batch the two Push preferences with fetch mappings so custom refspecs need no extra processes.
+fn push_and_fetch_config(
+    root: &str,
+    current: &str,
+    names: &HashSet<&str>,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<(String, HashMap<String, FetchRules>)> {
+    use super::git_graph::{bounded, limits, strings};
+    let args = strings(&[
+        "config",
+        "--null",
+        "--get-regexp",
+        r"^(branch\..+\.pushremote|remote\.(pushdefault|.+\.fetch))$",
+    ]);
+    let bytes = match bounded(root, &args, limits().normal.output_bytes, cancel) {
+        Ok(value) => value,
+        Err(error) if error.params.get("exitCode").map(String::as_str) == Some("1") => Vec::new(),
+        Err(error) => return Err(error),
+    };
+    let config = std::str::from_utf8(&bytes).map_err(|_| AppError::c("git.invalidRemote"))?;
+    let key = format!("branch.{current}.pushremote");
+    let mut branch = "";
+    let mut default = "";
+    let mut rules = HashMap::<String, FetchRules>::new();
+    for (index, row) in config.split_terminator('\0').enumerate() {
+        if index >= limits().normal.refs {
+            return Err(AppError::c("git.outputLimit"));
+        }
+        let Some((field, value)) = row.split_once('\n') else {
+            continue;
+        };
+        if field == key {
+            branch = value.trim();
+        } else if field == "remote.pushdefault" {
+            default = value.trim();
+        } else if let Some(name) = field
+            .strip_prefix("remote.")
+            .and_then(|s| s.strip_suffix(".fetch"))
+        {
+            if names.contains(name) {
+                rules.entry(name.into()).or_default().add(name, value);
+            }
+        }
     }
-    Ok(String::new())
+    let preferred = [branch, default, "origin"]
+        .into_iter()
+        .find(|value| names.contains(*value))
+        .or_else(|| {
+            (names.len() == 1)
+                .then(|| names.iter().next().copied())
+                .flatten()
+        })
+        .unwrap_or_default();
+    Ok((preferred.to_owned(), rules))
 }
 
 fn repository_refs(
     root: &str,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> AppResult<RepositoryRefs> {
+    read_repository_refs(root, cancel, None)
+}
+
+fn read_repository_refs(
+    root: &str,
+    cancel: Option<&AtomicBool>,
+    mut tag_refspecs: Option<&mut Vec<String>>,
+) -> AppResult<RepositoryRefs> {
     use super::git_graph::{bounded, limits, strings};
     use sha2::{Digest, Sha256};
+    let remotes = super::git_config::remote_list(root, cancel)?;
+    let names = remotes
+        .iter()
+        .map(|remote| remote.name.as_str())
+        .collect::<HashSet<_>>();
+    let current = super::git::attached_branch(root, cancel)?.unwrap_or_default();
+    let (default_push_remote, rules) = push_and_fetch_config(root, &current, &names, cancel)?;
     let bytes = bounded(
         root,
         &strings(&[
             "for-each-ref",
-            "--format=%(refname)%00%(objectname)%00%(upstream:lstrip=2)%00%(symref)",
+            "--format=%(refname)%00%(objectname)%00%(upstream)%00%(symref)%00%(upstream:remotename)%00%(upstream:remoteref)",
             "refs/heads/",
             "refs/remotes/",
             "refs/tags/",
@@ -103,39 +253,90 @@ fn repository_refs(
         limits().normal.output_bytes,
         cancel,
     )?;
-    let mut refs = Vec::new();
+    let mut refs: Vec<RepositoryRef> = Vec::new();
+    let mut mapped = HashMap::<String, usize>::new();
+    let mut mapping_budget = limits().normal.output_bytes;
+    let mut output_budget = limits().normal.output_bytes;
     let mut tags = Sha256::new();
+    let mut has_tags = false;
     for line in String::from_utf8_lossy(&bytes).lines() {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            return Err(AppError::c("git.readCancelled"));
+        }
         let fields: Vec<_> = line.split('\0').collect();
-        if fields.len() != 4 || !fields[3].is_empty() {
+        if fields.len() != 6 || !fields[3].is_empty() {
             continue;
         }
         if fields[0].starts_with("refs/tags/") {
+            has_tags = true;
             tags.update(line.as_bytes());
             tags.update([0]);
+            // Only pin the exact objects covered by this snapshot, never a second, later listing.
+            if let Some(refspecs) = tag_refspecs.as_deref_mut() {
+                if refspecs.len() >= limits().normal.refs {
+                    return Err(AppError::c("git.outputLimit"));
+                }
+                refspecs.push(format!("{}:{}", fields[1], fields[0]));
+            }
             continue;
         }
         let (name, kind) = if let Some(name) = fields[0].strip_prefix("refs/heads/") {
-            (name, "local")
+            (name.to_owned(), "local")
         } else if let Some(name) = fields[0].strip_prefix("refs/remotes/") {
-            (name, "remote")
+            let Some(owner) = super::git_config::remote_owner(name, &names) else {
+                continue;
+            };
+            let custom = rules
+                .get(owner)
+                .filter(|r| !r.direct || !r.mappings.is_empty() || !r.excluded.is_empty());
+            if let Some(custom) = custom {
+                let Some(branch) = custom.branch(owner, name, &mut mapping_budget)? else {
+                    continue;
+                };
+                let candidate = format!("{owner}/{branch}");
+                if super::git_config::remote_owner(&candidate, &names) != Some(owner) {
+                    continue;
+                }
+                if let Some(index) = mapped.get(&candidate) {
+                    // A second local cache with a different SHA is not a reliable lease.
+                    if refs[*index].sha != fields[1] {
+                        refs[*index].sha.clear();
+                    }
+                    continue;
+                }
+                mapped.insert(candidate.clone(), refs.len());
+                (candidate, "remote")
+            } else {
+                (name.to_owned(), "remote")
+            }
         } else {
             continue;
         };
+        // Never offer a nested remote as the default for its parent's overlapping branch.
+        let upstream = fields[2]
+            .strip_prefix("refs/remotes/")
+            .filter(|path| super::git_config::remote_owner(path, &names) == Some(fields[4]))
+            .and_then(|_| fields[5].strip_prefix("refs/heads/"))
+            .map(|branch| format!("{}/{branch}", fields[4]))
+            .filter(|path| super::git_config::remote_owner(path, &names) == Some(fields[4]))
+            .unwrap_or_default();
+        output_budget = output_budget
+            .checked_sub(name.len() + upstream.len() + fields[1].len())
+            .ok_or_else(|| AppError::c("git.outputLimit"))?;
         refs.push(RepositoryRef {
-            name: name.into(),
+            name,
             kind: kind.into(),
             sha: fields[1].into(),
-            upstream: fields[2].into(),
+            upstream,
         });
         if refs.len() > limits().normal.refs {
             return Err(AppError::c("git.outputLimit"));
         }
     }
+    if !mapped.is_empty() {
+        refs.retain(|reference| !reference.sha.is_empty());
+    }
     let (ok, head) = run_text_with_timeout(root, &["rev-parse", "--verify", "HEAD"])?;
-    let current = super::git::attached_branch(root, cancel)?.unwrap_or_default();
-    let remotes = super::git_config::remotes(root)?;
-    let default_push_remote = resolve_default_push_remote(root, &current, &remotes)?;
     let default_fetch_remote = resolve_default_fetch_remote(root, &current, &remotes)?;
     Ok(RepositoryRefs {
         head: if ok {
@@ -148,6 +349,7 @@ fn repository_refs(
         remotes,
         default_push_remote,
         default_fetch_remote,
+        has_tags,
         tag_snapshot: format!("{:x}", tags.finalize()),
     })
 }
@@ -157,10 +359,32 @@ pub fn git_repository_refs(
     window: tauri::Window,
     root: String,
     request_id: String,
+    include_push: Option<bool>,
 ) -> AppResult<RepositoryRefs> {
     let root = state.authorize(&root)?.to_string_lossy().into_owned();
     let guard = super::git_graph::read_job(&state, &window, &root, &request_id)?;
-    repository_refs(&root, Some(&guard.job.cancel))
+    let mut snapshot = repository_refs(&root, Some(&guard.job.cancel))?;
+    if include_push.unwrap_or_default() {
+        let mut size = 0;
+        for remote in &mut snapshot.remotes {
+            let targets =
+                match super::git_remote::push_targets(&root, &remote.name, Some(&guard.job.cancel))
+                {
+                    Ok(targets) => targets,
+                    Err(e) if e.code == "git.invalidRemote" => super::git_remote::PushTargets {
+                        urls: Vec::new(),
+                        snapshot: String::new(),
+                    },
+                    Err(e) => return Err(e),
+                };
+            size += targets.urls.iter().map(String::len).sum::<usize>();
+            if size > super::git_graph::limits().normal.output_bytes {
+                return Err(AppError::c("git.outputLimit"));
+            }
+            remote.push = Some(targets);
+        }
+    }
+    Ok(snapshot)
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -196,6 +420,23 @@ pub struct PullSelection {
     #[serde(default)]
     options: Option<PullOptions>,
 }
+fn check_destination(
+    names: &std::collections::HashSet<&str>,
+    remote: &str,
+    branch: &str,
+) -> AppResult<()> {
+    if !names.contains(remote) || remote.starts_with('-') {
+        return Err(AppError::c("git.unknownRemote"));
+    }
+    if super::git_config::remote_owner(&format!("{remote}/{branch}"), names) != Some(remote) {
+        return Err(AppError::c("git.remoteOverlap"));
+    }
+    Ok(())
+}
+fn check_branch_owner(root: &str, remote: &str, branch: &str) -> AppResult<()> {
+    let names = super::git_config::remote_names(root, None)?;
+    check_destination(&names.iter().map(String::as_str).collect(), remote, branch)
+}
 pub(super) fn pull_branch(
     root: &str,
     remote: &str,
@@ -203,12 +444,7 @@ pub(super) fn pull_branch(
     options: &PullOptions,
     identity: Option<&GitIdentity>,
 ) -> AppResult<String> {
-    if !super::git_config::remotes(root)?
-        .iter()
-        .any(|item| item.name == remote)
-    {
-        return Err(AppError::c("git.unknownRemote"));
-    }
+    check_branch_owner(root, remote, branch)?;
     validate_name(root, branch)?;
     let status = read_status(Path::new(root))?;
     if status.operation.is_some() {
@@ -239,7 +475,11 @@ pub(super) fn pull_branch(
     if options.merge_no_ff {
         args.push("--no-ff".into());
     }
-    args.extend([remote.to_owned(), branch.to_owned()]);
+    args.extend([
+        "--".into(),
+        remote.to_owned(),
+        format!("refs/heads/{branch}"),
+    ]);
     run_with_hook_detection(root, args)
 }
 fn pull_selection(root: &Path, request: &PullSelection) -> AppResult<String> {
@@ -247,10 +487,9 @@ fn pull_selection(root: &Path, request: &PullSelection) -> AppResult<String> {
     let snapshot = repository_refs(&text, None)?;
     if snapshot.head != request.expected_head
         || snapshot.current != request.expected_current
-        || !snapshot
-            .remotes
-            .iter()
-            .any(|remote| remote.name == request.remote && remote.url == request.expected_url)
+        || !snapshot.remotes.iter().any(|remote| {
+            remote.name == request.remote && remote.matches_url(&request.expected_url)
+        })
         || !snapshot.refs.iter().any(|r| {
             r.kind == "local"
                 && r.name == request.local_branch
@@ -259,6 +498,11 @@ fn pull_selection(root: &Path, request: &PullSelection) -> AppResult<String> {
     {
         return Err(AppError::c("git.graphChanged"));
     }
+    check_destination(
+        &snapshot.remotes.iter().map(|r| r.name.as_str()).collect(),
+        &request.remote,
+        &request.remote_branch,
+    )?;
     validate_name(&text, &request.remote_branch)?;
     validate_name(&text, &request.local_branch)?;
     let status = read_status(root)?;
@@ -293,6 +537,12 @@ fn pull_selection(root: &Path, request: &PullSelection) -> AppResult<String> {
                 request.local_branch.clone(),
             ],
         )?;
+        // includeIf.onbranch and post-checkout can change the destination on switch.
+        if !super::git_config::read_remote(&text, request.remote.clone(), None)?
+            .is_some_and(|remote| remote.matches_url(&request.expected_url))
+        {
+            return Err(AppError::c("git.graphChanged"));
+        }
     }
     if current(&text)? != request.local_branch
         || oid(&text, &format!("refs/heads/{}", request.local_branch))?
@@ -343,7 +593,11 @@ pub struct PushBranch {
 #[serde(rename_all = "camelCase")]
 pub struct PushSelection {
     remote: String,
+    expected_push: Option<String>,
     expected_url: String,
+    // Only the commit editor's first publish carries this precondition.
+    #[serde(default)]
+    require_no_upstream: bool,
     #[serde(default)]
     retry_snapshot: Option<String>,
     branches: Vec<PushBranch>,
@@ -358,12 +612,13 @@ pub struct PushSelectionResult {
     tracking_error: Option<AppError>,
 }
 fn push_selection(root: &str, request: &PushSelection) -> AppResult<PushSelectionResult> {
-    use super::git_graph::{bounded, strings, valid_sha};
-    let snapshot = repository_refs(root, None)?;
+    use super::git_graph::{strings, valid_sha};
+    let mut tags = Vec::new();
+    let snapshot = read_repository_refs(root, None, request.tags.then_some(&mut tags))?;
     if !snapshot
         .remotes
         .iter()
-        .any(|remote| remote.name == request.remote && remote.url == request.expected_url)
+        .any(|remote| remote.name == request.remote && remote.matches_url(&request.expected_url))
     {
         return Err(AppError::c("git.graphChanged"));
     }
@@ -383,7 +638,9 @@ fn push_selection(root: &str, request: &PushSelection) -> AppResult<PushSelectio
         "--porcelain",
     ]));
     let mut destinations = std::collections::HashSet::new();
+    let names = snapshot.remotes.iter().map(|r| r.name.as_str()).collect();
     for item in &request.branches {
+        check_destination(&names, &request.remote, &item.remote)?;
         validate_name(root, &item.local)?;
         validate_name(root, &item.remote)?;
         valid_sha(&item.sha)?;
@@ -422,61 +679,46 @@ fn push_selection(root: &str, request: &PushSelection) -> AppResult<PushSelectio
             .iter()
             .map(|item| format!("{}:refs/heads/{}", item.sha, item.remote)),
     );
-    let mut tag_count = 0;
-    if request.tags {
-        let bytes = bounded(
-            root,
-            &strings(&[
-                "for-each-ref",
-                "--format=%(objectname):%(refname)",
-                "refs/tags/",
-            ]),
-            super::git_graph::limits().normal.output_bytes,
-            None,
-        )?;
-        let tags: Vec<_> = String::from_utf8_lossy(&bytes)
-            .lines()
-            .map(String::from)
-            .collect();
-        tag_count = tags.len();
-        args.extend(tags);
-    }
-    if request.branches.is_empty() && tag_count == 0 {
+    if request.branches.is_empty() && tags.is_empty() {
         return Err(AppError::c("git.invalidQuery"));
     }
+    args.extend(tags);
+    let first_push_settings = if request.require_no_upstream {
+        let [item] = request.branches.as_slice() else {
+            return Err(AppError::c("git.invalidQuery"));
+        };
+        if !item.track || item.remote != item.local || request.tags {
+            return Err(AppError::c("git.invalidQuery"));
+        }
+        if snapshot.current != item.local || snapshot.head != item.sha {
+            return Err(AppError::c("git.graphChanged"));
+        }
+        let settings =
+            super::git_upstream::first_push_settings(root, &item.local, &request.remote)?;
+        if settings.is_none() {
+            return Err(AppError::c("git.graphChanged"));
+        }
+        settings
+    } else {
+        None
+    };
     let output = super::git::run_push(
         root,
         &request.remote,
         &args,
         request.retry_snapshot.as_deref(),
+        request.expected_push.as_deref(),
     )?;
     let mut tracking_error = None;
     for item in request.branches.iter().filter(|item| item.track) {
-        let tracked = (|| -> AppResult<()> {
-            if oid(root, &format!("refs/heads/{}", item.local))? != item.sha {
-                return Err(AppError::c("git.graphChanged"));
-            }
-            run(
-                root,
-                strings(&[
-                    "config",
-                    "--local",
-                    &format!("branch.{}.remote", item.local),
-                    &request.remote,
-                ]),
-            )?;
-            run(
-                root,
-                strings(&[
-                    "config",
-                    "--local",
-                    &format!("branch.{}.merge", item.local),
-                    &format!("refs/heads/{}", item.remote),
-                ]),
-            )?;
-            Ok(())
-        })();
-        if let Err(error) = tracked {
+        if let Err(error) = super::git_upstream::track_pushed(
+            root,
+            &item.local,
+            &item.sha,
+            &request.remote,
+            &item.remote,
+            first_push_settings.as_ref(),
+        ) {
             tracking_error = Some(error);
             break;
         }
@@ -523,6 +765,7 @@ fn delete_selection(
         return Err(AppError::c("git.invalidQuery"));
     }
     let mut seen = std::collections::HashSet::new();
+    let mut checked_remotes = HashSet::new();
     for target in targets {
         if target.kind == "remote" && !delete_remote {
             return Err(AppError::c("git.invalidQuery"));
@@ -549,6 +792,20 @@ fn delete_selection(
                 [("branch", target.name.clone())],
             ));
         }
+        if delete_remote {
+            let remote = if target.kind == "remote" {
+                remote_ref(root, &full)?.0.remote
+            } else {
+                match upstream(root, &target.name) {
+                    Ok(source) => source.remote,
+                    Err(error) if error.code == "git.noUpstream" => continue,
+                    Err(error) => return Err(error),
+                }
+            };
+            if checked_remotes.insert(remote.clone()) {
+                require_branch_write_target(root, &remote)?;
+            }
+        }
     }
     let mut result = DeleteSelectionResult {
         completed: vec![],
@@ -557,7 +814,7 @@ fn delete_selection(
     for target in targets {
         let delete_upstream = if target.kind == "local" && delete_remote {
             upstream(root, &target.name)
-                .map(|full| !seen.contains(&full))
+                .map(|target| !seen.contains(&target.tracking))
                 .unwrap_or(false)
         } else {
             false
@@ -830,51 +1087,116 @@ fn short_unambiguous_ref(root: &str, full: &str) -> AppResult<String> {
         Ok(full.to_owned())
     }
 }
-fn oid(root: &str, full: &str) -> AppResult<String> {
+pub(super) fn oid(root: &str, full: &str) -> AppResult<String> {
     let (ok, value) = run_text_with_timeout(root, &["rev-parse", "--verify", full])?;
     if !ok {
         return Err(AppError::c("git.invalidBranch"));
     }
     Ok(value.trim().to_owned())
 }
-fn remote_ref(root: &str, full: &str) -> AppResult<(String, String, String)> {
-    let (remote, branch) = remote_branch(root, full)?;
-    Ok((remote, format!("refs/heads/{branch}"), oid(root, full)?))
+fn require_branch_write_target(root: &str, remote: &str) -> AppResult<()> {
+    // A branch rename/delete confirms one target. Unlike a regular Push, there
+    // is no confirmation of additional push URLs. Keep separate read/write URLs.
+    if super::git_remote::push_targets(root, remote, None)?
+        .urls
+        .len()
+        != 1
+    {
+        return Err(AppError::c("git.branchWriteDestinations"));
+    }
+    Ok(())
+}
+fn remote_ref(root: &str, full: &str) -> AppResult<(Upstream, FetchRules)> {
+    let (remote, cached) = remote_branch(root, full)?;
+    let specs =
+        super::git_remote::configured(root, &format!("remote.{remote}.fetch"), false, None)?;
+    let mut rules = FetchRules {
+        direct: specs.is_empty(),
+        ..Default::default()
+    };
+    for spec in specs {
+        rules.add(&remote, &spec);
+    }
+    let mut budget = super::git_graph::limits().normal.output_bytes;
+    let branch = rules
+        .branch(&remote, &format!("{remote}/{cached}"), &mut budget)?
+        .ok_or_else(|| AppError::c("git.invalidBranch"))?;
+    if branch != cached {
+        validate_name(root, &branch)?;
+        check_branch_owner(root, &remote, &branch)?;
+    }
+    Ok((
+        Upstream {
+            remote,
+            tracking: full.to_owned(),
+            destination: format!("refs/heads/{branch}"),
+        },
+        rules,
+    ))
 }
 pub(super) fn remote_branch<'a>(root: &str, full: &'a str) -> AppResult<(String, &'a str)> {
     let name = full
         .strip_prefix("refs/remotes/")
         .ok_or_else(|| AppError::c("git.noUpstream"))?;
-    let (ok, remotes) = run_text_with_timeout(root, &["remote"])?;
-    if !ok {
-        return Err(AppError::c("git.unknownRemote"));
-    }
-    let mut remotes: Vec<_> = remotes
-        .lines()
-        .filter(|r| !r.is_empty() && !r.starts_with('-'))
+    let remotes = super::git_config::remote_names(root, None)?;
+    let names = remotes
+        .iter()
+        .map(String::as_str)
+        .filter(|r| !r.starts_with('-'))
         .collect();
-    remotes.sort_by_key(|r| std::cmp::Reverse(r.len()));
-    for remote in remotes {
-        if let Some(branch) = name.strip_prefix(&format!("{remote}/")) {
-            validate_name(root, branch)?;
-            return Ok((remote.to_owned(), branch));
-        }
-    }
-    Err(AppError::c("git.unknownRemote"))
+    let remote = super::git_config::remote_owner(name, &names)
+        .ok_or_else(|| AppError::c("git.unknownRemote"))?;
+    let branch = &name[remote.len() + 1..];
+    validate_name(root, branch)?;
+    Ok((remote.to_owned(), branch))
 }
-fn upstream(root: &str, name: &str) -> AppResult<String> {
+struct Upstream {
+    tracking: String,
+    remote: String,
+    destination: String,
+}
+fn upstream(root: &str, name: &str) -> AppResult<Upstream> {
     let (ok, text) = run_text_with_timeout(
         root,
         &[
             "for-each-ref",
-            "--format=%(upstream)",
+            "--format=%(upstream)%00%(upstream:remotename)%00%(upstream:remoteref)",
             &format!("refs/heads/{name}"),
         ],
     )?;
-    if !ok || text.trim().is_empty() {
+    let mut fields = text.trim().split('\0');
+    let tracking = fields.next().unwrap_or_default();
+    let remote = fields.next().unwrap_or_default();
+    let destination = fields.next().unwrap_or_default();
+    if !ok || !tracking.starts_with("refs/remotes/") || remote.is_empty() {
         return Err(AppError::c("git.noUpstream"));
     }
-    Ok(text.trim().to_owned())
+    // The configured fetch mapping can rename branches. The tracking path identifies
+    // the source and lease, but the actual remote branch is branch.<local>.merge.
+    let (owner, tracked_name) = remote_branch(root, tracking)?;
+    if owner != remote {
+        return Err(AppError::c("git.remoteOverlap"));
+    }
+    let branch = destination
+        .strip_prefix("refs/heads/")
+        .ok_or_else(|| AppError::c("git.noUpstream"))?;
+    if branch != tracked_name {
+        validate_name(root, branch)?;
+        check_branch_owner(root, remote, branch)?;
+    }
+    Ok(Upstream {
+        tracking: tracking.into(),
+        remote: remote.into(),
+        destination: destination.into(),
+    })
+}
+pub(super) fn tracked_target(root: &str, local: &str) -> AppResult<(String, String, String)> {
+    let target = upstream(root, local)?;
+    Ok((
+        target.remote,
+        target.destination,
+        oid(root, &target.tracking)?,
+    ))
 }
 
 pub(super) fn read_identity(root: &str) -> AppResult<GitIdentityInfo> {
@@ -908,7 +1230,7 @@ pub fn git_last_message(state: State<'_, AppState>, root: String) -> AppResult<S
 }
 pub(super) fn force_push(root: &str, retry: Option<&str>) -> AppResult<String> {
     let name = current(root)?;
-    let (remote, dest, expected) = remote_ref(root, &upstream(root, &name)?)?;
+    let (remote, dest, expected) = tracked_target(root, &name)?;
     let source = oid(root, "HEAD")?;
     let mut args = super::git::submodule_push_prefix(root)?;
     args.extend(vec![
@@ -918,7 +1240,7 @@ pub(super) fn force_push(root: &str, retry: Option<&str>) -> AppResult<String> {
         remote.clone(),
         format!("{source}:{dest}"),
     ]);
-    super::git::run_push(root, &remote, &args, retry)
+    super::git::run_push(root, &remote, &args, retry, None)
 }
 #[tauri::command(async)]
 pub fn git_force_push(
@@ -933,18 +1255,32 @@ pub fn git_force_push(
 pub(super) fn fetch_branch(root: &str, target: &BranchTarget) -> AppResult<String> {
     super::git_config::load_project(root)?;
     let full = full_ref(root, target)?;
-    let remote_full = if target.kind == "local" {
+    let (remote, dest, remote_full) = if target.kind == "local" {
         match upstream(root, &target.name) {
-            Ok(value) => value,
+            Ok(value) => (value.remote, value.destination, value.tracking),
             Err(error) if error.code == "git.noUpstream" => {
-                return run(root, vec!["fetch".into(), "--all".into(), "--prune".into()])
+                let remotes = super::git_config::remote_names(root, None)?;
+                let names = remotes.iter().map(String::as_str).collect();
+                if remotes
+                    .iter()
+                    .any(|r| super::git_config::remote_owner(r, &names).is_some())
+                {
+                    let mut output = Vec::new();
+                    for remote in &remotes {
+                        output.push(super::git_recovery::sync_remote_options(
+                            root, remote, true, false, &names,
+                        )?);
+                    }
+                    return Ok(output.join("\n"));
+                }
+                return run(root, vec!["fetch".into(), "--all".into(), "--prune".into()]);
             }
             Err(error) => return Err(error),
         }
     } else {
-        full
+        let (value, _) = remote_ref(root, &full)?;
+        (value.remote, value.destination, full)
     };
-    let (remote, dest, _) = remote_ref(root, &remote_full)?;
     run(
         root,
         vec![
@@ -994,8 +1330,8 @@ fn pull_selected_local_branch(root: &str, target: &BranchTarget) -> AppResult<St
             kind: "local".into(),
         },
     )?;
-    let remote_tracking_ref = upstream(root, &target.name)?;
-    let _ = remote_ref(root, &remote_tracking_ref)?;
+    let remote_tracking_ref = upstream(root, &target.name)?.tracking;
+    oid(root, &remote_tracking_ref)?;
     let current_before = current_branch_if_attached(root)?;
     let head_before = oid(root, "HEAD")?;
     let local_before = oid(root, &local_ref)?;
@@ -1108,9 +1444,17 @@ pub(super) fn rename_branch(root: &str, target: &BranchTarget, name: &str) -> Ap
             ],
         );
     }
-    let (remote, old, expected) = remote_ref(root, &full)?;
+    let (source, rules) = remote_ref(root, &full)?;
+    let remote = source.remote;
+    let old = source.destination;
+    let expected = oid(root, &full)?;
+    require_branch_write_target(root, &remote)?;
+    check_branch_owner(root, &remote, name)?;
     let new = format!("refs/heads/{name}");
-    let new_tracking = format!("refs/remotes/{remote}/{name}");
+    let new_tracking = format!("refs/remotes/{}", rules.tracking(&remote, name)?);
+    if remote_branch(root, &new_tracking)?.0 != remote {
+        return Err(AppError::c("git.remoteOverlap"));
+    }
     if run_text_with_timeout(root, &["show-ref", "--verify", "--quiet", &new_tracking])?.0 {
         return Err(AppError::c("git.branchExists"));
     }
@@ -1159,7 +1503,7 @@ pub(super) fn rename_branch(root: &str, target: &BranchTarget, name: &str) -> Ap
                     root,
                     vec![
                         "branch".into(),
-                        format!("--set-upstream-to={remote}/{name}"),
+                        format!("--set-upstream-to={new_tracking}"),
                         local.to_owned(),
                     ],
                 )?;
@@ -1192,10 +1536,17 @@ pub(super) fn delete_branch(
     if target.kind == "local" && branch_is_checked_out_elsewhere(root, &target.name)? {
         return Err(AppError::c("git.branchInUse"));
     }
-    let remote = if target.kind == "remote" {
-        Some(remote_ref(root, &full)?)
+    let upstream = if target.kind == "remote" {
+        Some(remote_ref(root, &full)?.0)
     } else if delete_remote {
-        Some(remote_ref(root, &upstream(root, &target.name)?)?)
+        Some(upstream(root, &target.name)?)
+    } else {
+        None
+    };
+    let remote = if let Some(source) = upstream {
+        require_branch_write_target(root, &source.remote)?;
+        let expected = oid(root, &source.tracking)?;
+        Some((source, expected))
     } else {
         None
     };
@@ -1215,7 +1566,12 @@ pub(super) fn delete_branch(
         )?;
         result.local_deleted = true;
     }
-    if let Some((remote, dest, expected)) = remote {
+    if let Some((source, expected)) = remote {
+        let Upstream {
+            remote,
+            destination: dest,
+            tracking,
+        } = source;
         if let Err(error) = run(
             root,
             vec![
@@ -1229,10 +1585,6 @@ pub(super) fn delete_branch(
             return Ok(result);
         }
         result.remote_deleted = true;
-        let tracking = format!(
-            "refs/remotes/{remote}/{}",
-            dest.trim_start_matches("refs/heads/")
-        );
         if run_text_with_timeout(root, &["show-ref", "--verify", "--quiet", &tracking])?.0 {
             if let Err(error) = run(
                 root,
@@ -1378,6 +1730,470 @@ mod selection_tests {
     use super::super::git_test_repo::TestRepo;
     use super::*;
     #[test]
+    fn overlapping_remotes_cannot_retarget_explicit_or_tracked_operations() {
+        let local = TestRepo::new();
+        local.write("file", "demo");
+        let sha = local.commit("initial");
+        for name in ["team", "team/fork"] {
+            local.git(&["remote", "add", name, "unreachable"]);
+        }
+        local.git(&["update-ref", "refs/remotes/team/fork/main", &sha]);
+        local.git(&["config", "branch.main.remote", "team"]);
+        local.git(&["config", "branch.main.merge", "refs/heads/fork/main"]);
+        let root = local.path();
+        assert_eq!(
+            tracked_target(root, "main").unwrap_err().code,
+            "git.remoteOverlap"
+        );
+        let preview_upstream = || {
+            repository_refs(root, None)
+                .unwrap()
+                .refs
+                .into_iter()
+                .find(|reference| reference.kind == "local" && reference.name == "main")
+                .unwrap()
+                .upstream
+        };
+        assert!(preview_upstream().is_empty());
+        for branch in ["fork/main", "fork/topic/a"] {
+            assert_eq!(
+                check_branch_owner(root, "team", branch).unwrap_err().code,
+                "git.remoteOverlap"
+            );
+            assert!(check_branch_owner(root, "team/fork", branch).is_ok());
+        }
+        assert!(check_branch_owner(root, "team", "forked/main").is_ok());
+        local.git(&["config", "branch.main.remote", "team/fork"]);
+        local.git(&["config", "branch.main.merge", "refs/heads/main"]);
+        assert_eq!(preview_upstream(), "team/fork/main");
+        assert_eq!(
+            tracked_target(root, "main").unwrap(),
+            ("team/fork".to_owned(), "refs/heads/main".to_owned(), sha)
+        );
+    }
+    #[test]
+    fn push_and_pull_use_the_selected_remote_and_its_differently_named_branch() {
+        let local = TestRepo::new();
+        let origin = TestRepo::new();
+        let fork = TestRepo::new();
+        local.write("base", "shared");
+        let base = local.commit("base");
+        let root = local.path();
+        for (name, repo) in [("origin", &origin), ("team/fork", &fork)] {
+            local.git(&["remote", "add", name, repo.path()]);
+            local.git(&["push", name, "HEAD:refs/heads/review/topic"]);
+        }
+        local.git(&["config", "remote.pushDefault", "origin"]);
+        local.git(&["config", "branch.main.pushRemote", "team/fork"]);
+        local.write("local", "publish");
+        let published = local.commit("publish");
+        let plan = repository_refs(root, None).unwrap();
+        assert_eq!(plan.default_push_remote, "team/fork");
+        assert_eq!(plan.default_fetch_remote, "origin");
+        assert!(!plan.has_tags);
+        let expected = super::super::git_remote::push_targets(root, "team/fork", None).unwrap();
+        let push = PushSelection {
+            remote: plan.default_push_remote,
+            require_no_upstream: false,
+            expected_url: fork.path().to_owned(),
+            expected_push: Some(expected.snapshot),
+            retry_snapshot: None,
+            branches: vec![PushBranch {
+                local: "main".into(),
+                remote: "review/topic".into(),
+                sha: published.clone(),
+                remote_sha: Some(base.clone()),
+                track: true,
+            }],
+            tags: false,
+            tag_snapshot: plan.tag_snapshot,
+            force: false,
+        };
+        assert!(push_selection(root, &push)
+            .unwrap()
+            .tracking_error
+            .is_none());
+        assert_eq!(
+            origin.git(&["rev-parse", "refs/heads/review/topic"]).trim(),
+            base
+        );
+        assert_eq!(
+            fork.git(&["rev-parse", "refs/heads/review/topic"]).trim(),
+            published
+        );
+        for repo in [&origin, &fork] {
+            assert!(repo.git(&["for-each-ref", "refs/heads/main"]).is_empty());
+            repo.git(&["switch", "review/topic"]);
+        }
+        origin.write("origin-only", "ignored");
+        let origin_tip = origin.commit("other source");
+        fork.write("fork-only", "incoming");
+        let incoming = fork.commit("selected source");
+        fork.git(&["tag", "review/topic", &base]);
+        local.git(&["tag", "local-release"]);
+        let plan = repository_refs(root, None).unwrap();
+        assert_eq!(plan.default_fetch_remote, "team/fork");
+        assert!(plan.has_tags);
+        assert_eq!(
+            plan.refs
+                .iter()
+                .find(|r| r.kind == "local")
+                .unwrap()
+                .upstream,
+            "team/fork/review/topic"
+        );
+        let pull = PullSelection {
+            remote: plan.default_fetch_remote,
+            expected_url: fork.path().to_owned(),
+            remote_branch: "review/topic".into(),
+            local_branch: "main".into(),
+            expected_head: plan.head.clone(),
+            expected_local_head: plan.head,
+            expected_current: "main".into(),
+            identity: None,
+            options: None,
+        };
+        pull_selection(&local.root, &pull).unwrap();
+        assert_eq!(local.git(&["rev-parse", "HEAD"]).trim(), incoming);
+        assert!(local.root.join("fork-only").is_file());
+        assert!(!local.root.join("origin-only").exists());
+        assert_eq!(
+            local
+                .git(&["rev-parse", "refs/remotes/origin/review/topic"])
+                .trim(),
+            base
+        );
+        assert_eq!(origin.git(&["rev-parse", "HEAD"]).trim(), origin_tip);
+    }
+
+    #[test]
+    fn a_custom_fetch_mapping_is_never_used_as_the_push_destination() {
+        let local = TestRepo::new();
+        let remote = TestRepo::new();
+        remote.write("base", "shared");
+        let base = remote.commit("base");
+        remote.git(&["branch", "release/v2"]);
+        local.git(&["remote", "add", "backup", remote.path()]);
+        local.git(&[
+            "config",
+            "remote.backup.fetch",
+            "+refs/heads/*:refs/remotes/backup/cache/*",
+        ]);
+        local.git(&["fetch", "backup"]);
+        local.git(&["reset", "--hard", "refs/remotes/backup/cache/release/v2"]);
+        local.git(&["config", "branch.main.remote", "backup"]);
+        local.git(&["config", "branch.main.merge", "refs/heads/release/v2"]);
+        let root = local.path();
+        assert_eq!(
+            tracked_target(root, "main").unwrap(),
+            (
+                "backup".into(),
+                "refs/heads/release/v2".into(),
+                base.clone()
+            )
+        );
+        let plan = repository_refs(root, None).unwrap();
+        assert_eq!(
+            plan.refs
+                .iter()
+                .find(|r| r.kind == "local")
+                .unwrap()
+                .upstream,
+            "backup/release/v2"
+        );
+        let candidates: HashMap<_, _> = plan
+            .refs
+            .iter()
+            .filter(|r| r.kind == "remote")
+            .map(|r| (r.name.as_str(), r.sha.as_str()))
+            .collect();
+        assert_eq!(
+            candidates,
+            HashMap::from([
+                ("backup/main", base.as_str()),
+                ("backup/release/v2", base.as_str())
+            ])
+        );
+        local.write("published", "change");
+        let published = local.commit("publish");
+        let request = PushSelection {
+            remote: "backup".into(),
+            require_no_upstream: false,
+            expected_url: remote.path().into(),
+            expected_push: Some(
+                super::super::git_remote::push_targets(root, "backup", None)
+                    .unwrap()
+                    .snapshot,
+            ),
+            retry_snapshot: None,
+            branches: vec![PushBranch {
+                local: "main".into(),
+                remote: "release/v2".into(),
+                sha: published.clone(),
+                remote_sha: Some(candidates["backup/release/v2"].into()),
+                track: true,
+            }],
+            force: true,
+            tags: false,
+            tag_snapshot: plan.tag_snapshot,
+        };
+        assert!(push_selection(root, &request)
+            .unwrap()
+            .tracking_error
+            .is_none());
+        assert_eq!(
+            remote.git(&["rev-parse", "refs/heads/release/v2"]).trim(),
+            published
+        );
+        assert!(remote.git(&["for-each-ref", "refs/heads/cache"]).is_empty());
+        assert_eq!(
+            local
+                .git(&["rev-parse", "refs/remotes/backup/cache/release/v2"])
+                .trim(),
+            published
+        );
+        assert_eq!(remote.git(&["rev-parse", "refs/heads/main"]).trim(), base);
+    }
+
+    #[test]
+    fn remote_actions_resolve_the_server_branch_and_keep_other_tracking_refs() {
+        let local = TestRepo::new();
+        let server = TestRepo::new();
+        server.write("base", "shared");
+        let base = server.commit("base");
+        for branch in ["release/v1", "cache/release/v1", "cache/release/v2"] {
+            server.git(&["branch", branch]);
+        }
+        local.git(&["remote", "add", "team", server.path()]);
+        local.git(&[
+            "config",
+            "remote.team.fetch",
+            "+refs/heads/*:refs/remotes/team/cache/*",
+        ]);
+        local.git(&["fetch", "team"]);
+        local.git(&["reset", "--hard", "refs/remotes/team/cache/release/v1"]);
+        local.git(&["config", "branch.main.remote", "team"]);
+        local.git(&["config", "branch.main.merge", "refs/heads/release/v1"]);
+        let root = local.path();
+        let target = |name: &str| BranchTarget {
+            name: format!("team/cache/release/{name}"),
+            kind: "remote".into(),
+        };
+        server.write("base", "update");
+        let next = server.commit("update");
+        server.git(&["branch", "-f", "release/v1", &next]);
+        fetch_branch(root, &target("v1")).unwrap();
+        assert_eq!(
+            oid(root, "refs/remotes/team/cache/release/v1").unwrap(),
+            next
+        );
+        rename_branch(root, &target("v1"), "release/v2").unwrap();
+        assert_eq!(
+            tracked_target(root, "main").unwrap().1,
+            "refs/heads/release/v2"
+        );
+        assert!(oid(root, "refs/remotes/team/release/v2").is_err());
+        assert_eq!(
+            oid(root, "refs/remotes/team/cache/release/v2").unwrap(),
+            next
+        );
+        assert!(oid(server.path(), "refs/heads/release/v1").is_err());
+        assert_eq!(oid(server.path(), "refs/heads/release/v2").unwrap(), next);
+        assert!(
+            delete_branch(root, &target("v2"), true, false)
+                .unwrap()
+                .remote_deleted
+        );
+        assert!(oid(server.path(), "refs/heads/release/v2").is_err());
+        for name in ["v1", "v2"] {
+            assert_eq!(
+                oid(server.path(), &format!("refs/heads/cache/release/{name}")).unwrap(),
+                base
+            );
+            assert_eq!(
+                oid(
+                    root,
+                    &format!("refs/remotes/team/cache/cache/release/{name}")
+                )
+                .unwrap(),
+                base
+            );
+        }
+    }
+
+    #[test]
+    fn destructive_branch_actions_never_fan_out_or_delete_local_branches_before_preflight() {
+        let local = TestRepo::new();
+        let server = TestRepo::new();
+        let mirror = TestRepo::new();
+        local.write("base", "shared");
+        let sha = local.commit("base");
+        local.git(&["remote", "add", "origin", server.path()]);
+        for repo in [&server, &mirror] {
+            local.git(&["config", "--add", "remote.origin.pushurl", repo.path()]);
+        }
+        local.git(&["push", "origin", "HEAD:refs/heads/topic"]);
+        local.git(&["branch", "temp"]);
+        local.git(&["branch", "--track", "side", "origin/topic"]);
+        let root = local.path();
+        let remote = BranchTarget {
+            name: "origin/topic".into(),
+            kind: "remote".into(),
+        };
+        let local_target = BranchTarget {
+            name: "side".into(),
+            kind: "local".into(),
+        };
+        let code = "git.branchWriteDestinations";
+        assert_eq!(rename_branch(root, &remote, "new").unwrap_err().code, code);
+        for branch in [&remote, &local_target] {
+            assert_eq!(
+                delete_branch(root, branch, true, true).err().unwrap().code,
+                code
+            );
+            let targets = [
+                DeleteRef {
+                    name: "temp".into(),
+                    kind: "local".into(),
+                    sha: sha.clone(),
+                },
+                DeleteRef {
+                    name: branch.name.clone(),
+                    kind: branch.kind.clone(),
+                    sha: sha.clone(),
+                },
+            ];
+            assert_eq!(
+                delete_selection(root, &targets, true, true)
+                    .err()
+                    .unwrap()
+                    .code,
+                code
+            );
+        }
+        for branch in ["side", "temp"] {
+            assert_eq!(oid(root, &format!("refs/heads/{branch}")).unwrap(), sha);
+        }
+        for repo in [&server, &mirror] {
+            assert_eq!(oid(repo.path(), "refs/heads/topic").unwrap(), sha);
+            assert!(oid(repo.path(), "refs/heads/new").is_err());
+        }
+        assert!(
+            delete_branch(root, &local_target, false, false)
+                .unwrap()
+                .local_deleted
+        );
+        local.git(&[
+            "config",
+            "--replace-all",
+            "remote.origin.pushurl",
+            mirror.path(),
+        ]);
+        assert!(
+            delete_branch(root, &remote, true, false)
+                .unwrap()
+                .remote_deleted
+        );
+        assert_eq!(oid(server.path(), "refs/heads/topic").unwrap(), sha);
+        assert!(oid(mirror.path(), "refs/heads/topic").is_err());
+    }
+
+    #[test]
+    fn only_unambiguous_non_excluded_branch_mappings_supply_remote_candidates() {
+        let mut rules = FetchRules::default();
+        for spec in [
+            "+refs/heads/main:refs/remotes/team/primary",
+            "refs/heads/release/*:refs/remotes/team/cache/*-tip",
+            "^refs/heads/release/private/*",
+            "refs/heads/archive:refs/remotes/team/ambiguous",
+            "refs/heads/snapshot:refs/remotes/team/ambiguous",
+            "refs/tags/*:refs/remotes/team/tags/*",
+        ] {
+            rules.add("team", spec);
+        }
+        for (name, expected) in [
+            ("primary", Some("main")),
+            ("cache/v2/build-tip", Some("release/v2/build")),
+            ("cache/private/v2-tip", None),
+            ("ambiguous", None),
+            ("cache/v2", None),
+            ("tags/v1", None),
+        ] {
+            let mut budget = 100;
+            assert_eq!(
+                rules
+                    .branch("team", &format!("team/{name}"), &mut budget)
+                    .unwrap()
+                    .as_deref(),
+                expected
+            );
+        }
+        let mut budget = 0;
+        assert_eq!(
+            rules
+                .branch("team", "team/primary", &mut budget)
+                .unwrap_err()
+                .code,
+            "git.outputLimit"
+        );
+    }
+
+    #[test]
+    fn a_remote_without_fetch_rules_keeps_its_plain_tracking_candidates() {
+        let local = TestRepo::new();
+        local.write("file", "local");
+        let tip = local.commit("base");
+        local.git(&["config", "remote.backup.url", local.path()]);
+        local.git(&["update-ref", "refs/remotes/backup/topic", &tip]);
+        let plan = repository_refs(local.path(), None).unwrap();
+        assert_eq!(plan.default_push_remote, "backup");
+        assert!(plan
+            .refs
+            .iter()
+            .any(|r| r.kind == "remote" && r.name == "backup/topic" && r.sha == tip));
+    }
+
+    #[test]
+    fn pull_rechecks_the_effective_fetch_address_after_switching_local_branches() {
+        let local = TestRepo::new();
+        let source = TestRepo::new();
+        let alternate = TestRepo::new();
+        local.write("base", "shared");
+        let base = local.commit("base");
+        local.git(&["branch", "review"]);
+        local.git(&["remote", "add", "origin", source.path()]);
+        local.git(&[
+            "config",
+            "--file",
+            ".git/review.inc",
+            &format!("url.{}.insteadOf", alternate.path()),
+            source.path(),
+        ]);
+        local.git(&["config", "includeIf.onbranch:review.path", "review.inc"]);
+        let pull = PullSelection {
+            remote: "origin".into(),
+            expected_url: source.path().into(),
+            remote_branch: "main".into(),
+            local_branch: "review".into(),
+            expected_head: base.clone(),
+            expected_local_head: base.clone(),
+            expected_current: "main".into(),
+            identity: None,
+            options: None,
+        };
+        assert_eq!(
+            pull_selection(&local.root, &pull).unwrap_err().code,
+            "git.graphChanged"
+        );
+        assert_eq!(local.git(&["branch", "--show-current"]).trim(), "review");
+        assert_eq!(
+            local.git(&["remote", "get-url", "origin"]).trim(),
+            alternate.path()
+        );
+        assert_eq!(local.git(&["rev-parse", "HEAD"]).trim(), base);
+        assert!(!local.root.join(".git/FETCH_HEAD").exists());
+    }
+    #[test]
     fn renamed_local_branch_can_publish_its_new_name_without_moving_the_old_upstream() {
         let local = TestRepo::new();
         let remote = TestRepo::new();
@@ -1413,7 +2229,9 @@ mod selection_tests {
         let snapshot = repository_refs(local.path(), None).unwrap();
         let mut request = PushSelection {
             remote: "origin".into(),
+            require_no_upstream: false,
             expected_url: snapshot.remotes[0].url.clone(),
+            expected_push: None,
             branches: vec![PushBranch {
                 local: "topic/new".into(),
                 remote: "topic/new".into(),
@@ -1444,6 +2262,143 @@ mod selection_tests {
         );
     }
 
+    fn first_push() -> (TestRepo, TestRepo, PushSelection) {
+        let local = TestRepo::new();
+        let remote = TestRepo::new();
+        local.write("a", "base");
+        let sha = local.commit("base");
+        local.git(&["switch", "-c", "topic"]);
+        local.git(&["remote", "add", "origin", remote.path()]);
+        let destination =
+            super::super::git_remote::push_targets(local.path(), "origin", None).unwrap();
+        let mut input = serde_json::json!({
+            "remote": "origin", "expectedUrl": remote.path(), "expectedPush": destination.snapshot,
+            "branches": [{"local":"topic", "remote":"topic", "sha":sha, "track":true}],
+            "tags":false, "tagSnapshot":"", "force":false
+        });
+        let explicit: PushSelection = serde_json::from_value(input.clone()).unwrap();
+        assert!(!explicit.require_no_upstream);
+        input["requireNoUpstream"] = true.into();
+        (local, remote, serde_json::from_value(input).unwrap())
+    }
+
+    #[test]
+    fn first_push_requires_the_same_current_branch_and_no_conflicting_configuration() {
+        let (local, remote, request) = first_push();
+        let rejected = || {
+            let error = push_selection(local.path(), &request).err().unwrap();
+            assert_eq!(error.code, "git.graphChanged");
+            assert!(remote.git(&["for-each-ref", "refs/heads/topic"]).is_empty());
+        };
+        local.git(&["switch", "main"]); // Same SHA, different checked-out branch.
+        rejected();
+        local.git(&["switch", "topic"]);
+        // A conflicting remote, missing tracking ref or inherited setting may be
+        // invisible in %(upstream), but must still stop the transfer.
+        for (key, value) in [
+            ("branch.topic.remote", "elsewhere"),
+            ("branch.topic.merge", "refs/heads/other"),
+            ("branch.topic.merge", "refs/heads/topic"),
+        ] {
+            local.git(&["config", "--local", key, value]);
+            rejected();
+            assert_eq!(local.git(&["config", "--get", key]).trim(), value);
+            local.git(&["config", "--local", "--unset", key]);
+        }
+        local.write(".git/included", "[branch \"topic\"]\n\tremote = origin\n");
+        local.git(&["config", "--local", "include.path", "included"]);
+        rejected();
+        local.git(&["config", "--local", "--unset", "include.path"]);
+        local.git(&["config", "--local", "branch.topic.remote", "origin"]);
+        local.git(&[
+            "config",
+            "--local",
+            "branch.topic.merge",
+            "refs/heads/removed",
+        ]);
+        rejected();
+        local.git(&["config", "--local", "--unset", "branch.topic.merge"]);
+        local.git(&[
+            "config",
+            "--local",
+            "--add",
+            "branch.topic.remote",
+            "origin",
+        ]);
+        rejected();
+        local.git(&["config", "--local", "--unset-all", "branch.topic.remote"]);
+        let result = push_selection(local.path(), &request).unwrap();
+        assert!(result.tracking_error.is_none());
+        assert_eq!(
+            local
+                .git(&["rev-parse", "--abbrev-ref", "@{upstream}"])
+                .trim(),
+            "origin/topic"
+        );
+        assert_eq!(
+            remote.git(&["rev-parse", "refs/heads/topic"]).trim(),
+            request.branches[0].sha
+        );
+    }
+
+    #[test]
+    fn first_push_preserves_a_matching_local_remote_and_only_adds_merge() {
+        let (local, remote, request) = first_push();
+        let path = local.root.join(".git/config");
+        let setting = "\tremote = origin # prefer this remote";
+        let config = std::fs::read_to_string(&path).unwrap();
+        local.write(
+            ".git/config",
+            &format!("{config}\n[branch \"topic\"]\n{setting}\n"),
+        );
+        let result = push_selection(local.path(), &request).unwrap();
+        assert!(result.tracking_error.is_none());
+        assert!(std::fs::read_to_string(path).unwrap().contains(setting));
+        assert_eq!(
+            local
+                .git(&["config", "--local", "--get-all", "branch.topic.remote"])
+                .trim(),
+            "origin"
+        );
+        assert_eq!(
+            local
+                .git(&["config", "--local", "--get-all", "branch.topic.merge"])
+                .trim(),
+            "refs/heads/topic"
+        );
+        assert_eq!(
+            remote.git(&["rev-parse", "refs/heads/topic"]).trim(),
+            request.branches[0].sha
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn first_push_retains_the_upstream_changed_by_a_pre_push_hook() {
+        use std::os::unix::fs::PermissionsExt;
+        let (local, remote, request) = first_push();
+        let hooks = local.root.join(".git/no-hooks");
+        std::fs::create_dir_all(&hooks).unwrap();
+        let hook = hooks.join("pre-push");
+        std::fs::write(&hook, "#!/bin/sh\nset -e\ngit config --local branch.topic.remote elsewhere\ngit config --local branch.topic.merge refs/heads/review\n").unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let result = push_selection(local.path(), &request).unwrap();
+        assert_eq!(result.tracking_error.unwrap().code, "git.upstreamChanged");
+        assert_eq!(
+            remote.git(&["rev-parse", "refs/heads/topic"]).trim(),
+            request.branches[0].sha
+        );
+        assert_eq!(
+            local.git(&["config", "branch.topic.remote"]).trim(),
+            "elsewhere"
+        );
+        assert_eq!(
+            local.git(&["config", "branch.topic.merge"]).trim(),
+            "refs/heads/review"
+        );
+        assert!(!local.root.join(".git/config.lock").exists());
+    }
+
     #[test]
     fn push_pins_refs_sets_tracking_and_protects_remote_updates() {
         let local = TestRepo::new();
@@ -1458,14 +2413,17 @@ mod selection_tests {
         local.write("a", "base");
         let base = local.commit("base");
         local.git(&["tag", "v1"]);
+        local.git(&["symbolic-ref", "refs/tags/alias", "refs/heads/main"]);
         local.git(&["switch", "-c", "feature"]);
         local.write("feature", "new");
         let feature = local.commit("feature");
         let snapshot = repository_refs(local.path(), None).unwrap();
         let request = PushSelection {
             retry_snapshot: None,
+            require_no_upstream: false,
             remote: "origin".into(),
             expected_url: snapshot.remotes[0].url.clone(),
+            expected_push: None,
             branches: vec![
                 PushBranch {
                     local: "main".into(),
@@ -1499,6 +2457,7 @@ mod selection_tests {
             base
         );
         assert_eq!(remote.git(&["rev-parse", "refs/tags/v1"]).trim(), base);
+        assert!(oid(remote.path(), "refs/tags/alias").is_err());
         assert_eq!(
             local.git(&["config", "--get", "branch.main.merge"]).trim(),
             "refs/heads/main"

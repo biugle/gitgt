@@ -17,6 +17,7 @@ import {
   gitJumpReferenceAllowed,
   gitGraphJumpRefs,
   gitJumpFilterCandidates,
+  updateGitGraphRemote,
 } from './gitGraphState'
 import { budget } from './memoryBudget'
 import type { GitGraphPage } from './ipc'
@@ -55,6 +56,62 @@ const page = (offset: number, count: number, name = 'ref'): GitGraphPage => ({
   snapshot: '',
   hasMore: true,
   total: null,
+})
+it('preserves unrelated navigation and drops stale handoffs when editing remotes outside history', () => {
+  const root = '/inactive-graph-remote'
+  const saved = {
+    filtersLocked: true,
+    scope: 'branch' as const,
+    branch: 'topic',
+    remoteSource: 'team',
+    returnBranch: 'main',
+    remote: true,
+    ascending: false,
+    search: 'bug',
+    selected: 'a'.repeat(40),
+    offset: 20,
+  }
+  gitGraphNavigation.set(root, saved)
+  retainGitGraph(root, 'previous', page(0, 1))
+  try {
+    updateGitGraphRemote(root, 'team/mirror', 'mirror')
+    expect(takeGitGraph(root, 'previous')).toBeUndefined()
+    expect(gitGraphNavigation.get(root)).toEqual(saved)
+    updateGitGraphRemote(root, 'team', 'team/new')
+    expect(gitGraphNavigation.get(root)).toEqual({ ...saved, remoteSource: 'team/new' })
+    updateGitGraphRemote(root, 'team/new', null)
+    expect(gitGraphNavigation.get(root)).toEqual({ ...saved, remoteSource: '' })
+  } finally {
+    forgetGitGraph(root)
+  }
+})
+it('matches the longest configured source for remote branch and tag jumps in either order', () => {
+  const target = 'a'.repeat(40)
+  const filters = {
+    scope: 'all' as const,
+    branch: '',
+    remoteSource: 'team',
+    remoteMode: 'all' as const,
+    tagMode: 'all' as const,
+    search: '',
+  }
+  for (const kind of ['remote', 'remote-tag'] as const) {
+    for (const sources of [
+      ['team', 'team/mirror'],
+      ['team/mirror', 'team'],
+    ]) {
+      for (const name of ['team/release/v2', 'team/mirror/release/v2', 'team/mirror2/v2']) {
+        const matches = name !== 'team/mirror/release/v2'
+        const ref = { name, kind }
+        expect(
+          gitJumpReferenceAllowed({ ...filters, currentBranch: 'main' }, ref, target, [], sources),
+        ).toBe(matches)
+        expect(gitJumpFilterCandidates(filters, ref, false, sources)).toEqual(
+          matches ? [] : [{ ...filters, remoteSource: '' }],
+        )
+      }
+    }
+  }
 })
 it('keeps unrelated visibility unchanged while proving the smallest jump fallback', () => {
   const current = {

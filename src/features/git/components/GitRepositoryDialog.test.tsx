@@ -747,9 +747,9 @@ it('keeps branch deletion in its own context-menu section and protects the curre
       t('git.checkoutBranch'),
       t('git.checkoutAs'),
       t('git.copyBranchName'),
-      t('git.compare.current'),
-      t('git.compare.working'),
+      t('打开版本对比'),
       t('git.renameBranch'),
+      t('设置上游'),
       t('git.mergeBranch'),
       t('git.rebaseBranch'),
       t('git.deleteBranch'),
@@ -1110,7 +1110,11 @@ it('shows an untracked current branch as mixed and syncs its tracking choice wit
     current: 'feature',
     tagSnapshot: '',
     remotes: [
-      { name: 'origin', url: '/remote.git' },
+      {
+        name: 'origin',
+        url: '/fetch-only.git',
+        push: { urls: ['/first.git', '/second.git'], snapshot: 'frozen-push-targets' },
+      },
       { name: 'upstream', url: '/upstream.git' },
     ],
     refs: [
@@ -1137,6 +1141,10 @@ it('shows an untracked current branch as mixed and syncs its tracking choice wit
     )
     await act(async () => vi.waitFor(() => expect(api.gitRepositoryRefs).toHaveBeenCalledOnce()))
 
+    expect(api.gitRepositoryRefs).toHaveBeenCalledWith(root, expect.any(String), true)
+    expect(host.textContent).toContain('/first.git')
+    expect(host.textContent).toContain('/second.git')
+    expect(host.textContent).not.toContain('/fetch-only.git')
     const branch = host.querySelector<HTMLInputElement>('input[aria-label="feature"]')!
     const trackLabel = t('git.repo.trackBranch', { branch: 'feature' })
     const track = host.querySelector<HTMLInputElement>(`input[aria-label="${trackLabel}"]`)!
@@ -1193,6 +1201,10 @@ it('shows an untracked current branch as mixed and syncs its tracking choice wit
     expect(submit.classList.contains('git-button-primary')).toBe(true)
     await act(async () => submit.click())
     await act(async () => vi.waitFor(() => expect(pushSelection).toHaveBeenCalledOnce()))
+    expect(pushSelection.mock.calls[0]?.[1]).toMatchObject({
+      expectedUrl: '/fetch-only.git',
+      expectedPush: 'frozen-push-targets',
+    })
     expect(pushSelection.mock.calls[0]?.[1].branches).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ local: 'feature', remote: 'release', track: true }),

@@ -1,3 +1,4 @@
+import { useOpenRemote } from './useOpenRemote'
 import { useGitComparison } from './useGitComparison'
 import { isCompositionKey } from '../../../shared/keyboard'
 import { createLayoutObserver } from '../../../shared/layout-observer'
@@ -7,7 +8,9 @@ import { useGitCodeSearch } from '../lib/gitCodeSearch'
 import { formatTime } from '../../../shared/date-format'
 import { absoluteTime } from '../lib/format'
 import { useRepositoryView } from '../lib/repositoryView'
+import type { RemoteChange } from '../lib/remoteBranches'
 import { GitRefBadges } from './GitRefBadges'
+import { useCommitArchive } from './useCommitArchive'
 import {
   Component,
   lazy,
@@ -43,6 +46,7 @@ import {
   gitGraphJumpTargets,
   gitGraphFollowTargets,
   gitGraphJumpRefs,
+  updateGitGraphRemote,
   gitJumpReferenceAllowed,
   gitJumpFilterCandidates,
   type GitJumpRef,
@@ -103,6 +107,7 @@ import { selectListedRows } from '../lib/gitLineSelection'
 import type { AiScope } from '../../ai/api'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitPatchPreview } from './GitPatchPreview'
+import { useGitWhitespace } from './useGitWhitespace'
 import { GitFilePreviewTitle } from './GitFilePreviewTitle'
 import { GitBlameView } from './GitBlameView'
 import { GitHistoryDialogs, type GitHistoryDialog } from './GitHistoryDialogs'
@@ -408,7 +413,7 @@ export function GitGraphView({
   const [detail, setDetail] = useState<GraphDetailSnapshot | null>(null),
     [files, setFiles] = useState<GitFile[]>([]),
     [filesKey, setFilesKey] = useState(''),
-    [moreFiles, setMoreFiles] = useState(false)
+    [filePageAction, setFilePageAction] = useState<'loading' | 'more' | 'retry' | null>(null)
   const [file, setFile] = useState(''),
     [parentSelection, setParentSelection] = useState<{ sha: string; parent: string | null }>({
       sha: '',
@@ -484,6 +489,7 @@ export function GitGraphView({
   const validRoot =
     useWorkspace((state) => state.roots.some((item) => item.id === root && item.isGitRepo)) &&
     status?.isRepo !== false
+  const archive = useCommitArchive(root, suspended || !validRoot)
   useEffect(() => {
     if (!validRoot) {
       const tabs = useTabs.getState()
@@ -550,14 +556,18 @@ export function GitGraphView({
   const selectedFilesKey =
     selected === '*' ? '*' : selected && selectedDetail ? `${selected}:${selectedParent ?? ''}` : ''
   const visibleFiles = filesKey === selectedFilesKey ? files : []
-  const visibleFileEntry = visibleFiles.find((item) => item.path === file)
+  // The bounded page window may evict the previous selection.
+  const visibleFileEntry = visibleFiles.find((item) => item.path === file) ?? visibleFiles[0]
   const visibleFile = visibleFileEntry?.path ?? ''
   const image = isImagePath(visibleFile)
+  const whitespace = useGitWhitespace(!!visibleFile && !image && view !== 'blame')
   const filesLoading = Boolean(
     selected && selected !== '*' && (!selectedDetail || filesKey !== selectedFilesKey),
   )
   const selectedDiffKey =
-    visibleFile && selected ? `${selected}\u0000${selectedParent ?? ''}\u0000${visibleFile}` : ''
+    visibleFile && selected
+      ? `${selected}\u0000${selectedParent ?? ''}\u0000${visibleFile}\u0000${whitespace.enabled}`
+      : ''
   const visibleDiffError = selectedDiffKey && diffKey === selectedDiffKey ? diffError : ''
   const diffLoading = Boolean(visibleFile && selectedDiffKey && diffKey !== selectedDiffKey)
   const firstOffset = pages[0]?.offset ?? 0
@@ -757,6 +767,27 @@ export function GitGraphView({
     anchor: codeView ? undefined : actualPosition.row?.commit.sha,
     scrollOffset: actualPosition.offset,
   }
+  useEffect(() => {
+    const changed = (event: Event) => {
+      const change = (event as CustomEvent<RemoteChange>).detail
+      if (change?.root !== root || change.previous === change.name) return
+      const { previous, name } = change
+      setSources((current) => {
+        const next = new Set(current)
+        if (previous) next.delete(previous)
+        if (name) next.add(name)
+        return [...next].sort()
+      })
+      // Configuration changes preserve the user's choice even with filters locked.
+      if (previous && stateRef.current.remoteSource === previous) {
+        generation.current++
+        stateRef.current.remoteSource = name ?? ''
+        setSource(name ?? '')
+      }
+    }
+    window.addEventListener('gitgt:remotes-changed', changed)
+    return () => window.removeEventListener('gitgt:remotes-changed', changed)
+  }, [root])
   const querySignature = JSON.stringify([
     root,
     scope,
@@ -874,6 +905,7 @@ export function GitGraphView({
             : await api.gitGraphPage(root, id, query))
         // A cancelled read may still resolve. Never start a new native job with its old ID.
         if (version !== generation.current) return
+        const availableSources = page?.sources ?? info?.sources
         if (direction === 'replace' && locationIntent?.kind === 'head' && !scopeTarget && page) {
           scopeTarget = page.head || ''
           located = scopeTarget || undefined
@@ -938,6 +970,7 @@ export function GitGraphView({
             jumpRef,
             fallbackTarget,
             page.refs,
+            page.sources ?? availableSources,
           )
         )
           page = null
@@ -948,6 +981,7 @@ export function GitGraphView({
             Boolean(
               locationIntent && !(locationIntent.kind === 'head' && locationIntent.expandScope),
             ),
+            availableSources,
           )) {
             const expanded = await api.gitGraphLocate(
               root,
@@ -975,6 +1009,7 @@ export function GitGraphView({
                 jumpRef,
                 fallbackTarget,
                 expanded.refs,
+                expanded.sources ?? availableSources,
               )
             )
               continue
@@ -1206,15 +1241,18 @@ export function GitGraphView({
           }
         }
         if (page.sources) {
-          const available = page.sources
-          const missing = source && !available.includes(source)
-          const next = missing && !canExpand() ? [source, ...available] : available
+          const next = page.sources
           setSources((current) =>
             current.length === next.length && current.every((name, index) => name === next[index])
               ? current
               : next,
           )
-          if (missing && canExpand()) setSource('')
+          // A refresh can discover an external removal. A vanished remote is no
+          // longer a valid filter. Keep the scope, visibility, search and lock.
+          if (source && !next.includes(source)) {
+            updateGitGraphRemote(root, source, null)
+            setSource('')
+          }
         }
         loadedQuery.current = querySignature
         presentedSignature.current = signature
@@ -1690,6 +1728,7 @@ export function GitGraphView({
           ref,
           target.sha,
           pages.flatMap((page) => page.refs),
+          sources.length ? sources : undefined,
         )
       if (target.fresh) {
         generation.current++
@@ -1765,6 +1804,7 @@ export function GitGraphView({
     suspended,
     querySignature,
     refs,
+    sources,
     rememberView,
     knownClean,
     renderWorking,
@@ -1793,7 +1833,7 @@ export function GitGraphView({
       setFilesKey('')
       setPatch('')
       setDiffKey('')
-      setMoreFiles(false)
+      setFilePageAction(null)
       setLoading(false)
       if (document.hasFocus()) setReload((value) => value + 1)
     })
@@ -1884,6 +1924,7 @@ export function GitGraphView({
       if (filesId.current) void api.gitCancelRead(filesId.current).catch(() => {})
       const id = `files:${crypto.randomUUID()}`
       filesId.current = id
+      setFilePageAction('loading')
       const offset = append ? filesOffset.current : 0
       const requestKey = selectedFilesKey
       try {
@@ -1903,18 +1944,20 @@ export function GitGraphView({
             : page.files,
         )
         setFilesKey(requestKey)
-        setMoreFiles(page.hasMore)
+        setFilePageAction(page.hasMore ? 'more' : null)
         setFile((current) =>
           append ? current || (page.files[0]?.path ?? '') : (page.files[0]?.path ?? ''),
         )
       } catch (error) {
         if (version === filesVersion.current) {
+          // Keep prior pages, selection and offset intact for an exact retry.
           setFilesKey(requestKey)
-          setFiles([])
-          setMoreFiles(false)
+          setFilePageAction('retry')
           if (errorCode(error) !== 'git.readCancelled')
             reportGitError(error, root, t('git.graph.title'))
         }
+      } finally {
+        if (filesId.current === id) filesId.current = ''
       }
     },
     [root, selected, selectedSha, selectedParent, selectedFilesKey, pageSize, suspended, t],
@@ -1930,7 +1973,7 @@ export function GitGraphView({
     setFile((current) =>
       workingFiles.some((item) => item.path === current) ? current : (workingFiles[0]?.path ?? ''),
     )
-    setMoreFiles(false)
+    setFilePageAction(null)
     filesOffset.current = 0
   }, [selected, suspended, status])
   useEffect(() => {
@@ -1938,7 +1981,7 @@ export function GitGraphView({
     setFiles([])
     setFilesKey('')
     setFile('')
-    setMoreFiles(false)
+    setFilePageAction(null)
     filesOffset.current = 0
     void loadFiles()
     return () => {
@@ -1955,8 +1998,8 @@ export function GitGraphView({
     const id = `diff:${crypto.randomUUID()}`
     const read =
       selected === '*'
-        ? api.gitDiffFull(root, visibleFile, false, true, true, id)
-        : api.gitGraphDiff(root, id, selected, selectedParent, visibleFile)
+        ? api.gitDiffFull(root, visibleFile, false, true, true, id, whitespace.enabled)
+        : api.gitGraphDiff(root, id, selected, selectedParent, visibleFile, whitespace.enabled)
     void read
       .then((diff) => {
         if (alive) {
@@ -1969,14 +2012,27 @@ export function GitGraphView({
       .catch((error) => {
         if (alive) {
           setDiffKey(selectedDiffKey)
-          if (errorCode(error) !== 'git.readCancelled') setDiffError(errorText(error))
+          setDiffError(
+            errorCode(error) === 'git.readCancelled'
+              ? t('error.git.readCancelled')
+              : errorText(error) || t('error.git.readFailed'),
+          )
         }
       })
     return () => {
       alive = false
       void api.gitCancelRead(id).catch(() => {})
     }
-  }, [root, selected, selectedParent, visibleFile, selectedDiffKey, epoch, suspended])
+  }, [
+    root,
+    selected,
+    selectedParent,
+    visibleFile,
+    selectedDiffKey,
+    epoch,
+    suspended,
+    whitespace.enabled,
+  ])
   const openAction = (commit: GitGraphCommit, action: GitHistoryDialog['action']) => {
     if (!metadata || busy) return
     if (metadata.branch && action !== 'return') setReturnBranch(metadata.branch)
@@ -2018,10 +2074,10 @@ export function GitGraphView({
         })
       : date(time)
   }
-  const projectTool = async (action: 'remote' | 'folder' | 'terminal') => {
+  const remoteBrowser = useOpenRemote(root)
+  const projectTool = async (action: 'folder' | 'terminal') => {
     try {
-      if (action === 'remote') await api.gitOpenRemote(root)
-      else if (action === 'folder') await api.projectOpenDirectory(root)
+      if (action === 'folder') await api.projectOpenDirectory(root)
       else await api.gitOpenTerminal(root)
     } catch (error) {
       reportGitError(error, root, t('git.graph.title'))
@@ -2208,7 +2264,8 @@ export function GitGraphView({
       : [
           ...aiMenu,
           ...(aiMenu.length ? [{ type: 'separator' as const }] : []),
-          comparison.working({ kind: 'commit', name: menu.commit.sha }),
+          comparison.item({ kind: 'commit', name: menu.commit.sha }),
+          ...archive.items(menu.commit.sha),
           {
             label: t('git.graph.checkout'),
             disabled: Boolean(busy),
@@ -3300,12 +3357,19 @@ export function GitGraphView({
             />
             {filesLoading && !visibleFiles.length ? (
               <p className="p-3 text-xs text-muted">{t('diff.loadingFile')}</p>
-            ) : moreFiles && filesKey === selectedFilesKey ? (
+            ) : filePageAction && filesKey === selectedFilesKey ? (
               <button
                 className="shrink-0 px-3 py-1 text-left text-xs text-muted hover:text-fg"
-                onClick={() => void loadFiles(true)}
+                disabled={filePageAction === 'loading'}
+                onClick={() => void loadFiles(filesOffset.current > 0)}
               >
-                {t('git.graph.more')}
+                {t(
+                  filePageAction === 'loading'
+                    ? 'diff.loadingFile'
+                    : filePageAction === 'retry'
+                      ? 'common.retry'
+                      : 'git.graph.more',
+                )}
               </button>
             ) : null}
           </div>
@@ -3469,6 +3533,7 @@ export function GitGraphView({
                 }))}
               />
             ) : null}
+            {whitespace.control}
             {!image ? (
               <Picker
                 label={t('diff.view')}
@@ -3536,6 +3601,7 @@ export function GitGraphView({
                   : undefined
               }
               patch={diffKey === selectedDiffKey ? patch : ''}
+              onShowWhitespace={whitespace.showAll}
               split={view === 'split'}
             />
           )}
@@ -3552,12 +3618,13 @@ export function GitGraphView({
           onClose={() => setExtraRefs(null)}
         />
       ) : null}
+      {remoteBrowser.menu}
       {toolsMenu ? (
         <ContextMenu
           {...toolsMenu}
           align="end"
           items={[
-            { label: t('git.openRemote'), onClick: () => void projectTool('remote') },
+            { label: t('git.openRemote'), onClick: () => remoteBrowser.toggle(toolsMenu.anchor) },
             { label: t('git.settings.title'), onClick: () => setSettingsOpen(true) },
             { type: 'separator' },
             { label: t('git.graph.openGitFolder'), onClick: () => void projectTool('folder') },

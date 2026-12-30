@@ -94,11 +94,14 @@ export function GitPreviewSettings() {
       <SettingsSave
         draft={JSON.stringify([bytes, lines, images])}
         action={() =>
-          settings.patch({
-            gitDiffPreviewBytes: bytes,
-            gitDiffPreviewLines: lines,
-            gitImagePreviewBytes: images,
-          })
+          settings.patch(
+            {
+              gitDiffPreviewBytes: bytes,
+              gitDiffPreviewLines: lines,
+              gitImagePreviewBytes: images,
+            },
+            { notifyOnError: false },
+          )
         }
       />
     </Card>

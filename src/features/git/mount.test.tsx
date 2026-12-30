@@ -239,3 +239,50 @@ it('keeps an explicit AI task alive while hidden and suspends the view after it 
     await act(async () => dispose())
   }
 })
+
+it.each(['native-first', 'webview-first'] as const)(
+  'restores the workspace after a portal dialog closes while hidden (%s)',
+  async (order) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    vi.spyOn(shellApi, 'loadPreferences').mockResolvedValue(normalizePreferences({ locale: 'en' }))
+    const host = document.createElement('div')
+    document.body.append(host)
+    let dispose!: () => void
+    await act(async () => {
+      dispose = mountGitWorkspace(host, {
+        root: '/review',
+        name: 'Review',
+        locale: 'en',
+        onWorktree: vi.fn(),
+        onSettings: vi.fn(),
+      })
+    })
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.append(dialog)
+    const showDocument = async (visible: boolean) => {
+      visibility.mockReturnValue(visible ? 'visible' : 'hidden')
+      await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    }
+    const showNative = async (visible: boolean) =>
+      act(async () => visibilityBridge.callback?.(visible))
+    await showDocument(false)
+    await showNative(false)
+    expect(host.textContent).toContain('Active repository')
+    dialog.remove()
+    await act(async () => window.dispatchEvent(new Event('git:busy')))
+    expect(host.dataset.gitSuspended).toBe('true')
+    expect(host.textContent).toBe('')
+    const [first, second] =
+      order === 'native-first' ? [showNative, showDocument] : [showDocument, showNative]
+    await first(true)
+    expect(host.textContent).toBe('')
+    await second(true)
+    expect(host.textContent).toContain('Active repository')
+    expect(host.dataset.gitSuspended).toBeUndefined()
+    expect(counts.mounted).toBe(2)
+    expect(visibilityBridge.register).toHaveBeenCalledOnce()
+    await act(async () => dispose())
+  },
+)

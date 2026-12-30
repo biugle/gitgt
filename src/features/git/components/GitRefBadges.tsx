@@ -1,6 +1,7 @@
 import { createLayoutObserver } from '../../../shared/layout-observer'
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { gitLaneColor } from '../lib/gitGraphColors'
+import { remoteForRef } from '../lib/remoteBranches'
 import type { GitGraphRef } from '../lib/ipc'
 import { useT } from '../i18n'
 
@@ -76,10 +77,7 @@ export function GitRefBadges({
   laneForeground?: string
   onMore: (anchor: HTMLElement, omitted: GitGraphRef[]) => void
 }) {
-  const origin = (name: string) =>
-    [...sources]
-      .sort((a, b) => b.length - a.length)
-      .find((source) => name.startsWith(`${source}/`)) ?? name.split('/')[0]
+  const origin = (name: string) => remoteForRef(name, sources) ?? name.split('/')[0]
   const label = (ref: GitGraphRef) => {
     if (isBranchRef(ref)) return layout.names[`${ref.kind}:${ref.name}`] ?? shortenGitRef(ref.name)
     if (ref.kind === 'remote-tag' || ref.kind === 'remote') {

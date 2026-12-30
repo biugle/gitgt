@@ -243,6 +243,25 @@ pub(super) fn remote_web_url(raw: &str) -> AppResult<Url> {
     url.set_path(&path);
     Ok(url)
 }
+fn selected_remote_web_url(root: &str, name: Option<String>) -> AppResult<Url> {
+    let name = if let Some(name) = name {
+        super::git_config::check_remote(root, &name)?;
+        name
+    } else {
+        // Preserve the default for older callers without an explicit selection.
+        let names = super::git_config::remote_names(root, None)?;
+        names
+            .iter()
+            .find(|name| *name == "origin")
+            .or_else(|| names.first())
+            .ok_or_else(|| AppError::c("git.noRemote"))?
+            .clone()
+    };
+    let selected = super::git_config::read_remote(root, name, None)?
+        .ok_or_else(|| AppError::c("git.unknownRemote"))?;
+    remote_web_url(&selected.url)
+}
+
 #[tauri::command(async)]
 pub fn git_open_remote(
     state: State<'_, AppState>,
@@ -251,20 +270,7 @@ pub fn git_open_remote(
 ) -> AppResult<()> {
     let root = state.authorize(&root)?;
     let root = root.to_string_lossy();
-    let remotes = super::git_config::remotes(&root)?;
-    let selected = if let Some(name) = name {
-        remotes
-            .iter()
-            .find(|remote| remote.name == name)
-            .ok_or_else(|| AppError::c("git.unknownRemote"))?
-    } else {
-        remotes
-            .iter()
-            .find(|remote| remote.name == "origin")
-            .or_else(|| remotes.first())
-            .ok_or_else(|| AppError::c("git.noRemote"))?
-    };
-    let url = remote_web_url(&selected.url)?;
+    let url = selected_remote_web_url(&root, name)?;
     #[cfg(target_os = "macos")]
     let status = proc::command("open").arg(url.as_str()).status();
     #[cfg(windows)]
@@ -384,6 +390,47 @@ mod tests {
         assert_ne!(resolved, linked.join(".git"));
         assert!(resolved.ends_with("worktrees/linked"));
     }
+    #[test]
+    fn viewing_a_remote_opens_only_its_current_fetch_address() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        let resolve = |name: Option<&str>| {
+            super::selected_remote_web_url(repo.path(), name.map(str::to_owned))
+        };
+        assert_eq!(resolve(None).unwrap_err().code, "git.noRemote");
+        repo.git(&[
+            "remote",
+            "add",
+            "group/team",
+            "git@example.org:team/web.git",
+        ]);
+        repo.git(&[
+            "remote",
+            "set-url",
+            "--push",
+            "group/team",
+            "ssh://git@example.net/write.git",
+        ]);
+        assert_eq!(
+            resolve(None).unwrap().as_str(),
+            "https://example.org/team/web"
+        );
+        repo.git(&["remote", "add", "origin", "https://example.com/main.git"]);
+        assert_eq!(resolve(None).unwrap().as_str(), "https://example.com/main");
+        assert_eq!(
+            resolve(Some("group/team")).unwrap().as_str(),
+            "https://example.org/team/web"
+        );
+        repo.git(&["remote", "remove", "group/team"]);
+        assert_eq!(
+            resolve(Some("group/team")).unwrap_err().code,
+            "git.unknownRemote"
+        );
+        assert_eq!(
+            resolve(Some("--push")).unwrap_err().code,
+            "git.invalidRemote"
+        );
+    }
+
     use super::remote_web_url;
     #[test]
     fn remote_web_urls_convert_ssh_and_remove_credentials() {

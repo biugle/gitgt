@@ -1,7 +1,9 @@
+import { PushAddresses } from './GitSyncDirection'
 import { useGitComparison } from './useGitComparison'
 import { VirtualList } from './VirtualList'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { api, errorCode, type GitTag, type GitRemote } from '../lib/ipc'
+import { useGitRead } from '../lib/useGitRead'
 import { useT } from '../i18n'
 import { budget, lightMemory } from '../lib/memoryBudget'
 import { branchMutation, useGit } from '../store/git'
@@ -81,12 +83,17 @@ export function GitTagsDialog({
     locked = busy || running
   useEffect(() => {
     let alive = true
+    const requestId = `tags:${crypto.randomUUID()}`
     void api
-      .gitRemotes(root)
+      .gitRemotes(root, requestId, true)
       .then((remotes) => {
         if (alive) {
           setRemotes(remotes)
-          setRemote(remotes.find((item) => item.name === 'origin')?.name ?? remotes[0]?.name ?? '')
+          setRemote((current) =>
+            remotes.some((item) => item.name === current)
+              ? current
+              : (remotes.find((item) => item.name === 'origin')?.name ?? remotes[0]?.name ?? ''),
+          )
         }
       })
       .catch((error) => {
@@ -94,8 +101,45 @@ export function GitTagsDialog({
       })
     return () => {
       alive = false
+      void api.gitCancelRead(requestId).catch(() => {})
     }
-  }, [root])
+  }, [root, reload])
+  const pushing = tab === 'add' ? push : Boolean(pushTarget)
+  const readTargets = useCallback(
+    (id: string) => api.gitPushTargets(root, remote, id),
+    [root, remote],
+  )
+  const destinations = useGitRead(pushing && remote ? readTargets : null)
+  const pushReady = Boolean(remote && destinations?.data?.snapshot)
+  const urls = destinations?.data?.urls ?? []
+  const remoteChoice =
+    remotes.length > 1 ? (
+      <Picker
+        label={t('git.settings.remoteName')}
+        hideLabel
+        className={settingsPicker}
+        value={remote}
+        onPick={setRemote}
+        disabled={locked || !pushing}
+        options={remotes.map((item) => ({ id: item.name, label: item.name }))}
+      />
+    ) : pushing && remote ? (
+      <span className="max-w-[35%] truncate text-xs text-muted" title={remote}>
+        {remote}
+      </span>
+    ) : null
+  const pushInfo =
+    pushing && remote ? (
+      <div className="px-4 py-1 text-xs text-muted" role="status">
+        {destinations?.error ? (
+          <p className="text-danger">{destinations.error}</p>
+        ) : !destinations ? (
+          t('diff.loading')
+        ) : (
+          <PushAddresses key={remote} urls={urls} />
+        )}
+      </div>
+    ) : null
   const load = async (next: boolean, version: number, previous = false) => {
     if ((next || previous) && request.current) return
     const start = previous
@@ -223,7 +267,7 @@ export function GitTagsDialog({
     }
   }
   const tagAction = async (tag: GitTag, action: 'checkout' | 'push') => {
-    if (locked || (action === 'push' && !remote)) return
+    if (locked || (action === 'push' && !pushReady)) return
     if (
       !(await useUi.getState().confirm({
         title: t(action === 'checkout' ? 'git.graph.checkout' : 'git.tags.push'),
@@ -244,6 +288,7 @@ export function GitTagsDialog({
               action,
               action === 'push' ? remote : null,
               (await api.gitStatus(root)).head,
+              action === 'push' ? destinations?.data?.snapshot : undefined,
             ),
           action === 'checkout',
         )
@@ -257,7 +302,7 @@ export function GitTagsDialog({
     }
   }
   const add = async () => {
-    if (locked || !name.trim() || !/^[a-f\d]{7,64}$/i.test(target) || (push && !remote)) return
+    if (locked || !name.trim() || !/^[a-f\d]{7,64}$/i.test(target) || (push && !pushReady)) return
     setRunning(true)
     try {
       const ok = await branchMutation(
@@ -270,6 +315,7 @@ export function GitTagsDialog({
             target,
             push ? remote : null,
             head,
+            push ? destinations?.data?.snapshot : undefined,
           )
           if (result.pushError)
             reportGitError(
@@ -286,6 +332,7 @@ export function GitTagsDialog({
       if (ok) {
         changed()
         setName('')
+        setPush(false)
         setTab('remove')
       }
     } finally {
@@ -299,7 +346,7 @@ export function GitTagsDialog({
           onClick: () => void copyText(menu.tag.name, t('git.tags.copyName')),
         },
         ...(menu.tag.kind === 'local' && menu.tag.commit
-          ? [comparison.working({ kind: 'tag', name: menu.tag.name })]
+          ? [comparison.item({ kind: 'tag', name: menu.tag.name })]
           : []),
         {
           label: t('git.graph.checkout'),
@@ -309,7 +356,9 @@ export function GitTagsDialog({
         {
           label: t('git.tags.push'),
           disabled: locked || !remotes.length,
-          onClick: () => setPushTarget(menu.tag),
+          onClick: () => {
+            setPushTarget(menu.tag)
+          },
         },
         { type: 'separator' },
         {
@@ -364,7 +413,10 @@ export function GitTagsDialog({
             <SettingsChoices
               label={t('git.tags.title')}
               value={tab}
-              onChange={setTab}
+              onChange={(value) => {
+                setPushTarget(null)
+                setTab(value)
+              }}
               disabled={locked}
               options={[
                 { value: 'add', label: t('git.tags.add') },
@@ -428,16 +480,9 @@ export function GitTagsDialog({
                 />
                 {t('git.tags.push')}
               </label>
-              <Picker
-                label={t('git.settings.remoteName')}
-                hideLabel
-                className={settingsPicker}
-                value={remote}
-                onPick={setRemote}
-                disabled={locked || !push}
-                options={remotes.map((item) => ({ id: item.name, label: item.name }))}
-              />
+              {remoteChoice}
             </div>
+            {pushInfo}
           </div>
         ) : (
           <>
@@ -446,7 +491,13 @@ export function GitTagsDialog({
                 type="button"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
                 disabled={locked || loading}
-                onClick={() => setReload((value) => value + 1)}
+                onClick={() => {
+                  setPushTarget(null)
+                  setPush(false)
+                  setRemote('')
+                  setRemotes([])
+                  setReload((value) => value + 1)
+                }}
                 title={t('git.refreshTip')}
                 aria-label={t('git.refreshTip')}
               >
@@ -624,18 +675,13 @@ export function GitTagsDialog({
             </div>
           </>
         )}
+        {pushTarget && pushInfo}
         {pushTarget ? (
           <div className="flex items-center gap-2 border-t border-line p-3">
-            <span className="min-w-0 flex-1 truncate text-xs">{pushTarget.name}</span>
-            <Picker
-              label={t('git.settings.remoteName')}
-              hideLabel
-              className={settingsPicker}
-              value={remote}
-              onPick={setRemote}
-              disabled={locked}
-              options={remotes.map((item) => ({ id: item.name, label: item.name }))}
-            />
+            <span className="min-w-0 flex-1 truncate text-xs" title={pushTarget.name}>
+              {pushTarget.name}
+            </span>
+            {remoteChoice}
             <button
               className={settingsButton}
               disabled={locked}
@@ -647,7 +693,7 @@ export function GitTagsDialog({
             </button>
             <button
               className={settingsButton}
-              disabled={locked || !remote}
+              disabled={locked || !pushReady}
               onClick={() => void tagAction(pushTarget, 'push')}
             >
               <span className="min-w-0 truncate" title={t('git.tags.push')}>
@@ -668,7 +714,7 @@ export function GitTagsDialog({
               disabled={
                 locked ||
                 (tab === 'add'
-                  ? !name.trim() || !/^[a-f\d]{7,64}$/i.test(target) || (push && !remote)
+                  ? !name.trim() || !/^[a-f\d]{7,64}$/i.test(target) || (push && !pushReady)
                   : !Object.keys(selected).length)
               }
               onClick={() => void (tab === 'add' ? add() : remove(Object.values(selected)))}

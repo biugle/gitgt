@@ -5,7 +5,7 @@ import { useT } from '../i18n'
 import { useSettings } from '../store/settings'
 import { reportGitError } from '../lib/gitErrors'
 import { safeSvg } from '../lib/gitImages'
-import { SettingsChoices } from './SettingsControls'
+import { SettingsChoices, settingsButton } from './SettingsControls'
 
 export default function GitImagePreview({
   root,
@@ -26,11 +26,16 @@ export default function GitImagePreview({
 }) {
   const t = useT(),
     limit = useSettings((s) => s.gitImagePreviewBytes)
-  const [images, setImages] = useState<{
-    before?: string
-    after?: string
-    skipped: boolean
-  } | null>(null)
+  const [images, setImages] = useState<
+    | {
+        before?: string
+        after?: string
+        skipped: boolean
+      }
+    | 'cancelled'
+    | null
+  >(null)
+  const [attempt, setAttempt] = useState(0)
   const [view, setView] = useState<'split' | 'after'>('split')
   useEffect(() => {
     let alive = true
@@ -66,7 +71,9 @@ export default function GitImagePreview({
         }
       })
       .catch((error) => {
-        if (alive && errorCode(error) !== 'git.readCancelled') {
+        if (!alive) return
+        if (errorCode(error) === 'git.readCancelled') setImages('cancelled')
+        else {
           reportGitError(error, root)
           setImages({ skipped: true })
         }
@@ -76,7 +83,7 @@ export default function GitImagePreview({
       void api.gitCancelRead(id).catch(() => {})
       urls.forEach((url) => URL.revokeObjectURL(url))
     }
-  }, [root, rel, sha, parent, staged, limit, epoch, comparison])
+  }, [root, rel, sha, parent, staged, limit, epoch, comparison, attempt])
   const image = (url?: string) =>
     url ? (
       <img src={url} alt={rel} className="h-full w-full object-contain" decoding="async" />
@@ -98,6 +105,17 @@ export default function GitImagePreview({
       </div>
       {!images ? (
         <p className="p-4 text-muted">{t('diff.loading')}</p>
+      ) : images === 'cancelled' ? (
+        <div role="status" className="m-auto flex items-center gap-2 text-xs text-muted">
+          {t('error.git.readCancelled')}
+          <button
+            type="button"
+            className={settingsButton}
+            onClick={() => setAttempt((value) => value + 1)}
+          >
+            {t('common.retry')}
+          </button>
+        </div>
       ) : (
         <>
           {images.skipped ? (

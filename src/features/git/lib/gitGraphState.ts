@@ -1,6 +1,9 @@
 import gitLimits from './gitUiLimits.json'
 import { budget } from './memoryBudget'
 import type { GitFile, GitGraphPage, GitGraphQuery, GitGraphRef } from './ipc'
+import { branchOnRemote } from './remoteBranches'
+import { patchRepositoryView } from './repositoryView'
+import { useSettings } from '../store/settings'
 export function workingTreeFiles(...groups: readonly GitFile[][]) {
   const files = new Map<string, GitFile>()
   for (const group of groups)
@@ -49,6 +52,16 @@ export function forgetGitGraph(root: string, preserveHandoff = false) {
 
 type Handoff = { signature: string; page: GitGraphPage; time: number; bytes: number }
 const handoffs = new Map<string, Handoff>()
+/** A remote can be edited from the files view, with history unmounted. */
+export function updateGitGraphRemote(root: string, previous: string | null, name: string | null) {
+  handoffs.delete(root)
+  if (!previous || previous === name) return
+  const saved = gitGraphNavigation.get(root)
+  const remoteSource = name ?? ''
+  if (saved?.remoteSource === previous) gitGraphNavigation.set(root, { ...saved, remoteSource })
+  if (useSettings.getState().gitRepositoryViews[root]?.remoteSource === previous)
+    patchRepositoryView(root, { remoteSource })
+}
 /** A short presentation handoff, never a source of Git truth. Two tabs share a quarter-page budget. */
 export function retainGitGraph(root: string, signature: string, page: GitGraphPage) {
   handoffs.delete(root)
@@ -87,6 +100,7 @@ export function gitJumpFilterCandidates(
   current: GitJumpFilters,
   ref?: GitJumpRef,
   preserveScope = false,
+  sources?: readonly string[],
 ): GitJumpFilters[] {
   const candidates: GitJumpFilters[] = []
   const seen = new Set([JSON.stringify(current)])
@@ -107,7 +121,7 @@ export function gitJumpFilterCandidates(
     add(next)
   }
   const sourceMatches = (name: string) =>
-    !next.remoteSource || name.startsWith(`${next.remoteSource}/`)
+    !next.remoteSource || branchOnRemote(name, next.remoteSource, sources)
 
   if (ref) {
     if (ref.kind === 'tag' && next.tagMode === 'none') relax({ tagMode: 'local' })
@@ -137,8 +151,10 @@ export function gitJumpReferenceAllowed(
   ref: GitJumpRef,
   targetSha: string,
   renderedRefs: readonly GitJumpRenderedRef[] = [],
+  sources?: readonly string[],
 ) {
-  const sourceMatches = !filters.remoteSource || ref.name.startsWith(`${filters.remoteSource}/`)
+  const sourceMatches =
+    !filters.remoteSource || Boolean(branchOnRemote(ref.name, filters.remoteSource, sources))
   const referenceIsRenderedAtTarget = renderedRefs.some(
     (rendered) =>
       rendered.name === ref.name && rendered.kind === ref.kind && rendered.sha === targetSha,

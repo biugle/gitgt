@@ -25,7 +25,7 @@ import { useUi } from '../store/ui'
 import { branchMutation, commitIdentity } from '../store/git'
 import { budget } from '../lib/memoryBudget'
 import { reportGitError } from '../lib/gitErrors'
-import { GitPatchPreview } from './GitPatchPreview'
+import { GitRevisionFilePreview } from './GitRevisionPreview'
 import { settingsButton, settingsInput, settingsPicker } from './SettingsControls'
 import { blockEscapeDismissal, dismissOnBackdrop } from './dialogBackdrop'
 import { Icon } from './Icon'
@@ -80,9 +80,8 @@ export function GitHistoryDialogs({
   const selectionAnchor = useRef(0)
   const [selected, setSelected] = useState(0),
     [files, setFiles] = useState<GitFile[]>([]),
-    [file, setFile] = useState(''),
-    [patch, setPatch] = useState(''),
-    [previewSkipped, setPreviewSkipped] = useState(false),
+    [file, setFile] = useState<GitFile>(),
+    [filesKey, setFilesKey] = useState(''),
     [running, setRunning] = useState(false),
     [moreFiles, setMoreFiles] = useState(false),
     [filesLoading, setFilesLoading] = useState(false)
@@ -120,6 +119,8 @@ export function GitHistoryDialogs({
       ? { ...plan.entries[previewGroup.last], parents: plan.entries[previewGroup.first].parents }
       : plan.entries[selected]
     : undefined
+  const previewKey = preview ? [dialog.root, preview.sha, preview.parents[0]].join('\0') : ''
+  const previewFile = filesKey === previewKey ? file : undefined
   const previewTitle =
     previewGroup && plan
       ? (plan.entries[previewGroup.last].message ??
@@ -261,8 +262,8 @@ export function GitHistoryDialogs({
   useEffect(() => {
     const entry = preview
     setFiles([])
-    setFile('')
-    setPatch('')
+    setFile(undefined)
+    setFilesKey('')
     if (!entry) return
     let alive = true
     const id = `rebase-files:${crypto.randomUUID()}`
@@ -274,10 +275,11 @@ export function GitHistoryDialogs({
       .gitGraphFiles(dialog.root, id, entry.sha, entry.parents[0] ?? null, 0, budget.gitGraphPage())
       .then((page) => {
         if (alive) {
+          setFilesKey(previewKey)
           setFiles(page.files)
           setMoreFiles(page.hasMore)
           filesOffset.current = page.files.length
-          setFile(page.files[0]?.path ?? '')
+          setFile(page.files[0])
         }
       })
       .catch((error) => {
@@ -292,29 +294,7 @@ export function GitHistoryDialogs({
         filesRequest.current = ''
       }
     }
-  }, [dialog.root, preview?.sha, preview?.parents[0]])
-  useEffect(() => {
-    const entry = preview
-    setPatch('')
-    if (!entry || !file) return
-    let alive = true
-    const id = `rebase-diff:${crypto.randomUUID()}`
-    void api
-      .gitGraphDiff(dialog.root, id, entry.sha, entry.parents[0] ?? null, file)
-      .then((diff) => {
-        if (alive) {
-          setPatch(diff.patch)
-          setPreviewSkipped(diff.truncated)
-        }
-      })
-      .catch((error) => {
-        if (alive) reportGitError(error, dialog.root, title)
-      })
-    return () => {
-      alive = false
-      void api.gitCancelRead(id).catch(() => {})
-    }
-  }, [dialog.root, preview?.sha, preview?.parents[0], file])
+  }, [dialog.root, previewKey])
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (isCompositionKey(event)) return
@@ -651,7 +631,12 @@ export function GitHistoryDialogs({
                   <p className="mt-2 break-all font-mono text-muted">{entry?.sha}</p>
                 </div>
                 <div className="min-h-0 flex-1 overflow-auto py-1">
-                  <GitGraphFiles files={files} tree={false} selected={file} onSelect={setFile} />
+                  <GitGraphFiles
+                    files={files}
+                    tree={false}
+                    selected={file?.path ?? ''}
+                    onSelect={(path) => setFile(files.find((item) => item.path === path))}
+                  />
                   {moreFiles ? (
                     <button
                       className="px-3 py-1 text-xs text-muted hover:text-fg"
@@ -663,7 +648,14 @@ export function GitHistoryDialogs({
                   ) : null}
                 </div>
               </div>
-              <GitPatchPreview patch={patch} skipped={previewSkipped} />
+              {preview && previewFile && (
+                <GitRevisionFilePreview
+                  root={dialog.root}
+                  sha={preview.sha}
+                  parent={preview.parents[0] ?? null}
+                  file={previewFile}
+                />
+              )}
             </div>
           </>
         ) : (

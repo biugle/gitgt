@@ -5,6 +5,8 @@ import { useT } from '../i18n'
 import { GitToolDialog } from './GitToolDialog'
 import { VirtualList } from './VirtualList'
 import { GitRevisionPreview } from './GitRevisionPreview'
+import { isImagePath } from '../lib/gitImages'
+import { useGitWhitespace } from './useGitWhitespace'
 import { GitFilePreviewTitle } from './GitFilePreviewTitle'
 import { GitCommitAttribution } from './GitCommitAttribution'
 import { settingsButton } from './SettingsControls'
@@ -37,6 +39,7 @@ export default function GitFileHistoryDialog({
     null,
   )
   const exists = useGitFilePresence(root, menu?.entry.path ?? null)
+  const whitespace = useGitWhitespace(!!selected && !isImagePath(selected.path))
   const load = async (next: boolean) => {
     if (request.current) return
     const id = `file-history:${crypto.randomUUID()}`
@@ -157,6 +160,7 @@ export default function GitFileHistoryDialog({
           }
         >
           <GitFilePreviewTitle file={selected} previousPath={selected.previousPath} />
+          {whitespace.control}
         </div>
       ) : null}
       {detail?.root === root && detail.commit.sha === selected?.sha ? (
@@ -167,6 +171,7 @@ export default function GitFileHistoryDialog({
       <div className="flex min-h-0 flex-1 overflow-hidden rounded border border-line">
         {selected ? (
           <GitRevisionPreview
+            whitespace={whitespace}
             root={root}
             rel={selected.path}
             sha={selected.sha}

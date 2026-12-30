@@ -1,6 +1,6 @@
 import { isCompositionKey } from '../../../shared/keyboard'
 import { createLayoutObserver } from '../../../shared/layout-observer'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from './Icon'
 import { createPortal } from 'react-dom'
 import { positionPopup } from '../../../shared/popup'
@@ -31,6 +31,8 @@ type Props = {
   y: number
   items: MenuItem[]
   heading?: string
+  /** Keep controls above the scrolling list, even when a page is loading. */
+  headerActions?: ReactNode
   onClose: () => void
   /** Only this scrolling surface and its ancestors can move the menu anchor. */
   scrollBoundary?: Element
@@ -56,6 +58,7 @@ export function ContextMenu({
   y,
   items,
   heading,
+  headerActions,
   onClose,
   scrollBoundary,
   maxHeight,
@@ -186,7 +189,7 @@ export function ContextMenu({
         minWidth: Math.min(minWidth ?? 190, Math.max(0, window.innerWidth - 16)),
         maxWidth: Math.max(0, window.innerWidth - 16),
         maxHeight,
-        height: searchLabel ? maxHeight : undefined,
+        height: searchLabel || headerActions ? maxHeight : undefined,
         overflow: 'hidden',
       }}
       onContextMenu={(e) => {
@@ -212,7 +215,7 @@ export function ContextMenu({
           : Number(
               (event.target as HTMLElement)
                 .closest('[data-menu-index]')
-                ?.getAttribute('data-menu-index'),
+                ?.getAttribute('data-menu-index') ?? -1,
             )
         const available = filtered.flatMap((item, index) =>
           item.type !== 'separator' && !item.disabled ? [index] : [],
@@ -261,6 +264,7 @@ export function ContextMenu({
           {heading}
         </div>
       )}
+      {headerActions}
       {searchLabel ? (
         <div className="shrink-0 px-2 pb-1">
           <input

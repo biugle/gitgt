@@ -71,6 +71,7 @@ export type IconName =
   | 'copy'
   | 'palette'
   | 'format'
+  | 'space'
   | 'split-right'
   | 'line-height'
   | 'pin'
@@ -87,6 +88,7 @@ export type IconName =
   | 'locate'
 
 const shapes: Record<IconName, ReactNode> = {
+  space: <path d="M4 11v5h16v-5M12 8h.01" />,
   locate: (
     <>
       <circle cx="12" cy="12" r="6" />

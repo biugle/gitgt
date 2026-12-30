@@ -1,7 +1,9 @@
 import { forgetGitGraph, gitGraphJumpTargets } from './lib/gitGraphState'
+import { gitOperationLabel } from './lib/gitOperationLabel'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as gitErrors from './lib/gitErrors'
 import * as logApi from '../../lib/error-log-api'
 import { forgetRepositoryNavigation, GitWorkspace } from './GitWorkspace'
 import { currentMascotProject } from '../ai/mascot-project'
@@ -776,6 +778,79 @@ it.each(['toolbar', 'menu', 'mascot'])(
   },
 )
 
+it.each(['toolbar', 'menu'])(
+  'opens the sole remote or lets the user choose a name via the %s',
+  async (source) => {
+    const open = vi.spyOn(api, 'gitOpenRemote').mockResolvedValue(undefined)
+    const list = vi.spyOn(api, 'gitRemotes')
+    await act(async () =>
+      renderer.render(
+        <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+      ),
+    )
+    const button = host.querySelector<HTMLButtonElement>('[data-git-action="remote"]')!
+    const trigger = () =>
+      act(async () => {
+        if (source === 'toolbar') button.click()
+        else window.dispatchEvent(new CustomEvent('gitgt:git-action', { detail: 'remote' }))
+      })
+    expect(host.querySelector(`button[aria-label="${t('管理远程仓库')}"]`)).toBeNull()
+    expect(button.querySelectorAll('svg')).toHaveLength(1)
+    expect(list).not.toHaveBeenCalled()
+    for (const names of [['team/fork'], ['origin', 'team/fork'], ['a', 'b', 'origin']]) {
+      list.mockResolvedValue(names.map((name) => ({ name, url: '' })))
+      await trigger()
+      expect(list).toHaveBeenLastCalledWith(root, expect.any(String), true)
+      const items = [
+        ...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] [data-menu-index]'),
+      ]
+      if (names.length === 1) expect(items).toHaveLength(0)
+      else {
+        expect(open).not.toHaveBeenCalled()
+        expect(items.map((item) => item.textContent)).toEqual(names)
+        await act(async () => items.at(-1)!.click())
+      }
+      expect(open).toHaveBeenCalledExactlyOnceWith(root, names.at(-1))
+      expect(document.querySelector('[data-context-menu]')).toBeNull()
+      open.mockClear()
+    }
+  },
+)
+
+it('never opens a default repository after an empty, cancelled or stale remote lookup', async () => {
+  const open = vi.spyOn(api, 'gitOpenRemote').mockResolvedValue(undefined)
+  const report = vi.spyOn(gitErrors, 'reportGitError').mockImplementation(() => {})
+  const list = vi.spyOn(api, 'gitRemotes').mockResolvedValue([])
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const trigger = () =>
+    act(async () => host.querySelector<HTMLButtonElement>('[data-git-action="remote"]')!.click())
+  await trigger()
+  expect(open).not.toHaveBeenCalled()
+  expect(report).toHaveBeenCalledWith({ code: 'git.noRemote' }, root)
+  for (const cause of ['escape', 'switch']) {
+    let finish!: () => void
+    list.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve([{ name: 'origin', url: '' }])
+        }),
+    )
+    await trigger()
+    await act(async () => {
+      if (cause === 'switch') useWorkspace.setState({ activeRootId: '/other' })
+      else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+    expect(api.gitCancelRead).toHaveBeenCalledWith(list.mock.lastCall![1])
+    await act(async () => finish())
+    expect(open).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-context-menu]')).toBeNull()
+  }
+})
+
 it('places sidebar Tags below All branches and keeps toolbar Add/Remove distinct', async () => {
   await act(async () =>
     renderer.render(
@@ -1004,4 +1079,41 @@ it('runs a single Fetch after the queued companion refresh and skips stale proje
   await act(async () => renderer.render(null))
   await act(async () => vi.advanceTimersByTimeAsync(600))
   expect(fetch).toHaveBeenCalledOnce()
+})
+
+it('keeps an editor-owned Action in its dialog but continues showing toolbar progress in the shell', async () => {
+  const progress: string[] = []
+  const read = (event: Event) => progress.push((event as CustomEvent<string>).detail)
+  const previous = useGit.getState().actionExecution
+  window.addEventListener('gitgt:operation', read)
+  try {
+    await act(async () =>
+      renderer.render(
+        <GitWorkspace root={root} name="Demo" onWorktree={() => {}} onSettings={() => {}} />,
+      ),
+    )
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(`button[aria-label="${t('git.actions.title')}"]`)!
+        .click(),
+    )
+    const edit = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')].find(
+      (item) => item.textContent?.trim() === t('git.actions.edit'),
+    )!
+    await act(async () => edit.click())
+    const action = { root, name: 'Export report', id: 'running' }
+    progress.length = 0
+    await act(async () =>
+      useGit.setState({ busy: action.name, actionExecution: { ...action, inDialog: true } }),
+    )
+    expect(progress.filter(Boolean)).toEqual([])
+    expect(host.querySelector('[role="dialog"] [data-notice-kind="info"]')?.textContent).toContain(
+      action.name,
+    )
+    await act(async () => useGit.setState({ actionExecution: action }))
+    expect(progress.at(-1)).toBe(gitOperationLabel(action.name, t) + '…')
+  } finally {
+    window.removeEventListener('gitgt:operation', read)
+    await act(async () => useGit.setState({ busy: null, actionExecution: previous }))
+  }
 })

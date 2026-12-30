@@ -76,7 +76,7 @@ export function GitGlobalSettings({ root }: { root: string | null }) {
         confirmText: t('common.save'),
       }))
     )
-      return false
+      return 'cancelled' as const
     setRunning(true)
     useGit.getState().setBusy('settings')
     try {
@@ -142,7 +142,7 @@ export function GitGlobalSettings({ root }: { root: string | null }) {
       Boolean(alias.trim()) !== Boolean(command.trim()) ||
       Boolean(base.trim()) !== Boolean(prefix.trim())
     )
-      throw new Error(t('git.settings.saveIncomplete'))
+      return { error: t('git.settings.saveIncomplete') }
     if (!entries.length && !alias.trim() && !base.trim()) return true
     const warning = entries.some(
       ([key, value]) => value === 'false' && key.startsWith('http.sslVerify|'),

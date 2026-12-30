@@ -4,6 +4,8 @@ import { expect, it, vi } from 'vitest'
 import { api, type GitTag } from '../lib/ipc'
 import { applyLocale, t } from '../i18n'
 import { useGit } from '../store/git'
+import { useWorkspace } from '../store/workspace'
+import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { GitTagsDialog } from './GitTagsDialog'
 
@@ -225,3 +227,97 @@ it('offers an explicit remote-tag choice when removing one local tag from its co
     vi.unstubAllGlobals()
   }
 })
+
+it.each([false, true])(
+  'creates a local tag by default and pins an explicit push to the displayed target (push %s)',
+  async (push) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const initial = useGit.getState()
+    const initialUi = useUi.getState()
+    useGit.setState({
+      busy: null,
+      invalidateBranches: vi.fn(),
+      loadBranches: vi.fn(async () => {}),
+      refresh: vi.fn(async () => {}),
+    })
+    const root = '/tag-test'
+    const tabs = useTabs.getState()
+    const workspace = useWorkspace.getState()
+    useTabs.setState({ diffEpoch: { [root]: 0 }, bump: vi.fn() })
+    useWorkspace.setState({
+      roots: [{ id: root, name: 'Repo', isGitRepo: true }],
+      activeRootId: root,
+    })
+    const head = 'a'.repeat(40)
+    const target = 'b'.repeat(40)
+    const tag: GitTag = { name: 'v2', kind: 'local', sha: 'c'.repeat(40), commit: target }
+    vi.spyOn(api, 'gitRemotes').mockResolvedValue([{ name: 'origin', url: '/origin' }])
+    vi.spyOn(api, 'gitTagPage').mockResolvedValue({ tags: [tag], hasMore: false })
+    vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+    const read = vi
+      .spyOn(api, 'gitPushTargets')
+      .mockResolvedValue({ urls: ['/one', '/two'], snapshot: 'stable' })
+    const add = vi.spyOn(api, 'gitCreateTag').mockResolvedValue({ tag, pushError: null })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const renderer = createRoot(host)
+    const changed = vi.fn()
+    const enter = async (node: HTMLInputElement, text: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), 'value')!.set!.call(node, text)
+        node.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    try {
+      await act(async () =>
+        renderer.render(
+          <GitTagsDialog
+            root={root}
+            head={head}
+            initialTarget={target}
+            onClose={() => {}}
+            onChanged={changed}
+          />,
+        ),
+      )
+      await enter(
+        host.querySelector<HTMLInputElement>(`input[aria-label="${t('git.graph.tagName')}"]`)!,
+        tag.name,
+      )
+      expect(host.querySelector('textarea')).toBeNull()
+      const checkbox = host.querySelector<HTMLInputElement>('input[type=checkbox]')!
+      expect(checkbox.checked).toBe(false)
+      expect(read).not.toHaveBeenCalled()
+      if (push) {
+        await act(async () => checkbox.click())
+        expect(read).toHaveBeenCalledExactlyOnceWith(root, 'origin', expect.any(String))
+        expect(host.textContent).toContain('/two')
+      }
+      await act(async () => host.querySelector<HTMLButtonElement>('.git-button-primary')!.click())
+      expect(add).toHaveBeenCalledExactlyOnceWith(
+        root,
+        tag.name,
+        target,
+        push ? 'origin' : null,
+        head,
+        push ? 'stable' : undefined,
+      )
+      expect(changed).toHaveBeenCalledOnce()
+    } finally {
+      await act(async () => renderer.unmount())
+      host.remove()
+      useWorkspace.setState(workspace, true)
+      useTabs.setState(tabs, true)
+      useGit.setState(initial, true)
+      useUi.setState(initialUi, true)
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
+  },
+)

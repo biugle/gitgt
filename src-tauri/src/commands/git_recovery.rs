@@ -5,7 +5,12 @@ use crate::{
     state::AppState,
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, io::Read, path::Path, sync::atomic::AtomicBool};
+use std::{
+    collections::{BTreeMap, HashSet},
+    io::Read,
+    path::Path,
+    sync::atomic::AtomicBool,
+};
 use tauri::{State, Window};
 #[derive(Clone)]
 struct Tag {
@@ -92,12 +97,33 @@ fn local_tags(root: &str) -> AppResult<BTreeMap<String, Tag>> {
     }
     Ok(tags)
 }
+// A remote named team/fork owns the fork/* subtree under team. The same exclusions
+// must apply to fetched refs, pruning, the repair inventory and the remote HEAD hint.
+struct RemoteScope<'a> {
+    name: &'a str,
+    nested: HashSet<&'a str>,
+}
+impl<'a> RemoteScope<'a> {
+    fn new(name: &'a str, names: &HashSet<&'a str>) -> Self {
+        let prefix = format!("{name}/");
+        Self {
+            name,
+            nested: names
+                .iter()
+                .filter_map(|item| item.strip_prefix(&prefix))
+                .collect(),
+        }
+    }
+    fn owns(&self, short: &str) -> bool {
+        self.nested.is_empty() || git_config::remote_owner(short, &self.nested).is_none()
+    }
+}
 fn remote_inventory(
     root: &str,
-    remote: &str,
+    scope: &RemoteScope<'_>,
     cancel: Option<&AtomicBool>,
 ) -> AppResult<(BTreeMap<String, String>, BTreeMap<String, Tag>)> {
-    let args = git_graph::strings(&["ls-remote", "--heads", "--tags", "--", remote]);
+    let args = git_graph::strings(&["ls-remote", "--heads", "--tags", "--", scope.name]);
     let mut command = git::git_cmd(root);
     command.args(&args);
     let bytes = git_graph::run_command_timeout(
@@ -117,8 +143,13 @@ fn remote_inventory(
         };
         git_graph::valid_sha(sha)?;
         if let Some(name) = reference.strip_prefix("refs/heads/") {
-            branches.insert(name.into(), sha.into());
+            if scope.owns(name) {
+                branches.insert(name.into(), sha.into());
+            }
         } else if let Some(name) = reference.strip_prefix("refs/tags/") {
+            if !scope.owns(name) {
+                continue;
+            }
             if let Some(name) = name.strip_suffix("^{}") {
                 if let Some(tag) = tags.get_mut(name) {
                     tag.target = sha.into();
@@ -138,17 +169,18 @@ fn remote_inventory(
 }
 fn report(
     root: &str,
-    remote: &str,
+    scope: &RemoteScope<'_>,
     branches: &BTreeMap<String, String>,
     tags: &BTreeMap<String, Tag>,
 ) -> AppResult<RemoteReport> {
     let local = local_tags(root)?;
+    let prefix = format!("refs/remotes/{}/", scope.name);
     let bytes = git_graph::bounded(
         root,
         &git_graph::strings(&[
             "for-each-ref",
             "--format=%(refname)%00%(objectname)%00%(symref)",
-            &format!("refs/remotes/{remote}/"),
+            &prefix,
         ]),
         git_graph::limits().structured_bytes,
         None,
@@ -157,7 +189,10 @@ fn report(
     for line in String::from_utf8_lossy(&bytes).lines() {
         let fields: Vec<_> = line.split('\0').collect();
         if fields.len() == 3 && fields[2].is_empty() {
-            if let Some(name) = fields[0].strip_prefix(&format!("refs/remotes/{remote}/")) {
+            if let Some(name) = fields[0]
+                .strip_prefix(&prefix)
+                .filter(|name| scope.owns(name))
+            {
                 tracking.insert(name.to_owned(), fields[1].to_owned());
             }
         }
@@ -171,7 +206,7 @@ fn report(
             .filter(|name| !branches.contains_key(*name))
             .count();
     Ok(RemoteReport {
-        name: remote.into(),
+        name: scope.name.into(),
         branch_differences: differences,
         missing_tags: tags
             .keys()
@@ -181,7 +216,7 @@ fn report(
             .collect(),
         local_only_tags: local
             .keys()
-            .filter(|name| !tags.contains_key(*name))
+            .filter(|name| scope.owns(name) && !tags.contains_key(*name))
             .take(1000)
             .cloned()
             .collect(),
@@ -305,9 +340,12 @@ fn preview(root: &str, cancel: Option<&AtomicBool>) -> AppResult<RepairPreview> 
         }
     };
     let mut remotes = Vec::new();
-    for remote in git_config::remotes(root)? {
-        match remote_inventory(root, &remote.name, cancel)
-            .and_then(|(branches, tags)| report(root, &remote.name, &branches, &tags))
+    let configured = git_config::remote_names(root, cancel)?;
+    let names = configured.iter().map(String::as_str).collect();
+    for remote in &configured {
+        let scope = RemoteScope::new(remote, &names);
+        match remote_inventory(root, &scope, cancel)
+            .and_then(|(branches, tags)| report(root, &scope, &branches, &tags))
         {
             Ok(value) => remotes.push(value),
             Err(error) => {
@@ -331,24 +369,29 @@ fn preview(root: &str, cancel: Option<&AtomicBool>) -> AppResult<RepairPreview> 
     })
 }
 /// Tracking refs and per-source tag caches are replaceable; local tags are never forced or pruned here.
-pub(super) fn sync_remote(root: &str, remote: &str) -> AppResult<String> {
-    sync_remote_with_tag_targets(root, remote, true, true, false)
-}
 pub(super) fn sync_remote_options(
     root: &str,
     remote: &str,
     prune: bool,
     store_tags: bool,
+    names: &HashSet<&str>,
 ) -> AppResult<String> {
-    sync_remote_with_tag_targets(root, remote, prune, store_tags, store_tags)
+    sync_remote_with_tag_targets(
+        root,
+        &RemoteScope::new(remote, names),
+        prune,
+        store_tags,
+        store_tags,
+    )
 }
 fn sync_remote_with_tag_targets(
     root: &str,
-    remote: &str,
+    scope: &RemoteScope<'_>,
     prune: bool,
     cache_tags: bool,
     store_local_tags: bool,
 ) -> AppResult<String> {
+    let remote = scope.name;
     probe(
         root,
         &["check-ref-format", &format!("refs/remotes/{remote}/probe")],
@@ -372,6 +415,12 @@ fn sync_remote_with_tag_targets(
     if cache_tags {
         args.push(tags);
     }
+    for nested in &scope.nested {
+        args.push(format!("^refs/heads/{nested}/*"));
+        if cache_tags {
+            args.push(format!("^refs/tags/{nested}/*"));
+        }
+    }
     let refs = args.iter().map(String::as_str).collect::<Vec<_>>();
     let (ok, text) = git::run_with_timeout(root, &refs, git::NET_TIMEOUT)?;
     if !ok {
@@ -384,10 +433,14 @@ fn sync_remote_with_tag_targets(
         git::NET_TIMEOUT,
     )?;
     if head_ok {
-        if let Some(branch) = head_output.lines().find_map(|line| {
-            line.strip_prefix("ref: refs/heads/")
-                .and_then(|line| line.strip_suffix("\tHEAD"))
-        }) {
+        if let Some(branch) = head_output
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix("ref: refs/heads/")
+                    .and_then(|line| line.strip_suffix("\tHEAD"))
+            })
+            .filter(|branch| scope.owns(branch))
+        {
             // Symbolic remote HEAD is a convenience hint. It must not turn a successful fetch
             // into a reported failure if a server omits HEAD or refuses this local metadata write.
             let _ = git::run_with_timeout(
@@ -431,14 +484,17 @@ fn apply(root: &str, request: RepairRequest) -> AppResult<RepairResult> {
     };
     let mut reports = Vec::new();
     if request.sync_remotes {
-        for remote in git_config::remotes(root)? {
-            sync_remote(root, &remote.name)?;
-            let (branches, tags) = remote_inventory(root, &remote.name, None)?;
+        let configured = git_config::remote_names(root, None)?;
+        let names = configured.iter().map(String::as_str).collect();
+        for remote in &configured {
+            let scope = RemoteScope::new(remote, &names);
+            sync_remote_with_tag_targets(root, &scope, true, true, false)?;
+            let (branches, tags) = remote_inventory(root, &scope, None)?;
             // Fetch only missing local tags; conflicting and local-only tags survive.
             let local = local_tags(root)?;
             for (name, tag) in &tags {
                 if !local.contains_key(name) {
-                    let cached = format!("refs/gitgt/remote-tags/{}/{name}", remote.name);
+                    let cached = format!("refs/gitgt/remote-tags/{remote}/{name}");
                     let actual = probe(root, &["rev-parse", "--verify", &cached])?;
                     if actual != tag.object {
                         return Err(AppError::c("git.graphChanged"));
@@ -457,7 +513,7 @@ fn apply(root: &str, request: RepairRequest) -> AppResult<RepairResult> {
                     }
                 }
             }
-            reports.push(report(root, &remote.name, &branches, &tags)?);
+            reports.push(report(root, &scope, &branches, &tags)?);
         }
     }
     if probe(root, &["rev-parse", "--verify", "HEAD"])? != request.expected_head {
@@ -601,7 +657,8 @@ mod tests {
         local.write("local", "base");
         let local_head = local.commit("local head");
         local.git(&["remote", "add", "origin", remote.path()]);
-        sync_remote_options(local.path(), "origin", false, false).unwrap();
+        let names = HashSet::from(["origin"]);
+        sync_remote_options(local.path(), "origin", false, false, &names).unwrap();
         assert_eq!(local.git(&["rev-parse", "HEAD"]).trim(), local_head);
         assert!(
             !git::run_text_with_timeout(local.path(), &["show-ref", "--verify", "refs/tags/v1"])
@@ -621,7 +678,7 @@ mod tests {
             .0
         );
 
-        sync_remote_options(local.path(), "origin", false, true).unwrap();
+        sync_remote_options(local.path(), "origin", false, true, &names).unwrap();
         assert_eq!(local.git(&["rev-parse", "HEAD"]).trim(), local_head);
         assert_eq!(
             local
@@ -643,6 +700,51 @@ mod tests {
             local.git(&["rev-parse", "refs/tags/v2"]).trim(),
             remote_head
         );
+    }
+    #[test]
+    fn parent_fetch_and_repair_neither_replace_nor_prune_nested_sources() {
+        let local = TestRepo::new();
+        local.write("local", "local");
+        let original = local.commit("local");
+        let parent = TestRepo::new();
+        parent.write("parent", "parent");
+        let tip = parent.commit("parent");
+        for prefix in ["fork", "forked"] {
+            parent.git(&["branch", &format!("{prefix}/main")]);
+            parent.git(&["tag", &format!("{prefix}/v1")]);
+        }
+        parent.git(&["symbolic-ref", "HEAD", "refs/heads/fork/main"]);
+        local.git(&["remote", "add", "team", parent.path()]);
+        local.git(&["remote", "add", "team/fork", local.path()]);
+        let protected = [
+            "refs/remotes/team/fork/main",
+            "refs/remotes/team/fork/other",
+            "refs/gitgt/remote-tags/team/fork/v1",
+            "refs/gitgt/remote-tags/team/fork/other",
+        ];
+        for reference in protected {
+            local.git(&["update-ref", reference, &original]);
+        }
+        let names = HashSet::from(["team", "team/fork"]);
+        for (prune, tags) in [(false, false), (true, false), (true, true)] {
+            sync_remote_options(local.path(), "team", prune, tags, &names).unwrap();
+            for reference in protected {
+                assert_eq!(local.git(&["rev-parse", reference]).trim(), original);
+            }
+        }
+        for reference in [
+            "refs/remotes/team/forked/main",
+            "refs/gitgt/remote-tags/team/forked/v1",
+        ] {
+            assert_eq!(local.git(&["rev-parse", reference]).trim(), tip);
+        }
+        let scope = RemoteScope::new("team", &names);
+        let (branches, tags) = remote_inventory(local.path(), &scope, None).unwrap();
+        assert!(!branches.contains_key("fork/main") && !tags.contains_key("fork/v1"));
+        assert!(branches.contains_key("forked/main") && tags.contains_key("forked/v1"));
+        let result = report(local.path(), &scope, &branches, &tags).unwrap();
+        assert_eq!(result.branch_differences, 0);
+        assert!(result.missing_tags.is_empty());
     }
     #[test]
     fn reset_recovery_rejects_changes_after_confirmation_and_main_master_priority_is_explicit() {

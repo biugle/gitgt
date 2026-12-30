@@ -1,5 +1,5 @@
 import { isCompositionKey } from '../../../shared/keyboard'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useGit, branchMutation } from '../store/git'
 import { createBranch } from '../lib/actions'
 import { api, errorText, type GitBranch, type GitStashEntry, type GitTag } from '../lib/ipc'
@@ -16,7 +16,10 @@ import { dismissOnBackdrop } from './dialogBackdrop'
 import { EmphasizedText } from './EmphasizedText'
 import { GitDestructiveList } from './GitDestructiveList'
 
+const GitUpstreamDialog = lazy(() => import('./GitUpstreamDialog'))
+
 export type GitDialog =
+  | { kind: 'upstream'; root: string; current: string; branch: GitBranch }
   | {
       kind: 'create' | 'forcePush' | 'stash' | 'popStash' | 'clearStash'
       root: string
@@ -50,6 +53,18 @@ export function GitDialogs({
 }) {
   if (dialog.kind === 'popStash') return <GitStashBrowser root={dialog.root} onClose={onClose} />
   const key = `${dialog.root}:${dialog.kind}:${'branch' in dialog ? dialog.branch.name : ''}`
+  if (dialog.kind === 'upstream')
+    return (
+      <Suspense fallback={null}>
+        <GitUpstreamDialog
+          key={key}
+          root={dialog.root}
+          branch={dialog.branch}
+          onClose={onClose}
+          onChanged={onChanged}
+        />
+      </Suspense>
+    )
   return <GitDialogForm key={key} dialog={dialog} onClose={onClose} onChanged={onChanged} />
 }
 function GitDialogForm({
@@ -57,7 +72,7 @@ function GitDialogForm({
   onClose,
   onChanged,
 }: {
-  dialog: GitDialog
+  dialog: Exclude<GitDialog, { kind: 'upstream' }>
   onClose: () => void
   onChanged?: () => void
 }) {

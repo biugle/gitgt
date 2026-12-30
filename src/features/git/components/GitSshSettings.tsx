@@ -50,7 +50,7 @@ export function GitSshSettings({
         .getState()
         .confirm({ title: t('git.config.confirm'), message: t('git.ssh.replaceCustom') }))
     )
-      return false
+      return 'cancelled' as const
     return await run(() =>
       api.gitSetSshPaths(
         { keyPath: reset ? '' : keyPath, configPath: reset ? '' : configPath },

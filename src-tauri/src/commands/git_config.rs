@@ -294,35 +294,197 @@ pub fn git_set_preferences(
     let _ = app.emit("git:config-changed", ());
     Ok(value)
 }
-#[derive(Serialize)]
+pub(super) const CONFIG_LIMIT: u64 = 512 * 1024;
+/// Acquire Git's own config lock before reading, then publish only the complete edit.
+pub(super) fn edit_locked(path: &Path, edit: impl FnOnce(&Path) -> AppResult<()>) -> AppResult<()> {
+    use std::{
+        fs,
+        io::{Read, Write},
+    };
+    let parent = path
+        .parent()
+        .ok_or_else(|| AppError::c("git.configUnavailable"))?;
+    fs::create_dir_all(parent)?;
+    let lock = path.with_file_name(format!(
+        "{}.lock",
+        path.file_name().unwrap().to_string_lossy()
+    ));
+    // The same lock name Git uses prevents concurrent Git writers from losing edits.
+    let mut options = fs::OpenOptions::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .write(true)
+        .create_new(true)
+        .open(&lock)
+        .map_err(|e| AppError::io(&lock, e))?;
+    let result = (|| {
+        let mut bytes = Vec::new();
+        match fs::File::open(path) {
+            Ok(file) => {
+                file.take(CONFIG_LIMIT + 1).read_to_end(&mut bytes)?;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+            Err(error) => return Err(AppError::io(path, error)),
+        }
+        if bytes.len() as u64 > CONFIG_LIMIT {
+            return Err(AppError::c("git.outputLimit"));
+        }
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        if let Ok(metadata) = fs::metadata(path) {
+            fs::set_permissions(&lock, metadata.permissions())?;
+        }
+        #[cfg(unix)]
+        if !path.exists() {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&lock, fs::Permissions::from_mode(0o600))?;
+        }
+        drop(file);
+        edit(&lock)?;
+        if fs::metadata(&lock)?.len() > CONFIG_LIMIT {
+            return Err(AppError::c("git.outputLimit"));
+        }
+        // Windows FlushFileBuffers requires a writable handle. Close it before replacement.
+        fs::OpenOptions::new().write(true).open(&lock)?.sync_all()?;
+        crate::paths::rename_retry(&lock, path).map_err(|e| AppError::io(path, e))?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&lock);
+    }
+    result
+}
 pub struct GitRemote {
     pub name: String,
     pub url: String,
+    pub push: Option<super::git_remote::PushTargets>,
+}
+impl GitRemote {
+    fn fetch_snapshot(&self, display: &str) -> Option<String> {
+        use sha2::{Digest, Sha256};
+        (self.url != display).then(|| format!("sha256:{:x}", Sha256::digest(self.url.as_bytes())))
+    }
+    pub(super) fn matches_url(&self, expected: &str) -> bool {
+        self.url == expected
+            || self
+                .fetch_snapshot(&super::git_remote::display_url(&self.url))
+                .as_deref()
+                == Some(expected)
+    }
+}
+// Internal callers use the actual address. Never send embedded login data to the webview.
+impl Serialize for GitRemote {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let url = super::git_remote::display_url(&self.url);
+        let snapshot = self.fetch_snapshot(&url);
+        let mut out = serializer.serialize_struct(
+            "GitRemote",
+            2 + usize::from(snapshot.is_some()) + usize::from(self.push.is_some()),
+        )?;
+        out.serialize_field("name", &self.name)?;
+        out.serialize_field("url", &url)?;
+        if let Some(token) = snapshot {
+            out.serialize_field("fetchSnapshot", &token)?;
+        }
+        if let Some(ref push) = self.push {
+            out.serialize_field("push", push)?;
+        }
+        out.end()
+    }
 }
 pub(super) fn remotes(root: &str) -> AppResult<Vec<GitRemote>> {
-    let (ok, names) = run_text_with_timeout(root, &["remote"])?;
-    if !ok {
-        return Err(AppError::new(names));
+    remote_list(root, None)
+}
+pub(super) fn remote_names(
+    root: &str,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> AppResult<Vec<String>> {
+    let bytes = super::git_graph::bounded(
+        root,
+        &strings(&["remote"]),
+        limits().normal.output_bytes,
+        cancel,
+    )?;
+    let names = String::from_utf8(bytes).map_err(|_| AppError::c("git.invalidRemote"))?;
+    if names.lines().count() > limits().normal.refs {
+        return Err(AppError::c("git.outputLimit"));
     }
+    Ok(names.lines().map(str::to_owned).collect())
+}
+pub(super) fn read_remote(
+    root: &str,
+    name: String,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> AppResult<Option<GitRemote>> {
+    use super::git::run_text_cancel;
+    let _private = super::git_command_history::suppress();
+    let (ok, url) = run_text_cancel(root, &["remote", "get-url", "--", &name], cancel)?;
+    Ok(ok.then(|| GitRemote {
+        name,
+        url: url.trim().to_owned(),
+        push: None,
+    }))
+}
+pub(super) fn remote_list(
+    root: &str,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> AppResult<Vec<GitRemote>> {
     let mut result = Vec::new();
-    for name in names.lines() {
-        let (ok, url) = run_text_with_timeout(root, &["remote", "get-url", "--", name])?;
-        if ok {
-            result.push(GitRemote {
-                name: name.to_owned(),
-                url: url.trim().to_owned(),
-            });
+    let mut size = 0;
+    for name in remote_names(root, cancel)? {
+        if let Some(remote) = read_remote(root, name, cancel)? {
+            size += remote.name.len() + remote.url.len();
+            if size > limits().normal.output_bytes || result.len() >= limits().normal.refs {
+                return Err(AppError::c("git.outputLimit"));
+            }
+            result.push(remote);
         }
     }
     Ok(result)
 }
 #[tauri::command(async)]
-pub fn git_remotes(state: State<'_, AppState>, root: String) -> AppResult<Vec<GitRemote>> {
-    let root = state.authorize(&root)?;
-    remotes(&root.to_string_lossy())
+pub fn git_remotes(
+    state: State<'_, AppState>,
+    window: tauri::Window,
+    root: String,
+    request_id: Option<String>,
+    names_only: Option<bool>,
+) -> AppResult<Vec<GitRemote>> {
+    let root = state.authorize(&root)?.to_string_lossy().into_owned();
+    let guard = request_id
+        .as_deref()
+        .map(|id| super::git_graph::read_job(&state, &window, &root, id))
+        .transpose()?;
+    let cancel = guard.as_ref().map(|g| &g.job.cancel);
+    if names_only.unwrap_or(false) {
+        return Ok(remote_names(&root, cancel)?
+            .into_iter()
+            .map(|name| GitRemote {
+                name,
+                url: String::new(),
+                push: None,
+            })
+            .collect());
+    }
+    remote_list(&root, cancel)
 }
-fn check_remote(root: &str, name: &str) -> AppResult<()> {
+/// A remote may itself contain slashes. Use one owner for refs, cache and graph.
+pub(super) fn remote_owner<'a>(
+    path: &'a str,
+    names: &std::collections::HashSet<impl std::borrow::Borrow<str> + Eq + std::hash::Hash>,
+) -> Option<&'a str> {
+    path.rmatch_indices('/')
+        .map(|(i, _)| &path[..i])
+        .find(|name| names.contains(*name))
+}
+pub(super) fn check_remote(root: &str, name: &str) -> AppResult<()> {
     if name.is_empty()
+        || name.len() > 1024
         || name.starts_with('-')
         || !run_text_with_timeout(
             root,
@@ -341,45 +503,42 @@ pub fn git_set_remote(
     old_name: Option<String>,
     name: String,
     url: String,
+    push_urls: Option<Vec<String>>,
+    expected_snapshot: Option<String>,
+) -> AppResult<()> {
+    let _write = crate::state::begin_git_write()?;
+    let root = state.authorize(&root)?;
+    super::git_remote::set(
+        &root.to_string_lossy(),
+        old_name.as_deref(),
+        &name,
+        url.trim(),
+        push_urls.as_deref(),
+        expected_snapshot.as_deref(),
+    )
+}
+#[tauri::command(async)]
+pub fn git_remove_remote(
+    state: State<'_, AppState>,
+    root: String,
+    name: String,
+    expected_snapshot: Option<String>,
 ) -> AppResult<()> {
     let _write = crate::state::begin_git_write()?;
     let root = state.authorize(&root)?;
     let root = root.to_string_lossy();
     check_remote(&root, &name)?;
-    if url.trim().is_empty() || url.contains(['\0', '\n', '\r']) || url.trim().starts_with("ext::")
-    {
-        return Err(AppError::c("git.invalidRemote"));
+    if let Some(expected) = expected_snapshot {
+        super::git_remote::verify(&root, &name, &expected, None)?;
     }
-    let args = if let Some(old) = &old_name {
-        check_remote(&root, old)?;
-        if old != &name {
-            let (ok, text) =
-                run_with_timeout(&root, &["remote", "rename", "--", old, &name], NET_TIMEOUT)?;
-            if !ok {
-                return Err(AppError::new(text));
-            }
-        }
-        vec!["remote", "set-url", "--", name.as_str(), url.trim()]
-    } else {
-        vec!["remote", "add", "--", name.as_str(), url.trim()]
-    };
-    let (ok, text) = run_with_timeout(&root, &args, NET_TIMEOUT)?;
-    if !ok {
-        return Err(AppError::new(text));
-    }
-    Ok(())
-}
-#[tauri::command(async)]
-pub fn git_remove_remote(state: State<'_, AppState>, root: String, name: String) -> AppResult<()> {
-    let _write = crate::state::begin_git_write()?;
-    let root = state.authorize(&root)?;
-    let root = root.to_string_lossy();
-    check_remote(&root, &name)?;
+    let cache = super::git_remote_cache::prepare(&root, Some(&name), None)?;
     let (ok, text) = run_with_timeout(&root, &["remote", "remove", "--", &name], NET_TIMEOUT)?;
     if !ok {
         return Err(AppError::new(text));
     }
-    Ok(())
+    cache
+        .apply(&root)
+        .map_err(|_| AppError::c("git.remotePartial"))
 }
 #[tauri::command(async)]
 pub fn git_set_identity(

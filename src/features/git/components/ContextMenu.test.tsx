@@ -223,6 +223,43 @@ it('keeps paged menus searchable and keyboard reachable beyond the first page', 
   }
 })
 
+it('keeps header controls out of the list and enters the first enabled row on ArrowDown', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const renderer = createRoot(document.createElement('div'))
+  const close = vi.fn()
+  try {
+    await act(async () =>
+      renderer.render(
+        <ContextMenu
+          x={20}
+          y={20}
+          onClose={close}
+          heading="History"
+          headerActions={<button>Next page</button>}
+          maxHeight={90}
+          items={[
+            { label: 'Unavailable', disabled: true, onClick: () => {} },
+            { label: 'Commit', onClick: () => {} },
+          ]}
+        />,
+      ),
+    )
+    const menu = document.querySelector<HTMLElement>('[data-context-menu]')!
+    const action = menu.querySelector('button')!
+    expect(action.textContent).toBe('Next page')
+    expect(action.closest('.overflow-y-auto')).toBeNull()
+    await act(async () => {
+      action.focus()
+      action.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    })
+    expect(document.activeElement?.textContent).toBe('Commit')
+    expect(close).not.toHaveBeenCalled()
+  } finally {
+    await act(async () => renderer.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
 it('keeps a history menu open during detail-pane scrolling and closes on history scrolling', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div'),

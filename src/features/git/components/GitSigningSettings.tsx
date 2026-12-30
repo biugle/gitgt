@@ -79,10 +79,8 @@ export function GitSigningSettings({ root }: { root: string | null }) {
   )
   const save = async (inherit = false) => {
     if (!config || saving || useGit.getState().busy) return false
-    if (!inherit && selectedKey && !selectedKey.usable) {
-      setError(t('git.signing.keyUnavailable'))
-      return false
-    }
+    if (!inherit && selectedKey && !selectedKey.usable)
+      return { error: t('git.signing.keyUnavailable') }
     setSaving(true)
     setError('')
     try {
@@ -91,6 +89,7 @@ export function GitSigningSettings({ root }: { root: string | null }) {
       return true
     } catch (error) {
       logGitError(error, target ?? '', t('git.signing.title'))
+      if (!inherit) return { error: errorText(error) }
       setError(errorText(error))
       return false
     } finally {

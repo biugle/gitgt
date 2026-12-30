@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { api, errorCode, type GitGraphCommit, type GitGraphPage } from '../lib/ipc'
+import { useEffect, useRef, useState } from 'react'
+import { api, errorCode, errorText, type GitGraphCommit, type GitGraphPage } from '../lib/ipc'
 import { budget, lightMemory } from '../lib/memoryBudget'
 import { useT } from '../i18n'
 import { reportGitError } from '../lib/gitErrors'
@@ -19,44 +19,51 @@ export function GitCommitPicker({
   const t = useT(),
     [search, setSearch] = useState(''),
     [offset, setOffset] = useState(0),
+    [attempt, setAttempt] = useState(0),
     [page, setPage] = useState<GitGraphPage | null>(null),
-    [loading, setLoading] = useState(false)
+    [failure, setFailure] = useState(''),
+    [loading, setLoading] = useState(true)
+  const dialog = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let alive = true
+    let pending = false
     const id = `commit-picker:${crypto.randomUUID()}`
+    setPage(null)
+    setFailure('')
     setLoading(true)
-    const timer = setTimeout(
-      () =>
-        void api
-          .gitGraphPage(root, id, {
-            scope: 'all',
-            remote: true,
-            ascending: false,
-            search,
-            offset,
-            limit: budget.gitGraphPage(),
-            snapshot: null,
-            light: lightMemory(),
-          })
-          .then((page) => {
-            if (alive) setPage(page)
-          })
-          .catch((error) => {
-            if (alive && errorCode(error) !== 'git.readCancelled')
-              reportGitError(error, root, t('git.tags.pickCommit'))
-          })
-          .finally(() => {
-            if (alive) setLoading(false)
-          }),
-      150,
-    )
+    const timer = setTimeout(async () => {
+      pending = true
+      try {
+        const page = await api.gitGraphPage(root, id, {
+          scope: 'all',
+          remote: true,
+          ascending: false,
+          search,
+          offset,
+          limit: budget.gitGraphPage(),
+          snapshot: null,
+          light: lightMemory(),
+        })
+        if (alive) setPage(page)
+      } catch (error) {
+        if (!alive) return
+        setFailure(errorText(error) || t('common.unknownError'))
+        if (errorCode(error) !== 'git.readCancelled') {
+          reportGitError(error, root, t('git.tags.pickCommit'))
+        }
+      } finally {
+        pending = false
+        if (alive) setLoading(false)
+      }
+    }, 150)
     return () => {
       alive = false
       clearTimeout(timer)
-      void api.gitCancelRead(id).catch(() => {})
+      if (pending) void api.gitCancelRead(id).catch(() => {})
     }
-  }, [root, search, offset])
-  const dismiss = useDialogDismiss(onClose)
+  }, [root, search, offset, attempt])
+  const dismiss = useDialogDismiss(onClose, false, dialog)
+  const action = failure ? t('common.retry') : t('common.loadMore')
   return (
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/35 p-5"
@@ -64,6 +71,7 @@ export function GitCommitPicker({
       data-shortcut-dialog
     >
       <div
+        ref={dialog}
         role="dialog"
         data-git-dialog
         aria-modal="true"
@@ -89,9 +97,19 @@ export function GitCommitPicker({
         </div>
         <div className="min-h-0 flex-1 overflow-auto py-1">
           {loading ? (
-            <p className="p-3 text-xs text-muted">{t('diff.loading')}</p>
+            <p role="status" className="p-3 text-xs text-muted">
+              {t('diff.loading')}
+            </p>
+          ) : failure ? (
+            <p role="alert" className="p-3 text-xs text-danger break-words">
+              {failure}
+            </p>
+          ) : !page?.commits.length ? (
+            <p role="status" className="p-3 text-xs text-muted">
+              {t('git.graph.empty')}
+            </p>
           ) : (
-            page?.commits.map((commit) => (
+            page.commits.map((commit) => (
               <button
                 key={commit.sha}
                 className="flex h-7 w-full items-center gap-3 px-3 text-left text-xs hover:bg-hover"
@@ -119,11 +137,14 @@ export function GitCommitPicker({
           </button>
           <button
             className={settingsButton}
-            disabled={loading || !page?.hasMore}
-            onClick={() => setOffset((value) => value + budget.gitGraphPage())}
+            disabled={loading || (!failure && !page?.hasMore)}
+            onClick={() => {
+              if (failure) setAttempt((value) => value + 1)
+              else setOffset((value) => value + budget.gitGraphPage())
+            }}
           >
-            <span className="min-w-0 truncate" title={t('common.loadMore')}>
-              {t('common.loadMore')}
+            <span className="min-w-0 truncate" title={action}>
+              {action}
             </span>
           </button>
         </div>

@@ -1,30 +1,35 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useT } from '../i18n'
+import { useComparisonHistory } from './useComparisonHistory'
 import {
   comparisonApi,
   comparisonPageSize,
   type GitCompareTarget,
   type GitComparison,
+  type GitComparisonMode,
   type GitComparisonPage,
 } from '../lib/gitComparison'
 import { useGitRead } from '../lib/useGitRead'
 import { useBranchPages } from '../lib/useBranchPages'
-import { api } from '../lib/ipc'
+import { api, type GitFile } from '../lib/ipc'
 import { isImagePath } from '../lib/gitImages'
 import { budget, lightMemory } from '../lib/memoryBudget'
+import { comparisonLabel, ComparisonOverview, ComparisonStats } from './ComparisonOverview'
 import { GitToolDialog } from './GitToolDialog'
 import { GitCommitPicker } from './GitCommitPicker'
 import { GitGraphFiles } from './GitGraphFiles'
 import { GitPatchPreview } from './GitPatchPreview'
+import { useGitWhitespace } from './useGitWhitespace'
+import { GitBlameView } from './GitBlameView'
 import GitImagePreview from './GitImagePreview'
 import { GitFilePreviewTitle } from './GitFilePreviewTitle'
-import { GitCommitRangeMenu } from './GitTrackingBadges'
 import { Icon } from './Icon'
 import { Picker } from './Picker'
 import { SettingsChoices, settingsInput, settingsPicker } from './SettingsControls'
 import { VirtualList } from './VirtualList'
 
 type Side = keyof GitComparison
+type View = GitComparisonMode | 'worktree'
 type Choice = 'branch' | 'tag' | 'commit'
 const iconButton =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted transition-colors duration-fast hover:text-fg hover:bg-hover disabled:opacity-40'
@@ -32,6 +37,15 @@ const statusTone = (pending: boolean, error?: string) =>
   error ? 'text-danger' : pending ? 'git-motion-pending text-muted' : 'text-muted'
 const nameOf = (ref: GitCompareTarget) =>
   ref.kind === 'worktree' ? '' : ref.kind === 'commit' ? ref.name.slice(0, 10) : ref.name
+const includesWorktree = (pair: GitComparison) =>
+  pair.from.kind === 'worktree' || pair.to.kind === 'worktree'
+
+type FileView = 'unified' | 'split' | 'blame'
+export function useComparisonView() {
+  const [view, setView] = useState<FileView>('unified')
+  const whitespace = useGitWhitespace(view !== 'blame')
+  return { view, setView, whitespace }
+}
 
 export default function GitComparisonDialog({
   root,
@@ -44,26 +58,64 @@ export default function GitComparisonDialog({
 }) {
   const t = useT()
   const [pair, setPair] = useState(initial)
-  const [picker, setPicker] = useState<{ side: Side; kind: Choice } | null>(null)
-  const [split, setSplit] = useState<'unified' | 'split'>('unified')
+  const [mode, setMode] = useState<GitComparisonMode>('tips')
+  // A worktree occupies one side temporarily. Restore that revision even after swapping.
+  const [replaced, setReplaced] = useState<GitCompareTarget>()
+  const [selectedPath, setSelectedPath] = useState<string>()
+  const [picker, setPicker] = useState<{
+    side: Side
+    kind: Choice
+    scope?: GitComparisonMode
+    trigger: Element | null
+  } | null>(null)
+  useEffect(() => {
+    const trigger = picker?.trigger
+    return () => {
+      if (trigger instanceof HTMLElement && trigger.isConnected)
+        trigger.focus({ preventScroll: true })
+    }
+  }, [picker])
+  const fileView = useComparisonView()
   const [cursor, setCursor] = useState({ offset: 0, snapshot: '' })
-  const reset = (next: GitComparison) => {
+  const reset = (next: GitComparison, scope = mode) => {
     setPair(next)
+    setMode(includesWorktree(next) ? 'tips' : scope)
     setCursor({ offset: 0, snapshot: '' })
   }
+  const worktree = includesWorktree(pair)
+  const view: View = worktree ? 'worktree' : mode
   const pick = (side: Side, value: GitCompareTarget) => {
     setPicker(null)
-    reset({ ...pair, [side]: value })
+    if (value.kind === 'worktree') {
+      if (worktree) return
+      setReplaced(pair[side])
+    }
+    reset({ ...pair, [side]: value }, picker?.scope ?? mode)
+  }
+  const changeView = (next: View) => {
+    if (next === view) return
+    if (next === 'worktree') return pick('to', { kind: 'worktree' })
+    if (!worktree) return reset(pair, next)
+    const side = pair.from.kind === 'worktree' ? 'from' : 'to'
+    if (replaced) return reset({ ...pair, [side]: replaced }, next)
+    // Entry from a single commit or ref has no implicit second revision. Choose it explicitly.
+    setPicker({ side, kind: 'branch', scope: next, trigger: document.activeElement })
   }
   const result = useGitRead(
     useCallback(
-      (id: string) => comparisonApi.files(root, id, pair, cursor.offset, cursor.snapshot),
-      [root, pair, cursor],
+      (id: string) =>
+        comparisonApi.files(root, id, pair, cursor.offset, cursor.snapshot, mode, {
+          skipCounts: true,
+        }),
+      [root, pair, cursor, mode],
     ),
   )
   const page = result?.data
+  const review = mode === 'base'
+  const history = useComparisonHistory(root, page)
   const controls = (side: Side) => {
     const value = pair[side]
+    const pinned = page?.resolved[side]
     const kind = value.kind === 'local' || value.kind === 'remote' ? 'branch' : value.kind
     const options = [
       { id: 'branch', label: t('git.graph.branchLabel') },
@@ -85,17 +137,37 @@ export default function GitComparisonDialog({
         value=""
         options={options}
         onPick={(kind) =>
-          kind === 'worktree' ? pick(side, { kind }) : setPicker({ side, kind: kind as Choice })
+          kind === 'worktree'
+            ? pick(side, { kind })
+            : setPicker({ side, kind: kind as Choice, trigger: document.activeElement })
         }
-        className={`${settingsPicker} flex-1`}
+        className={`${settingsPicker} min-w-0 flex-1`}
         trigger={
           <>
+            <Icon
+              name={
+                kind === 'worktree'
+                  ? 'monitor'
+                  : kind === 'branch'
+                    ? 'git-graph'
+                    : kind === 'tag'
+                      ? 'git-tag'
+                      : 'git'
+              }
+              className={side === 'from' && review ? 'text-muted' : 'text-accent'}
+              size={14}
+            />
             {value.kind !== 'worktree' && (
               <span className="shrink-0 text-xs text-muted">{type}</span>
             )}
             <span className="min-w-0 flex-1 truncate text-left" title={name}>
               {nameOf(value) || name}
             </span>
+            {pinned?.kind === 'commit' && value.kind !== 'commit' && (
+              <bdi title={pinned.name} className="shrink-0 font-mono text-2xs text-muted">
+                {pinned.name.slice(0, 8)}
+              </bdi>
+            )}
             <Icon name="chevron-down" size={11} />
           </>
         }
@@ -130,17 +202,55 @@ export default function GitComparisonDialog({
       <div inert={!!picker || undefined}>
         <GitToolDialog
           title={t('diff.compare')}
+          headerActions={
+            <>
+              <SettingsChoices<View>
+                label={t('diff.compare')}
+                value={view}
+                className="min-w-0 items-center rounded-control bg-hover p-0.5"
+                onChange={changeView}
+                options={[
+                  {
+                    value: 'tips',
+                    label: t('git.compare.tips'),
+                    tooltip: t('git.compare.endpoints'),
+                  },
+                  {
+                    value: 'base',
+                    label: t('git.compare.reviewTitle'),
+                    tooltip: t('git.compare.base'),
+                  },
+                  { value: 'worktree', label: t('git.compare.workspaceTitle') },
+                ]}
+              />
+              <button
+                className={iconButton}
+                aria-label={t('git.refreshTip')}
+                title={t('git.refreshTip')}
+                onClick={() => {
+                  history.refresh()
+                  reset(pair)
+                }}
+              >
+                <Icon name="refresh" size={14} />
+              </button>
+            </>
+          }
           wide
           fill
           scroll={false}
           onClose={onClose}
           footer={
-            page &&
-            (page.hasMore || cursor.offset > 0) && (
-              <div className="mr-auto flex items-center gap-2 text-xs">
-                {pageButton(false)}
-                {cursor.offset + 1}–{cursor.offset + page.files.length} / {page.total}
-                {pageButton(true)}
+            page && (
+              <div className="mr-auto flex min-w-0 flex-1 items-center gap-3 text-xs">
+                <ComparisonStats page={page} />
+                {(page.hasMore || cursor.offset > 0) && (
+                  <div className="ml-auto flex shrink-0 items-center gap-2 tabular-nums">
+                    {pageButton(false)}
+                    {cursor.offset + 1}–{cursor.offset + page.files.length} / {page.total}
+                    {pageButton(true)}
+                  </div>
+                )}
               </div>
             )
           }
@@ -156,22 +266,16 @@ export default function GitComparisonDialog({
               <Icon name="replace" size={16} />
             </button>
             {controls('to')}
-            <button
-              className={iconButton}
-              aria-label={t('git.refreshTip')}
-              title={t('git.refreshTip')}
-              onClick={() => reset(pair)}
-            >
-              <Icon name="refresh" size={14} />
-            </button>
           </div>
           {page ? (
             <ComparisonResult
+              history={history}
+              fileView={fileView}
               page={page}
               root={root}
               pair={pair}
-              split={split}
-              setSplit={setSplit}
+              selectedPath={selectedPath}
+              onSelect={setSelectedPath}
               onClose={onClose}
             />
           ) : (
@@ -191,7 +295,9 @@ export default function GitComparisonDialog({
         ) : (
           <ReferencePicker
             root={root}
+            key={picker.kind}
             tags={picker.kind === 'tag'}
+            onKind={picker.scope ? (kind) => setPicker({ ...picker, kind }) : undefined}
             onPick={(target) => pick(picker.side, target)}
             onClose={() => setPicker(null)}
           />
@@ -203,11 +309,13 @@ export default function GitComparisonDialog({
 function ReferencePicker({
   root,
   tags,
+  onKind,
   onPick,
   onClose,
 }: {
   root: string
   tags: boolean
+  onKind?: (kind: Choice) => void
   onPick: (target: GitCompareTarget) => void
   onClose: () => void
 }) {
@@ -230,7 +338,21 @@ function ReferencePicker({
   const loading = tags ? !page : branches.loading
   return (
     <GitToolDialog
-      title={t(tags ? 'git.graph.tagLabel' : 'git.graph.branchLabel')}
+      title={t(onKind ? 'diff.compare' : tags ? 'git.graph.tagLabel' : 'git.graph.branchLabel')}
+      headerActions={
+        onKind && (
+          <SettingsChoices<Choice>
+            value={tags ? 'tag' : 'branch'}
+            label={t('diff.compare')}
+            onChange={onKind}
+            options={[
+              { value: 'branch', label: t('git.graph.branchLabel') },
+              { value: 'tag', label: t('git.graph.tagLabel') },
+              { value: 'commit', label: t('git.graph.commitLabel') },
+            ]}
+          />
+        )
+      }
       onClose={onClose}
       size="list"
       scroll={false}
@@ -298,7 +420,9 @@ function ReferencePicker({
                     {t(kind === 'remote' ? 'git.repo.typeRemote' : 'git.repo.typeLocal')}
                   </span>
                 )}
-                <span className="truncate">{name}</span>
+                <span className="truncate" title={name}>
+                  {name}
+                </span>
               </button>
             )
           }}
@@ -307,91 +431,74 @@ function ReferencePicker({
     </GitToolDialog>
   )
 }
-function ComparisonResult({
+export function ComparisonResult({
   root,
   pair,
   page,
-  split,
-  setSplit,
+  direction,
+  history,
+  busy = false,
+  fileView: { view, setView, whitespace },
+  selectedPath,
+  onSelect,
   onClose,
 }: {
   root: string
   pair: GitComparison
   page: GitComparisonPage
-  split: 'split' | 'unified'
-  setSplit: (mode: 'split' | 'unified') => void
+  /** Embedded previews have no endpoint pickers. Keep both ends visible even for a zero count. */
+  direction?: Record<Side, string>
+  history?: ReturnType<typeof useComparisonHistory>
+  busy?: boolean
+  fileView: ReturnType<typeof useComparisonView>
+  selectedPath?: string
+  onSelect?: (path: string) => void
   onClose: () => void
 }) {
   const t = useT()
-  const [path, setPath] = useState(page.files[0]?.path)
-  const [range, setRange] = useState<{ side: Side; anchor: HTMLButtonElement } | null>(null)
-  const file = page.files.find((item) => item.path === path)
+  const [localPath, setLocalPath] = useState<string>()
+  const file = page.files.find((item) => item.path === (selectedPath ?? localPath)) ?? page.files[0]
+  const path = file?.path ?? ''
   const image = !!path && isImagePath(path)
+  const preview = useMemo<GitComparison>(
+    () =>
+      page.mergeBase
+        ? { from: { kind: 'commit', name: page.mergeBase }, to: page.resolved.to }
+        : page.resolved,
+    [page],
+  )
   const load = useCallback(
-    (id: string) => comparisonApi.diff(root, id, page.resolved, path),
-    [root, page.resolved, path],
+    (id: string) => comparisonApi.diff(root, id, preview, path, whitespace.enabled),
+    [root, preview, path, whitespace.enabled],
   )
   const result = useGitRead(path && !image ? load : null)
   const diff = result?.data
-  const commits = useCallback(
-    (id: string, offset: number) =>
-      comparisonApi.commits(root, id, page.resolved, range!.side, offset),
-    [root, page.resolved, range],
-  )
-  const names = (side: Side): [string, string] =>
-    side === 'from' ? [nameOf(pair.from), nameOf(pair.to)] : [nameOf(pair.to), nameOf(pair.from)]
-  const count = (side: Side, n: number | null) => {
-    if (!n) return null
-    const [source, target] = names(side)
-    const label = t('git.tracking.exclusive', { source, target })
-    return (
-      <button
-        className="min-w-0 truncate rounded px-2 py-1 text-accent transition-colors duration-fast hover:bg-hover"
-        aria-label={label}
-        title={label}
-        aria-haspopup="menu"
-        aria-expanded={range?.side === side}
-        onClick={(event) =>
-          setRange(range?.side === side ? null : { side, anchor: event.currentTarget })
-        }
-      >
-        {source} · {n}
-      </button>
-    )
-  }
   const tracked = page.files.filter((file) => file.status !== '??')
   const untracked = page.files.filter((file) => file.status === '??')
   const files = (items: typeof tracked) => (
-    <GitGraphFiles files={items} tree={false} readOnly selected={path} onSelect={setPath} />
+    <GitGraphFiles
+      files={items}
+      tree={false}
+      readOnly
+      revealSelected
+      selected={path}
+      onSelect={onSelect ?? setLocalPath}
+    />
   )
   return (
     <>
-      <div className="git-motion-enter flex shrink-0 items-center gap-2">
-        <span className="shrink-0">{t('git.compare.files', { count: page.total })}</span>
-        <span title={t('git.compare.stats')} className="mr-auto flex gap-2 tabular-nums">
-          <span className="text-success">+{page.added}</span>
-          <span className="text-danger">−{page.deleted}</span>
-        </span>
-        {count('from', page.fromOnly)}
-        {count('to', page.toOnly)}
-      </div>
-      {range && (
-        <GitCommitRangeMenu
-          root={root}
-          read={commits}
-          names={() => names(range.side)}
-          anchor={range.anchor}
-          focus
-          onClose={() => {
-            range.anchor.focus({ preventScroll: true })
-            setRange(null)
-          }}
-          onJump={onClose}
-        />
-      )}
+      <ComparisonOverview
+        root={root}
+        page={page}
+        pair={pair}
+        history={history}
+        direction={direction}
+        busy={busy}
+        onClose={onClose}
+      />
       {!page.total ? (
         <div role="status" className="flex flex-1 items-center justify-center text-muted">
-          {t('git.compare.same')}
+          {t(page.mergeBase ? '分支审查无净变化' : 'git.compare.same')}
         </div>
       ) : (
         <div className="git-motion-enter flex min-h-0 flex-1 overflow-hidden rounded border border-line">
@@ -407,37 +514,135 @@ function ComparisonResult({
             )}
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-2">
+            <div className="flex min-h-10 shrink-0 items-center gap-1 border-b border-line px-2 py-1">
               <GitFilePreviewTitle file={file} />
-              {!image && (
-                <SettingsChoices
+              {!image && !diff?.binary && whitespace.control}
+              {!image && !diff?.binary && (
+                <SettingsChoices<FileView>
                   label={t('diff.view')}
-                  value={split}
-                  onChange={setSplit}
+                  className="max-w-[70%] min-w-0 items-center"
+                  value={view}
+                  onChange={setView}
                   options={[
                     { value: 'unified', label: t('diff.unified') },
                     { value: 'split', label: t('diff.split') },
+                    { value: 'blame', label: t('diff.blame') },
                   ]}
                 />
               )}
             </div>
             {image ? (
-              <GitImagePreview key={path} root={root} rel={path} comparison={page.resolved} />
+              <GitImagePreview key={path} root={root} rel={path} comparison={preview} />
             ) : !diff || diff.binary ? (
               <div role="status" className={`p-4 ${statusTone(!result, result?.error)}`}>
                 {result?.error || t(diff?.binary ? 'diff.binary' : 'diff.loading')}
               </div>
+            ) : view === 'blame' ? (
+              <ComparisonBlame
+                key={path}
+                root={root}
+                file={file}
+                preview={preview}
+                labels={{
+                  from: page.mergeBase
+                    ? t('git.compare.common') + ' · ' + page.mergeBase.slice(0, 8)
+                    : (direction?.from ?? comparisonLabel(pair, 'from', t)),
+                  to: direction?.to ?? comparisonLabel(pair, 'to', t),
+                }}
+                patch={diff.patch}
+                truncated={diff.truncated}
+                busy={busy}
+                onClose={onClose}
+              />
             ) : (
               <GitPatchPreview
                 key={path}
                 patch={diff.patch}
                 skipped={diff.truncated}
-                split={split === 'split'}
+                onShowWhitespace={whitespace.showAll}
+                split={view === 'split'}
               />
             )}
           </div>
         </div>
       )}
+    </>
+  )
+}
+
+// Blame is a single snapshot. Never read both files to paint the side selector.
+function ComparisonBlame({
+  root,
+  file,
+  preview,
+  labels,
+  patch,
+  truncated,
+  busy,
+  onClose,
+}: {
+  root: string
+  file: GitFile
+  preview: GitComparison
+  labels: Record<Side, string>
+  patch: string
+  truncated: boolean
+  busy: boolean
+  onClose: () => void
+}) {
+  const t = useT()
+  const [preferred, setPreferred] = useState<Side>('to')
+  // Untracked replacements can still have a version in the compared commit.
+  const worktreeSide = preview.from.kind === 'worktree' ? 'from' : 'to'
+  const only =
+    file.status === 'A'
+      ? 'to'
+      : file.status === 'D'
+        ? 'from'
+        : file.status === '??' && (truncated || /^(?:new|deleted) file mode /m.test(patch))
+          ? worktreeSide
+          : null
+  const side = only ?? preferred
+  const target = preview[side]
+  const option = (value: Side) => {
+    const ref = preview[value]
+    const revision = ref.kind === 'worktree' ? t('diff.worktree') : ref.name
+    const name = labels[value]
+    return {
+      value,
+      label: t(value === 'from' ? 'git.compare.from' : 'git.compare.to', { name }),
+      tooltip: name === revision ? name : name + ' · ' + revision,
+    }
+  }
+  const current = option(side)
+  return (
+    <>
+      <div className="flex min-h-8 shrink-0 items-center border-b border-line-soft px-2 py-0.5 text-xs">
+        {only ? (
+          <span title={current.tooltip} className="truncate text-muted">
+            {current.label}
+          </span>
+        ) : (
+          <SettingsChoices<Side>
+            label={t('diff.blame')}
+            className="min-w-0 items-center [&_span]:truncate"
+            value={side}
+            options={[option('from'), option('to')]}
+            onChange={setPreferred}
+          />
+        )}
+      </div>
+      <GitBlameView
+        key={side}
+        root={root}
+        rel={side === 'from' ? file.originalPath || file.path : file.path}
+        sha={target.kind === 'worktree' ? null : target.name}
+        changedSide={side === 'from' ? 'old' : 'new'}
+        patch={truncated ? undefined : patch}
+        patchTruncated={truncated}
+        disabled={busy}
+        onNavigate={onClose}
+      />
     </>
   )
 }

@@ -165,7 +165,7 @@ export function GitEnvironmentSettings({
         confirmText: t('common.save'),
       }))
     )
-      return false
+      return 'cancelled' as const
     return await run(async () => {
       await api.gitSaveCredential(null, {
         url,
@@ -317,7 +317,7 @@ export function GitEnvironmentSettings({
               action={async () => {
                 if (!password && !newAccount && selected) return true
                 if (!url && !username && !password && !newAccount) return true
-                if (!url || !username) throw new Error(t('git.settings.saveIncomplete'))
+                if (!url || !username) return { error: t('git.settings.saveIncomplete') }
                 if (running || useGit.getState().busy) return false
                 return await save()
               }}

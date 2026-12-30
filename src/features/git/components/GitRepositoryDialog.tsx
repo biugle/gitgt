@@ -1,3 +1,4 @@
+import { refreshRemote } from '../lib/refreshRemote'
 import { useGitComparison } from './useGitComparison'
 import { isCompositionKey } from '../../../shared/keyboard'
 import { createLayoutObserver } from '../../../shared/layout-observer'
@@ -12,7 +13,14 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
-import { api, errorCode, type GitRepositoryRef, type GitRepositoryRefs } from '../lib/ipc'
+import {
+  api,
+  errorCode,
+  type GitPushSelection,
+  type GitRepositoryRef,
+  type GitRepositoryRefs,
+} from '../lib/ipc'
+import { GitSyncDirection, pushDirection, PushAddresses } from './GitSyncDirection'
 import { useT, useLocale } from '../i18n'
 import { useAiAvailable, aiLabel, attachAi, reviewAi } from '../../ai/entry'
 import { useBranchPages } from '../lib/useBranchPages'
@@ -35,7 +43,15 @@ import { jumpToGitCommit } from '../lib/gitGraphState'
 import { useDialogDismiss } from './useDialogDismiss'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import { branchContextMenuItems } from './branchContextMenu'
-import { branchOnRemote, branchesOnRemote } from '../lib/remoteBranches'
+import {
+  branchOnRemote,
+  branchesOnRemote,
+  remoteForRef,
+  resolveRemoteChoice,
+  watchRemoteChanges,
+  invalidPushTarget,
+  expectedFetchUrl,
+} from '../lib/remoteBranches'
 import { orderBranchesForDisplay } from '../lib/branchOrder'
 
 const GitCleanupDialog = lazy(() => import('./GitCleanupDialog'))
@@ -55,7 +71,7 @@ function toggleTracking(ref: GitRepositoryRef, draft: Draft, track: boolean): Dr
   // A local rename keeps the old upstream. Only reset an inherited, differently named target.
   if (!track && (!ref.upstream || (draft.inherited && draft.remote !== ref.name)))
     return { selected: draft.selected, track, remote: '' }
-  return { ...draft, track, remote: draft.remote || (track ? ref.name : '') }
+  return { ...draft, inherited: false, track, remote: draft.remote || (track ? ref.name : '') }
 }
 
 const id = (ref: GitRepositoryRef) => `${ref.kind}:${ref.name}`
@@ -76,7 +92,7 @@ export function GitRepositoryDialog({
     busy = useGit((state) => Boolean(state.busy))
   const comparison = useGitComparison(root)
   const [pushSnapshot, setSnapshot] = useState<GitRepositoryRefs | null>(null),
-    [remote, setRemote] = useState(''),
+    [choice, setRemote] = useState<string>(),
     [pushLoading, setLoading] = useState(true),
     [running, setRunning] = useState(false)
   const [tab, setTab] = useState<'create' | 'delete'>('create'),
@@ -182,7 +198,7 @@ export function GitRepositoryDialog({
     })
   }
   const openBranchWorkflow = (
-    kind: 'checkoutAs' | 'rename' | 'merge' | 'rebase',
+    kind: 'checkoutAs' | 'rename' | 'merge' | 'rebase' | 'upstream',
     ref: GitRepositoryRef,
   ) => {
     if (
@@ -219,65 +235,113 @@ export function GitRepositoryDialog({
           }
         : null
   const loading = mode === 'push' ? pushLoading : branchPages.loading && !branchPages.data
+  const alive = useRef(true)
+  const refreshedRows = useRef<{
+    remote: string
+    destination?: string
+    rows: Record<string, Draft>
+    branches: Map<string, string>
+  } | null>(null)
   const request = useRef(''),
     list = useRef<HTMLDivElement>(null)
   const title = t(mode === 'push' ? 'git.push' : 'git.graph.branchLabel'),
     locked = running || busy
-  const load = useCallback(async () => {
-    if (mode === 'branches') {
-      branchPages.refresh()
-      void readWorktreeBranches()
-      return
-    }
-    if (request.current) void api.gitCancelRead(request.current).catch(() => {})
-    const token = `repo-refs:${crypto.randomUUID()}`
-    request.current = token
-    setLoading(true)
-    try {
-      const value = await api.gitRepositoryRefs(root, token)
-      if (request.current === token) {
-        setSnapshot(value)
-        setRemote((current) =>
-          value.remotes.some((item) => item.name === current)
-            ? current
-            : (value.remotes.find((item) => item.name === 'origin')?.name ??
-              value.remotes[0]?.name ??
-              ''),
-        )
+  const remote = choice ?? ''
+  const load = useCallback(
+    async (preferred?: string, preserve?: typeof refreshedRows.current) => {
+      if (mode === 'branches') {
+        branchPages.refresh()
+        void readWorktreeBranches()
+        return
       }
-    } catch (error) {
-      if (request.current === token && errorCode(error) !== 'git.readCancelled')
-        reportGitError(error, root, title)
-    } finally {
-      if (request.current === token) {
-        request.current = ''
-        setLoading(false)
+      if (request.current) void api.gitCancelRead(request.current).catch(() => {})
+      const token = `repo-refs:${crypto.randomUUID()}`
+      request.current = token
+      setLoading(true)
+      setViewport((current) => ({ ...current, top: 0 }))
+      try {
+        const value = await api.gitRepositoryRefs(root, token, true)
+        if (request.current === token) {
+          refreshedRows.current = preserve ?? null
+          setSnapshot({ ...value })
+          setRemote((current) =>
+            resolveRemoteChoice(value.remotes, current, preferred, value.defaultPushRemote),
+          )
+        }
+      } catch (error) {
+        if (request.current === token) {
+          setSnapshot(null)
+          if (preferred !== undefined) setRemote(preferred)
+        }
+        if (request.current === token && errorCode(error) !== 'git.readCancelled')
+          reportGitError(error, root, title)
+      } finally {
+        if (request.current === token) {
+          request.current = ''
+          setLoading(false)
+        }
       }
-    }
-  }, [root, title, mode, branchPages.refresh, readWorktreeBranches])
+    },
+    [root, title, mode, branchPages.refresh, readWorktreeBranches],
+  )
   useEffect(() => {
+    alive.current = true
     if (mode === 'push') void load()
     return () => {
+      alive.current = false
       if (request.current) {
         void api.gitCancelRead(request.current).catch(() => {})
         request.current = ''
       }
     }
   }, [load])
-  useEffect(() => {
-    if (!snapshot) return
+  const remoteNames = useMemo(
+    () => new Set(snapshot?.remotes.map((r) => r.name)),
+    [snapshot?.remotes],
+  )
+  const remoteBranches = useMemo(
+    () => branchesOnRemote(pushSnapshot, remote),
+    [pushSnapshot, remote],
+  )
+  useLayoutEffect(() => {
+    if (!pushSnapshot) return
+    // A refreshed snapshot can change both the destination and the force lease.
+    setForce(false)
+    setTags(false)
+    const previous = refreshedRows.current
+    refreshedRows.current = null
+    const keep =
+      previous?.remote === remote &&
+      previous.destination ===
+        pushSnapshot.remotes.find((item) => item.name === remote)?.push?.snapshot
     const next: Record<string, Draft> = Object.create(null)
-    for (const ref of snapshot.refs.filter((ref) => ref.kind === 'local')) {
-      const upstream = branchOnRemote(ref.upstream, remote)
+    for (const ref of pushSnapshot.refs) {
+      if (ref.kind !== 'local') continue
+      const draft = keep ? previous.rows[ref.name] : undefined
+      if (
+        draft &&
+        previous &&
+        previous.branches.has(draft.remote) &&
+        !remoteBranches.has(draft.remote)
+      ) {
+        // A pruned target must not silently turn into a new branch.
+        next[ref.name] = { selected: draft.selected, remote: '', track: false }
+        continue
+      }
+      if (draft && !draft.inherited) {
+        next[ref.name] = draft
+        continue
+      }
+      const upstream = branchOnRemote(ref.upstream, remote, remoteNames)
       next[ref.name] = {
-        selected: ref.name === snapshot.current,
+        selected: draft?.selected ?? (!keep && ref.name === pushSnapshot.current),
         remote: upstream || (ref.upstream ? ref.name : ''),
         track: Boolean(upstream),
         inherited: Boolean(upstream),
       }
     }
     setDrafts(next)
-  }, [pushSnapshot, remote])
+  }, [pushSnapshot, remote, remoteNames, remoteBranches])
   useEffect(() => {
     const node = list.current
     if (!node) return
@@ -293,6 +357,9 @@ export function GitRepositoryDialog({
     if (list.current) list.current.scrollTop = 0
     setViewport((current) => ({ ...current, top: 0 }))
   }, [search, tab, refFilter])
+  useEffect(() => {
+    if (mode === 'push') return watchRemoteChanges(root, choice, load)
+  }, [mode, root, choice, load])
   const nested = cleanup || !!branchWorkflow || !!comparison.dialog
   const dismiss = useDialogDismiss(onClose, locked || nested)
   useLayoutEffect(() => {
@@ -418,10 +485,6 @@ export function GitRepositoryDialog({
         : !eligible(ref) || selected.has(id(ref)),
     )
   const loadedAll = refs.length > 0 && refs.every((ref) => !eligible(ref) || selected.has(id(ref)))
-  const remoteBranches = useMemo(
-    () => branchesOnRemote(pushSnapshot, remote),
-    [pushSnapshot, remote],
-  )
   const destinationLabel = (branch: string) =>
     branch && !remoteBranches.has(branch) ? t('git.repo.newRemoteBranch', { branch }) : branch
   const setAll = (targets: GitRepositoryRef[], checked: boolean) =>
@@ -447,10 +510,31 @@ export function GitRepositoryDialog({
     })
   const selectPushRows = (targets: GitRepositoryRef[], checked: boolean) =>
     updatePushRows(targets, (ref, draft) => selectPushRow(ref, draft, checked))
-  const selection =
-    mode === 'push'
-      ? (snapshot?.refs.filter((ref) => ref.kind === 'local' && drafts[ref.name]?.selected) ?? [])
-      : [...selected.values()]
+  const selection = [...selected.values()]
+  // The footer and the write share the same selection, including rows hidden by search.
+  const push = useMemo(() => {
+    if (mode !== 'push' || !pushSnapshot || !remote) return
+    const branches: GitPushSelection['branches'] = []
+    const destinations = new Set<string>()
+    for (const ref of pushSnapshot.refs) {
+      const draft = drafts[ref.name]
+      if (ref.kind !== 'local' || !draft?.selected) continue
+      const target = draft.remote.trim()
+      if (!target) return
+      if (destinations.has(target)) return { error: '推送目标重复' as const, target }
+      if (remoteForRef(`${remote}/${target}`, remoteNames) !== remote)
+        return { error: 'error.git.remoteOverlap' as const, target }
+      destinations.add(target)
+      branches.push({
+        local: ref.name,
+        remote: target,
+        sha: ref.sha,
+        remoteSha: remoteBranches.get(target) ?? null,
+        track: draft.track,
+      })
+    }
+    return { branches }
+  }, [mode, pushSnapshot, remote, drafts, remoteNames, remoteBranches])
   const submitLabel =
     mode === 'push'
       ? force
@@ -462,6 +546,7 @@ export function GitRepositoryDialog({
   const submit = async () => {
     if (!snapshot || locked || loading) return
     if (mode === 'push') {
+      if (!preview || !push?.branches || !selectedRemote) return
       if (
         force &&
         !(await useUi.getState().confirm({
@@ -476,14 +561,9 @@ export function GitRepositoryDialog({
         root,
         {
           remote,
-          expectedUrl: snapshot.remotes.find((item) => item.name === remote)?.url ?? '',
-          branches: selection.map((ref) => ({
-            local: ref.name,
-            remote: drafts[ref.name].remote.trim(),
-            sha: ref.sha,
-            remoteSha: remoteBranches.get(drafts[ref.name].remote.trim()) ?? null,
-            track: drafts[ref.name].track,
-          })),
+          expectedUrl: expectedFetchUrl(selectedRemote),
+          expectedPush: selectedRemote?.push?.snapshot,
+          branches: push.branches,
           tags,
           force,
           tagSnapshot: snapshot.tagSnapshot,
@@ -558,10 +638,38 @@ export function GitRepositoryDialog({
   }
   const start = Math.max(0, Math.floor(viewport.top / 28) - 6),
     end = Math.min(refs.length, Math.ceil((viewport.top + viewport.height) / 28) + 6)
-  const url =
-    snapshot?.remotes
-      .find((item) => item.name === remote)
-      ?.url.replace(/(https?:\/\/)[^/]*@/, '$1') ?? ''
+  const selectedRemote = snapshot?.remotes.find((item) => item.name === remote)
+  const canFetch = mode === 'push' && selectedRemote
+  const refresh = async () => {
+    if (!canFetch) return load()
+    setRunning(true)
+    setTags(false)
+    setForce(false)
+    try {
+      await refreshRemote(root, canFetch)
+      if (alive.current)
+        await load(undefined, {
+          remote,
+          destination: canFetch.push?.snapshot,
+          rows: drafts,
+          branches: remoteBranches,
+        })
+    } finally {
+      if (alive.current) setRunning(false)
+    }
+  }
+  const invalidTarget = invalidPushTarget(selectedRemote)
+  const urls =
+    selectedRemote?.push?.urls ??
+    (selectedRemote
+      ? [selectedRemote.url.replace(/(https?:\/\/)[^/]*@/i, '$1').split(/[?#]/)[0]]
+      : [])
+  const preview =
+    !loading && selectedRemote && !invalidTarget && push?.branches && (push.branches.length || tags)
+      ? pushDirection(remote, push.branches, tags, urls.length)
+      : undefined
+  const issue =
+    !loading && push?.error ? t(push.error, { target: `${remote}/${push.target}` }) : undefined
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5"
@@ -659,26 +767,30 @@ export function GitRepositoryDialog({
                   label={t('git.repo.pushTo')}
                   value={remote}
                   onPick={setRemote}
-                  disabled={locked}
+                  disabled={locked || loading || !snapshot?.remotes.length}
                   options={(snapshot?.remotes ?? []).map((item) => ({
                     id: item.name,
                     label: item.name,
                   }))}
                 />
-                <span className="min-w-0 flex-1 truncate text-xs text-muted" title={url}>
-                  {url}
-                </span>
+                <div className="min-w-0 flex-1 text-xs text-muted">
+                  {invalidTarget ? (
+                    <p className="text-danger">{t('error.git.invalidRemote')}</p>
+                  ) : (
+                    <PushAddresses key={remote} urls={urls} />
+                  )}
+                </div>
               </div>
             ) : null}
-            {mode === 'push' && !snapshot?.remotes.length ? (
+            {mode === 'push' && snapshot && !snapshot.remotes.length ? (
               <p className="text-xs text-muted">{t('error.git.noRemote')}</p>
             ) : null}
             <div className="flex min-w-0 items-center gap-2">
               <button
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded hover:bg-hover"
-                disabled={locked}
-                onClick={() => void load()}
-                title={t('git.refreshTip')}
+                disabled={locked || loading}
+                onClick={() => void refresh()}
+                title={t(canFetch ? 'git.repo.fetchSelected' : 'git.refreshTip')}
                 aria-label={t('git.refreshTip')}
               >
                 <Icon name="refresh" size={14} />
@@ -797,7 +909,7 @@ export function GitRepositoryDialog({
                       )
                       const source =
                         ref.kind === 'remote' && (snapshot?.remotes.length ?? 0) > 1
-                          ? `${ref.name.split('/')[0]}.`
+                          ? `${remoteForRef(ref.name, remoteNames) ?? ref.name.split('/')[0]}.`
                           : ''
                       const draft = drafts[ref.name]
                       const destination = draft?.remote ?? ''
@@ -988,7 +1100,7 @@ export function GitRepositoryDialog({
               <label className="flex items-center gap-2 text-xs">
                 <Checkbox
                   checked={tags}
-                  disabled={locked}
+                  disabled={locked || snapshot?.hasTags === false}
                   label={t('git.repo.pushTags')}
                   onChange={setTags}
                 />
@@ -1028,22 +1140,28 @@ export function GitRepositoryDialog({
             </label>
           </div>
         )}
-        <div className="flex shrink-0 justify-end gap-2 border-t border-line px-4 py-3">
-          <button className={settingsButton} disabled={locked} onClick={onClose}>
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">
+          {preview && <GitSyncDirection preview={preview} />}
+          {issue && (
+            <span className="mr-auto min-w-0 truncate text-xs text-danger" title={issue}>
+              {issue}
+            </span>
+          )}
+          <button className={`${settingsButton} shrink-0`} disabled={locked} onClick={onClose}>
             <span className="min-w-0 truncate" title={t('common.cancel')}>
               {t('common.cancel')}
             </span>
           </button>
           <button
-            className={`${settingsButton} ${mode === 'push' ? `git-button-primary${force ? ' git-button-force-push-outline' : ''}` : tab === 'delete' && mode === 'branches' ? (force ? 'git-button-danger' : 'text-danger') : 'git-button-primary'}`}
+            className={`${settingsButton} shrink-0 ${mode === 'push' ? `git-button-primary${force ? ' git-button-force-push-outline' : ''}` : tab === 'delete' && mode === 'branches' ? (force ? 'git-button-danger' : 'text-danger') : 'git-button-primary'}`}
+            data-tip={preview?.tip ?? issue}
+            aria-description={preview?.tip ?? issue}
             disabled={
               locked ||
               loading ||
               !snapshot ||
               (mode === 'push'
-                ? !remote ||
-                  (!selection.length && !tags) ||
-                  selection.some((ref) => !drafts[ref.name]?.remote.trim())
+                ? !preview
                 : tab === 'create'
                   ? !name.trim() || !snapshot.head
                   : !selection.length ||
@@ -1051,7 +1169,7 @@ export function GitRepositoryDialog({
             }
             onClick={() => void submit()}
           >
-            <span className="min-w-0 truncate" title={submitLabel}>
+            <span className="pointer-events-none min-w-0 truncate" title={submitLabel}>
               {submitLabel}
             </span>
           </button>
@@ -1103,6 +1221,7 @@ export function GitRepositoryDialog({
                     checkoutAs: t('git.checkoutAs'),
                     copy: t('git.copyBranchName'),
                     rename: t('git.renameBranch'),
+                    upstream: t('设置上游'),
                     merge: t('git.mergeBranch'),
                     rebase: t('git.rebaseBranch'),
                     fetch: t('git.fetchBranch'),
@@ -1111,16 +1230,13 @@ export function GitRepositoryDialog({
                   },
                   showFetch: true,
                   showPull: true,
-                  comparisons: comparison.branchItems(
-                    menu.branch,
-                    snapshot?.current,
-                    snapshot?.head,
-                  ),
+                  comparison: comparison.branchItem(menu.branch, snapshot?.current, snapshot?.head),
                   onJump: (branch) => void locate(branch),
                   onCheckout: (branch) => void switchBranch(branch),
                   onCheckoutAs: (branch) => openBranchWorkflow('checkoutAs', branch),
                   onCopy: (branch) => void copyText(branch.name, t('git.copyBranchName')),
                   onRename: (branch) => openBranchWorkflow('rename', branch),
+                  onUpstream: (branch) => openBranchWorkflow('upstream', branch),
                   onMerge: (branch) => openBranchWorkflow('merge', branch),
                   onRebase: (branch) => openBranchWorkflow('rebase', branch),
                   onFetch: (branch) =>

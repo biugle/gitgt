@@ -1,5 +1,5 @@
 use super::{
-    git,
+    git, git_config,
     git_graph::{
         bounded, limits, profile, read_job, record, run_command_timeout, stream, strings, valid_sha,
     },
@@ -75,7 +75,7 @@ fn tag_sync_remote_url(root: &str, remote: &str, expected_url: &str) -> AppResul
         .iter()
         .find(|item| item.name == remote)
         .ok_or_else(|| AppError::c("git.unknownRemote"))?;
-    if selected.url != expected_url {
+    if !selected.matches_url(expected_url) {
         return Err(AppError::c("git.tagSyncRemoteChanged"));
     }
     Ok(())
@@ -395,6 +395,7 @@ fn local_page(
 fn remote_page(
     root: &str,
     remote: &str,
+    sources: Arc<HashSet<String>>,
     offset: usize,
     limit: usize,
     search: &str,
@@ -434,7 +435,13 @@ fn remote_page(
                 let Some(name) = fields[0].strip_prefix(&prefix) else {
                     continue;
                 };
-                if !name.to_lowercase().contains(&search) {
+                let Some(path) = fields[0].strip_prefix("refs/gitgt/remote-tags/") else {
+                    continue;
+                };
+                // A nested source's tags must not consume slots or alter the parent page offset.
+                if git_config::remote_owner(path, &sources) != Some(remote.as_str())
+                    || !name.to_lowercase().contains(&search)
+                {
                     continue;
                 }
                 if seen >= offset {
@@ -505,20 +512,17 @@ pub(super) fn page(
             });
         }
         skip = offset.saturating_sub(local_count);
-        if remaining == 0 {
-            has_more = count.is_none_or(|count| count > offset + limit)
-                || !super::git_config::remotes(root)?.is_empty();
-            return Ok(TagPage { tags, has_more });
-        }
     }
 
-    let mut remotes = super::git_config::remotes(root)?;
-    remotes.sort_by(|left, right| left.name.cmp(&right.name));
-    for (index, remote) in remotes.iter().enumerate() {
+    let sources = Arc::new(tag_sources(root, cancel)?);
+    let mut remotes = sources.iter().collect::<Vec<_>>();
+    remotes.sort_unstable();
+    for remote in remotes {
         let source_offset = skip;
         let (page, count) = remote_page(
             root,
-            &remote.name,
+            remote,
+            sources.clone(),
             source_offset,
             remaining,
             &search,
@@ -536,10 +540,6 @@ pub(super) fn page(
             if source_offset >= count {
                 skip = source_offset - count;
                 continue;
-            }
-            if remaining == 0 {
-                has_more = count > source_offset + added || index + 1 < remotes.len();
-                break;
             }
             if source_offset + added >= count {
                 skip = 0;
@@ -578,7 +578,12 @@ pub fn git_tag_page(
         Some(&guard.job.cancel),
     )
 }
-fn tag_ref(root: &str, tag: &GitTag) -> AppResult<String> {
+fn tag_sources(root: &str, cancel: Option<&AtomicBool>) -> AppResult<HashSet<String>> {
+    Ok(git_config::remote_names(root, cancel)?
+        .into_iter()
+        .collect())
+}
+fn tag_ref(root: &str, tag: &GitTag, sources: &HashSet<String>) -> AppResult<String> {
     git::require_work_repo(root)?;
     if tag.name.len() > 1024 {
         return Err(AppError::c("git.invalidQuery"));
@@ -592,13 +597,11 @@ fn tag_ref(root: &str, tag: &GitTag) -> AppResult<String> {
                 .as_deref()
                 .filter(|remote| !remote.is_empty())
                 .ok_or_else(|| AppError::c("git.unknownRemote"))?;
-            if !super::git_config::remotes(root)?
-                .iter()
-                .any(|item| item.name == remote)
-            {
+            let path = format!("{remote}/{}", tag.name);
+            if git_config::remote_owner(&path, sources) != Some(remote) {
                 return Err(AppError::c("git.unknownRemote"));
             }
-            format!("refs/gitgt/remote-tags/{remote}/{}", tag.name)
+            format!("refs/gitgt/remote-tags/{path}")
         }
         _ => return Err(AppError::c("git.invalidQuery")),
     };
@@ -667,7 +670,7 @@ fn remote_tag_shas(
 
 fn delete_cached_remote_tag(root: &str, remote: &str, name: &str, expected: &str) -> AppResult<()> {
     let reference = format!("refs/gitgt/remote-tags/{remote}/{name}");
-    let args = strings(&["update-ref", "-d", &reference, expected]);
+    let args = strings(&["update-ref", "--no-deref", "-d", &reference, expected]);
     let borrowed = args.iter().map(String::as_str).collect::<Vec<_>>();
     let (ok, output) = git::run_text_with_timeout(root, &borrowed)?;
     if ok {
@@ -688,12 +691,27 @@ pub struct TagCreated {
     pub tag: GitTag,
     pub push_error: Option<AppError>,
 }
+// Push the unpeeled object, never the commit behind an annotated tag.
+fn push_tag(root: &str, tag: &GitTag, remote: &str, expected: Option<&str>) -> AppResult<String> {
+    let expected = expected.ok_or_else(|| AppError::c("git.remoteChanged"))?;
+    let args = strings(&[
+        "-c",
+        "push.followTags=false",
+        "push",
+        "--",
+        remote,
+        &format!("{}:refs/tags/{}", tag.sha, tag.name),
+    ]);
+    git::run_push(root, remote, &args, None, Some(expected))
+}
+
 pub(super) fn create_tag(
     root: &str,
     name: &str,
     target: &str,
     remote: Option<&str>,
     expected_head: &str,
+    expected_push: Option<&str>,
 ) -> AppResult<TagCreated> {
     git::require_work_repo(root)?;
     if name.len() > 1024
@@ -714,11 +732,16 @@ pub(super) fn create_tag(
         None,
     )?;
     if let Some(remote) = remote {
-        if !super::git_config::remotes(root)?
-            .iter()
-            .any(|item| item.name == remote)
-        {
+        if !tag_sources(root, None)?.contains(remote) {
             return Err(AppError::c("git.unknownRemote"));
+        }
+        if Some(
+            super::git_remote::push_targets(root, remote, None)?
+                .snapshot
+                .as_str(),
+        ) != expected_push
+        {
+            return Err(AppError::c("git.remoteChanged"));
         }
     }
     let commit = bounded(
@@ -731,38 +754,34 @@ pub(super) fn create_tag(
     valid_sha(&sha)?;
     bounded(root, &strings(&["tag", "--", name, &sha]), 64 * 1024, None)?;
     let full = format!("refs/tags/{name}");
-    let push_error = remote.and_then(|remote| {
-        let args = strings(&[
-            "-c",
-            "push.followTags=false",
-            "push",
-            "--",
-            remote,
-            &format!("{sha}:{full}"),
-        ]);
-        let mut command = git::git_cmd(root);
-        command.args(&args);
-        run_command_timeout(
-            &mut command,
+    let object = bounded(
+        root,
+        &strings(&["rev-parse", "--verify", &full]),
+        1024,
+        None,
+    )?;
+    let object = String::from_utf8_lossy(&object).trim().to_owned();
+    valid_sha(&object)?;
+    if object != sha {
+        let peeled = bounded(
             root,
-            &args,
-            64 * 1024,
+            &strings(&["rev-parse", "--verify", &format!("{object}^{{commit}}")]),
+            1024,
             None,
-            None,
-            limits().operation_timeout_seconds,
-        )
-        .err()
-    });
-    Ok(TagCreated {
-        tag: GitTag {
-            name: name.into(),
-            sha: sha.clone(),
-            commit: sha,
-            kind: "local".into(),
-            remote: None,
-        },
-        push_error,
-    })
+        )?;
+        if String::from_utf8_lossy(&peeled).trim() != sha {
+            return Err(AppError::c("git.graphChanged"));
+        }
+    }
+    let tag = GitTag {
+        name: name.into(),
+        sha: object,
+        commit: sha,
+        kind: "local".into(),
+        remote: None,
+    };
+    let push_error = remote.and_then(|remote| push_tag(root, &tag, remote, expected_push).err());
+    Ok(TagCreated { tag, push_error })
 }
 #[tauri::command(async)]
 pub fn git_create_tag(
@@ -772,6 +791,7 @@ pub fn git_create_tag(
     target: String,
     remote: Option<String>,
     expected_head: String,
+    expected_push: Option<String>,
 ) -> AppResult<TagCreated> {
     let _write = crate::state::begin_git_write()?;
     create_tag(
@@ -780,6 +800,7 @@ pub fn git_create_tag(
         &target,
         remote.as_deref(),
         &expected_head,
+        expected_push.as_deref(),
     )
 }
 pub(super) fn delete_tags(root: &str, tags: &[GitTag], delete_remote: bool) -> AppResult<()> {
@@ -791,9 +812,14 @@ pub(super) fn delete_tags(root: &str, tags: &[GitTag], delete_remote: bool) -> A
     let mut local = Vec::new();
     let mut local_names = HashSet::new();
     let mut selected_remote = HashMap::new();
+    let sources = if delete_remote {
+        tag_sources(root, None)?
+    } else {
+        HashSet::new()
+    };
     for tag in tags {
         if tag.kind == "local" {
-            let full = tag_ref(root, tag)?;
+            let full = tag_ref(root, tag, &sources)?;
             if !seen.insert(full.clone()) || !local_names.insert(tag.name.clone()) {
                 return Err(AppError::c("git.invalidQuery"));
             }
@@ -802,7 +828,7 @@ pub(super) fn delete_tags(root: &str, tags: &[GitTag], delete_remote: bool) -> A
         } else if tag.kind == "remote" && delete_remote {
             // The dialog selection is a snapshot of the source cache. Recheck it before touching
             // the remote so a stale row cannot delete a tag the user did not select.
-            tag_ref(root, tag)?;
+            tag_ref(root, tag, &sources)?;
             let remote = tag
                 .remote
                 .as_deref()
@@ -828,13 +854,17 @@ pub(super) fn delete_tags(root: &str, tags: &[GitTag], delete_remote: bool) -> A
 
     let mut remote_deletions = selected_remote.clone();
     if delete_remote && !local_names.is_empty() {
-        for remote in super::git_config::remotes(root)? {
-            for (name, sha) in remote_tag_shas(root, &remote.name, &local_names)? {
-                let key = (remote.name.clone(), name);
+        let local_ids: HashMap<_, _> = local.iter().map(|tag| (&tag.name, &tag.sha)).collect();
+        for remote in &sources {
+            for (name, sha) in remote_tag_shas(root, remote, &local_names)? {
+                let key = (remote.clone(), name);
                 if let Some(expected) = remote_deletions.get(&key) {
                     if expected != &sha {
                         return Err(AppError::c("git.graphChanged"));
                     }
+                } else if local_ids.get(&key.1).copied() != Some(&sha) {
+                    // A matching name is not consent to delete a different tag object.
+                    return Err(AppError::c("git.tagObjectConflict"));
                 } else {
                     remote_deletions.insert(key, sha);
                 }
@@ -849,6 +879,7 @@ pub(super) fn delete_tags(root: &str, tags: &[GitTag], delete_remote: bool) -> A
             .insert(name.clone());
     }
     for (remote, names) in remote_names {
+        super::git_remote::require_tag_delete_target(root, &remote)?;
         let actual = remote_tag_shas(root, &remote, &names)?;
         for name in names {
             let expected = remote_deletions
@@ -881,13 +912,17 @@ pub(super) fn delete_tags(root: &str, tags: &[GitTag], delete_remote: bool) -> A
             None,
             limits().operation_timeout_seconds,
         )?;
-        delete_cached_remote_tag(root, &remote, &name, &expected)?;
+        // A local tag can name a real server tag whose cache path belongs to another source.
+        if git_config::remote_owner(&format!("{remote}/{name}"), &sources) == Some(remote.as_str())
+        {
+            delete_cached_remote_tag(root, &remote, &name, &expected)?;
+        }
     }
     if local.is_empty() {
         return Ok(());
     }
     input.push_str("prepare\ncommit\n");
-    let args = strings(&["update-ref", "--stdin"]);
+    let args = strings(&["update-ref", "--no-deref", "--stdin"]);
     let mut command = git::git_cmd(root);
     command.args(&args);
     run_command_timeout(
@@ -923,10 +958,18 @@ pub fn git_tag_action(
     action: String,
     remote: Option<String>,
     expected_head: String,
+    expected_push: Option<String>,
 ) -> AppResult<String> {
     let _write = crate::state::begin_git_write()?;
     let root = state.authorize(&root)?.to_string_lossy().into_owned();
-    tag_action(&root, &tag, &action, remote.as_deref(), &expected_head)
+    tag_action(
+        &root,
+        &tag,
+        &action,
+        remote.as_deref(),
+        &expected_head,
+        expected_push.as_deref(),
+    )
 }
 fn tag_action(
     root: &str,
@@ -934,8 +977,14 @@ fn tag_action(
     action: &str,
     remote: Option<&str>,
     expected_head: &str,
+    expected_push: Option<&str>,
 ) -> AppResult<String> {
-    let full = tag_ref(root, tag)?;
+    let sources = if tag.kind == "remote" || action == "push" {
+        tag_sources(root, None)?
+    } else {
+        HashSet::new()
+    };
+    let full = tag_ref(root, tag, &sources)?;
     let args = if action == "checkout" {
         valid_sha(expected_head)?;
         let head = bounded(root, &strings(&["rev-parse", "HEAD"]), 1024, None)?;
@@ -961,20 +1010,10 @@ fn tag_action(
         ])
     } else if action == "push" {
         let remote = remote.ok_or_else(|| AppError::c("git.unknownRemote"))?;
-        if !super::git_config::remotes(root)?
-            .iter()
-            .any(|item| item.name == remote)
-        {
+        if !sources.contains(remote) {
             return Err(AppError::c("git.unknownRemote"));
         }
-        strings(&[
-            "-c",
-            "push.followTags=false",
-            "push",
-            "--",
-            remote,
-            &format!("{}:refs/tags/{}", tag.sha, tag.name),
-        ])
+        return push_tag(root, tag, remote, expected_push);
     } else {
         return Err(AppError::c("git.invalidQuery"));
     };
@@ -994,6 +1033,120 @@ fn tag_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn annotated_tags_push_exact_objects_and_reject_conflicts_even_on_the_same_commit() {
+        use super::super::{git_remote::push_targets, git_test_repo::TestRepo};
+        let remote = TestRepo::new();
+        let local = TestRepo::new();
+        local.write("a", "base");
+        let head = local.commit("base");
+        local.git(&["remote", "add", "origin", remote.path()]);
+        local.git(&["config", "push.followTags", "true"]);
+        let destination = push_targets(local.path(), "origin", None).unwrap();
+        let expected = Some(destination.snapshot.as_str());
+        // Other Git clients can create distinct tag objects on the same commit.
+        local.git(&["tag", "-a", "release/v1", "-m", "Original"]);
+        local.git(&["tag", "-a", "private", "-m", "Not selected"]);
+        let read = || {
+            page(
+                local.path(),
+                0,
+                10,
+                "release".into(),
+                "local".into(),
+                false,
+                None,
+            )
+            .unwrap()
+            .tags
+            .remove(0)
+        };
+        let first = read();
+        assert_ne!(first.sha, head);
+        assert_eq!(first.commit, head);
+        let send =
+            |tag: &GitTag| tag_action(local.path(), tag, "push", Some("origin"), &head, expected);
+        send(&first).unwrap();
+        assert_eq!(remote.git(&["tag", "--list"]).trim(), "release/v1");
+        let remote_id = || {
+            remote
+                .git(&["rev-parse", "refs/tags/release/v1"])
+                .trim()
+                .to_owned()
+        };
+        assert_eq!(remote_id(), first.sha);
+        local.git(&["tag", "-d", "release/v1"]);
+        local.git(&["tag", "-a", "release/v1", "-m", "Different"]);
+        let other = read();
+        assert_ne!(other.sha, first.sha);
+        assert_eq!(other.commit, first.commit);
+        assert!(send(&other).is_err());
+        let preview = tag_sync_preview(local.path(), "origin", remote.path(), None).unwrap();
+        assert_eq!(preview.updated, 1);
+        assert!(delete_tags(local.path(), std::slice::from_ref(&other), true).is_err());
+        assert_eq!(remote_id(), first.sha);
+        assert_eq!(read().sha, other.sha);
+        let second = TestRepo::new();
+        local.git(&["remote", "set-url", "--push", "origin", second.path()]);
+        assert!(create_tag(
+            local.path(),
+            "stale",
+            &head,
+            Some("origin"),
+            &head,
+            expected
+        )
+        .is_err());
+        assert!(send(&other).is_err());
+        assert!(second.git(&["tag", "--list"]).is_empty());
+    }
+    #[test]
+    fn local_symbolic_tag_deletion_does_not_delete_its_target() {
+        use super::super::git_test_repo::TestRepo;
+        let repo = TestRepo::new();
+        repo.write("file", "base");
+        let head = repo.commit("base");
+        repo.git(&["branch", "protected", &head]);
+        repo.git(&["symbolic-ref", "refs/tags/alias", "refs/heads/protected"]);
+        let tags = page(repo.path(), 0, 10, "".into(), "local".into(), false, None)
+            .unwrap()
+            .tags;
+        assert_eq!(tags.len(), 1);
+        delete_tags(repo.path(), &tags, false).unwrap();
+        assert_eq!(
+            repo.git(&["rev-parse", "refs/heads/protected"]).trim(),
+            head
+        );
+        assert!(repo.git(&["tag", "--list"]).trim().is_empty());
+    }
+    #[test]
+    fn tag_delete_cannot_fan_out_to_unselected_push_servers() {
+        use super::super::git_test_repo::TestRepo;
+        let repo = TestRepo::new();
+        let origin = TestRepo::new();
+        let mirror = TestRepo::new();
+        repo.write("file", "base");
+        let head = repo.commit("base");
+        repo.git(&["remote", "add", "origin", origin.path()]);
+        let tag = create_tag(repo.path(), "release", &head, None, &head, None)
+            .unwrap()
+            .tag;
+        for server in [&origin, &mirror] {
+            repo.git(&["push", server.path(), "refs/tags/release"]);
+        }
+        for url in [mirror.path(), origin.path()] {
+            repo.git(&["remote", "set-url", "--add", "--push", "origin", url]);
+            let err = delete_tags(repo.path(), std::slice::from_ref(&tag), true).unwrap_err();
+            assert_eq!(err.code, "git.tagDeleteDestinations");
+            for server in [&repo, &origin, &mirror] {
+                assert_eq!(
+                    server.git(&["rev-parse", "refs/tags/release"]).trim(),
+                    tag.sha
+                );
+            }
+        }
+        delete_tags(repo.path(), &[tag], false).unwrap();
+    }
     #[test]
     fn tag_sync_mirrors_selected_remote_tags_without_changing_remote_or_branches() {
         use super::super::git_test_repo::TestRepo;
@@ -1207,6 +1360,71 @@ mod tests {
         );
     }
     #[test]
+    fn nested_tag_sources_are_unique_across_pages_and_protected_during_deletion() {
+        use super::super::git_test_repo::TestRepo;
+        let local = TestRepo::new();
+        local.write("a", "base");
+        let sha = local.commit("base");
+        let parent = TestRepo::new();
+        let child = TestRepo::new();
+        local.git(&["remote", "add", "team", parent.path()]);
+        local.git(&["remote", "add", "team/fork", child.path()]);
+        // Both servers have a tag at the same SHA. The parent tag's spelling collides
+        // with the child's cache path, so neither the SHA nor the prefix suffices.
+        local.git(&["push", "team", "HEAD:refs/tags/fork/v1"]);
+        local.git(&["push", "team/fork", "HEAD:refs/tags/v1"]);
+        for path in ["team/fork/v1", "team/forked/v2", "team/other"] {
+            local.git(&[
+                "update-ref",
+                &format!("refs/gitgt/remote-tags/{path}"),
+                &sha,
+            ]);
+        }
+        let read = |offset, search: &str| {
+            page(
+                local.path(),
+                offset,
+                1,
+                search.into(),
+                "remote".into(),
+                false,
+                None,
+            )
+            .unwrap()
+        };
+        let expected = [
+            ("team", "forked/v2"),
+            ("team", "other"),
+            ("team/fork", "v1"),
+        ];
+        for (offset, (source, name)) in expected.into_iter().enumerate() {
+            let result = read(offset, "");
+            assert_eq!(result.tags.len(), 1);
+            assert_eq!(result.tags[0].remote.as_deref(), Some(source));
+            assert_eq!(result.tags[0].name, name);
+            assert_eq!(result.has_more, offset + 1 < expected.len());
+        }
+        assert!(!read(0, "forked").has_more);
+        let mut result = read(0, "v1");
+        assert!(!result.has_more);
+        let nested = result.tags.remove(0);
+        let mut stale = nested.clone();
+        stale.name = "fork/v1".into();
+        stale.remote = Some("team".into());
+        assert!(tag_action(local.path(), &stale, "checkout", None, &sha, None).is_err());
+        assert!(delete_tags(local.path(), &[stale], true).is_err());
+        assert_eq!(parent.git(&["rev-parse", "refs/tags/fork/v1"]).trim(), sha);
+        local.git(&["tag", "fork/v1"]);
+        let local_tags = page(local.path(), 0, 5, "".into(), "local".into(), false, None).unwrap();
+        delete_tags(local.path(), &local_tags.tags, true).unwrap();
+        assert!(parent.git(&["tag", "--list"]).trim().is_empty());
+        assert_eq!(child.git(&["rev-parse", "refs/tags/v1"]).trim(), sha);
+        assert_eq!(read(0, "v1").tags[0].remote.as_deref(), Some("team/fork"));
+        delete_tags(local.path(), &[nested], true).unwrap();
+        assert!(read(0, "v1").tags.is_empty());
+        assert!(child.git(&["tag", "--list"]).trim().is_empty());
+    }
+    #[test]
     fn remote_tag_checkout_and_delete_validate_the_cached_source_and_live_ref() {
         let repo = super::super::git_test_repo::TestRepo::new();
         repo.write("a", "base");
@@ -1231,7 +1449,7 @@ mod tests {
             .remove(0);
         assert_eq!(remote.kind, "remote");
         assert_eq!(remote.remote.as_deref(), Some("origin"));
-        tag_action(repo.path(), &remote, "checkout", None, &head).unwrap();
+        tag_action(repo.path(), &remote, "checkout", None, &head, None).unwrap();
         assert_eq!(repo.git(&["rev-parse", "HEAD"]).trim(), first);
 
         repo.git(&["switch", "main"]);
@@ -1303,11 +1521,22 @@ mod tests {
         let base = repo.commit("base");
         let remote = super::super::git_test_repo::TestRepo::new();
         repo.git(&["remote", "add", "origin", remote.path()]);
-        let created = create_tag(repo.path(), "release", &base[..8], None, &base).unwrap();
+        let created = create_tag(repo.path(), "release", &base[..8], None, &base, None).unwrap();
         assert_eq!(created.tag.sha, base);
         assert!(created.push_error.is_none());
-        let pushed =
-            create_tag(repo.path(), "remote-release", &base, Some("origin"), &base).unwrap();
+        let pushed = create_tag(
+            repo.path(),
+            "remote-release",
+            &base,
+            Some("origin"),
+            &base,
+            Some(
+                &super::super::git_remote::push_targets(repo.path(), "origin", None)
+                    .unwrap()
+                    .snapshot,
+            ),
+        )
+        .unwrap();
         assert!(pushed.push_error.is_none());
         assert_eq!(
             remote
@@ -1321,13 +1550,24 @@ mod tests {
             "origin",
             repo.root.join("missing").to_str().unwrap(),
         ]);
-        let partial =
-            create_tag(repo.path(), "local-retained", &base, Some("origin"), &base).unwrap();
+        let partial = create_tag(
+            repo.path(),
+            "local-retained",
+            &base,
+            Some("origin"),
+            &base,
+            Some(
+                &super::super::git_remote::push_targets(repo.path(), "origin", None)
+                    .unwrap()
+                    .snapshot,
+            ),
+        )
+        .unwrap();
         assert!(partial.push_error.is_some());
         assert_eq!(
             repo.git(&["rev-parse", "refs/tags/local-retained"]).trim(),
             base
         );
-        assert!(create_tag(repo.path(), "invalid tag", &base, None, &base).is_err());
+        assert!(create_tag(repo.path(), "invalid tag", &base, None, &base, None).is_err());
     }
 }

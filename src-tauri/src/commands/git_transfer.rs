@@ -9,12 +9,7 @@ use crate::{
     error::{AppError, AppResult},
     proc,
 };
-use std::{
-    collections::BTreeMap,
-    fs,
-    io::{Read, Write},
-    path::Path,
-};
+use std::{collections::BTreeMap, fs, path::Path};
 use tauri::{AppHandle, Emitter};
 
 fn spec() -> &'static serde_json::Value {
@@ -149,43 +144,7 @@ fn apply(path: &Path, preferences: &BTreeMap<String, String>) -> AppResult<()> {
     if preferences.is_empty() {
         return Ok(());
     }
-    let mut bytes = Vec::new();
-    match fs::File::open(path) {
-        Ok(file) => {
-            file.take(512 * 1024 + 1).read_to_end(&mut bytes)?;
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
-        Err(error) => return Err(AppError::io(path, error)),
-    }
-    if bytes.len() > 512 * 1024 {
-        return Err(AppError::c("git.outputLimit"));
-    }
-    let parent = path
-        .parent()
-        .ok_or_else(|| AppError::c("git.configUnavailable"))?;
-    fs::create_dir_all(parent)?;
-    let lock = path.with_file_name(format!(
-        "{}.lock",
-        path.file_name().unwrap().to_string_lossy()
-    ));
-    // The same lock name Git uses prevents concurrent Git writers from losing edits.
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&lock)
-        .map_err(|e| AppError::io(&lock, e))?;
-    let result = (|| {
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-        if let Ok(metadata) = fs::metadata(path) {
-            fs::set_permissions(&lock, metadata.permissions())?;
-        }
-        #[cfg(unix)]
-        if !path.exists() {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&lock, fs::Permissions::from_mode(0o600))?;
-        }
-        drop(file);
+    super::git_config::edit_locked(path, |lock| {
         for (key, value) in preferences {
             let args = strings(&[
                 "config",
@@ -199,15 +158,8 @@ fn apply(path: &Path, preferences: &BTreeMap<String, String>) -> AppResult<()> {
             command.args(&args);
             run_command(&mut command, "", &args, 16 * 1024, None, None)?;
         }
-        // Windows FlushFileBuffers requires a writable handle. Close it before replacement.
-        fs::OpenOptions::new().write(true).open(&lock)?.sync_all()?;
-        crate::paths::rename_retry(&lock, path).map_err(|e| AppError::io(path, e))?;
         Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&lock);
-    }
-    result
+    })
 }
 #[tauri::command(async)]
 pub fn git_import_preferences(

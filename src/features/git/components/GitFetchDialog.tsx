@@ -1,4 +1,5 @@
-import { defaultFetchRemote } from '../lib/gitFetch'
+import { defaultFetchRemote, readFetchOptions } from '../lib/gitFetch'
+import { expectedFetchUrl } from '../lib/remoteBranches'
 import { useEffect, useRef, useState } from 'react'
 import { api, errorCode, type GitPreferences, type GitRepositoryRefs } from '../lib/ipc'
 import { useT } from '../i18n'
@@ -14,6 +15,8 @@ export default function GitFetchDialog({ root, onClose }: { root: string; onClos
   const [data, setData] = useState<GitRepositoryRefs | null>(null)
   const [options, setOptions] = useState<GitPreferences | null>(null)
   const [remote, setRemote] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
   const alive = useRef(true)
   const dialog = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -22,8 +25,9 @@ export default function GitFetchDialog({ root, onClose }: { root: string; onClos
     setData(null)
     setOptions(null)
     setRemote('')
-    const id = `fetch-options:${crypto.randomUUID()}`
-    void Promise.all([api.gitRepositoryRefs(root, id), api.gitProjectPreferences(root)])
+    setFailed(false)
+    const request = readFetchOptions(root)
+    void request.result
       .then(([refs, preferences]) => {
         if (disposed) return
         setData(refs)
@@ -31,14 +35,16 @@ export default function GitFetchDialog({ root, onClose }: { root: string; onClos
         setRemote(defaultFetchRemote(refs))
       })
       .catch((error) => {
-        if (!disposed && errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
+        if (disposed) return
+        setFailed(true)
+        if (errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
       })
     return () => {
       alive.current = false
       disposed = true
-      void api.gitCancelRead(id).catch(() => {})
+      request.cancel()
     }
-  }, [root])
+  }, [root, attempt])
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
     dialog.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
@@ -57,7 +63,7 @@ export default function GitFetchDialog({ root, onClose }: { root: string; onClos
           prune: options.fetchPrune,
           storeTags: options.fetchTags,
           remote,
-          expectedUrl: data.remotes.find((item) => item.name === remote)?.url ?? '',
+          expectedUrl: expectedFetchUrl(data.remotes.find((item) => item.name === remote)),
         }),
       true,
       true,
@@ -68,6 +74,7 @@ export default function GitFetchDialog({ root, onClose }: { root: string; onClos
     if (success && alive.current) onClose()
   }
   const dismiss = useDialogDismiss(onClose, busy, dialog)
+  const submitLabel = t(failed ? 'common.retry' : 'common.ok')
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4"
@@ -130,11 +137,11 @@ export default function GitFetchDialog({ root, onClose }: { root: string; onClos
           </button>
           <button
             className={`${settingsButton} git-button-primary`}
-            disabled={busy || !options || !remote}
-            onClick={() => void submit()}
+            disabled={busy || (!failed && (!options || !remote))}
+            onClick={() => (failed ? setAttempt((count) => count + 1) : void submit())}
           >
-            <span className="min-w-0 truncate" title={t('common.ok')}>
-              {t('common.ok')}
+            <span className="min-w-0 truncate" title={submitLabel}>
+              {submitLabel}
             </span>
           </button>
         </div>

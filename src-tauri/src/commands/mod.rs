@@ -2,6 +2,7 @@ pub mod ai;
 pub mod blame;
 pub mod git;
 pub mod git_actions;
+pub mod git_archive;
 pub mod git_branch_page;
 pub mod git_cleanup;
 pub mod git_code_search;
@@ -16,14 +17,18 @@ pub mod git_lines;
 pub mod git_merge_preview;
 pub mod git_preferences;
 pub mod git_recovery;
+pub mod git_remote;
+mod git_remote_cache;
 pub mod git_repair;
 pub mod git_repositories;
+pub mod git_rescue;
 pub mod git_signing;
 pub mod git_tags;
 #[cfg(test)]
 pub mod git_test_repo;
 pub mod git_tracking;
 pub mod git_ui;
+pub mod git_upstream;
 pub mod project_tools;
 pub mod tasks;
 

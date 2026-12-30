@@ -64,9 +64,13 @@ it('previews and applies remote-authoritative tag additions, same-name updates a
     ],
     omitted: [{ name: 'another-local-only', action: 'removed' as const }],
   }
-  const remotes = vi
-    .spyOn(api, 'gitRemotes')
-    .mockResolvedValue([{ name: 'origin', url: 'https://example.invalid/upstream.git' }])
+  const remotes = vi.spyOn(api, 'gitRemotes').mockResolvedValue([
+    {
+      name: 'origin',
+      url: 'https://example.invalid/upstream.git',
+      fetchSnapshot: 'fetch-snapshot',
+    },
+  ])
   const previewTags = vi.spyOn(api, 'gitTagSyncPreview').mockResolvedValue(preview)
   const execute = vi.spyOn(api, 'gitTagSyncExecute').mockResolvedValue('')
   vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
@@ -74,11 +78,11 @@ it('previews and applies remote-authoritative tag additions, same-name updates a
   await act(async () => renderer.render(<GitTagSyncDialog root={root} onClose={close} />))
   await vi.waitFor(() => expect(previewTags).toHaveBeenCalledOnce())
 
-  expect(remotes).toHaveBeenCalledWith(root)
+  expect(remotes).toHaveBeenCalledWith(root, expect.stringContaining('tag-sync-remotes:'))
   expect(previewTags).toHaveBeenCalledWith(
     root,
     'origin',
-    'https://example.invalid/upstream.git',
+    'fetch-snapshot',
     expect.stringContaining('tag-sync:'),
   )
   expect(host.textContent).toContain('1 added, 1 updated, 1 removed')
@@ -95,11 +99,23 @@ it('previews and applies remote-authoritative tag additions, same-name updates a
   expect(sync.disabled).toBe(false)
   await act(async () => sync.click())
   await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
-  expect(execute).toHaveBeenCalledWith(
-    root,
-    'origin',
-    'https://example.invalid/upstream.git',
-    'a'.repeat(64),
-  )
+  expect(execute).toHaveBeenCalledWith(root, 'origin', 'fetch-snapshot', 'a'.repeat(64))
   await vi.waitFor(() => expect(close).toHaveBeenCalledOnce())
+})
+
+it('cancels stale reads and only previews the active repository with its own fetch snapshot', async () => {
+  const remote = { name: 'origin', url: 'https://example.invalid/upstream.git' }
+  const list = vi
+    .spyOn(api, 'gitRemotes')
+    .mockResolvedValueOnce([remote])
+    .mockResolvedValueOnce([{ ...remote, fetchSnapshot: 'new-snapshot' }])
+  const preview = vi.spyOn(api, 'gitTagSyncPreview').mockImplementation(() => new Promise(() => {}))
+  const cancel = vi.spyOn(api, 'gitCancelRead').mockResolvedValue(undefined)
+  await act(async () => renderer.render(<GitTagSyncDialog root={root} onClose={() => {}} />))
+  expect(preview).toHaveBeenCalledWith(root, remote.name, remote.url, expect.any(String))
+  await act(async () => renderer.render(<GitTagSyncDialog root="/new" onClose={() => {}} />))
+  expect(cancel).toHaveBeenCalledWith(list.mock.calls[0][1])
+  expect(cancel).toHaveBeenCalledWith(preview.mock.calls[0][3])
+  expect(preview).toHaveBeenCalledTimes(2)
+  expect(preview).toHaveBeenLastCalledWith('/new', remote.name, 'new-snapshot', expect.any(String))
 })

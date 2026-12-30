@@ -885,7 +885,7 @@ describe('Git file status workflow', () => {
     expect(submit.classList.contains('git-button-amend')).toBe(false)
     expect(submit.classList.contains('git-button-bypass')).toBe(false)
   })
-  it('keeps an untracked branch mixed until push is chosen and marks a missing upstream as new', async () => {
+  async function prepareFirstPush() {
     status = { ...blank(), branch: 'feature', staged: [{ path: 'new.txt', status: 'A' }] }
     const branches: GitBranches = {
       current: 'feature',
@@ -907,10 +907,18 @@ describe('Git file status workflow', () => {
       current: 'feature',
       tagSnapshot: 'tags',
       defaultPushRemote: 'origin',
-      remotes: [{ name: 'origin', url: '/origin.git' }],
+      remotes: [
+        {
+          name: 'origin',
+          url: '/origin.git',
+          fetchSnapshot: 'confirmed-fetch',
+          push: { urls: ['/origin.git', '/backup.git'], snapshot: 'confirmed' },
+        },
+      ],
       refs: [{ name: 'feature', kind: 'local', sha: 'b'.repeat(40), upstream: '' }],
     }
     useGit.setState({ branches: { [repository]: branches } })
+    vi.mocked(api.gitBranches).mockResolvedValue(branches)
     useSettings.setState({ gitRepositoryViews: {} })
     vi.spyOn(useSettings.getState(), 'patch').mockResolvedValue(true)
     gitFilesNavigation.set(repository, {
@@ -930,10 +938,28 @@ describe('Git file status workflow', () => {
       .spyOn(api, 'gitPushSelection')
       .mockResolvedValue({ output: '', trackingError: null })
     await render()
-
     const push = host.querySelector<HTMLInputElement>(
       `input[aria-label="${t('git.repo.firstPushTrack', { branch: 'feature' })}"]`,
     )!
+    const switchBranch = async (name: string, upstream = '') => {
+      status = { ...status, branch: name }
+      const updated = {
+        ...branches,
+        current: name,
+        branches: [{ ...branches.branches[0], name, upstream }],
+      }
+      vi.mocked(api.gitBranches).mockResolvedValue(updated)
+      await act(async () =>
+        useGit.setState({
+          statuses: { [repository]: status },
+          branches: { [repository]: updated },
+        }),
+      )
+    }
+    return { branches, refs, repositoryRefs, commit, pushSelection, push, switchBranch }
+  }
+  it('keeps an untracked branch mixed until push is chosen and marks a missing upstream as new', async () => {
+    const { branches, refs, repositoryRefs, commit, pushSelection, push } = await prepareFirstPush()
     expect(push.checked).toBe(false)
     expect(push.indeterminate).toBe(true)
     expect(repositoryRefs).not.toHaveBeenCalled()
@@ -941,6 +967,10 @@ describe('Git file status workflow', () => {
     await act(async () => push.click())
     expect(push.checked).toBe(true)
     await vi.waitFor(() => expect(repositoryRefs).toHaveBeenCalledOnce())
+    expect(repositoryRefs).toHaveBeenCalledWith(repository, expect.any(String), true)
+    expect(host.textContent).toContain(t('推送到全部地址', { count: 2 }))
+    expect(host.textContent).toContain('/origin.git')
+    expect(host.textContent).toContain('/backup.git')
     const label = push.closest('label')!
     const newTarget = label.querySelector('.text-accent')!
     const newTargetMarker = label.querySelector('.text-warning')!
@@ -952,15 +982,25 @@ describe('Git file status workflow', () => {
     expect(newTargetMarker.classList).toContain('text-warning')
     expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false)
 
+    const newHead = 'c'.repeat(40)
+    repositoryRefs.mockResolvedValue({
+      ...refs,
+      head: newHead,
+      refs: [{ ...refs.refs[0], sha: newHead }],
+    })
     await act(async () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click())
     await vi.waitFor(() => expect(pushSelection).toHaveBeenCalledOnce())
     expect(commit).toHaveBeenCalledOnce()
     expect(pushSelection.mock.calls[0]?.[1]).toMatchObject({
       remote: 'origin',
+      expectedUrl: 'confirmed-fetch',
+      expectedPush: 'confirmed',
+      requireNoUpstream: true,
       branches: [
         {
           local: 'feature',
           remote: 'feature',
+          sha: newHead,
           remoteSha: null,
           track: true,
         },
@@ -983,6 +1023,191 @@ describe('Git file status workflow', () => {
     expect(tracked.closest('label')?.textContent).toContain('origin/review')
     expect(tracked.closest('label')?.textContent).not.toContain('origin/feature')
     expect(tracked.closest('label')?.querySelector('.text-warning')).toBeNull()
+    expect(host.textContent).not.toContain('/backup.git')
+  })
+  it.each(['upstream', 'checkout'] as const)(
+    'restores a usable mixed checkbox without reusing an earlier preview after a change of %s',
+    async (change) => {
+      const { refs, repositoryRefs, commit, pushSelection, push, switchBranch } =
+        await prepareFirstPush()
+      const trackedPush = vi.spyOn(api, 'gitPush').mockResolvedValue('')
+      await act(async () => push.click())
+      expect(push.checked).toBe(true)
+      if (change === 'upstream') {
+        await switchBranch('feature', 'mirror/review')
+        expect(push.closest('label')?.textContent).toContain('mirror/review')
+      } else {
+        await switchBranch('second')
+        expect(push.indeterminate).toBe(true)
+        repositoryRefs.mockResolvedValue({
+          ...refs,
+          current: 'second',
+          refs: [{ ...refs.refs[0], name: 'second' }],
+        })
+        await act(async () => push.click())
+        expect(push.closest('label')?.textContent).toContain('origin/second')
+      }
+      await switchBranch('feature')
+      expect(push.indeterminate).toBe(true)
+      expect(push.checked).toBe(false)
+      expect(host.textContent).not.toContain('/backup.git')
+      expect(host.querySelector('[data-git-commit-push-marker]')).toBeNull()
+      const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!
+      expect(submit.disabled).toBe(false)
+      await click(submit)
+      expect(commit).toHaveBeenCalledOnce()
+      expect(repositoryRefs).toHaveBeenCalledTimes(change === 'upstream' ? 1 : 2)
+      expect(pushSelection).not.toHaveBeenCalled()
+      expect(trackedPush).not.toHaveBeenCalled()
+    },
+  )
+  it('cancels the old checkout preview and keeps explicit opt-out across a branch refresh', async () => {
+    const { refs, repositoryRefs, push, switchBranch } = await prepareFirstPush()
+    let resolve!: (refs: GitRepositoryRefs) => void
+    repositoryRefs.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done
+        }),
+    )
+    await act(async () => push.click())
+    await switchBranch('second')
+    expect(api.gitCancelRead).toHaveBeenCalledWith(repositoryRefs.mock.calls[0][1])
+    await switchBranch('feature')
+    await act(async () => resolve(refs))
+    expect(push.indeterminate).toBe(true)
+    expect(host.textContent).not.toContain('/backup.git')
+    await act(async () => push.click())
+    expect(host.textContent).toContain('/backup.git')
+    await act(async () => push.click())
+    await switchBranch('feature')
+    expect(push.checked).toBe(false)
+    expect(push.indeterminate).toBe(false)
+    expect(repositoryRefs).toHaveBeenCalledTimes(2)
+  })
+  it.each([
+    'push targets',
+    'empty targets',
+    'remote URL',
+    'removed remote',
+    'tracking ref',
+    'upstream',
+  ])('keeps the local commit and reopens Push if the first-push %s changed', async (change) => {
+    const { refs, repositoryRefs, commit, pushSelection, push } = await prepareFirstPush()
+    await act(async () => push.click())
+    const original = refs.remotes[0]
+    const updated = { ...refs }
+    if (change === 'push targets')
+      updated.remotes = [{ ...original, push: { urls: ['/other.git'], snapshot: 'changed' } }]
+    else if (change === 'empty targets')
+      updated.remotes = [{ ...original, push: { urls: [], snapshot: 'confirmed' } }]
+    else if (change === 'remote URL') updated.remotes = [{ ...original, fetchSnapshot: 'changed' }]
+    else if (change === 'removed remote') updated.remotes = []
+    else if (change === 'upstream') updated.refs = [{ ...refs.refs[0], upstream: 'mirror/review' }]
+    else
+      updated.refs = [
+        ...refs.refs,
+        {
+          kind: 'remote',
+          name: 'origin/feature',
+          sha: 'd'.repeat(40),
+          upstream: '',
+        },
+      ]
+    repositoryRefs.mockResolvedValue(updated)
+    const dispatch = vi.spyOn(window, 'dispatchEvent')
+    await act(async () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!.click())
+    await vi.waitFor(() =>
+      expect(dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'gitgt:git-action', detail: 'push' }),
+      ),
+    )
+    expect(commit).toHaveBeenCalledOnce()
+    expect(repositoryRefs).toHaveBeenCalledTimes(2)
+    expect(pushSelection).not.toHaveBeenCalled()
+  })
+  it('keeps first push protection on a confirmed hook retry', async () => {
+    const { push, pushSelection, commit } = await prepareFirstPush()
+    pushSelection.mockRejectedValueOnce({
+      code: 'git.graphChanged',
+      params: { failedHook: 'true', retrySnapshot: 'retry-token' },
+    })
+    await act(async () => push.click())
+    await click(host.querySelector('button[type="submit"]'))
+    try {
+      const retry = useUi.getState().gitFailure?.retryHookFailure
+      await act(async () => {
+        expect(await retry?.()).toBe(true)
+      })
+      expect(commit).toHaveBeenCalledOnce()
+      expect(pushSelection).toHaveBeenCalledTimes(2)
+      expect(pushSelection).toHaveBeenLastCalledWith(repository, {
+        ...pushSelection.mock.calls[0][1],
+        requireNoUpstream: true,
+        retrySnapshot: 'retry-token',
+      })
+    } finally {
+      useUi.getState().closeGitFailure()
+    }
+  })
+  it.each(['commit refresh', 'git.graphChanged', 'git.remoteChanged'] as const)(
+    'reopens Push once after the write lock is released for a stale first push detected by %s',
+    async (source) => {
+      const { branches, commit, repositoryRefs, push, pushSelection } = await prepareFirstPush()
+      const trackedPush = vi.spyOn(api, 'gitPush').mockResolvedValue('')
+      await act(async () => push.click())
+      if (source === 'commit refresh') {
+        vi.mocked(api.gitBranches).mockResolvedValue({
+          ...branches,
+          branches: [{ ...branches.branches[0], upstream: 'mirror/review' }],
+        })
+      } else pushSelection.mockRejectedValue({ code: source, params: {} })
+      const review = vi.fn((_event: Event) => useGit.getState().busy)
+      window.addEventListener('gitgt:git-action', review)
+      try {
+        await click(host.querySelector('button[type="submit"]'))
+        expect(review).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: 'push' }))
+        expect(review).toHaveReturnedWith(null)
+        expect(commit).toHaveBeenCalledOnce()
+        expect(repositoryRefs).toHaveBeenCalledTimes(source === 'commit refresh' ? 1 : 2)
+        expect(pushSelection).toHaveBeenCalledTimes(source === 'commit refresh' ? 0 : 1)
+        expect(trackedPush).not.toHaveBeenCalled()
+        if (source === 'commit refresh')
+          expect(push.closest('label')?.textContent).toContain('mirror/review')
+        else expect(push.indeterminate).toBe(true)
+      } finally {
+        window.removeEventListener('gitgt:git-action', review)
+      }
+    },
+  )
+  it.each([
+    { urls: [], snapshot: 'confirmed' },
+    { urls: ['/origin.git'], snapshot: '' },
+  ])('blocks automatic first push for invalid destinations %o', async (target) => {
+    const { refs, repositoryRefs, push, pushSelection } = await prepareFirstPush()
+    repositoryRefs.mockResolvedValue({
+      ...refs,
+      remotes: [{ ...refs.remotes[0], push: target }],
+    })
+    await act(async () => push.click())
+    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    expect(host.textContent).toContain(t('error.git.invalidRemote'))
+    expect(submit.disabled).toBe(true)
+    await act(async () => push.click())
+    expect(host.textContent).not.toContain(t('error.git.invalidRemote'))
+    expect(submit.disabled).toBe(false)
+    expect(pushSelection).not.toHaveBeenCalled()
+  })
+  it('cancels a revoked first-push preview and reads a fresh plan when selected again', async () => {
+    const { repositoryRefs, push } = await prepareFirstPush()
+    repositoryRefs.mockImplementationOnce(() => new Promise(() => {}))
+    await act(async () => push.click())
+    const request = repositoryRefs.mock.calls[0][1]
+    await act(async () => push.click())
+    expect(api.gitCancelRead).toHaveBeenCalledWith(request)
+    await act(async () => push.click())
+    expect(repositoryRefs).toHaveBeenCalledTimes(2)
+    expect(host.textContent).toContain('/backup.git')
   })
   it('disables signing until a key is configured and keeps sign-off independent', async () => {
     status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }
@@ -1447,6 +1672,74 @@ it.each(['merge', 'cherry-pick', 'rebase', 'revert', 'am'] as const)(
   },
 )
 
+it.each([
+  { diffView: 'unified', staged: false },
+  { diffView: 'unified', staged: true },
+  { diffView: 'split', staged: false },
+  { diffView: 'split', staged: true },
+] as const)(
+  'keeps filtered patches read-only in $diffView view (staged=$staged) until raw text returns',
+  async ({ diffView, staged }) => {
+    gitFilesNavigation.set(repository, {
+      ...gitFilesNavigation.get(repository),
+      diffView,
+    } as NonNullable<ReturnType<typeof gitFilesNavigation.get>>)
+    status = { ...blank(), [staged ? 'staged' : 'changes']: [{ path: 'file.txt', status: 'M' }] }
+    const apply = vi.spyOn(api, 'gitApplyLines').mockResolvedValue(undefined)
+    const read = vi.mocked(api.gitDiffFull)
+    const toggle = () =>
+      host.querySelector<HTMLButtonElement>(`[aria-label="${t('忽略空白差异')}"]`)!
+    const hunk = () =>
+      host.querySelector(
+        `[data-diff-header] button[title="${t(staged ? 'git.unstageHunk' : 'git.stageHunk')}"]`,
+      )
+    await render()
+    expect(toggle().getAttribute('aria-pressed')).toBe('false')
+    expect(hunk()).not.toBeNull()
+    await click(host.querySelector('[data-diff-side="new"]'))
+    read.mockResolvedValueOnce({
+      patch: '@@ -10 +10 @@\n-before\n+after\n',
+      binary: false,
+      truncated: false,
+    })
+    await click(toggle())
+    expect(read).toHaveBeenLastCalledWith(
+      repository,
+      'file.txt',
+      staged,
+      false,
+      true,
+      expect.any(String),
+      true,
+    )
+    expect(toggle().getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelector('[data-diff-side="new"]')?.textContent).toBe('after')
+    expect(host.querySelector('[data-diff-header] button')).toBeNull()
+    await click(host.querySelector('[data-diff-side="new"]'))
+    expect(host.querySelector('[data-diff-header] button')).toBeNull()
+    expect(apply).not.toHaveBeenCalled()
+    read.mockRejectedValueOnce({ code: 'git.readCancelled' })
+    await act(async () => useTabs.getState().bump(repository))
+    expect(host.textContent).not.toContain(t('忽略空白后没有文本差异'))
+    expect(host.querySelector('[data-diff-header]')).toBeNull()
+    read.mockResolvedValueOnce({ patch: '', binary: false, truncated: false })
+    await act(async () => useTabs.getState().bump(repository))
+    expect(host.textContent).toContain(t('忽略空白后没有文本差异'))
+    await click(host.querySelector('[role="status"] button'))
+    expect(read).toHaveBeenLastCalledWith(
+      repository,
+      'file.txt',
+      staged,
+      false,
+      true,
+      expect.any(String),
+      false,
+    )
+    expect(host.querySelector('[data-diff-side="new"]')?.textContent).toBe('new')
+    expect(hunk()).not.toBeNull()
+  },
+)
+
 it.each(['unified', 'split'] as const)(
   'clears outdated hunk actions after a failed same-file refresh in %s view',
   async (diffView) => {
@@ -1497,6 +1790,7 @@ it('defaults to block resolution, keeps file controls separate and switches back
     })
   await render()
   await vi.waitFor(() => expect(host.querySelector('[data-conflict-block]')).not.toBeNull())
+  expect(host.querySelector(`[aria-label="${t('忽略空白差异')}"]`)).toBeNull()
   const fileActions = host.querySelector('.conflict-actions:not([data-conflict-block])')!
   const buttons = [...fileActions.querySelectorAll('button')]
   expect(buttons.map((button) => button.textContent)).toEqual([

@@ -593,7 +593,7 @@ pub(crate) fn main_worktree_path(root: &Path) -> AppResult<PathBuf> {
     };
     Ok(paths::canon(&path).unwrap_or(path))
 }
-fn common_git_directory(root: &Path) -> AppResult<PathBuf> {
+pub(super) fn common_git_directory(root: &Path) -> AppResult<PathBuf> {
     let (ok, directory) =
         git::run_text_with_timeout(&root.to_string_lossy(), &["rev-parse", "--git-common-dir"])?;
     if !ok {

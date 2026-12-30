@@ -9,7 +9,7 @@ import { absoluteTime } from '../lib/format'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitGraphFiles } from './GitGraphFiles'
 import { GitCommitAttribution } from './GitCommitAttribution'
-import { GitRevisionPreview } from './GitRevisionPreview'
+import { GitRevisionFilePreview } from './GitRevisionPreview'
 import { Icon } from './Icon'
 import { settingsButton } from './SettingsControls'
 import { performStashAction, applyPreviousStash } from '../lib/gitStashActions'
@@ -290,9 +290,9 @@ export function GitStashBrowser({
             ) : null}
           </div>
           {chosen && (
-            <GitRevisionPreview
+            <GitRevisionFilePreview
               root={root}
-              rel={chosen.file.path}
+              file={chosen.file}
               sha={chosen.source.sha}
               parent={chosen.source.parent}
             />

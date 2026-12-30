@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useT } from '../i18n'
+import { currentLocale, useT } from '../i18n'
 import { absoluteTime, shortSha } from '../lib/format'
 import { jumpToGitCommit } from '../lib/gitGraphState'
 import { api, type GitBranch, type GitTrackingDirection, type GitTrackingPage } from '../lib/ipc'
 import { useGitRead } from '../lib/useGitRead'
 import { ContextMenu, type MenuItem } from './ContextMenu'
+import { Icon } from './Icon'
 
 type Target = {
   direction: GitTrackingDirection
@@ -108,16 +109,76 @@ export function GitTrackingBadges({
   )
 }
 
+// Match git_tracking::unique_commits. The last page may exceed GitGT's allowed skip.
+const commitPageSize = 50
+const maxCommitOffset = 10_000_000
+
+function CommitPageControls({
+  total,
+  offset,
+  ready,
+  hasMore,
+  onMove,
+}: {
+  total: number
+  offset: number
+  ready: boolean
+  hasMore: boolean
+  onMove: (offset: number) => void
+}) {
+  const t = useT()
+  const { format } = new Intl.NumberFormat(currentLocale())
+  const last = Math.floor((total - 1) / commitPageSize) * commitPageSize
+  const range = `${format(offset + 1)}–${format(Math.min(offset + commitPageSize, total))} / ${format(total)}`
+  const control = (label: string, target: number, next: boolean, edge = false) => (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-control hover:bg-hover focus-visible:bg-hover disabled:cursor-not-allowed disabled:text-muted/50 disabled:hover:bg-transparent"
+      disabled={
+        !ready ||
+        target === offset ||
+        target < 0 ||
+        target > Math.min(last, maxCommitOffset) ||
+        (next && !hasMore)
+      }
+      onClick={() => onMove(target)}
+    >
+      <span className={edge ? (next ? 'border-r' : 'border-l') : undefined}>
+        <Icon name={next ? 'chevron-right' : 'chevron-left'} size={13} />
+      </span>
+    </button>
+  )
+  return (
+    <div className="mx-3 flex shrink-0 items-center gap-1 border-b border-line-soft py-1 text-xs">
+      {control(t('第一页'), 0, false, true)}
+      {control(t('git.graph.previousPage'), offset - commitPageSize, false)}
+      <span
+        className="min-w-0 flex-1 truncate text-center tabular-nums"
+        title={range}
+        role="status"
+      >
+        {range}
+      </span>
+      {control(t('git.tracking.next'), offset + commitPageSize, true)}
+      {control(t('最后一页'), last, true, true)}
+    </div>
+  )
+}
+
 export function GitCommitRangeMenu({
   root,
   names,
   anchor,
   focus,
+  total,
   read,
   onJump,
   onClose,
 }: Omit<Target, 'direction'> & {
   root: string
+  total?: number
   names: (upstream: string) => [string, string]
   read: (
     id: string,
@@ -138,15 +199,18 @@ export function GitCommitRangeMenu({
   const page = result?.data,
     error = result?.error
   const items: MenuItem[] = []
+  const paged = total !== undefined && total > commitPageSize
+  const size = cursor.size || page?.commits.length || 0
+  const move = (offset: number) => {
+    setCursor({ offset, size, snapshot: page?.snapshot ?? cursor.snapshot })
+  }
   let heading: string | undefined
-  if (page) {
-    const [source, target] = names(page.upstream ?? '')
+  if (page || paged) {
+    const [source, target] = names(page?.upstream ?? '')
     heading = t('git.tracking.exclusive', { source, target })
-    const size = cursor.size || page.commits.length
-    const move = (offset: number) => {
-      setCursor({ offset, size, snapshot: page.snapshot ?? '' })
-    }
-    if (cursor.offset)
+  }
+  if (page) {
+    if (!paged && cursor.offset)
       items.push({
         label: t('git.graph.previous'),
         keepOpen: true,
@@ -164,7 +228,7 @@ export function GitCommitRangeMenu({
         },
       })
     }
-    if (page.hasMore)
+    if (!paged && page.hasMore)
       items.push({
         label: t('git.tracking.next'),
         keepOpen: true,
@@ -177,7 +241,7 @@ export function GitCommitRangeMenu({
       description: error,
       keepOpen: true,
       onClick: () => {
-        setCursor({ offset: 0, snapshot: '', size: 0 })
+        setCursor(paged ? { ...cursor } : { offset: 0, snapshot: '', size: 0 })
       },
     })
   }
@@ -189,10 +253,22 @@ export function GitCommitRangeMenu({
     })
   return (
     <ContextMenu
+      key={paged ? cursor.offset : undefined}
       x={0}
       y={0}
       anchor={anchor}
       heading={heading}
+      headerActions={
+        paged && (
+          <CommitPageControls
+            total={total}
+            offset={cursor.offset}
+            ready={!!result}
+            hasMore={page?.hasMore ?? false}
+            onMove={move}
+          />
+        )
+      }
       items={items}
       width={390}
       maxHeight={360}

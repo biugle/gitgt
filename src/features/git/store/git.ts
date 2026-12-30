@@ -245,7 +245,7 @@ type State = {
   statuses: Record<string, GitStatus>
   loading: Record<string, boolean>
   busy: string | null
-  actionExecution: { id: string; name: string; root: string } | null
+  actionExecution: { id: string; name: string; root: string; inDialog?: boolean } | null
   indexPending: Record<string, number>
   pendingActionTriggers: number
   pendingActionPrompts: number
@@ -1026,16 +1026,27 @@ function pushMutation(
   run: (root: string, snapshot?: string) => Promise<unknown>,
   branches?: string[],
   onRetry?: () => void,
+  onChanged?: () => void,
 ) {
   const action = run === api.gitForcePush ? 'force-push' : 'push'
-  const attempt = (snapshot?: string): Promise<boolean> =>
-    branchMutation(
+  const attempt = async (snapshot?: string): Promise<boolean> => {
+    let changed = false
+    const ok = await branchMutation(
       root,
       action,
       () => run(root, snapshot),
       false,
       true,
       (error) => {
+        if (
+          onChanged &&
+          !paramsOf(error).failedHook &&
+          (errorCode(error) === 'git.graphChanged' || errorCode(error) === 'git.remoteChanged')
+        ) {
+          changed = true
+          logGitError(error, root, gitOperationLabel(action, t))
+          return
+        }
         const key = paramsOf(error).retrySnapshot
         reportGitError(error, root, gitOperationLabel(action, t), {
           standaloneOperation: 'push',
@@ -1051,10 +1062,19 @@ function pushMutation(
       },
       { condition: 'PUSH', branches },
     )
+    // A review dialog can open only after branchMutation refreshes refs and releases busy.
+    if (changed) onChanged?.()
+    return ok
+  }
   return attempt()
 }
 
-export function pushSelection(root: string, request: GitPushSelection, onRetry?: () => void) {
+export function pushSelection(
+  root: string,
+  request: GitPushSelection,
+  onRetry?: () => void,
+  onChanged?: () => void,
+) {
   return pushMutation(
     root,
     async (_, retrySnapshot) => {
@@ -1068,5 +1088,6 @@ export function pushSelection(root: string, request: GitPushSelection, onRetry?:
     },
     request.branches.map((item) => item.local),
     onRetry,
+    request.requireNoUpstream ? onChanged : undefined,
   )
 }

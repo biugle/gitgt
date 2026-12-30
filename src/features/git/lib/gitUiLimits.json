@@ -13,6 +13,8 @@
   },
   "pages": 3,
   "readJobs": 8,
+  "remotePushUrls": 16,
+  "remoteUrlBytes": 4096,
   "readTimeoutSeconds": 30,
   "operationTimeoutSeconds": 120,
   "stderrBytes": 65536,

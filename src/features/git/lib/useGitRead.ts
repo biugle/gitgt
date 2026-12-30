@@ -10,7 +10,10 @@ export function useGitRead<T>(
 ) {
   const [result, setResult] = useState<{ request: typeof request; data?: T; error?: string }>()
   useEffect(() => {
-    if (!request) return
+    if (!request) {
+      setResult(undefined)
+      return
+    }
     const id = `${kind}:${crypto.randomUUID()}`
     let pending = false
     const run = () => {

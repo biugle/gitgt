@@ -1,11 +1,20 @@
+import { defaultFetchRemote, readFetchOptions } from '../lib/gitFetch'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, errorCode, type GitRepositoryRefs, type GitPreferences } from '../lib/ipc'
-import { branchOnRemote, branchesOnRemote } from '../lib/remoteBranches'
+import { errorCode, type GitRepositoryRefs, type GitPreferences } from '../lib/ipc'
+import {
+  branchOnRemote,
+  branchesOnRemote,
+  resolveRemoteChoice,
+  expectedFetchUrl,
+  watchRemoteChanges,
+} from '../lib/remoteBranches'
 import { useT } from '../i18n'
-import { useGit, branchMutation } from '../store/git'
+import { useGit } from '../store/git'
+import { refreshRemote } from '../lib/refreshRemote'
 import { reportGitError } from '../lib/gitErrors'
 import { sanitizeGitText } from '../../../lib/redact'
 import { Picker } from './Picker'
+import { GitSyncDirection, pullDirection } from './GitSyncDirection'
 import { Icon } from './Icon'
 import { useDialogDismiss } from './useDialogDismiss'
 import {
@@ -20,12 +29,12 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
   const t = useT(),
     busy = useGit((s) => Boolean(s.busy))
   const [data, setData] = useState<GitRepositoryRefs | null>(null),
-    [remote, setRemote] = useState(''),
+    [choice, setRemote] = useState<string>(),
     [branch, setBranch] = useState(''),
-    [local, setLocal] = useState(''),
-    [loading, setLoading] = useState(false)
+    [localChoice, setLocal] = useState<string>(),
+    [loading, setLoading] = useState(true)
   const [options, setOptions] = useState<GitPreferences | null>(null)
-  const request = useRef(''),
+  const request = useRef<ReturnType<typeof readFetchOptions> | null>(null),
     alive = useRef(true)
   const dialog = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -35,66 +44,96 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
       if (previous?.isConnected) previous.focus({ preventScroll: true })
     }
   }, [])
-  const load = useCallback(async () => {
-    if (request.current) void api.gitCancelRead(request.current).catch(() => {})
-    const id = `pull:${crypto.randomUUID()}`
-    request.current = id
-    setLoading(true)
-    try {
-      const [data, preferences] = await Promise.all([
-        api.gitRepositoryRefs(root, id),
-        api.gitProjectPreferences(root),
-      ])
-      if (request.current !== id) return
-      setData(data)
-      setOptions((current) => current ?? preferences)
-      setRemote((value) =>
-        data.remotes.some((r) => r.name === value)
-          ? value
-          : (data.remotes.find((r) => r.name === 'origin')?.name ?? data.remotes[0]?.name ?? ''),
-      )
-      setLocal((value) =>
-        data.refs.some((r) => r.kind === 'local' && r.name === value) ? value : data.current,
-      )
-    } catch (error) {
-      if (request.current === id && errorCode(error) !== 'git.readCancelled')
-        reportGitError(error, root)
-    } finally {
-      if (request.current === id) {
-        request.current = ''
-        setLoading(false)
+  const remote = choice ?? ''
+  const load = useCallback(
+    async (preferred?: string) => {
+      request.current?.cancel()
+      const read = readFetchOptions(root)
+      request.current = read
+      setLoading(true)
+      try {
+        const [data, preferences] = await read.result
+        if (request.current !== read) return
+        setData(data)
+        setOptions((current) => current ?? preferences)
+        setRemote((current) =>
+          resolveRemoteChoice(data.remotes, current, preferred, defaultFetchRemote(data)),
+        )
+        setLocal((value) => value ?? data.current)
+      } catch (error) {
+        if (request.current !== read) return
+        setData(null)
+        if (preferred !== undefined) setRemote(preferred)
+        if (errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
+      } finally {
+        if (request.current === read) {
+          request.current = null
+          setLoading(false)
+        }
       }
-    }
-  }, [root])
+    },
+    [root],
+  )
   useEffect(() => {
     alive.current = true
+    setData(null)
+    setOptions(null)
+    setRemote(undefined)
+    setLocal(undefined)
+    setBranch('')
     void load()
     return () => {
       alive.current = false
-      if (request.current) void api.gitCancelRead(request.current).catch(() => {})
-      request.current = ''
+      request.current?.cancel()
+      request.current = null
     }
   }, [load])
   const branches = useMemo(() => branchesOnRemote(data, remote), [data, remote])
-  const upstream =
-    data?.refs.find((ref) => ref.kind === 'local' && ref.name === local)?.upstream ?? ''
-  const selected =
-    [branch, local, branchOnRemote(upstream, remote)].find((name) => branches.has(name)) ??
+  const localRef = data?.refs.find((ref) => ref.kind === 'local' && ref.name === localChoice)
+  const local = localRef?.name ?? ''
+  const defaultBranch =
+    [
+      local,
+      branchOnRemote(
+        localRef?.upstream ?? '',
+        remote,
+        data?.remotes.map((r) => r.name),
+      ),
+    ].find((name) => branches.has(name)) ??
     branches.keys().next().value ??
     ''
-  const url = data?.remotes.find((r) => r.name === remote)?.url ?? ''
+  // A pruned manual selection must not turn into a different Pull on refresh.
+  const selected = branch ? (branches.has(branch) ? branch : '') : defaultBranch
+  const selectedRemote = data?.remotes.find((r) => r.name === remote)
+  const refreshLabel = t(!data && !loading ? 'common.retry' : 'git.repo.fetchSelected')
+  const preview =
+    !loading && selectedRemote && selected && localRef?.sha
+      ? pullDirection(remote, selected, localRef.name)
+      : undefined
+  const url = sanitizeGitText(selectedRemote?.url ?? '')
+  const emptyRemote = data?.remotes.length === 0 ? t('error.git.noRemote') : ''
+  const switchRemote = (name: string) => {
+    setBranch('')
+    setRemote(name)
+  }
+  useEffect(
+    () =>
+      watchRemoteChanges(root, choice, (preferred) => {
+        if (preferred !== choice) setBranch('')
+        void load(preferred)
+      }),
+    [root, choice, load],
+  )
   const dismiss = useDialogDismiss(onClose, busy, dialog)
   const submit = async () => {
-    if (!data || !options || busy || loading || !selected) return
-    const localHead = data.refs.find((r) => r.kind === 'local' && r.name === local)?.sha
-    if (!localHead) return
+    if (!data || !options || busy || !preview || !selectedRemote || !localRef) return
     const ok = await useGit.getState().pullSelection(root, {
       remote,
-      expectedUrl: url,
+      expectedUrl: expectedFetchUrl(selectedRemote),
       remoteBranch: selected,
-      localBranch: local,
+      localBranch: localRef.name,
       expectedHead: data.head,
-      expectedLocalHead: localHead,
+      expectedLocalHead: localRef.sha,
       expectedCurrent: data.current,
       options: {
         mergeAutoCommit: options.mergeAutoCommit,
@@ -104,7 +143,13 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
       },
     })
     void useGit.getState().loadProjectPreferences(root, true)
-    if (ok && alive.current) onClose()
+    if (!alive.current) return
+    if (ok) onClose()
+    else {
+      // Pull may have switched branches before the remote operation failed.
+      const status = useGit.getState().statuses[root]
+      if (status && (status.head !== data.head || status.branch !== data.current)) void load()
+    }
   }
   return (
     <div
@@ -130,16 +175,17 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
               hideLabel
               className={`${settingsPicker} w-28 shrink-0`}
               value={remote}
-              disabled={busy || loading}
-              onPick={setRemote}
+              disabled={busy || loading || !data?.remotes.length}
+              onPick={switchRemote}
               options={(data?.remotes ?? []).map((r) => ({ id: r.name, label: r.name }))}
             />
             <input
               className={`${settingsInput} min-w-0 flex-1`}
               aria-label={t('git.settings.remoteUrl')}
-              title={sanitizeGitText(url)}
+              title={url || emptyRemote}
+              placeholder={emptyRemote}
               readOnly
-              value={sanitizeGitText(url)}
+              value={url}
             />
           </div>
         </Row>
@@ -152,27 +198,21 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
               hideLabel
               className={`${settingsPicker} w-52`}
               value={selected}
-              disabled={busy || loading}
+              disabled={busy || loading || !branches.size}
               onPick={setBranch}
               options={Array.from(branches.keys(), (id) => ({ id, label: id }))}
             />
             <button
               className={settingsButton}
               aria-label={t('git.refreshTip')}
-              data-tip={t('git.refreshTip')}
-              disabled={busy || loading}
-              title={t('git.refreshTip')}
+              data-tip={refreshLabel}
+              disabled={busy || loading || (!!data && (!selectedRemote || !options))}
+              title={refreshLabel}
               onClick={() =>
                 void (async () => {
-                  await branchMutation(
-                    root,
-                    'fetch',
-                    () => api.gitFetch(root),
-                    false,
-                    true,
-                    undefined,
-                    { condition: 'FETCH' },
-                  )
+                  if (!data) return load()
+                  if (!selectedRemote || !options) return
+                  await refreshRemote(root, selectedRemote, options)
                   if (alive.current) await load()
                 })()
               }
@@ -220,18 +260,21 @@ export function GitPullDialog({ root, onClose }: { root: string; onClose: () => 
             }
           />
         </fieldset>
-        <div className="flex justify-end gap-2 px-4 py-3">
-          <button className={settingsButton} disabled={busy} onClick={onClose}>
+        <div className="flex items-center justify-end gap-2 px-4 py-3">
+          {preview && <GitSyncDirection preview={preview} />}
+          <button className={`${settingsButton} shrink-0`} disabled={busy} onClick={onClose}>
             <span className="min-w-0 truncate" title={t('common.cancel')}>
               {t('common.cancel')}
             </span>
           </button>
           <button
-            className={`${settingsButton} git-button-primary`}
-            disabled={busy || loading || !options || !selected || !local}
+            className={`${settingsButton} shrink-0 git-button-primary`}
+            data-tip={preview?.tip}
+            aria-description={preview?.tip}
+            disabled={busy || !options || !preview}
             onClick={() => void submit()}
           >
-            <span className="min-w-0 truncate" title={t('common.ok')}>
+            <span className="pointer-events-none min-w-0 truncate" title={t('common.ok')}>
               {t('common.ok')}
             </span>
           </button>

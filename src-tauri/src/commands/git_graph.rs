@@ -2,6 +2,7 @@
 use super::git;
 use super::git::git_cmd;
 use super::git_command_history::StreamCommand;
+use super::git_config::remote_owner;
 use crate::{
     error::{AppError, AppResult},
     paths,
@@ -41,6 +42,8 @@ pub(super) struct GitLimits {
     pub normal: ProfileLimits,
     pub light: ProfileLimits,
     pub read_jobs: usize,
+    pub remote_push_urls: usize,
+    pub remote_url_bytes: usize,
     pub read_timeout_seconds: u64,
     pub operation_timeout_seconds: u64,
     pub stderr_bytes: usize,
@@ -878,7 +881,7 @@ fn read_refs(
     let args = strings(&[
         "for-each-ref",
         "--sort=refname",
-        "--format=%(objectname)%00%(refname)%00%(*objectname)%00%(upstream:track)%00%(upstream)",
+        "--format=%(objectname)%00%(refname)%00%(*objectname)%00%(upstream:track)%00%(upstream)%00%(upstream:remotename)",
         "refs/heads",
         "refs/remotes",
         "refs/tags",
@@ -895,13 +898,11 @@ fn read_refs(
         .remote_source
         .clone()
         .filter(|source| !source.is_empty());
-    let related_source = source.clone();
     // Graph filtering needs names only, never remote URLs or credential probes.
-    let known_sources = remote_names(root, cancel)?;
-    let sources = known_sources.clone();
+    let sources = remote_names(root, cancel)?;
     let collect_branches = query.snapshot.is_none() && commit_shas.is_none();
     let search = query.search.to_lowercase();
-    let (mut refs, branches, digest, related) = stream(
+    let (mut refs, branches, digest, related, sources) = stream(
         &mut command,
         root,
         &args,
@@ -911,6 +912,7 @@ fn read_refs(
         Arc::new(AtomicBool::new(false)),
         move |stdout| {
             let mut reader = BufReader::new(stdout);
+            let known_sources = sources.iter().map(String::as_str).collect();
             let mut refs = Vec::new();
             let mut branches = Vec::new();
             let mut refs_bytes = 0usize;
@@ -939,10 +941,11 @@ fn read_refs(
                     continue;
                 };
                 if related_only && kind == "local" {
-                    if let Some(upstream) = parts
-                        .get(4)
-                        .filter(|value| value.starts_with("refs/remotes/"))
-                    {
+                    if let Some(upstream) = parts.get(4).filter(|value| {
+                        value.strip_prefix("refs/remotes/").is_some_and(|path| {
+                            remote_owner(path, &known_sources) == parts.get(5).copied()
+                        })
+                    }) {
                         if related_candidates.insert((*upstream).to_owned()) {
                             related_bytes += upstream.len();
                             if related_candidates.len() > max || related_bytes > byte_cap {
@@ -954,9 +957,6 @@ fn read_refs(
                         }
                     }
                 }
-                if related_only && kind == "remote" && related_candidates.contains(parts[1]) {
-                    related.insert(parts[1].to_owned());
-                }
                 if collect_branches
                     && kind == "local"
                     && branches.len() < max
@@ -965,20 +965,26 @@ fn read_refs(
                     branches_bytes += name.len();
                     branches.push(name.to_owned());
                 }
-                if kind == "remote-tag"
-                    && !known_sources
-                        .iter()
-                        .any(|source| name.starts_with(&format!("{source}/")))
-                {
-                    continue;
+                if kind == "remote-tag" || (kind == "remote" && source.is_some()) {
+                    // Tracking refs can also exist without a configured remote.
+                    // Cached tags always require a configured owner.
+                    let owner = remote_owner(name, &known_sources).or_else(|| {
+                        source.as_deref().filter(|prefix| {
+                            kind == "remote"
+                                && name
+                                    .strip_prefix(*prefix)
+                                    .is_some_and(|tail| tail.starts_with('/'))
+                        })
+                    });
+                    if owner.is_none() || (source.is_some() && owner != source.as_deref()) {
+                        continue;
+                    }
+                }
+                if related_only && kind == "remote" && related_candidates.contains(parts[1]) {
+                    related.insert(parts[1].to_owned());
                 }
                 // Excess decorations are omitted; they never prevent selecting a branch or reading history.
-                if (kind == "remote" || kind == "remote-tag")
-                    && ((kind == "remote" && !show_remote)
-                        || (kind == "remote-tag" && !show_remote_tags)
-                        || source
-                            .as_ref()
-                            .is_some_and(|source| !name.starts_with(&format!("{source}/"))))
+                if (kind == "remote" && !show_remote) || (kind == "remote-tag" && !show_remote_tags)
                 {
                     continue;
                 }
@@ -1028,17 +1034,16 @@ fn read_refs(
                     behind: git::tracking_count(parts.get(3).copied().unwrap_or(""), "behind"),
                 });
             }
-            Ok((refs, branches, format!("{:x}", digest.finalize()), related))
+            Ok((
+                refs,
+                branches,
+                format!("{:x}", digest.finalize()),
+                related,
+                sources,
+            ))
         },
     )?;
-    let mut related: Vec<String> = related
-        .into_iter()
-        .filter(|name| {
-            related_source
-                .as_ref()
-                .is_none_or(|source| name.starts_with(&format!("refs/remotes/{source}/")))
-        })
-        .collect();
+    let mut related: Vec<String> = related.into_iter().collect();
     related.sort();
     if related_only {
         refs.retain(|reference| {
@@ -1416,11 +1421,11 @@ fn graph_log_args(
     sources: &[String],
     cancel: &AtomicBool,
 ) -> AppResult<Vec<String>> {
-    if let Some(source) = query
+    let selected = query
         .remote_source
-        .as_ref()
-        .filter(|value| !value.is_empty())
-    {
+        .as_deref()
+        .filter(|value| !value.is_empty());
+    if let Some(source) = selected {
         if source.len() > 1024 || source.contains(['*', '?', '[', ']', '\\']) {
             return Err(AppError::c("git.invalidQuery"));
         }
@@ -1479,30 +1484,33 @@ fn graph_log_args(
         args.push("--branches".into());
         if query.scope == "all" {
             args.push("--tags".into());
+            // --exclude only applies to the next glob. Keep the revision walk, locator,
+            // and code search aligned with the exact owner used by read_refs.
+            let add_source = |args: &mut Vec<String>, namespace: &str, source: &str| {
+                if selected.is_some() {
+                    let prefix = format!("{source}/");
+                    for nested in sources.iter().filter(|name| name.starts_with(&prefix)) {
+                        if !nested.contains(['*', '?', '[', ']', '\\']) {
+                            args.push(format!("--exclude=refs/{namespace}/{nested}/*"));
+                        }
+                    }
+                }
+                args.push(format!("--glob=refs/{namespace}/{source}/*"));
+            };
             if query.remote_tags.unwrap_or(query.remote) {
                 for source in sources {
-                    if query
-                        .remote_source
-                        .as_ref()
-                        .filter(|value| !value.is_empty())
-                        .is_none_or(|selected| selected == source)
-                    {
-                        args.push(format!("--glob=refs/gitgt/remote-tags/{source}/*"));
+                    if selected.is_none_or(|selected| selected == source) {
+                        add_source(&mut args, "gitgt/remote-tags", source);
                     }
                 }
             }
             if query.remote {
                 if query.related_remotes {
                     args.push("--stdin".into());
+                } else if let Some(source) = selected {
+                    add_source(&mut args, "remotes", source);
                 } else {
-                    args.push(
-                        query
-                            .remote_source
-                            .as_ref()
-                            .filter(|source| !source.is_empty())
-                            .map(|source| format!("--remotes={source}/*"))
-                            .unwrap_or_else(|| "--remotes".into()),
-                    );
+                    args.push("--remotes".into());
                 }
             }
         }
@@ -1834,6 +1842,14 @@ fn graph_labels(root: &str, sha: &str, cancel: &AtomicBool) -> AppResult<(Vec<Gr
             Ok((labels, truncated))
         },
     )?;
+    // Avoid an extra `git remote` for commits without a cached source tag.
+    if labels.iter().any(|(label, _)| label.kind == "remote-tag") {
+        let sources = remote_names(root, cancel)?;
+        let configured = sources.iter().map(String::as_str).collect();
+        labels.retain(|(label, _)| {
+            label.kind != "remote-tag" || remote_owner(&label.name, &configured).is_some()
+        });
+    }
     labels.sort_by(|(left, left_current), (right, right_current)| {
         let rank = |label: &GraphLabel| match label.kind.as_str() {
             "head" => 0,
@@ -2114,6 +2130,7 @@ pub fn git_graph_diff(
     sha: String,
     parent: Option<String>,
     rel: String,
+    ignore_whitespace: Option<bool>,
 ) -> AppResult<super::git::GitDiffFull> {
     let preview = super::git::preview_limits(window.app_handle());
     let root_path = state.authorize(&root)?;
@@ -2142,31 +2159,24 @@ pub fn git_graph_diff(
             truncated: true,
         });
     }
-    let mut args = strings(&[
-        "--no-literal-pathspecs",
-        "show",
-        "--format=",
-        "--no-show-signature",
+    let mut args = vec!["--no-literal-pathspecs"];
+    if parent.is_some() {
+        args.push("diff");
+    } else {
+        args.extend(["show", "--format=", "--no-show-signature"]);
+    }
+    args.extend([
         "--no-color",
         "--no-ext-diff",
         "--no-textconv",
         "--no-renames",
-        "-U3",
     ]);
-    if let Some(parent) = parent {
-        valid_sha(&parent)?;
-        args = strings(&[
-            "--no-literal-pathspecs",
-            "diff",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-renames",
-            "-U3",
-            &parent,
-        ]);
-    }
-    args.extend([sha, "--".into()]);
+    args.extend_from_slice(git::preview_patch_options(
+        ignore_whitespace.unwrap_or(false),
+    ));
+    args.extend(parent.as_deref());
+    args.extend([sha.as_str(), "--"]);
+    let mut args = strings(&args);
     args.extend(git::file_pathspecs(&rel));
     let bytes = match bounded(&root, &args, preview.bytes, Some(&guard.job.cancel)) {
         Ok(bytes) => bytes,
@@ -2213,40 +2223,149 @@ pub fn git_graph_blame(
     light: bool,
     staged: Option<bool>,
 ) -> AppResult<FileBlame> {
-    let root_path = state.authorize(&root)?;
-    let abs = crate::state::resolve_in_root(&root_path, &rel)?;
-    crate::state::assert_preview_inside(&root_path, &abs)?;
-    let root = root_path.to_string_lossy().into_owned();
+    let root = state.authorize(&root)?.to_string_lossy().into_owned();
     let guard = read_job(&state, &window, &root, &request_id)?;
-    let max = if light { 1500 } else { 3000 };
-    let data = if let Some(ref sha) = sha {
-        valid_sha(sha)?;
-        bounded(
-            &root,
-            &strings(&["cat-file", "blob", &format!("{sha}:{rel}")]),
-            1024 * 1024,
-            Some(&guard.job.cancel),
-        )?
-    } else if staged.unwrap_or(false) {
-        bounded(
-            &root,
-            &strings(&["cat-file", "blob", &format!(":{rel}")]),
-            1024 * 1024,
-            Some(&guard.job.cancel),
+    file_blame(
+        &root,
+        &rel,
+        sha.as_deref(),
+        staged.unwrap_or(false),
+        light,
+        &guard.job.cancel,
+    )
+}
+
+const BLAME_FILE_BYTES: usize = 1024 * 1024;
+
+fn blame_worktree_bytes(path: &Path) -> AppResult<Vec<u8>> {
+    if !std::fs::symlink_metadata(path)?.is_file() {
+        return Err(AppError::c("git.linesUnsupported"));
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_FLAG_OPEN_REPARSE_POINT: never follow a replacement link on open.
+        options.custom_flags(0x0020_0000);
+    }
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(AppError::c("git.linesUnsupported"));
+    }
+    if metadata.len() > BLAME_FILE_BYTES as u64 {
+        return Err(AppError::c("git.outputLimit"));
+    }
+    let mut data = Vec::with_capacity(metadata.len() as usize);
+    file.take(BLAME_FILE_BYTES as u64 + 1)
+        .read_to_end(&mut data)?;
+    if data.len() > BLAME_FILE_BYTES {
+        return Err(AppError::c("git.outputLimit"));
+    }
+    Ok(data)
+}
+
+// With no commit or no index entry there is no parent to blame. An index entry
+// alone is sufficient for Git, including staged additions and pending renames.
+fn uncommitted_sha(
+    root: &str,
+    rel: &str,
+    staged: bool,
+    cancel: &AtomicBool,
+) -> AppResult<Option<String>> {
+    let head = match local_bounded(
+        root,
+        &["rev-parse", "--quiet", "--verify", "HEAD"],
+        128,
+        cancel,
+    ) {
+        Ok(output) => output,
+        Err(error) if error.params.get("exitCode").is_some_and(|code| code == "1") => {
+            let format = local_bounded(root, &["rev-parse", "--show-object-format"], 128, cancel)?;
+            return Ok(Some("0".repeat(if format.starts_with(b"sha256") {
+                64
+            } else {
+                40
+            })));
+        }
+        Err(error) => return Err(error),
+    };
+    if !staged {
+        let [file, descendants] = git::file_pathspecs(rel);
+        let tracked = local_bounded(
+            root,
+            &[
+                "--no-literal-pathspecs",
+                "ls-files",
+                "-z",
+                "--",
+                &file,
+                &descendants,
+            ],
+            64 * 1024,
+            cancel,
+        )?;
+        if tracked.is_empty() {
+            return Ok(Some("0".repeat(head.trim_ascii().len())));
+        }
+    }
+    Ok(None)
+}
+
+fn file_blame(
+    root: &str,
+    rel: &str,
+    sha: Option<&str>,
+    staged: bool,
+    light: bool,
+    cancel: &AtomicBool,
+) -> AppResult<FileBlame> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(AppError::c("git.readCancelled"));
+    }
+    if rel.is_empty()
+        || rel.len() > 16 * 1024
+        || rel.contains('\0')
+        || rel
+            .split(['/', '\\'])
+            .any(|s| s.eq_ignore_ascii_case(".git") || s == "." || s == "..")
+    {
+        return Err(AppError::c("git.invalidQuery"));
+    }
+    let path = crate::state::resolve_in_root(Path::new(root), rel)?;
+    crate::state::assert_preview_inside(Path::new(root), &path)?;
+    if let Some(revision) = sha {
+        valid_sha(revision)?;
+    }
+    let data = if sha.is_some() || staged {
+        // Explicit ./ keeps path-like stage specifiers literal and supports a subdirectory root.
+        let object = format!("{}:./{rel}", sha.unwrap_or_default());
+        local_bounded(
+            root,
+            &["cat-file", "blob", &object],
+            BLAME_FILE_BYTES,
+            cancel,
         )?
     } else {
-        if std::fs::metadata(&abs)?.len() > 1024 * 1024 {
-            return Err(AppError::c("git.outputLimit"));
-        }
-        std::fs::read(&abs)?
+        blame_worktree_bytes(&path)?
     };
     if data.contains(&0) {
         return Err(AppError::c("git.linesUnsupported"));
     }
-    let text = String::from_utf8_lossy(&data);
-    let lines: Vec<_> = text.lines().take(max + 1).map(String::from).collect();
+    let max = if light { 1500 } else { 3000 };
+    let mut lines: Vec<_> = String::from_utf8_lossy(&data)
+        .lines()
+        .take(max + 1)
+        .map(String::from)
+        .collect();
     let truncated = lines.len() > max;
-    let lines: Vec<_> = lines.into_iter().take(max).collect();
+    lines.truncate(max);
     if lines.is_empty() {
         return Ok(FileBlame {
             lines,
@@ -2255,26 +2374,13 @@ pub fn git_graph_blame(
         });
     }
     if sha.is_none() {
-        let has_head =
-            super::git::run_text_with_timeout(&root, &["rev-parse", "--verify", "HEAD"])?.0;
-        let tracked = super::git::run_text_with_timeout(
-            &root,
-            &[
-                "--literal-pathspecs",
-                "ls-files",
-                "--error-unmatch",
-                "--",
-                &rel,
-            ],
-        )?
-        .0;
-        if !has_head || !tracked {
+        if let Some(sha) = uncommitted_sha(root, rel, staged, cancel)? {
             let ranges = vec![super::blame::BlameRange {
                 start_line: 1,
                 line_count: lines.len() as u32,
                 orig_line: 1,
-                orig_path: rel,
-                sha: "0".repeat(40),
+                orig_path: rel.to_owned(),
+                sha,
                 author: String::new(),
                 author_email: String::new(),
                 author_time: 0,
@@ -2290,34 +2396,42 @@ pub fn git_graph_blame(
             });
         }
     }
+    // The file may change after the bounded read. Feed the captured bytes to Git
+    // for both mutable sources so the attribution matches the displayed lines.
     let mut args = strings(&[
         "--literal-pathspecs",
         "blame",
+        "--no-textconv",
         "--line-porcelain",
         "-L",
         &format!("1,{}", lines.len()),
     ]);
     if let Some(sha) = sha {
-        args.push(sha);
-    } else if staged.unwrap_or(false) {
+        args.push(sha.to_owned());
+    } else {
         args.extend(["--contents".into(), "-".into()]);
     }
-    args.extend(["--".into(), rel.clone()]);
-    let raw = if staged.unwrap_or(false) {
-        let mut command = git_cmd(&root);
-        command.args(&args);
-        run_command(
-            &mut command,
-            &root,
-            &args,
-            2 * 1024 * 1024,
-            Some(&guard.job.cancel),
-            Some(&data),
-        )?
-    } else {
-        bounded(&root, &args, 2 * 1024 * 1024, Some(&guard.job.cancel))?
-    };
-    let (_, ranges) = super::blame::parse_blame_porcelain(&String::from_utf8_lossy(&raw), &rel);
+    args.extend(["--".into(), rel.to_owned()]);
+    let raw = run_command(
+        local_git(root).args(&args),
+        root,
+        &args,
+        2 * 1024 * 1024,
+        Some(cancel),
+        sha.is_none().then_some(data.as_slice()),
+    )?;
+    let porcelain = String::from_utf8_lossy(&raw);
+    // A configured clean filter can transform --contents. Never pair transformed
+    // text with the original line numbers.
+    if sha.is_none()
+        && !porcelain
+            .lines()
+            .filter_map(|line| line.strip_prefix('\t'))
+            .eq(lines.iter().map(String::as_str))
+    {
+        return Err(AppError::c("git.linesUnsupported"));
+    }
+    let (_, ranges) = super::blame::parse_blame_porcelain(&porcelain, rel);
     Ok(FileBlame {
         lines,
         ranges,
@@ -2328,6 +2442,135 @@ pub fn git_graph_blame(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blame_uses_the_selected_commit_or_exact_index_and_worktree_bytes() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        let rel = "dir/a [1].txt";
+        let dir = repo.root.join("dir");
+        std::fs::create_dir(&dir).unwrap();
+        repo.write(".gitattributes", "*.txt diff=preview\n");
+        repo.write(rel, "kept\nbase\n");
+        let base = repo.commit("base");
+        repo.git(&["switch", "-qc", "other"]);
+        repo.write(rel, "kept\nother\n");
+        let other = repo.commit("other");
+        repo.git(&["switch", "-q", "main"]);
+        repo.write(rel, "kept\nindex\n");
+        repo.git(&["--literal-pathspecs", "add", "--", rel]);
+        repo.write(rel, "kept\nworking\n");
+        // An external textconv would fail or replace the actual line numbering.
+        repo.git(&["config", "diff.preview.textconv", "false"]);
+        let cancel = AtomicBool::new(false);
+        for (root, path) in [(repo.path(), rel), (dir.to_str().unwrap(), "a [1].txt")] {
+            for (sha, staged, last) in [
+                (Some(other.as_str()), false, "other"),
+                (None, true, "index"),
+                (None, false, "working"),
+            ] {
+                let result = file_blame(root, path, sha, staged, false, &cancel).unwrap();
+                assert_eq!(result.lines, ["kept", last]);
+                assert_eq!(result.ranges.len(), 2);
+                assert_eq!(result.ranges[0].sha, base);
+                assert_eq!(result.ranges[1].uncommitted, sha.is_none());
+                if let Some(sha) = sha {
+                    assert_eq!(result.ranges[1].sha, sha);
+                }
+            }
+        }
+        std::fs::remove_file(repo.root.join(rel)).unwrap();
+        let index = file_blame(repo.path(), rel, None, true, false, &cancel).unwrap();
+        assert_eq!(index.lines, ["kept", "index"]);
+        assert_eq!(repo.git(&["rev-parse", "HEAD"]).trim(), base);
+    }
+
+    #[test]
+    fn blame_marks_unborn_untracked_and_added_files_uncommitted_for_both_hash_formats() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        let cancel = AtomicBool::new(false);
+        for (format, width) in [("sha1", 40), ("sha256", 64)] {
+            let dir = repo.root.join(format);
+            repo.git(&["init", "-q", &format!("--object-format={format}"), format]);
+            let root = dir.to_str().unwrap();
+            let path = dir.join("file.txt");
+            let git = |args: &[&str]| {
+                let (ok, output) = git::run_text(root, args).unwrap();
+                assert!(ok, "{args:?}: {output}");
+                output
+            };
+            let check = |staged, content| {
+                let result = file_blame(root, "file.txt", None, staged, false, &cancel).unwrap();
+                assert_eq!(result.lines, [content]);
+                assert_eq!(result.ranges.len(), 1);
+                assert!(result.ranges[0].uncommitted);
+                assert_eq!(result.ranges[0].sha, "0".repeat(width));
+            };
+            std::fs::write(&path, "first\n").unwrap();
+            check(false, "first");
+            git(&["add", "--", "file.txt"]);
+            check(true, "first");
+            git(&[
+                "-c",
+                "core.hooksPath=.git/no-hooks",
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=t@example.invalid",
+                "commit",
+                "--no-gpg-sign",
+                "-qm",
+                "base",
+            ]);
+            let head = git(&["rev-parse", "HEAD"]);
+            let pinned =
+                file_blame(root, "file.txt", Some(head.trim()), false, false, &cancel).unwrap();
+            assert_eq!(pinned.ranges[0].sha, head.trim());
+            git(&["rm", "--cached", "--", "file.txt"]);
+            check(false, "first");
+            std::fs::write(dir.join("new.txt"), "added\n").unwrap();
+            git(&["add", "--", "new.txt"]);
+            let added = file_blame(root, "new.txt", None, true, false, &cancel).unwrap();
+            assert_eq!(added.lines, ["added"]);
+            assert!(added.ranges[0].uncommitted);
+            assert_eq!(added.ranges[0].sha.len(), width);
+        }
+    }
+
+    #[test]
+    fn blame_enforces_regular_file_byte_line_and_cancellation_limits() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        let cancel = AtomicBool::new(false);
+        let read = |path, light| file_blame(repo.path(), path, None, false, light, &cancel);
+        repo.write("text", &"x\n".repeat(3100));
+        for (light, cap) in [(true, 1500), (false, 3000)] {
+            let result = read("text", light).unwrap();
+            assert!(result.truncated);
+            assert_eq!(result.lines.len(), cap);
+            assert_eq!(result.ranges[0].line_count as usize, cap);
+        }
+        repo.write("big", &"x".repeat(BLAME_FILE_BYTES + 1));
+        repo.write("binary", "a\0b");
+        std::fs::create_dir(repo.root.join("folder")).unwrap();
+        for (path, error) in [
+            ("big", "git.outputLimit"),
+            ("binary", "git.linesUnsupported"),
+            ("folder", "git.linesUnsupported"),
+            (".git/config", "git.invalidQuery"),
+            ("../not-allowed", "git.invalidQuery"),
+        ] {
+            assert_eq!(read(path, false).err().unwrap().code, error);
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("text", repo.root.join("link")).unwrap();
+            assert_eq!(
+                read("link", false).err().unwrap().code,
+                "git.linesUnsupported"
+            );
+        }
+        cancel.store(true, Ordering::Relaxed);
+        assert_eq!(read("text", false).err().unwrap().code, "git.readCancelled");
+    }
 
     #[test]
     fn early_cancellation_is_once_per_window_and_request_even_when_repeated() {
@@ -3054,6 +3297,157 @@ mod tests {
         );
     }
     #[test]
+    fn actual_nested_fetches_keep_graph_sources_separate_even_when_upstream_paths_collide() {
+        use super::super::{git_recovery::sync_remote_options, git_test_repo::TestRepo};
+        let local = TestRepo::new();
+        let parent = TestRepo::new();
+        let child = TestRepo::new();
+        local.write("local", "local");
+        let base = local.commit("local");
+        let names = HashSet::from(["team", "team/fork"]);
+        let mut tips = Vec::new();
+        for (name, remote) in [("team", &parent), ("team/fork", &child)] {
+            remote.write("file", name);
+            tips.push((name, remote.commit(&format!("remote tip {name}"))));
+            local.git(&["remote", "add", name, remote.path()]);
+        }
+        // Fetch the parent last. Its overlapping branch must not replace the child's main.
+        parent.git(&["branch", "fork/main"]);
+        for name in ["team/fork", "team"] {
+            sync_remote_options(local.path(), name, true, false, &names).unwrap();
+        }
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: local.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        let mut request = query("all");
+        request.remote = true;
+        request.remote_tags = Some(false);
+        request.limit = 10;
+        for source in names {
+            request.remote_source = Some(source.into());
+            let page = read_graph_page(local.path(), request.clone(), &job).unwrap();
+            assert!(page.commits.iter().any(|c| c.sha == base));
+            for (name, tip) in &tips {
+                assert_eq!(page.commits.iter().any(|c| &c.sha == tip), source == *name);
+                assert_eq!(
+                    page.refs
+                        .iter()
+                        .any(|r| r.kind == "remote" && &r.sha == tip),
+                    source == *name
+                );
+            }
+        }
+        request.related_remotes = true;
+        request.remote_source = Some("team/fork".into());
+        for (remote, branch, visible) in [("team", "fork/main", false), ("team/fork", "main", true)]
+        {
+            local.git(&["config", "branch.main.remote", remote]);
+            local.git(&[
+                "config",
+                "branch.main.merge",
+                &format!("refs/heads/{branch}"),
+            ]);
+            let page = read_graph_page(local.path(), request.clone(), &job).unwrap();
+            assert_eq!(page.commits.iter().any(|c| c.sha == tips[1].1), visible);
+            assert_eq!(
+                page.refs.iter().any(|r| r.name == "team/fork/main"),
+                visible
+            );
+            assert_eq!(
+                locate_graph_page(local.path(), request.clone(), &tips[1].1, &job)
+                    .unwrap()
+                    .is_some(),
+                visible
+            );
+        }
+    }
+
+    #[test]
+    fn nested_remote_sources_use_the_longest_name_for_walks_badges_and_locators() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("a", "base");
+        let base = repo.commit("base");
+        let mut tips = Vec::new();
+        for (source, local) in [("team", "main"), ("team/mirror", "mirror")] {
+            repo.git(&["remote", "add", source, repo.path()]);
+            if local != "main" {
+                repo.git(&["branch", local, &base]);
+            }
+            let tip = |subject: &str| {
+                repo.git(&["commit-tree", "HEAD^{tree}", "-p", &base, "-m", subject])
+                    .trim()
+                    .to_owned()
+            };
+            let branch = tip(source);
+            let tag = tip(&format!("{source} tag"));
+            repo.git(&[
+                "update-ref",
+                &format!("refs/remotes/{source}/release/v2"),
+                &branch,
+            ]);
+            repo.git(&[
+                "update-ref",
+                &format!("refs/gitgt/remote-tags/{source}/release/v2"),
+                &tag,
+            ]);
+            repo.git(&["config", &format!("branch.{local}.remote"), source]);
+            repo.git(&[
+                "config",
+                &format!("branch.{local}.merge"),
+                "refs/heads/release/v2",
+            ]);
+            tips.push((source, branch, tag));
+        }
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        for (selected, _, _) in &tips {
+            for (remote, related, tags) in [
+                (true, false, true),
+                (true, true, false),
+                (false, false, true),
+            ] {
+                let mut request = query("all");
+                request.limit = 10;
+                request.remote_source = Some((*selected).into());
+                request.remote = remote;
+                request.related_remotes = related;
+                request.remote_tags = Some(tags);
+                request.ascending = true;
+                let page = read_graph_page(repo.path(), request.clone(), &job).unwrap();
+                assert!(page.commits.iter().any(|commit| commit.sha == base));
+                for (source, branch, tag) in &tips {
+                    for (kind, sha, visible) in
+                        [("remote", branch, remote), ("remote-tag", tag, tags)]
+                    {
+                        let expected = source == selected && visible;
+                        assert_eq!(
+                            page.commits.iter().any(|commit| &commit.sha == sha),
+                            expected
+                        );
+                        assert_eq!(
+                            page.refs
+                                .iter()
+                                .any(|badge| badge.kind == kind && &badge.sha == sha),
+                            expected
+                        );
+                    }
+                    if remote && tags && source != selected {
+                        assert!(
+                            locate_graph_page(repo.path(), request.clone(), branch, &job)
+                                .unwrap()
+                                .is_none()
+                        );
+                    }
+                }
+            }
+        }
+    }
+    #[test]
     fn remote_tag_sources_remain_distinct_and_unconfigured_caches_are_excluded() {
         let repo = super::super::git_test_repo::TestRepo::new();
         repo.write("a", "base");
@@ -3187,6 +3581,8 @@ mod tests {
         let repo = super::super::git_test_repo::TestRepo::new();
         repo.write("a", "baseline");
         let sha = repo.commit("baseline");
+        repo.git(&["remote", "add", "origin", repo.path()]);
+        repo.git(&["remote", "add", "origin/mirror", repo.path()]);
         repo.git(&["branch", "aaa", &sha]);
         repo.git(&["update-ref", "refs/remotes/origin/main", &sha]);
         repo.git(&[
@@ -3197,6 +3593,12 @@ mod tests {
         repo.git(&["tag", "v1", &sha]);
         repo.git(&["tag", "-a", "v2", "-m", "annotated", &sha]);
         repo.git(&["update-ref", "refs/gitgt/remote-tags/origin/v3", &sha]);
+        repo.git(&[
+            "update-ref",
+            "refs/gitgt/remote-tags/origin/mirror/v3",
+            &sha,
+        ]);
+        repo.git(&["update-ref", "refs/gitgt/remote-tags/removed/v3", &sha]);
 
         let cancel = AtomicBool::new(false);
         let (labels, truncated) = graph_labels(repo.path(), &sha, &cancel).unwrap();
@@ -3214,6 +3616,7 @@ mod tests {
                 "remote:origin/main",
                 "tag:v1",
                 "tag:v2",
+                "remote-tag:origin/mirror/v3",
                 "remote-tag:origin/v3",
             ]
         );

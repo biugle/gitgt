@@ -1,4 +1,5 @@
 import { createLayoutObserver } from '../../../shared/layout-observer'
+import { sanitizeGitText } from '../../../lib/redact'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, errorCode, errorText, type GitFileBlame } from '../lib/ipc'
 import { budget, lightMemory } from '../lib/memoryBudget'
@@ -30,6 +31,9 @@ export function GitBlameView({
   patch,
   changedSide = 'new',
   epoch,
+  disabled = false,
+  onNavigate,
+  patchTruncated = false,
 }: {
   root: string
   rel: string
@@ -38,12 +42,16 @@ export function GitBlameView({
   patch?: string
   changedSide?: 'old' | 'new'
   epoch?: number
+  disabled?: boolean
+  onNavigate?: () => void
+  patchTruncated?: boolean
 }) {
   const t = useT()
   const fontSize = useSettings((s) => s.fontSize),
     rowHeight = Math.max(24, Math.ceil(fontSize * 1.6))
   const [data, setData] = useState<GitFileBlame | null>(null),
     [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const [viewport, setViewport] = useState({ top: 0, height: 400 })
   const ref = useRef<HTMLDivElement>(null)
   const located = useRef(false)
@@ -56,7 +64,7 @@ export function GitBlameView({
   )
   useEffect(() => {
     const id = `blame:${crypto.randomUUID()}`
-    let alive = true
+    let pending = true
     located.current = false
     setViewport((current) => ({ ...current, top: 0 }))
     setData(null)
@@ -64,19 +72,21 @@ export function GitBlameView({
     void api
       .gitGraphBlame(root, id, sha, rel, lightMemory(), staged)
       .then((data) => {
-        if (alive) setData(data)
+        if (pending) setData(data)
+        pending = false
       })
       .catch((error) => {
-        if (alive && errorCode(error) !== 'git.readCancelled') {
-          logGitError(error, root, t('diff.blame'))
-          setError(errorText(error))
-        }
+        if (!pending) return
+        pending = false
+        if (errorCode(error) !== 'git.readCancelled') logGitError(error, root, t('diff.blame'))
+        setError(sanitizeGitText(errorText(error)) || t('error.git.readFailed'))
       })
     return () => {
-      alive = false
+      if (!pending) return
+      pending = false
       void api.gitCancelRead(id).catch(() => {})
     }
-  }, [root, rel, sha, staged, epoch])
+  }, [root, rel, sha, staged, epoch, attempt])
   useEffect(() => {
     const node = ref.current
     if (!node) return
@@ -96,13 +106,38 @@ export function GitBlameView({
     node.scrollTop = Math.max(0, Math.min(...changed) - 4) * rowHeight
     setViewport((current) => ({ ...current, top: node.scrollTop }))
   }, [changed, data, rowHeight])
-  if (error) return <div className="p-4 text-xs text-danger">{error}</div>
-  if (!data) return <div className="p-4 text-xs text-muted">{t('diff.loading')}</div>
+  if (error)
+    return (
+      <div role="alert" className="overflow-auto break-words p-4 text-xs text-danger">
+        {error}
+        <button
+          type="button"
+          className="ml-2 text-accent hover:underline"
+          onClick={() => setAttempt((value) => value + 1)}
+        >
+          {t('common.retry')}
+        </button>
+      </div>
+    )
+  if (!data)
+    return (
+      <div role="status" className="git-motion-pending p-4 text-xs text-muted">
+        {t('diff.loading')}
+      </div>
+    )
+  if (!data.lines.length)
+    return (
+      <p role="status" className="p-4 text-xs text-muted">
+        {t('git.conflictEmpty')}
+      </p>
+    )
   const start = Math.max(0, Math.floor(viewport.top / rowHeight) - 10),
     end = Math.min(data.lines.length, Math.ceil((viewport.top + viewport.height) / rowHeight) + 10)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {data.truncated ? <p className="px-3 text-xs text-warning">{t('diff.truncated')}</p> : null}
+      {data.truncated || patchTruncated ? (
+        <p className="px-3 text-xs text-warning">{t('diff.truncated')}</p>
+      ) : null}
       <div
         ref={ref}
         className="min-h-0 flex-1 overflow-auto text-xs"
@@ -146,9 +181,12 @@ export function GitBlameView({
                     data-tip={tooltip}
                     data-tip-leading={time || undefined}
                     title={tooltip}
+                    disabled={!range || disabled}
                     onClick={() => {
-                      if (range) jumpToGitCommit(root, range.uncommitted ? '*' : range.sha)
+                      if (!range || disabled) return
+                      jumpToGitCommit(root, range.uncommitted ? '*' : range.sha)
                       useTabs.getState().openGitGraph(root)
+                      onNavigate?.()
                     }}
                   >
                     <span className="shrink-0 font-mono">

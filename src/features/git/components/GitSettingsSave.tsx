@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useRef } from 'react'
-export type SettingsSaveAction = () => Promise<unknown>
+export type SettingsSaveAction = () => Promise<boolean | 'cancelled' | { error: string }>
 export const GitSettingsSaveContext = createContext<
   ((id: string, action: SettingsSaveAction) => () => void) | null
 >(null)
@@ -16,7 +16,7 @@ export function SettingsSave({ action, draft }: { action: SettingsSaveAction; dr
         const value = current.current
         if (value.draft !== undefined && value.draft === saved.current) return true
         const result = await value.action()
-        if (result !== false) saved.current = value.draft
+        if (result === true) saved.current = value.draft
         return result
       }),
     [register, id],

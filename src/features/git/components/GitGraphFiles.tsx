@@ -25,6 +25,7 @@ export function GitGraphFiles({
   revision = null,
   parent = '',
   readOnly = false,
+  revealSelected = false,
 }: {
   files: GitFile[]
   tree: boolean
@@ -33,6 +34,7 @@ export function GitGraphFiles({
   revision?: string | null
   parent?: string
   readOnly?: boolean
+  revealSelected?: boolean
 }) {
   const aiEnabled = useAiAvailable()
   const [multi, setMulti] = useState<string[]>([])
@@ -58,6 +60,21 @@ export function GitGraphFiles({
     0,
     JSON.stringify([root, revision, parent, tree]),
   )
+  const selectedIndex = useMemo(
+    () => (revealSelected && selected ? rows.findIndex((row) => row.file?.path === selected) : -1),
+    [rows, revealSelected, selected],
+  )
+  // Restore a retained selection in the sorted, virtual list without pinning manual scrolling.
+  useLayoutEffect(() => {
+    const node = container.current
+    if (selectedIndex < 0 || !node?.clientHeight) return
+    const top = selectedIndex * rowHeight
+    if (top < node.scrollTop) node.scrollTop = top
+    else if (top + rowHeight > node.scrollTop + node.clientHeight)
+      node.scrollTop = top + rowHeight - node.clientHeight
+    else return
+    onScroll(node.scrollTop)
+  }, [root, revision, parent, tree, selected, selectedIndex])
   useLayoutEffect(() => {
     setCollapsed(new Set())
     setMulti([])

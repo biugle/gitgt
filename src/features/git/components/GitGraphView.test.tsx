@@ -2,7 +2,7 @@ import { comparisonApi } from '../lib/gitComparison'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import { currentNotice, clearNotice } from '../../../shared/notice'
+import { currentNotice, currentNoticeAction, clearNotice } from '../../../shared/notice'
 import { installTooltips } from '../../../shared/tooltip'
 import { GitGraphView } from './GitGraphView'
 import { api, type GitGraphDetail, type GitGraphLabel, type GitGraphPage } from '../lib/ipc'
@@ -21,8 +21,11 @@ import {
   jumpToGitCommit,
   queueGitGraphJump,
   previewGitBranch,
+  updateGitGraphRemote,
 } from '../lib/gitGraphState'
+import { notifyRemoteChange } from '../lib/remoteBranches'
 import { graphLaneX } from '../lib/gitGraphLayout'
+import { budget } from '../lib/memoryBudget'
 import { absoluteTime } from '../lib/format'
 import { t } from '../i18n'
 vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
@@ -1110,6 +1113,7 @@ it('shows commit metadata immediately and reads files before the detail body res
           commits[1].sha,
           commits[1].parents[0],
           'later.ts',
+          false,
         ),
       ),
     )
@@ -2767,6 +2771,131 @@ function setupCopyGraph() {
   }
   return { mount, dispose, root, host, commit, commitTime, allLabels, page }
 }
+it('retries the same changed-file page, keeps earlier previews and selects a retained file after eviction', async () => {
+  const { host, mount, dispose } = setupCopyGraph()
+  vi.spyOn(budget, 'gitGraphPage').mockReturnValue(2)
+  vi.spyOn(budget, 'gitGraphPages').mockReturnValue(1)
+  const cancelled = { code: 'git.readCancelled', params: {} }
+  const files = vi
+    .mocked(api.gitGraphFiles)
+    .mockRejectedValueOnce(cancelled)
+    .mockResolvedValueOnce({
+      files: [
+        { path: 'first.txt', status: 'M' },
+        { path: 'second.txt', status: 'M' },
+      ],
+      hasMore: true,
+    })
+    .mockRejectedValueOnce(cancelled)
+    .mockResolvedValueOnce({ files: [{ path: 'third.txt', status: 'M' }], hasMore: false })
+  const diff = vi.spyOn(api, 'gitGraphDiff').mockResolvedValue({
+    patch: '@@ -1 +1 @@\n-old\n+new\n',
+    binary: false,
+    truncated: false,
+  })
+  const preview = () => host.querySelector('[data-file-preview-title] .git-file-name')?.textContent
+  const action = (label: string) =>
+    [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === label)
+  try {
+    await mount()
+    await vi.waitFor(() => expect(action(t('common.retry'))).toBeDefined())
+    await act(async () => action(t('common.retry'))!.click())
+    expect(preview()).toBe('first.txt')
+    await act(async () => action(t('git.graph.more'))!.click())
+    expect(preview()).toBe('first.txt')
+    expect(diff).toHaveBeenCalledOnce()
+    await act(async () => action(t('common.retry'))!.click())
+    expect(files.mock.calls.map((args) => args[4])).toEqual([0, 0, 2, 2])
+    expect(preview()).toBe('second.txt')
+    expect(diff).toHaveBeenCalledTimes(2)
+    expect(action(t('common.retry'))).toBeUndefined()
+  } finally {
+    await dispose()
+  }
+})
+it.each(['rename', 'remove', 'external removal'])(
+  'reconciles locked source filters after %s without widening other filters',
+  async (action) => {
+    const { host, mount, dispose, page, root, commit } = setupCopyGraph()
+    const previousViews = useSettings.getState().gitRepositoryViews
+    const previousEpoch = useTabs.getState().diffEpoch
+    const filters = {
+      scope: 'branch' as const,
+      branch: 'main',
+      remoteSource: 'team',
+      remoteMode: 'local' as const,
+      tagMode: 'local' as const,
+    }
+    gitGraphNavigation.set(root, {
+      ...filters,
+      filtersLocked: true,
+      returnBranch: '',
+      remote: true,
+      ascending: false,
+      search: '',
+      selected: commit.sha,
+      offset: 0,
+    })
+    useSettings.setState({ gitRepositoryViews: { [root]: filters } })
+    const patch = vi.spyOn(useSettings.getState(), 'patch').mockResolvedValue(true)
+    const urls = vi.spyOn(api, 'gitRemotes')
+    const query = vi.fn()
+    vi.mocked(api.gitGraphPage).mockImplementation(async (_root, _id, request) => {
+      query(request)
+      return { ...page }
+    })
+    vi.mocked(api.gitGraphLocate).mockImplementation(async (_root, _id, request) => {
+      query(request)
+      return { ...page }
+    })
+    const picker = () =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${t('git.settings.remoteName')}"]`)!
+    page.sources = ['origin', 'team', 'team/mirror']
+    try {
+      await mount()
+      expect(picker().disabled).toBe(true)
+      expect(picker().textContent).toContain('team')
+      await act(async () => notifyRemoteChange('/other', 'team', null))
+      expect(picker().textContent).toContain('team')
+      const name = action === 'rename' ? 'new/source' : null
+      page.sources = ['origin', 'team/mirror', ...(name ? [name] : [])]
+      query.mockClear()
+      if (action === 'external removal') {
+        await act(async () => useTabs.getState().bump(root))
+        await act(async () => vi.waitFor(() => expect(query).toHaveBeenCalled()))
+      } else {
+        await act(async () => {
+          updateGitGraphRemote(root, 'team', name)
+          notifyRemoteChange(root, 'team', name)
+        })
+      }
+      await act(async () =>
+        vi.waitFor(() =>
+          expect(query).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+              scope: 'branch',
+              branch: 'main',
+              remoteSource: name,
+              remote: true,
+              relatedRemotes: true,
+              remoteTags: false,
+            }),
+          ),
+        ),
+      )
+      expect(picker().disabled).toBe(true)
+      expect(picker().textContent).toContain(name ?? t('git.graph.allSources'))
+      expect(patch).toHaveBeenCalledWith({
+        gitRepositoryViews: { [root]: { ...filters, remoteSource: name ?? '' } },
+      })
+      expect(urls).not.toHaveBeenCalled()
+    } finally {
+      await dispose()
+      useSettings.setState({ gitRepositoryViews: previousViews })
+      useTabs.setState({ diffEpoch: previousEpoch })
+    }
+  },
+)
 it.each(['ctrlKey', 'metaKey'])(
   'compares selected history rows with %s in a separate dialog and keeps selection on close',
   async (modifier) => {
@@ -2788,9 +2917,13 @@ it.each(['ctrlKey', 'metaKey'])(
       expect(host.querySelectorAll('[role="row"][aria-selected="true"]')).toHaveLength(2)
       expect(read).not.toHaveBeenCalled()
       await act(async () => first.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
-      const compare = [
+      const options = [
         ...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] button'),
-      ].find((item) => item.textContent === t('git.compare.selected'))!
+      ].filter((item) =>
+        [t('git.compare.selected'), t('打开版本对比')].includes(item.textContent ?? ''),
+      )
+      expect(options.map((button) => button.textContent)).toEqual([t('git.compare.selected')])
+      const [compare] = options
       await act(async () => compare.click())
       expect(read).toHaveBeenCalledWith(
         root,
@@ -2798,9 +2931,15 @@ it.each(['ctrlKey', 'metaKey'])(
         { from: { kind: 'commit', name: second.sha }, to: { kind: 'commit', name: commit.sha } },
         0,
         '',
+        'tips',
+        { skipCounts: true },
       )
       const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!
-      await act(async () => dialog.querySelector('button')!.click())
+      await act(async () =>
+        dialog
+          .querySelector<HTMLButtonElement>(`button[aria-label="${t('common.close')}"]`)!
+          .click(),
+      )
       expect(document.querySelector('[role="dialog"]')).toBeNull()
       expect(api.gitCancelRead).toHaveBeenCalledWith(read.mock.calls[0][1])
       expect(host.querySelectorAll('[role="row"][aria-selected="true"]')).toHaveLength(2)
@@ -3139,6 +3278,72 @@ it('cancels pending code reads on request, input change and unmount, ignoring la
     await dispose()
   }
   expect(cancelled).toContain(lastId)
+})
+it('exports only the right-clicked full commit and cancels its own archive request', async () => {
+  const { mount, dispose, root, host, page, commit } = setupCopyGraph()
+  const other = { ...commit, sha: 'd'.repeat(64), subject: 'export this revision' }
+  page.commits.push(other)
+  page.total = 2
+  const run = vi.spyOn(api, 'gitExportArchive')
+  const previousNotice = currentNotice()
+  try {
+    const firstRow = await mount()
+    const row = [...host.querySelectorAll<HTMLElement>('[role="row"]')].find((item) =>
+      item.textContent?.includes(other.subject),
+    )!
+    const open = async () => {
+      await act(async () => row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+      return [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')].filter(
+        (button) => button.textContent?.trim() === t('导出源码 ZIP'),
+      )
+    }
+    const click = async () => {
+      const buttons = await open()
+      expect(buttons).toHaveLength(1)
+      await act(async () => buttons[0].click())
+    }
+    run.mockResolvedValueOnce(false)
+    await click()
+    expect(run).toHaveBeenCalledWith(root, expect.any(String), other.sha, t('导出源码 ZIP'))
+    expect(currentNotice()).toMatchObject({ kind: 'warning', message: t('已取消导出源码 ZIP') })
+    expect(currentNoticeAction()).toBeUndefined()
+    let finish!: (saved: boolean) => void
+    run.mockReturnValueOnce(new Promise<boolean>((resolve) => (finish = resolve)))
+    await click()
+    const id = run.mock.calls[1][1]
+    expect(host.textContent).not.toContain(t('正在导出源码 ZIP'))
+    expect(host.textContent).not.toContain(t('取消导出'))
+    expect(currentNotice()).toMatchObject({
+      kind: 'loading',
+      message: t('正在导出源码 ZIP') + ' · ' + other.sha.slice(0, 8),
+    })
+    const cancel = currentNoticeAction()!
+    expect(cancel.label).toBe(t('取消导出'))
+    await act(async () => {
+      cancel.run()
+      cancel.run()
+    })
+    expect(api.gitCancelRead).toHaveBeenCalledWith(id)
+    expect(vi.mocked(api.gitCancelRead).mock.calls.filter(([key]) => key === id)).toHaveLength(1)
+    expect(currentNoticeAction()?.disabled).toBe(true)
+    expect(currentNotice()?.message).toContain(t('正在取消导出'))
+    await act(async () => finish(false))
+    expect(currentNotice()).toMatchObject({ kind: 'warning', message: t('已取消导出源码 ZIP') })
+    expect(currentNoticeAction()).toBeUndefined()
+    run.mockResolvedValueOnce(true)
+    await click()
+    expect(currentNotice()?.message).toBe(t('已导出源码 ZIP'))
+    await act(async () => firstRow.click())
+    await act(async () =>
+      row.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })),
+    )
+    expect(await open()).toHaveLength(0)
+    expect(run).toHaveBeenCalledTimes(3)
+  } finally {
+    const notice = currentNotice()
+    if (notice && notice !== previousNotice) clearNotice(notice.id)
+    await dispose()
+  }
 })
 it('copies only rendered graph labels and shows every reference for the selected SHA', async () => {
   const { mount, dispose, root, host, commit, commitTime, allLabels } = setupCopyGraph()
@@ -4166,7 +4371,18 @@ it('refreshes selected commit references across checkout, fetch and manual reloa
       commit.sha,
       commit.parents[1],
       'merge.txt',
+      false,
     )
+    await act(async () => button(t('忽略空白差异')).click())
+    expect(api.gitGraphDiff).toHaveBeenLastCalledWith(
+      root,
+      expect.any(String),
+      commit.sha,
+      commit.parents[1],
+      'merge.txt',
+      true,
+    )
+    expect(files).toHaveBeenCalledTimes(fileReads)
   } finally {
     await act(async () => renderer.unmount())
     host.remove()

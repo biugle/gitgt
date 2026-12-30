@@ -17,6 +17,7 @@ it('routes title tools through existing actions and places the new-window action
       'git:flow': true,
       'git:lfs': true,
       'git:repair': true,
+      'git:rescue': true,
       'git:recover': false,
       'git:sync-tags': true,
     },
@@ -69,6 +70,10 @@ it('routes title tools through existing actions and places the new-window action
   expect(syncTags.disabled).toBe(false)
   syncTags.action()
   expect(action).toHaveBeenLastCalledWith('git:sync-tags')
+  const rescue = git.find((item: { label: string }) => item.label === 'Recover a commit')
+  expect(rescue.disabled).toBe(false)
+  rescue.action()
+  expect(action).toHaveBeenLastCalledWith('git:rescue')
   expect(git.find((item: { label: string }) => item.label === 'Restore tip').disabled).toBe(true)
 })
 it('uses localized safe labels when a Git view has not published menu strings yet', async () => {

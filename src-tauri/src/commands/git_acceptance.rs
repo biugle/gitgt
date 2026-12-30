@@ -402,6 +402,11 @@ fn ds_web_status_lines_commit_stash_tags_and_branches() {
         &commit,
         Some("origin"),
         &commit,
+        Some(
+            &super::git_remote::push_targets(&fixture.root.to_string_lossy(), "origin", None)
+                .unwrap()
+                .snapshot,
+        ),
     )
     .unwrap();
     assert!(tag.push_error.is_none());

@@ -31,6 +31,7 @@ export function gitActionEnabled(
       return changed
     case 'branch':
     case 'tag':
+    case 'rescue':
     case 'worktree':
     case 'reset':
     case 'reset-all':

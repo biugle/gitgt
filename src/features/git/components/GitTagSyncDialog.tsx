@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, errorCode, type GitRemote, type GitTagSyncChange } from '../lib/ipc'
+import { expectedFetchUrl } from '../lib/remoteBranches'
 import { useT } from '../i18n'
 import { branchMutation, useGit } from '../store/git'
 import { reportGitError } from '../lib/gitErrors'
@@ -11,7 +12,8 @@ import { Row, settingsButton, settingsPicker } from './SettingsControls'
 export default function GitTagSyncDialog({ root, onClose }: { root: string; onClose: () => void }) {
   const t = useT()
   const busy = useGit((state) => Boolean(state.busy))
-  const [remotes, setRemotes] = useState<GitRemote[]>([])
+  const [listing, setListing] = useState<{ root: string; items: GitRemote[] } | null>(null)
+  const remotes = listing?.root === root ? listing.items : []
   const [remote, setRemote] = useState('')
   const [loadingRemotes, setLoadingRemotes] = useState(true)
   const [loadingPreview, setLoadingPreview] = useState(false)
@@ -21,33 +23,35 @@ export default function GitTagSyncDialog({ root, onClose }: { root: string; onCl
   )
   const [running, setRunning] = useState(false)
   const runningRef = useRef(false)
-  const selectedRemote = remotes.find((item) => item.name === remote)
+  const expectedUrl = expectedFetchUrl(remotes.find((item) => item.name === remote))
 
   useEffect(() => {
     let alive = true
-    setRemotes([])
+    const requestId = `tag-sync-remotes:${crypto.randomUUID()}`
+    setListing(null)
     setRemote('')
     setLoadingRemotes(true)
     void api
-      .gitRemotes(root)
+      .gitRemotes(root, requestId)
       .then((items) => {
         if (!alive) return
-        setRemotes(items)
+        setListing({ root, items })
         setRemote(items.find((item) => item.name === 'origin')?.name ?? items[0]?.name ?? '')
       })
       .catch((error) => {
-        if (alive) reportGitError(error, root)
+        if (alive && errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
       })
       .finally(() => {
         if (alive) setLoadingRemotes(false)
       })
     return () => {
       alive = false
+      void api.gitCancelRead(requestId).catch(() => {})
     }
   }, [root])
 
   useEffect(() => {
-    if (!remote || !selectedRemote) {
+    if (!remote || !expectedUrl) {
       setPreview(null)
       setLoadingPreview(false)
       return
@@ -57,7 +61,7 @@ export default function GitTagSyncDialog({ root, onClose }: { root: string; onCl
     setPreview(null)
     setLoadingPreview(true)
     void api
-      .gitTagSyncPreview(root, remote, selectedRemote.url, requestId)
+      .gitTagSyncPreview(root, remote, expectedUrl, requestId)
       .then((value) => {
         if (alive) setPreview(value)
       })
@@ -71,13 +75,13 @@ export default function GitTagSyncDialog({ root, onClose }: { root: string; onCl
       alive = false
       void api.gitCancelRead(requestId).catch(() => {})
     }
-  }, [root, remote, selectedRemote?.url, previewRevision])
+  }, [root, remote, expectedUrl, previewRevision])
 
   const execute = async () => {
     if (
       runningRef.current ||
       !preview ||
-      !selectedRemote ||
+      !expectedUrl ||
       loadingPreview ||
       busy ||
       preview.added + preview.updated + preview.removed === 0
@@ -91,7 +95,7 @@ export default function GitTagSyncDialog({ root, onClose }: { root: string; onCl
       'fetch-tags',
       async () => {
         try {
-          return await api.gitTagSyncExecute(root, remote, selectedRemote.url, preview.fingerprint)
+          return await api.gitTagSyncExecute(root, remote, expectedUrl, preview.fingerprint)
         } catch (error) {
           previewExpired = errorCode(error) === 'git.tagSyncChanged'
           throw error
@@ -128,7 +132,7 @@ export default function GitTagSyncDialog({ root, onClose }: { root: string; onCl
         <button
           className={`${settingsButton} git-button-primary`}
           disabled={
-            busy || running || loadingRemotes || loadingPreview || !selectedRemote || !changeCount
+            busy || running || loadingRemotes || loadingPreview || !expectedUrl || !changeCount
           }
           onClick={() => void execute()}
           title={t('git.tags.sync')}

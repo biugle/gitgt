@@ -1,7 +1,7 @@
 import { isCompositionKey } from '../../../shared/keyboard'
 import { GitSettingsSaveContext, type SettingsSaveAction } from './GitSettingsSave'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type GitIdentity, type GitPreferences, type GitRemote } from '../lib/ipc'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { api, type GitIdentity, type GitPreferences } from '../lib/ipc'
 import { useGit, waitForIndexQueue } from '../store/git'
 import { useUi } from '../store/ui'
 import { useTabs } from '../store/tabs'
@@ -22,6 +22,9 @@ import { GitApplicationSettings } from './GitApplicationSettings'
 import { GitGlobalSettings } from './GitGlobalSettings'
 import { reportGitError } from '../lib/gitErrors'
 import { dismissOnBackdrop } from './dialogBackdrop'
+import { useDialogNotice } from './useDialogNotice'
+
+const GitRemoteSettings = lazy(() => import('./GitRemoteSettings'))
 
 const fields: [keyof GitPreferences, MessageKey][] = [
   ['refreshFetchAll', 'git.settings.refreshFetchAll'],
@@ -36,6 +39,7 @@ function GitSettingLabel({ messageKey }: { messageKey: MessageKey }) {
 
 export function GitSettings({ root, onClose }: { root: string | null; onClose: () => void }) {
   const t = useT()
+  const { notice, showNotice, dismissNotice } = useDialogNotice(root)
   const [savingSection, setSavingSection] = useState(false)
   const savingSectionRef = useRef(false)
   const saveActions = useRef(new Map<string, SettingsSaveAction>())
@@ -59,19 +63,14 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
   const [useGlobal, setUseGlobal] = useState(true)
   const [name, setName] = useState(''),
     [email, setEmail] = useState('')
-  const [remotes, setRemotes] = useState<GitRemote[]>([])
   const [globalIgnore, setGlobalIgnore] = useState('')
-  const [oldRemote, setOldRemote] = useState<string | null>(null)
-  const [remoteName, setRemoteName] = useState(''),
-    [url, setUrl] = useState('')
   const [running, setRunning] = useState(false),
     [loaded, setLoaded] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const identityDrafts = useRef(
     new Map<'global' | 'local', { name: string; email: string; useGlobal: boolean }>(),
   )
-  const remoteTouched = useRef(false)
-  const [visited, setVisited] = useState(new Set(['general']))
+  const [visited, setVisited] = useState(() => new Set<string>([section]))
   const editIdentity = (patch: Partial<{ name: string; email: string; useGlobal: boolean }>) =>
     identityDrafts.current.set(scope, { name, email, useGlobal, ...patch })
   useEffect(() => {
@@ -88,11 +87,6 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
         : api.gitGlobalIdentity().then((identity) => {
             if (!disposed) setGlobalIdentity(identity)
           }),
-      root
-        ? api.gitRemotes(root).then((value) => {
-            if (!disposed) setRemotes(value)
-          })
-        : Promise.resolve(),
     ])
       .catch((error) => reportGitError(error, root ?? '', t('git.settings.title')))
       .finally(() => {
@@ -169,29 +163,20 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
       await useTabs.getState().openExternalFile(path)
       onClose()
     })
-  const saveRemote = () =>
-    run(async () => {
-      if (!root) return
-      await api.gitSetRemote(root, oldRemote, remoteName.trim(), url.trim())
-      setRemotes(await api.gitRemotes(root))
-      setOldRemote(null)
-      setRemoteName('')
-      setUrl('')
-      remoteTouched.current = false
-      useGit.getState().invalidateBranches(root)
-      await useGit.getState().loadBranches(root, true)
-    })
   const saveSection = async () => {
     if (savingSectionRef.current || running || gitBusy || !loaded) return
     savingSectionRef.current = true
     setSavingSection(true)
-    const failed = () => useUi.getState().toast(t('git.settings.saveFailed'), 'error')
+    dismissNotice()
+    const failed = () => showNotice(t('git.settings.saveFailed'), 'error')
     try {
-      for (const action of [...saveActions.current.values()])
-        if ((await action()) === false) {
-          failed()
-          return
-        }
+      for (const action of [...saveActions.current.values()]) {
+        const result = await action()
+        if (result === true) continue
+        if (result === false) failed()
+        else if (result !== 'cancelled') showNotice(result.error, 'error')
+        return
+      }
       if (root && Object.keys(preferenceDraft).length) {
         if (!(await run(() => useGit.getState().setProjectPreferences(root, preferenceDraft)))) {
           failed()
@@ -221,11 +206,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
         if (root) await useGit.getState().loadIdentity(root, true)
         else setGlobalIdentity(await api.gitGlobalIdentity())
       }
-      if (remoteTouched.current && !(await saveRemote())) {
-        failed()
-        return
-      }
-      useUi.getState().toast(t('git.settings.saved'), 'success')
+      showNotice(t('git.settings.saved'), 'success')
     } catch (error) {
       reportGitError(error, root ?? '', t('git.settings.title'))
       failed()
@@ -260,6 +241,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
             <h2 className="text-md font-semibold min-w-0 truncate" title={t('git.settings.title')}>
               {t('git.settings.title')}
             </h2>
+            {notice}
             <button
               aria-label={t('common.close')}
               disabled={savingSection || running || gitBusy}
@@ -553,89 +535,23 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                 </div>
               </Card>
             ) : null}
-            {section === 'remotes' ? (
-              <Card title={t('git.settings.projectHint')}>
-                {remotes.map((remote) => (
-                  <Row key={remote.name} label={<span title={remote.url}>{remote.name}</span>}>
-                    <div className="flex gap-1">
-                      <button
-                        className={settingsButton}
-                        disabled={savingSection || running || gitBusy}
-                        onClick={() => {
-                          setOldRemote(remote.name)
-                          setRemoteName(remote.name)
-                          setUrl(remote.url)
-                        }}
-                      >
-                        <span className="min-w-0 truncate" title={t('common.edit')}>
-                          {t('common.edit')}
-                        </span>
-                      </button>
-                      <button
-                        className={`${settingsButton} text-danger`}
-                        disabled={savingSection || running || gitBusy}
-                        onClick={() =>
-                          void run(async () => {
-                            if (
-                              !root ||
-                              !(await useUi.getState().confirm({
-                                title: t('git.settings.removeRemote'),
-                                message: t('git.settings.removeRemoteConfirm', {
-                                  name: remote.name,
-                                }),
-                                danger: true,
-                              }))
-                            )
-                              return
-                            await api.gitRemoveRemote(root, remote.name)
-                            setRemotes(await api.gitRemotes(root))
-                            useGit.getState().invalidateBranches(root)
-                          })
-                        }
-                      >
-                        <span className="min-w-0 truncate" title={t('common.delete')}>
-                          {t('common.delete')}
-                        </span>
-                      </button>
-                    </div>
-                  </Row>
-                ))}
-                <div className="space-y-3 px-4 py-3">
-                  <label className="block text-xs text-muted">
-                    <GitSettingLabel messageKey="git.settings.remoteName" />
-                    <input
-                      aria-label={t('git.settings.remoteName')}
-                      className={`${inputStyle} mt-1`}
-                      value={remoteName}
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      disabled={savingSection || running || gitBusy || !loaded || !root}
-                      onChange={(event) => {
-                        remoteTouched.current = true
-                        setRemoteName(event.target.value)
-                      }}
+            {visited.has('remotes') && (
+              <div hidden={section !== 'remotes'}>
+                {root ? (
+                  <Suspense fallback={<p className="text-xs text-muted">{t('diff.loading')}</p>}>
+                    <GitRemoteSettings
+                      showNotice={showNotice}
+                      key={root}
+                      root={root}
+                      active={section === 'remotes'}
+                      disabled={savingSection || running || gitBusy || !loaded}
                     />
-                  </label>
-                  <label className="block text-xs text-muted">
-                    <GitSettingLabel messageKey="git.settings.remoteUrl" />
-                    <input
-                      aria-label={t('git.settings.remoteUrl')}
-                      className={`${inputStyle} mt-1`}
-                      value={url}
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      disabled={savingSection || running || gitBusy || !loaded || !root}
-                      onChange={(event) => {
-                        remoteTouched.current = true
-                        setUrl(event.target.value)
-                      }}
-                    />
-                  </label>
-                </div>
-              </Card>
-            ) : null}
+                  </Suspense>
+                ) : (
+                  <p className="text-xs text-muted">{t('git.openProjectFirst')}</p>
+                )}
+              </div>
+            )}
           </fieldset>
           <div className="flex shrink-0 justify-end gap-2 border-t border-line px-4 py-3">
             <button

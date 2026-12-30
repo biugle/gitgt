@@ -89,8 +89,14 @@ it('uses one preview read per stash file and cancels a pending patch once on clo
     await act(async () => host.querySelector<HTMLButtonElement>('[title="notes.txt"]')!.click())
     expect(cancel).toHaveBeenCalledWith(compare.mock.calls[0][1])
     expect(diff).toHaveBeenCalledOnce()
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>(`[aria-label="${t('忽略空白差异')}"]`)!.click(),
+    )
+    expect(diff.mock.calls[1].slice(2)).toEqual([sha, null, 'notes.txt', true])
+    expect(api.gitGraphFiles).toHaveBeenCalledOnce()
     await act(async () => renderer.render(null))
-    expect(cancel.mock.calls.filter(([id]) => id === diff.mock.calls[0][1])).toHaveLength(1)
+    for (const [, requestId] of diff.mock.calls)
+      expect(cancel.mock.calls.filter(([id]) => id === requestId)).toHaveLength(1)
   } finally {
     await restore()
   }
@@ -119,7 +125,7 @@ it.each(['git.readFailed', 'git.readCancelled'])(
       await act(async () => retry.click())
       expect(diff).toHaveBeenCalledTimes(2)
       expect(diff.mock.calls[1][1]).not.toBe(diff.mock.calls[0][1])
-      expect(diff.mock.calls[1].slice(2)).toEqual([sha, null, 'model.bin'])
+      expect(diff.mock.calls[1].slice(2)).toEqual([sha, null, 'model.bin', false])
       expect(host.textContent).toContain(t('diff.binary'))
       expect(host.textContent).not.toContain(t('common.retry'))
     } finally {

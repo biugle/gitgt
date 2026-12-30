@@ -1087,7 +1087,7 @@ pub fn git_diff(
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy().to_string();
     let [file, descendants] = file_pathspecs(&rel);
-    let mut args = diff_args("-U3", staged);
+    let mut args = diff_args(preview_patch_options(false), staged);
     args.extend(["--", &file, &descendants]);
 
     let (_, stdout, stderr) = run_bytes(&root_str, &args)?;
@@ -1098,7 +1098,7 @@ pub fn git_diff(
 
     // Same as above: a tracked file with no changes, or no staged change for the file, must not
     // be treated as a whole-file addition
-    if staged || is_tracked(&root_str, &rel)? {
+    if staged || is_tracked(&root_str, &rel, None)? {
         if !stderr.trim().is_empty() {
             return Err(AppError::new(stderr.trim().to_string()));
         }
@@ -1194,6 +1194,52 @@ pub(super) fn preview_too_large(patch: &str, limits: &PreviewValues) -> bool {
 #[cfg(test)]
 mod preview_memory_tests {
     use super::*;
+    #[test]
+    fn whitespace_filter_is_preview_only_and_preserves_real_hunk_coordinates() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        let lines = "2\n3\n4\n5\n6\n7\n8\n9\n";
+        repo.write("a", &format!("one word\n{lines}old\n"));
+        repo.commit("base");
+        let read = |staged, against_head, ignore_whitespace| {
+            read_diff_full_with_mode_cancel(
+                &repo.root,
+                "a",
+                staged,
+                against_head,
+                Some(PreviewValues {
+                    lines: 2000,
+                    bytes: 204800,
+                }),
+                None,
+                ignore_whitespace,
+            )
+            .unwrap()
+        };
+        repo.write("a", &format!("\toneword  \n{lines}old\n"));
+        for against_head in [false, true] {
+            let hidden = read(false, against_head, true);
+            assert!(hidden.patch.is_empty() && !hidden.binary && !hidden.truncated);
+            assert!(read(false, against_head, false)
+                .patch
+                .contains("-one word\n"));
+        }
+        repo.git(&["add", "a"]);
+        assert!(read(true, false, true).patch.is_empty());
+        let original =
+            read_diff_full_with_mode_cancel(&repo.root, "a", true, false, None, None, true)
+                .unwrap();
+        assert!(original.patch.contains("-one word\n+\toneword  \n"));
+        repo.write("a", &format!("\toneword  \n{lines}new\n"));
+        let mixed = read(false, true, true);
+        assert!(!mixed.patch.contains("-one word"));
+        assert!(mixed.patch.contains("@@ -7,4 +7,4 @@"));
+        assert!(mixed.patch.contains("-old\n+new\n"));
+        assert_eq!(
+            repo.git(&["show", ":a"]),
+            format!("\toneword  \n{lines}old\n")
+        );
+    }
+
     #[test]
     fn conflict_preview_uses_unified_head_to_worktree_diff_with_both_sides_visible() {
         let repo = super::super::git_test_repo::TestRepo::new();
@@ -1370,9 +1416,9 @@ const MAX_FULL_CONTEXT_FILE_BYTES: u64 = 1024 * 1024;
 ///
 /// This is the only way to tell "untracked": `git diff` outputs nothing both for a tracked file
 /// with no changes and for a new untracked file, and the difference shows up only here.
-fn is_tracked(root: &str, rel: &str) -> AppResult<bool> {
+fn is_tracked(root: &str, rel: &str, cancel: Option<&AtomicBool>) -> AppResult<bool> {
     let [file, descendants] = file_pathspecs(rel);
-    let (ok, stdout, _) = run_bytes(
+    let (ok, stdout, _) = run_bytes_cancel(
         root,
         &[
             "--no-literal-pathspecs",
@@ -1382,19 +1428,30 @@ fn is_tracked(root: &str, rel: &str) -> AppResult<bool> {
             &file,
             &descendants,
         ],
+        cancel,
     )?;
     Ok(ok && !stdout.is_empty())
 }
 
-fn diff_args(context: &str, staged: bool) -> Vec<&str> {
+/// The filter applies only to a requested text preview. Counts, blame and
+/// reconstruction of writable patches always use the original Git diff.
+pub(super) fn preview_patch_options(ignore_whitespace: bool) -> &'static [&'static str] {
+    if ignore_whitespace {
+        &["-U3", "--ignore-all-space"]
+    } else {
+        &["-U3"]
+    }
+}
+
+fn diff_args<'a>(options: &[&'a str], staged: bool) -> Vec<&'a str> {
     let mut args: Vec<&str> = vec![
         "--no-literal-pathspecs",
         "diff",
         "--no-color",
         "--no-ext-diff",
         "--no-textconv",
-        context,
     ];
+    args.extend_from_slice(options);
     if staged {
         args.push("--cached");
     }
@@ -1457,6 +1514,7 @@ pub fn git_diff_full(
     against_head: Option<bool>,
     preview: Option<bool>,
     request_id: Option<String>,
+    ignore_whitespace: Option<bool>,
 ) -> AppResult<GitDiffFull> {
     let root_path = state.authorize_window(window.label(), &root)?;
     let job = request_id
@@ -1470,6 +1528,7 @@ pub fn git_diff_full(
         against_head.unwrap_or(false) && !staged,
         preview.unwrap_or(false).then(|| preview_limits(&app)),
         job.as_ref().map(|guard| &guard.job.cancel),
+        ignore_whitespace.unwrap_or(false),
     )
 }
 
@@ -1491,7 +1550,7 @@ pub(super) fn read_diff_full_with_mode(
     against_head: bool,
     preview: Option<PreviewValues>,
 ) -> AppResult<GitDiffFull> {
-    read_diff_full_with_mode_cancel(root_path, rel, staged, against_head, preview, None)
+    read_diff_full_with_mode_cancel(root_path, rel, staged, against_head, preview, None, false)
 }
 fn read_diff_full_with_mode_cancel(
     root_path: &Path,
@@ -1500,16 +1559,17 @@ fn read_diff_full_with_mode_cancel(
     against_head: bool,
     preview: Option<PreviewValues>,
     cancel: Option<&AtomicBool>,
+    ignore_whitespace: bool,
 ) -> AppResult<GitDiffFull> {
     let abs = crate::state::resolve_in_root(root_path, rel)?;
     crate::state::assert_preview_inside(root_path, &abs)?;
     let root_str = root_path.to_string_lossy().to_string();
     let [file, descendants] = file_pathspecs(rel);
     let has_head =
-        !against_head || run_text_with_timeout(&root_str, &["rev-parse", "--verify", "HEAD"])?.0;
+        !against_head || run_text_cancel(&root_str, &["rev-parse", "--verify", "HEAD"], cancel)?.0;
 
-    let collect = |context: &str| -> AppResult<String> {
-        let mut args = diff_args(context, staged);
+    let collect = |options: &[&'static str]| -> AppResult<String> {
+        let mut args = diff_args(options, staged);
         if against_head && has_head {
             args.push("HEAD");
         }
@@ -1539,7 +1599,7 @@ fn read_diff_full_with_mode_cancel(
         // Empty diff != whole file added: an unchanged tracked file also gives an empty `git diff`,
         // so diffing /dev/null again would treat the whole file as added (a full-height green bar).
         // Only untracked files take the fallback.
-        if staged || has_head && is_tracked(&root_str, rel)? {
+        if staged || has_head && is_tracked(&root_str, rel, cancel)? {
             if !stderr.trim().is_empty() {
                 return Err(AppError::new(stderr.trim().to_string()));
             }
@@ -1547,18 +1607,16 @@ fn read_diff_full_with_mode_cancel(
         }
 
         // Untracked file: diff against /dev/null, which equals "whole file added"
-        let args = [
+        let mut args = vec![
             "--literal-pathspecs",
             "diff",
             "--no-color",
             "--no-ext-diff",
             "--no-textconv",
             "--no-index",
-            context,
-            "--",
-            "/dev/null",
-            rel,
         ];
+        args.extend_from_slice(options);
+        args.extend(["--", "/dev/null", rel]);
         let (_, raw, _) = run_bytes_with_deadline_cancel(
             &root_str,
             &args,
@@ -1584,7 +1642,12 @@ fn read_diff_full_with_mode_cancel(
 
     let full_context =
         preview.is_none() && !needs_context_fallback(&root_str, root_path, rel, staged);
-    let mut patch = collect(if full_context { "-U100000" } else { "-U3" })?;
+    let standard = preview_patch_options(preview.is_some() && ignore_whitespace);
+    let mut patch = collect(if full_context {
+        &["-U100000"]
+    } else {
+        standard
+    })?;
     if preview
         .as_ref()
         .is_some_and(|limits| preview_too_large(&patch, limits))
@@ -1597,7 +1660,7 @@ fn read_diff_full_with_mode_cancel(
     }
     let mut truncated = preview.is_none() && !full_context;
     if full_context && patch.len() > MAX_FULL_DIFF_BYTES {
-        patch = collect("-U3")?;
+        patch = collect(standard)?;
         truncated = true;
     }
     if patch.len() > MAX_PATCH_BYTES {
@@ -1622,6 +1685,7 @@ pub(super) fn read_untracked_patch(
     reverse: bool,
     cap: usize,
     cancel: &AtomicBool,
+    ignore_whitespace: bool,
 ) -> AppResult<Vec<u8>> {
     let file = format!("./{rel}");
     let old = if previous.is_some() { "-" } else { "/dev/null" };
@@ -1630,21 +1694,20 @@ pub(super) fn read_untracked_patch(
     } else {
         (old, file.as_str())
     };
+    let mut args = vec![
+        "--literal-pathspecs",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-index",
+    ];
+    args.extend_from_slice(preview_patch_options(ignore_whitespace));
+    args.extend(["--", from, to]);
     let (ok, bytes, error, _) = run_command_with_deadline_inner(
         &mut super::git_graph::local_git(root),
         root,
-        &[
-            "--literal-pathspecs",
-            "diff",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-index",
-            "-U3",
-            "--",
-            from,
-            to,
-        ],
+        &args,
         READ_TIMEOUT,
         "git.readTimeout",
         Some(cap + 1),
@@ -2887,25 +2950,10 @@ pub fn git_pull(
     let root_path = state.authorize(&root)?;
     let root_str = root_path.to_string_lossy();
     let preferences = super::git_config::load_project(&root_str)?;
-    let (ok, upstream) = run_text_with_timeout(
-        &root_str,
-        &["rev-parse", "--symbolic-full-name", "@{upstream}"],
-    )?;
-    if !ok {
-        return Err(AppError::c("git.noUpstream"));
-    }
-    let name = upstream
-        .trim()
-        .strip_prefix("refs/remotes/")
-        .ok_or_else(|| AppError::c("git.noUpstream"))?;
-    let mut remotes = super::git_config::remotes(&root_str)?;
-    remotes.sort_by_key(|remote| std::cmp::Reverse(remote.name.len()));
-    let (remote, branch) = remotes
-        .iter()
-        .find_map(|remote| {
-            name.strip_prefix(&format!("{}/", remote.name))
-                .map(|branch| (remote.name.as_str(), branch))
-        })
+    let local = attached_branch(&root_str, None)?.ok_or_else(|| AppError::c("git.noUpstream"))?;
+    let (remote, destination, _) = super::git_ui::tracked_target(&root_str, &local)?;
+    let branch = destination
+        .strip_prefix("refs/heads/")
         .ok_or_else(|| AppError::c("git.noUpstream"))?;
     let (ok, mode) = run_text_with_timeout(&root_str, &["config", "--get", "pull.rebase"])?;
     let rebase = if ok {
@@ -2919,7 +2967,7 @@ pub fn git_pull(
         merge_no_ff: preferences.merge_no_ff,
         pull_rebase: rebase,
     };
-    super::git_ui::pull_branch(&root_str, remote, branch, &options, identity.as_ref())
+    super::git_ui::pull_branch(&root_str, &remote, branch, &options, identity.as_ref())
 }
 
 #[tauri::command(async)]
@@ -2936,39 +2984,17 @@ fn push_current(root: &Path, retry_snapshot: Option<&str>) -> AppResult<String> 
     let root_str = root.to_string_lossy().to_string();
     let local = attached_branch(&root_str, None)?.ok_or_else(|| AppError::c("git.noUpstream"))?;
     super::git_ui::validate_name(&root_str, &local)?;
-    let (ok, upstream) = run_text_with_timeout(
-        &root_str,
-        &["rev-parse", "--symbolic-full-name", "@{upstream}"],
-    )?;
-    if !ok {
-        return Err(AppError::c("git.noUpstream"));
-    }
-    let upstream = upstream
-        .trim()
-        .strip_prefix("refs/remotes/")
-        .ok_or_else(|| AppError::c("git.noUpstream"))?;
-    let mut remotes = super::git_config::remotes(&root_str)?;
-    remotes.sort_by_key(|remote| std::cmp::Reverse(remote.name.len()));
-    let (remote, destination) = remotes
-        .iter()
-        .find_map(|remote| {
-            upstream
-                .strip_prefix(&format!("{}/", remote.name))
-                .map(|branch| (remote.name.as_str(), branch))
-        })
-        .ok_or_else(|| AppError::c("git.noUpstream"))?;
-    super::git_ui::validate_name(&root_str, destination)?;
-
-    let refspec = format!("refs/heads/{local}:refs/heads/{destination}");
+    let (remote, destination, _) = super::git_ui::tracked_target(&root_str, &local)?;
+    let refspec = format!("refs/heads/{local}:{destination}");
     let mut args = submodule_push_prefix(&root_str)?;
     args.extend([
         "push".into(),
         "-v".into(),
         "--".into(),
-        remote.into(),
+        remote.clone(),
         refspec,
     ]);
-    run_push(&root_str, remote, &args, retry_snapshot)
+    run_push(&root_str, &remote, &args, retry_snapshot, None)
 }
 
 // Bind a one-shot retry to the original source, destination, push URL and exact lease.
@@ -2978,23 +3004,36 @@ pub(super) fn run_push(
     remote: &str,
     args: &[String],
     retry: Option<&str>,
+    expected_push: Option<&str>,
 ) -> AppResult<String> {
     use sha2::{Digest, Sha256};
-    let snapshot = || -> AppResult<String> {
-        let (ok, url) = run_text_with_timeout(
-            root,
-            &["remote", "get-url", "--push", "--all", "--", remote],
-        )?;
-        let (resolved, head) = run_text_with_timeout(root, &["rev-parse", "--verify", "HEAD"])?;
-        if !ok || !resolved || url.lines().count() != 1 {
-            return Err(AppError::c("git.graphChanged"));
+    let destinations = super::git_remote::push_targets(root, remote, None);
+    if let Some(expected) = expected_push {
+        if !destinations
+            .as_ref()
+            .is_ok_and(|actual| actual.snapshot == expected)
+        {
+            return Err(AppError::c("git.remoteChanged"));
         }
-        Ok(format!(
-            "{:x}",
-            Sha256::digest(format!("{root}\0{head}\0{url}\0{}", args.join("\0")))
-        ))
-    };
-    let key = snapshot().ok();
+    }
+    // A single hook retry cannot account for a previous partial success on a second server.
+    let key = destinations
+        .ok()
+        .filter(|d| d.urls.len() == 1)
+        .and_then(|d| {
+            let (resolved, head) =
+                run_text_with_timeout(root, &["rev-parse", "--verify", "HEAD"]).ok()?;
+            resolved.then(|| {
+                format!(
+                    "{:x}",
+                    Sha256::digest(format!(
+                        "{root}\0{head}\0{}\0{}",
+                        d.snapshot,
+                        args.join("\0")
+                    ))
+                )
+            })
+        });
     if let Some(expected) = retry {
         if key.as_deref() != Some(expected) {
             return Err(AppError::c("git.graphChanged"));
@@ -3023,6 +3062,8 @@ pub(super) fn run_push(
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FetchOptions {
+    #[serde(default)]
+    temporary: bool,
     all_remotes: bool,
     prune: bool,
     store_tags: bool,
@@ -3064,7 +3105,7 @@ fn fetch_remotes(
     } else if let Some(options) = options {
         if !remotes
             .iter()
-            .any(|r| r.name == options.remote && r.url == options.expected_url)
+            .any(|r| r.name == options.remote && r.matches_url(&options.expected_url))
         {
             return Err(AppError::c("git.graphChanged"));
         }
@@ -3075,7 +3116,7 @@ fn fetch_remotes(
             root, &current, &remotes,
         )?)
     };
-    if options.is_some() {
+    if options.as_ref().is_some_and(|v| !v.temporary) {
         super::git_config::remember_project_options(
             root,
             &[
@@ -3085,6 +3126,7 @@ fn fetch_remotes(
             ],
         )?;
     }
+    let names = remotes.iter().map(|r| r.name.as_str()).collect();
     let mut output = Vec::new();
     for remote in remotes
         .iter()
@@ -3095,6 +3137,7 @@ fn fetch_remotes(
             &remote.name,
             prune,
             tags,
+            &names,
         )?);
     }
     Ok(output.join("\n"))
@@ -3125,7 +3168,7 @@ pub fn git_fetch(
         FetchSource::Manual
     };
     let result = fetch_remotes(&root_str, options.as_ref(), source);
-    if options.is_some() {
+    if options.as_ref().is_some_and(|v| !v.temporary) {
         let _ = tauri::Emitter::emit(&app, "git:config-changed", ());
     }
     result
@@ -4561,6 +4604,7 @@ mod tests {
         repo.git(&["remote", "add", "origin", remote.path()]);
         repo.git(&["config", "fetch.pruneTags", "true"]);
         let mut options = FetchOptions {
+            temporary: false,
             all_remotes: true,
             prune: false,
             store_tags: false,
@@ -4724,12 +4768,25 @@ mod tests {
         repo.git(&["config", "pull.rebase", "merges"]);
         repo.git(&["config", "merge.log", "25"]);
         let mut options = FetchOptions {
+            temporary: false,
             all_remotes: false,
             prune: false,
             store_tags: false,
             remote: "origin".into(),
             expected_url: one.path().into(),
         };
+        let before = std::fs::read(repo.root.join(".git/config")).unwrap();
+        options.temporary = true;
+        fetch_remotes(repo.path(), Some(&options), FetchSource::Manual).unwrap();
+        assert_eq!(
+            std::fs::read(repo.root.join(".git/config")).unwrap(),
+            before
+        );
+        assert_eq!(
+            repo.git(&["rev-parse", "refs/remotes/origin/main"]),
+            one.git(&["rev-parse", "HEAD"])
+        );
+        options.temporary = false;
         fetch_remotes(repo.path(), Some(&options), FetchSource::Manual).unwrap();
         assert!(
             !run_text(

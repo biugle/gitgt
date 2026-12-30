@@ -145,6 +145,10 @@
     "key": "repair"
   },
   {
+    "id": "git:rescue",
+    "key": "rescue"
+  },
+  {
     "id": "git:recover",
     "key": "recover"
   },

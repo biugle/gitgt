@@ -53,10 +53,10 @@ fn clean(root: &Path, expected_head: &str) -> AppResult<()> {
     guard(root, Some(expected_head), true)
 }
 fn recovery_ref(root: &str) -> AppResult<String> {
-    Ok(format!(
-        "refs/gitgt/recovery/{:x}",
-        Sha256::digest(branch(root)?.as_bytes())
-    ))
+    Ok(branch_recovery_ref(&branch(root)?))
+}
+pub(super) fn branch_recovery_ref(name: &str) -> String {
+    format!("refs/gitgt/recovery/{:x}", Sha256::digest(name.as_bytes()))
 }
 fn backup(root: &str, sha: &str) -> AppResult<()> {
     bounded(
@@ -347,6 +347,118 @@ pub fn git_return_preview(
 fn execute_return_reset(root: &str, preview: &ResetReturnPreview) -> AppResult<String> {
     execute_return_reset_with_untracked(root, preview, false)
 }
+
+// An ignored directory is reported as one entry. Check only the path we would
+// restore into it, without walking unrelated contents or following links.
+fn ignored_path_blocked(root: &Path, relative: &[u8]) -> AppResult<bool> {
+    let name = std::str::from_utf8(relative).map_err(|_| AppError::c("git.branchDirty"))?;
+    let path = crate::state::resolve_in_root(root, name)?;
+    let mut current = root.to_path_buf();
+    for component in path.strip_prefix(root).unwrap().components() {
+        current.push(component);
+        match std::fs::symlink_metadata(&current) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error.into()),
+            Ok(metadata) if !metadata.is_dir() || current.join(".git").exists() => return Ok(true),
+            Ok(_) => {}
+        }
+    }
+    Ok(true)
+}
+
+fn check_reset_paths(
+    root: &str,
+    preview: &ResetReturnPreview,
+    remove_untracked: bool,
+) -> AppResult<()> {
+    // Reset first materializes HEAD, even if the final switch targets another tree.
+    // Only missing tracked paths can collide. Renames must include the old name.
+    let read = |args: &[&str]| bounded(root, &strings(args), limits().structured_bytes, None);
+    let missing = |rev: &str| {
+        read(&[
+            "diff",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--name-only",
+            "--diff-filter=D",
+            "-z",
+            rev,
+            "--",
+        ])
+    };
+    let mut restored = missing(&preview.head)?;
+    if preview.head != preview.target {
+        restored.extend(missing(&preview.target)?);
+    }
+    if restored.is_empty() {
+        return Ok(());
+    }
+    // --killed includes directories that have replaced a tracked file. Collapse
+    // ignored directories so a dependency tree is never loaded into memory.
+    let mut ignored = read(&[
+        "ls-files",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+        "--no-empty-directory",
+        "--killed",
+        "-z",
+    ])?;
+    let mut other = read(&["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let (found, value) =
+        git::run_text_with_timeout(root, &["config", "--bool", "core.ignorecase"])?;
+    let fold = found && value.trim() == "true";
+    if fold {
+        ignored.make_ascii_lowercase();
+        other.make_ascii_lowercase();
+    }
+    // A trailing slash without --directory denotes an untracked nested repository.
+    let mut protected: Vec<_> = other
+        .split(|b| *b == 0)
+        .filter_map(|path| {
+            path.strip_suffix(b"/")
+                .or_else(|| (!remove_untracked).then_some(path))
+        })
+        .chain(ignored.split(|b| *b == 0))
+        .filter(|path| !path.is_empty())
+        .collect();
+    if protected.is_empty() {
+        return Ok(());
+    }
+    protected.sort_unstable();
+    let mut key = Vec::new();
+    for original in restored.split(|b| *b == 0).filter(|path| !path.is_empty()) {
+        key.clear();
+        key.extend_from_slice(original);
+        if fold {
+            key.make_ascii_lowercase();
+        }
+        // Probe exact paths and ancestor files, then the first possible child.
+        for (index, _) in key.iter().enumerate().filter(|(_, b)| **b == b'/') {
+            if protected.binary_search(&&key[..index]).is_ok()
+                || (protected.binary_search(&&key[..=index]).is_ok()
+                    && ignored_path_blocked(Path::new(root), original)?)
+            {
+                return Err(AppError::c("git.branchDirty"));
+            }
+        }
+        if protected.binary_search(&key.as_slice()).is_ok() {
+            return Err(AppError::c("git.branchDirty"));
+        }
+        key.push(b'/');
+        let first = protected.partition_point(|path| *path < key.as_slice());
+        if protected
+            .get(first)
+            .is_some_and(|path| path.starts_with(&key))
+        {
+            return Err(AppError::c("git.branchDirty"));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn execute_return_reset_with_untracked(
     root: &str,
     preview: &ResetReturnPreview,
@@ -367,39 +479,7 @@ pub(super) fn execute_return_reset_with_untracked(
     if return_preview(root, Some(&preview.branch))? != *preview {
         return Err(AppError::c("git.graphChanged"));
     }
-    // Only the keep-untracked variant needs collision inventory. Confirmed Reset All cleans
-    // ordinary new files; do not enumerate the entire target tree just to discard that data.
-    if !remove_untracked {
-        let untracked = bounded(
-            root,
-            &strings(&["ls-files", "--others", "--exclude-standard", "-z"]),
-            limits().structured_bytes,
-            None,
-        )?;
-        let target_files = bounded(
-            root,
-            &strings(&["ls-tree", "-r", "--name-only", "-z", &preview.target]),
-            limits().structured_bytes,
-            None,
-        )?;
-        let tracked: std::collections::HashSet<&[u8]> = target_files
-            .split(|byte| *byte == 0)
-            .filter(|path| !path.is_empty())
-            .collect();
-        for path in untracked
-            .split(|byte| *byte == 0)
-            .filter(|path| !path.is_empty())
-        {
-            if tracked.contains(path)
-                || tracked.iter().any(|file| {
-                    file.starts_with(path) && file.get(path.len()) == Some(&b'/')
-                        || path.starts_with(file) && path.get(file.len()) == Some(&b'/')
-                })
-            {
-                return Err(AppError::c("git.branchDirty"));
-            }
-        }
-    }
+    check_reset_paths(root, preview, remove_untracked)?;
     if branch(root).is_ok() {
         backup(root, &preview.head)?;
     }
@@ -1637,6 +1717,101 @@ mod tests {
         );
         assert!(repo.root.join("keep.txt").is_file());
     }
+    #[test]
+    fn reset_protects_replacements_at_the_intermediate_head_before_switching() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("base", "original");
+        repo.commit("base");
+        repo.git(&["switch", "-c", "topic"]);
+        repo.write("draft", "tracked");
+        repo.commit("new file");
+        repo.git(&["rm", "--cached", "draft"]);
+        repo.write("draft", "untracked replacement");
+        repo.write("base", "edits");
+        let plan = return_preview(repo.path(), Some("main")).unwrap();
+        assert_eq!(
+            execute_return_reset(repo.path(), &plan).unwrap_err().code,
+            "git.branchDirty"
+        );
+        assert_eq!(
+            std::fs::read_to_string(repo.root.join("draft")).unwrap(),
+            "untracked replacement"
+        );
+        assert_eq!(
+            std::fs::read_to_string(repo.root.join("base")).unwrap(),
+            "edits"
+        );
+        assert_eq!(branch(repo.path()).unwrap(), "topic");
+        execute_return_reset_with_untracked(repo.path(), &plan, true).unwrap();
+        assert_eq!(branch(repo.path()).unwrap(), "main");
+        assert!(!repo.root.join("draft").exists());
+    }
+
+    #[test]
+    fn reset_rejects_ignored_file_and_directory_collisions_in_both_modes() {
+        for directory in [false, true] {
+            let repo = super::super::git_test_repo::TestRepo::new();
+            repo.write("item", "tracked");
+            repo.commit("base");
+            repo.git(&["rm", "item"]);
+            repo.write(".gitignore", "item\n");
+            let replacement = if directory {
+                std::fs::create_dir(repo.root.join("item")).unwrap();
+                "item/local"
+            } else {
+                "item"
+            };
+            repo.write(replacement, "ignored");
+            let plan = return_preview(repo.path(), None).unwrap();
+            for clean in [false, true] {
+                assert_eq!(
+                    execute_return_reset_with_untracked(repo.path(), &plan, clean)
+                        .unwrap_err()
+                        .code,
+                    "git.branchDirty"
+                );
+                assert_eq!(
+                    std::fs::read_to_string(repo.root.join(replacement)).unwrap(),
+                    "ignored"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn reset_checks_case_folded_ancestors_but_allows_unrelated_siblings() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("base", "original");
+        repo.commit("base");
+        repo.git(&["switch", "-c", "topic"]);
+        std::fs::create_dir(repo.root.join("docs")).unwrap();
+        repo.write("docs/item", "tracked");
+        repo.commit("nested file");
+        repo.git(&["switch", "main"]);
+        repo.git(&["config", "core.ignorecase", "true"]);
+        repo.write("DOCS", "untracked");
+        let preview = || return_preview(repo.path(), Some("topic")).unwrap();
+        assert_eq!(
+            execute_return_reset(repo.path(), &preview())
+                .unwrap_err()
+                .code,
+            "git.branchDirty"
+        );
+        std::fs::remove_file(repo.root.join("DOCS")).unwrap();
+        std::fs::create_dir(repo.root.join("docs")).unwrap();
+        repo.write("docs/item-extra", "other");
+        repo.write(".gitignore", "docs/\n");
+        execute_return_reset(repo.path(), &preview()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(repo.root.join("docs/item-extra")).unwrap(),
+            "other"
+        );
+        assert_eq!(
+            std::fs::read_to_string(repo.root.join("docs/item")).unwrap(),
+            "tracked"
+        );
+    }
+
     #[test]
     fn reset_return_uses_confirmed_branch_and_protects_untracked_collisions() {
         let repo = super::super::git_test_repo::TestRepo::new();

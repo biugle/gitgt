@@ -103,7 +103,20 @@ export type GitPreferences = {
   backgroundFetch: boolean
   disableSubmoduleRecursion: boolean
 }
-export type GitRemote = { name: string; url: string }
+export type GitRemote = {
+  name: string
+  url: string
+  fetchSnapshot?: string
+  push?: { urls: string[]; snapshot: string }
+}
+export type GitRemoteDetails = {
+  url: string
+  pushUrls: string[]
+  useFetchUrl: boolean
+  tracking: string[]
+  editable: boolean
+  snapshot: string
+}
 export type GitFetchSource = 'background' | 'refresh'
 export type GitStashEntry = { selector: string; sha: string; time: number; message: string }
 export type GitStashPage = { entries: GitStashEntry[]; hasMore: boolean }
@@ -327,6 +340,12 @@ export type GitCleanupPreview = {
   force: boolean
   fingerprint: string
 }
+export type GitUpstream = { remote: string; branch: string }
+export type GitUpstreamPreview = {
+  current: GitUpstream | null
+  choices: Record<string, string[]>
+  snapshot: string
+}
 export type GitRepositoryRefs = {
   head: string
   current: string
@@ -335,10 +354,13 @@ export type GitRepositoryRefs = {
   defaultPushRemote?: string
   defaultFetchRemote?: string
   tagSnapshot: string
+  hasTags?: boolean
 }
 export type GitPushSelection = {
   remote: string
   expectedUrl: string
+  expectedPush?: string
+  requireNoUpstream?: boolean
   retrySnapshot?: string
   branches: {
     local: string
@@ -756,6 +778,8 @@ export const api = {
       offset,
       expectedSnapshot,
     }),
+  gitExportArchive: (root: string, requestId: string, sha: string, title: string) =>
+    invoke<boolean>('git_export_archive', { root, requestId, sha, title }),
   gitGraphPage: (root: string, requestId: string, query: GitGraphQuery) =>
     invoke<GitGraphPage>('git_graph_page', { root, requestId, query }),
   gitCodeSearch: (root: string, requestId: string, query: GitGraphQuery, regex: boolean) =>
@@ -776,6 +800,7 @@ export const api = {
     sha: string,
     parent: string | null,
     rel: string,
+    ignoreWhitespace = false,
   ) =>
     invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_graph_diff', {
       root,
@@ -783,6 +808,7 @@ export const api = {
       sha,
       parent,
       rel,
+      ignoreWhitespace,
     }),
   gitGraphBlame: (
     root: string,
@@ -824,8 +850,12 @@ export const api = {
       remoteOnly,
       expectedHead,
     }),
-  gitRepositoryRefs: (root: string, requestId: string) =>
-    invoke<GitRepositoryRefs>('git_repository_refs', { root, requestId }),
+  gitRepositoryRefs: (root: string, requestId: string, includePush?: boolean) =>
+    invoke<GitRepositoryRefs>('git_repository_refs', { root, requestId, includePush }),
+  gitUpstreamPreview: (root: string, branch: string, tip: string, requestId: string) =>
+    invoke<GitUpstreamPreview>('git_upstream_preview', { root, branch, tip, requestId }),
+  gitSetUpstream: (root: string, branch: string, snapshot: string, target: GitUpstream | null) =>
+    invoke<void>('git_set_upstream', { root, branch, snapshot, target }),
   gitActions: async () => normalizeGitActions(await invoke<GitActions>('git_actions')),
   gitSaveActions: async (actions: GitAction[], showOutput: boolean, revision: string) =>
     normalizeGitActions(
@@ -871,12 +901,15 @@ export const api = {
     expectedUrl: string,
     expectedFingerprint: string,
   ) => invoke<string>('git_tag_sync_execute', { root, remote, expectedUrl, expectedFingerprint }),
+  gitPushTargets: (root: string, name: string, requestId: string) =>
+    invoke<{ urls: string[]; snapshot: string }>('git_push_targets', { root, name, requestId }),
   gitCreateTag: (
     root: string,
     name: string,
     target: string,
     remote: string | null,
     expectedHead: string,
+    expectedPush?: string,
   ) =>
     invoke<{ tag: GitTag; pushError: CodedError | null }>('git_create_tag', {
       root,
@@ -884,6 +917,7 @@ export const api = {
       target,
       remote,
       expectedHead,
+      expectedPush,
     }),
   gitDeleteTags: (root: string, tags: GitTag[], deleteRemote: boolean) =>
     invoke<void>('git_delete_tags', { root, tags, deleteRemote }),
@@ -893,7 +927,8 @@ export const api = {
     action: 'checkout' | 'push',
     remote: string | null,
     expectedHead: string,
-  ) => invoke<string>('git_tag_action', { root, tag, action, remote, expectedHead }),
+    expectedPush?: string,
+  ) => invoke<string>('git_tag_action', { root, tag, action, remote, expectedHead, expectedPush }),
   gitStashAction: (root: string, sha: string, action: 'apply' | 'delete') =>
     invoke<string>('git_stash_action', { root, sha, action }),
   gitPushSelection: (root: string, request: GitPushSelection) =>
@@ -935,6 +970,7 @@ export const api = {
     againstHead = false,
     preview = false,
     requestId?: string,
+    ignoreWhitespace = false,
   ) =>
     invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_diff_full', {
       root,
@@ -943,6 +979,7 @@ export const api = {
       againstHead,
       preview,
       requestId,
+      ignoreWhitespace,
     }),
   gitStage: (root: string, paths: string[]) => invoke<void>('git_stage', { root, paths }),
   gitUnstage: (root: string, paths: string[]) => invoke<void>('git_unstage', { root, paths }),
@@ -978,11 +1015,22 @@ export const api = {
   gitPreferences: () => invoke<GitPreferences>('git_preferences'),
   gitSetPreferences: (changes: Partial<GitPreferences>) =>
     invoke<GitPreferences>('git_set_preferences', { changes }),
-  gitRemotes: (root: string) => invoke<GitRemote[]>('git_remotes', { root }),
-  gitSetRemote: (root: string, oldName: string | null, name: string, url: string) =>
-    invoke<void>('git_set_remote', { root, oldName, name, url }),
-  gitRemoveRemote: (root: string, name: string) =>
-    invoke<void>('git_remove_remote', { root, name }),
+  gitRemotes: (root: string, requestId?: string, namesOnly?: boolean) =>
+    invoke<GitRemote[]>('git_remotes', { root, requestId, namesOnly }),
+  gitRemoteDetails: (root: string, name: string, requestId: string) =>
+    invoke<GitRemoteDetails>('git_remote_details', { root, name, requestId }),
+  gitTestRemote: (root: string, name: string, snapshot: string, requestId: string) =>
+    invoke<void>('git_test_remote', { root, name, snapshot, requestId }),
+  gitSetRemote: (
+    root: string,
+    oldName: string | null,
+    name: string,
+    url: string,
+    pushUrls?: string[],
+    expectedSnapshot?: string,
+  ) => invoke<void>('git_set_remote', { root, oldName, name, url, pushUrls, expectedSnapshot }),
+  gitRemoveRemote: (root: string, name: string, expectedSnapshot?: string) =>
+    invoke<void>('git_remove_remote', { root, name, expectedSnapshot }),
   gitSetIdentity: (root: string | null, useGlobal: boolean, identity: GitIdentity | null) =>
     invoke<void>('git_set_identity', { root, useGlobal, identity }),
   gitOpenRemote: (root: string, name?: string) => invoke<void>('git_open_remote', { root, name }),
@@ -1044,6 +1092,7 @@ export const api = {
       | GitFetchSource
       | {
           allRemotes: boolean
+          temporary?: boolean
           prune: boolean
           storeTags: boolean
           remote: string

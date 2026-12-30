@@ -59,6 +59,7 @@ import { GitFilesPage } from './components/GitFilesPage'
 import { GitPullDialog } from './components/GitPullDialog'
 import { GitRepositoryDialog } from './components/GitRepositoryDialog'
 import { GitSettings } from './components/GitSettings'
+import { useOpenRemote } from './components/useOpenRemote'
 import { GitDialogs, type GitDialog } from './components/GitDialogs'
 import { GitTagsDialog } from './components/GitTagsDialog'
 import { GitStashBrowser } from './components/GitStashBrowser'
@@ -95,6 +96,7 @@ const GitNestedPanel = lazy(() => import('./components/GitNestedPanel'))
 const GitFetchDialog = lazy(() => import('./components/GitFetchDialog'))
 const GitFlowDialog = lazy(() => import('./components/GitFlowDialog'))
 const GitLfsDialog = lazy(() => import('./components/GitLfsDialog'))
+const GitRescueDialog = lazy(() => import('./components/GitRescueDialog'))
 const GitFileHistoryDialog = lazy(() => import('./components/GitFileHistoryDialog'))
 const AiHost = lazy(() => import('../ai/AiHost'))
 
@@ -255,7 +257,7 @@ export function GitWorkspace({
     if (node.scrollTop >= top || !top) sidebarRestored.current = true
   }, [localBranches.length, stashes.length])
   const [fetchDialog, setFetchDialog] = useState(false)
-  const [tool, setTool] = useState<'flow' | 'lfs' | null>(null)
+  const [tool, setTool] = useState<'flow' | 'lfs' | 'rescue' | null>(null)
   const [fileHistory, setFileHistory] = useState<{ rel: string; revision: string | null } | null>(
     null,
   )
@@ -880,27 +882,31 @@ export function GitWorkspace({
       }),
     [root, aiEnabled, busy, refreshing, refreshAndFetch],
   )
+  const dialogOwnsProgress = Boolean(
+    (actionDialog && actionExecution?.inDialog && actionExecution.root === root) ||
+    (tool === 'rescue' && busy === 'branch'),
+  )
   useEffect(() => {
     window.dispatchEvent(
       new CustomEvent('gitgt:operation', {
-        detail: busy
-          ? `${gitOperationLabel(busy, t)}…`
-          : refreshing
-            ? `${t('git.refreshTip')}…`
-            : '',
+        detail: dialogOwnsProgress
+          ? ''
+          : busy
+            ? `${gitOperationLabel(busy, t)}…`
+            : refreshing
+              ? `${t('git.refreshTip')}…`
+              : '',
       }),
     )
     return () => {
       window.dispatchEvent(new CustomEvent('gitgt:operation', { detail: '' }))
     }
-  }, [busy, refreshing, t])
-  const tools = async (action: 'remote' | 'folder' | 'terminal') => {
+  }, [busy, dialogOwnsProgress, refreshing, t])
+  const remoteButton = useRef<HTMLButtonElement>(null)
+  const { toggle: openRemote, menu: remoteMenu, loading: remoteLoading } = useOpenRemote(root)
+  const tools = async (action: 'folder' | 'terminal') => {
     try {
-      await (action === 'remote'
-        ? api.gitOpenRemote(root)
-        : action === 'folder'
-          ? api.projectOpenDirectory(root)
-          : api.gitOpenTerminal(root))
+      await (action === 'folder' ? api.projectOpenDirectory(root) : api.gitOpenTerminal(root))
     } catch (error) {
       reportGitError(error, root)
     }
@@ -977,6 +983,9 @@ export function GitWorkspace({
               container.current?.querySelector<HTMLElement>('[data-git-action="worktree"]') ??
               undefined,
           )
+          break
+        case 'rescue':
+          if (current?.head) setTool('rescue')
           break
         case 'recover':
           if (current?.head && !current.operation)
@@ -1055,7 +1064,7 @@ export function GitWorkspace({
             )
           break
         case 'remote':
-          void tools('remote')
+          if (remoteButton.current) openRemote(remoteButton.current)
           break
         case 'folder':
           void tools('folder')
@@ -1065,7 +1074,7 @@ export function GitWorkspace({
           break
       }
     },
-    [root, navigate, onWorktree, refreshAndFetch],
+    [root, navigate, onWorktree, refreshAndFetch, openRemote],
   )
   useEffect(() => {
     const event = (event: Event) => run((event as CustomEvent<string>).detail)
@@ -1147,6 +1156,7 @@ export function GitWorkspace({
         checkoutAs: t('git.checkoutAs'),
         copy: t('git.copyBranchName'),
         rename: t('git.renameBranch'),
+        upstream: t('设置上游'),
         merge: t('git.mergeBranch'),
         rebase: t('git.rebaseBranch'),
         fetch: t('git.fetchBranch'),
@@ -1155,7 +1165,7 @@ export function GitWorkspace({
       },
       showFetch: true,
       showPull: true,
-      comparisons: comparison.branchItems(
+      comparison: comparison.branchItem(
         branch,
         branches?.detached ? undefined : branches?.current,
         status?.head,
@@ -1170,6 +1180,8 @@ export function GitWorkspace({
           branch: target,
         }),
       onCopy: (target) => void copyText(target.name, t('git.copyBranchName')),
+      onUpstream: (branch) =>
+        setWorkflow({ kind: 'upstream', root, current: status?.branch ?? '', branch }),
       onRename: (target) =>
         setWorkflow({
           kind: 'rename',
@@ -1279,6 +1291,7 @@ export function GitWorkspace({
       ['resolve_theirs', t('git.resolveAllIncoming')],
       ['resolve_both', t('git.resolveAllBoth')],
       ['repair', t('git.repair.title')],
+      ['rescue', t('找回旧提交')],
       ['flow', t('Git-flow 向导')],
       ['lfs', 'Git LFS'],
       ['mark_resolved', t('git.markResolved')],
@@ -1315,6 +1328,7 @@ export function GitWorkspace({
         'flow',
         'lfs',
         'mark-resolved',
+        'rescue',
         'recover',
         'git-settings',
         'command-history',
@@ -1482,8 +1496,22 @@ export function GitWorkspace({
             />
             <span>{t('git.actions.title')}</span>
           </button>
+          <button
+            ref={remoteButton}
+            type="button"
+            data-git-action="remote"
+            className="git-toolbar-action"
+            title={t('git.openRemote')}
+            aria-label={t('git.openRemote')}
+            aria-busy={remoteLoading}
+            aria-expanded={Boolean(remoteMenu)}
+            onClick={(event) => openRemote(event.currentTarget)}
+          >
+            <Icon name="repository" size={20} />
+            <span>{t('git.toolbar.remote')}</span>
+          </button>
+          {remoteMenu}
           {[
-            { action: 'remote', icon: 'repository' as const, label: t('git.openRemote') },
             { action: 'folder', icon: 'folder-open' as const, label: t('git.graph.openGitFolder') },
             {
               action: 'terminal',
@@ -1497,7 +1525,7 @@ export function GitWorkspace({
               className="git-toolbar-action"
               title={item.label}
               aria-label={item.label}
-              onClick={() => void tools(item.action as 'remote' | 'folder' | 'terminal')}
+              onClick={() => void tools(item.action as 'folder' | 'terminal')}
             >
               <Icon
                 name={item.icon}
@@ -2069,6 +2097,15 @@ export function GitWorkspace({
       <Suspense fallback={null}>
         {tool === 'flow' ? <GitFlowDialog root={root} onClose={() => setTool(null)} /> : null}
         {tool === 'lfs' ? <GitLfsDialog root={root} onClose={() => setTool(null)} /> : null}
+        {tool === 'rescue' && status?.head ? (
+          <GitRescueDialog
+            key={JSON.stringify([root, status.branch, status.head])}
+            root={root}
+            status={status}
+            branches={localBranches}
+            onClose={() => setTool(null)}
+          />
+        ) : null}
         {fileHistory ? (
           <GitFileHistoryDialog
             key={JSON.stringify([root, fileHistory.rel, fileHistory.revision])}

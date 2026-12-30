@@ -25,6 +25,7 @@ const labels: Record<string, string> = {
   recover: 'git.rebase.recover',
   remove: 'git.removeFiles',
   rename: 'git.renameBranch',
+  upstream: '设置上游',
   repair: 'git.repair.title',
   'reset-all': 'git.resetAll',
   'reset-primary': 'git.graph.resetPrimary',

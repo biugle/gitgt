@@ -27,7 +27,10 @@ type Settings = {
   gitRecentSearches: string[]
   sidebarVisible: boolean
   graphDensity: GraphDensity
-  patch: (patch: Partial<Omit<Settings, 'patch'>>) => Promise<boolean>
+  patch: (
+    patch: Partial<Omit<Settings, 'patch'>>,
+    options?: { notifyOnError: boolean },
+  ) => Promise<boolean>
 }
 const defaults = {
   ai: DEFAULT_PREFERENCES.ai,
@@ -80,7 +83,7 @@ function normalize(raw: Record<string, unknown>) {
 }
 export const useSettings = create<Settings>((set) => ({
   ...defaults,
-  patch: (patch) => {
+  patch: (patch, options) => {
     set(patch)
     const persistent = { ...patch }
     delete persistent.sidebarVisible
@@ -92,7 +95,8 @@ export const useSettings = create<Settings>((set) => ({
       })
       .catch((error) => {
         recordCapturedError(error, 'git-settings-operation')
-        useUi.getState().toast(error instanceof Error ? error.message : String(error), 'error')
+        if (options?.notifyOnError !== false)
+          useUi.getState().toast(error instanceof Error ? error.message : String(error), 'error')
         return false
       })
   },

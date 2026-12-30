@@ -607,6 +607,15 @@ pub fn build(
             &action(
                 app,
                 labels,
+                "git:rescue",
+                "rescue",
+                "Recover a commit",
+                git_enabled,
+                None,
+            )?,
+            &action(
+                app,
+                labels,
                 "git:recover",
                 "recover",
                 "Restore original branch tip",

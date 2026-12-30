@@ -27,12 +27,13 @@ function changedSelection(rows: readonly PatchRow[], selected: ReadonlySet<numbe
 export function GitPatchPreview({
   patch,
   split = false,
-  onSelection,
+  onSelection: reportSelection,
   skipped = false,
   small = true,
   initialScrollTop = 0,
   onScrollPosition,
-  hunkActions,
+  hunkActions: actions,
+  onShowWhitespace,
   locateLine,
   onLocated,
   aiExplain,
@@ -44,6 +45,7 @@ export function GitPatchPreview({
   small?: boolean
   split?: boolean
   onSelection?: (lines: GitLineSelection[]) => void
+  onShowWhitespace?: () => void
   locateLine?: number
   onLocated?: () => void
   aiExplain?: { label: string; run: (selection: string) => void }
@@ -53,6 +55,9 @@ export function GitPatchPreview({
     apply: (action: 'stage' | 'unstage' | 'discard', lines: GitLineSelection[]) => void
   }
 }) {
+  // A whitespace-filtered hunk is a reading aid, never a valid partial patch.
+  const hunkActions = onShowWhitespace ? undefined : actions
+  const onSelection = onShowWhitespace ? undefined : reportSelection
   const hunkButton = `${settingsButton.replace('h-7', 'h-6').replace('px-3', 'px-2').replace('text-sm', 'text-xs')}`
   const fontSize = useSettings((s) => s.fontSize),
     rowHeight = Math.max(22, Math.ceil(fontSize * 1.6)),
@@ -68,6 +73,7 @@ export function GitPatchPreview({
     [patch, skipped, small, limitKey],
   )
   const rows = useMemo(() => (limited ? [] : patchRows(patch, budget.diffRows())), [patch, limited])
+  const filteredEmpty = !!onShowWhitespace && !rows.length
   const offsets = useMemo(() => {
     const offsets = [0]
     for (const row of rows)
@@ -131,7 +137,7 @@ export function GitPatchPreview({
     )
     observe.observe(node)
     return () => observe.disconnect()
-  }, [])
+  }, [filteredEmpty, limited])
   const choose = (
     index: number,
     gesture: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean },
@@ -403,6 +409,18 @@ export function GitPatchPreview({
   }
   if (limited)
     return <div className="min-h-0 flex-1 p-4 text-xs text-muted">{t('diff.previewTooLarge')}</div>
+  if (filteredEmpty)
+    return (
+      <div
+        role="status"
+        className="m-auto flex flex-wrap items-center justify-center gap-2 p-4 text-xs text-muted"
+      >
+        {t('忽略空白后没有文本差异')}
+        <button type="button" className="text-accent hover:underline" onClick={onShowWhitespace}>
+          {t('显示全部差异')}
+        </button>
+      </div>
+    )
   return (
     <div
       ref={ref}

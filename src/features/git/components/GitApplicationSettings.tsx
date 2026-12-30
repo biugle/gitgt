@@ -25,12 +25,15 @@ export function GitApplicationSettings() {
   const [saving, setSaving] = useState(false)
   const save = async () => {
     setSaving(true)
-    const result = await settings.patch({
-      gitAutoRefresh: enabled,
-      gitRefreshIntervalSeconds: Math.max(5, Math.min(3600, Number(interval) || 30)),
-      defaultCloneDirectory: directory.trim(),
-      gitLocale: language,
-    })
+    const result = await settings.patch(
+      {
+        gitAutoRefresh: enabled,
+        gitRefreshIntervalSeconds: Math.max(5, Math.min(3600, Number(interval) || 30)),
+        defaultCloneDirectory: directory.trim(),
+        gitLocale: language,
+      },
+      { notifyOnError: false },
+    )
     setSaving(false)
     return result
   }

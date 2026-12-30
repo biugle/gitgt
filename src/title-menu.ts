@@ -34,6 +34,7 @@ const gitMenuMessages: Record<string, MessageKey> = {
   flow: 'Git-flow 向导',
   lfs: 'Git LFS',
   repair: 'git.repair.title',
+  rescue: '找回旧提交',
   recover: 'git.rebase.recover',
   git_settings: 'git.settings.title',
   command_history: 'git.commandHistory.title',

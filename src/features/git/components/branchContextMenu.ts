@@ -13,6 +13,7 @@ export type BranchMenuLabels = {
   checkoutAs: string
   copy: string
   rename: string
+  upstream: string
   merge: string
   rebase: string
   fetch: string
@@ -30,6 +31,7 @@ export function branchContextMenuItems<T extends BranchMenuTarget>({
   onCheckoutAs,
   onCopy,
   onRename,
+  onUpstream,
   onMerge,
   onRebase,
   onFetch,
@@ -38,7 +40,7 @@ export function branchContextMenuItems<T extends BranchMenuTarget>({
   showPull = false,
   canDelete,
   onDelete,
-  comparisons = [],
+  comparison,
   aiCompare,
   aiAttach,
 }: {
@@ -50,6 +52,7 @@ export function branchContextMenuItems<T extends BranchMenuTarget>({
   onCheckoutAs: (branch: T) => void
   onCopy: (branch: T) => void
   onRename: (branch: T) => void
+  onUpstream: (branch: T) => void
   onMerge: (branch: T) => void
   onRebase: (branch: T) => void
   onFetch: (branch: T) => void
@@ -58,7 +61,7 @@ export function branchContextMenuItems<T extends BranchMenuTarget>({
   showPull?: boolean
   canDelete?: (branch: T) => boolean
   onDelete: (branch: T) => void
-  comparisons?: MenuItem[]
+  comparison?: MenuItem
   aiCompare?: { label: string; onClick: (branch: T) => void }
   aiAttach?: { label: string; onClick: (branch: T) => void }
 }): MenuItem[] {
@@ -106,13 +109,16 @@ export function branchContextMenuItems<T extends BranchMenuTarget>({
       onClick: () => onCheckoutAs(branch),
     },
     { label: labels.copy, onClick: () => onCopy(branch) },
-    ...comparisons,
+    ...(comparison ? [comparison] : []),
     { type: 'separator' },
     {
       label: labels.rename,
       disabled: busy,
       onClick: () => onRename(branch),
     },
+    ...(branch.kind === 'local'
+      ? [{ label: labels.upstream, disabled: busy, onClick: () => onUpstream(branch) }]
+      : []),
     {
       label: labels.merge,
       tone: 'accent',
