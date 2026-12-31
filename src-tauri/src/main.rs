@@ -20,7 +20,7 @@ mod update_temp_cleanup;
 mod window_activation;
 mod window_cursor;
 use serde_json::{json, Value};
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 
 fn config() -> Value {
     serde_json::from_str(include_str!("../../app.config.json")).expect("validated app.config.json")
@@ -212,7 +212,7 @@ fn main() {
                     } else {
                         "shell:restart"
                     };
-                    let _ = window.emit("shell-menu", shell_action);
+                    window_activation::emit_to_window(&window, "shell-menu", shell_action);
                 }
                 return;
             }
@@ -231,7 +231,7 @@ fn main() {
                 if let Some(window) = window_activation::preferred_window(app) {
                     let label = window.label().to_owned();
                     let _ = window_activation::activate(app, &label);
-                    let _ = window.emit("shell-open-recent", root);
+                    window_activation::emit_to_window(&window, "shell-open-recent", root);
                 } else {
                     let app = app.clone();
                     tauri::async_runtime::spawn(async move {
@@ -251,7 +251,7 @@ fn main() {
                 .values()
                 .find(|window| window.is_focused().unwrap_or(false))
             {
-                let _ = window.emit("shell-menu", event.id().as_ref());
+                window_activation::emit_to_window(window, "shell-menu", event.id().as_ref());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -512,12 +512,7 @@ fn main() {
                 ..
             } => {
                 if let Some(window) = app.get_webview_window(&label) {
-                    if focused {
-                        window_activation::remember_window(&label);
-                        let _ = window.emit("app:visibility", true);
-                    } else if window.is_minimized().unwrap_or(false) {
-                        let _ = window.emit("app:visibility", false);
-                    }
+                    window_activation::focus_changed(&window, focused);
                 }
             }
             tauri::RunEvent::WindowEvent {

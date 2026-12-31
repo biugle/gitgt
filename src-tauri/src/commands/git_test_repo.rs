@@ -8,20 +8,29 @@ pub struct TestRepo {
     pub root: PathBuf,
 }
 impl TestRepo {
-    pub fn new() -> Self {
+    fn isolated(prefix: &str) -> Self {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
         let root = std::env::temp_dir().join(format!(
-            "gitgt-git-extension-{}-{stamp}-{}",
+            "{prefix}-{}-{stamp}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         std::fs::create_dir_all(&root).unwrap();
-        let repo = Self {
+        Self {
             root: crate::paths::canon(&root).unwrap(),
-        };
+        }
+    }
+    // Never rely on the receiving repository accepting writes to a checked out branch.
+    pub fn bare_remote() -> Self {
+        let repo = Self::isolated("gitgt 远端");
+        repo.git(&["init", "--bare", "-q", "-b", "main"]);
+        repo
+    }
+    pub fn new() -> Self {
+        let repo = Self::isolated("gitgt-git-extension");
         repo.git(&["init", "-q", "-b", "main"]);
         for (key, value) in [
             ("user.name", "GitGT tests"),

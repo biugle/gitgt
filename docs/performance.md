@@ -195,6 +195,11 @@ Submodule and subtree lists each read paths, URLs and branches in one bounded co
 snapshot, with up to 64 distinct paths. Task output batches invalid UTF-8 without splitting
 valid multibyte sequences across events.
 
+Commit preflight ends after one recursive status read when there are no submodules.
+The two lists of submodule status and paths each have a 64 KiB limit. The path list uses NUL
+delimiters. Sequential status probes stop reading each module after the first change byte.
+Enumeration and probes share one read deadline. An unreadable module cannot pass as clean.
+
 - Each window owns its native event subscriptions. Closing a window or command history dialog stops further registration and reads. Late subscriptions detach once, including when native cleanup rejects after teardown. A failed shell subscription can be retried independently. Updater setup rolls back partial subscriptions before a retry and releases a late ownership claim.
 - Official window/updater bridges load on demand. Updates register only when configured for releases; the automatic-check preference defaults on. One webview owns update checks and the single package resource per app process; the five-minute automatic-check cooldown is shared by every window. Checks run asynchronously on each enabled launch and when the global Settings page opens, with no recurring polling timer. Update state refreshes the footer and About page without rebuilding the active repository view or settings form.
 - Update checks have a 15-second deadline; explicit downloads override it with five minutes. Download
@@ -287,6 +292,14 @@ Local branch/stash sidebars, nested modules, stash files and tag lists mount onl
 viewport plus overscan. Scroll updates happen on row boundaries; keyboard navigation can reach
 unmounted rows and shrinking lists clamp their visible range. Unchanged status/ref snapshots keep
 their references instead of rebuilding file trees at every scheduled refresh.
+
+Native window visibility events are scoped to their owning window. An explicit application hide
+reaches all windows. The first focus after that hide also restores visible, unminimized siblings.
+A focused WebView reporting hidden waits for a native check before releasing its editor.
+On mount, focus or input the same check can restore a suspended view. It requires a visible,
+focused, unminimized native window and coalesces simultaneous requests.
+A later blur, visibility change or disposal invalidates the check. No timer runs, and this
+recovery does not authorize scheduled refresh or automatic AI requests.
 
 A hidden/minimized Git view unmounts and releases statuses, references, patches, images and listeners.
 Each mount owns exactly one native visibility subscription. Showing it rereads actual Git data and

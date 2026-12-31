@@ -1,4 +1,4 @@
-import { onApplicationVisibility } from '../../lib/application-visibility'
+import { nativeWindowIsActive, onApplicationVisibility } from '../../lib/application-visibility'
 import { AI_BUSY_EVENT, aiForegroundActive } from '../ai/entry'
 import { forgetGitFiles } from './lib/gitFilesState'
 import { createRoot } from 'react-dom/client'
@@ -27,6 +27,9 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
   let disposed = false,
     suspended = true,
     generation = 0
+  let confirmedActive = false
+  let pendingCheck: symbol | undefined
+  const visible = () => confirmedActive || (!nativeHidden && document.visibilityState !== 'hidden')
   let locale = options.locale ?? document.documentElement.lang
   const root = createRoot(host)
   const releaseView = () => {
@@ -45,7 +48,7 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
     disposeTaskEvents()
   }
   const resume = async () => {
-    if (disposed || !suspended || nativeHidden || document.visibilityState === 'hidden') return
+    if (disposed || !suspended || !visible()) return
     suspended = false
     delete host.dataset.gitSuspended
     const current = ++generation
@@ -76,13 +79,14 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
     }
   }
   const visibility = () => {
-    if (!nativeHidden && document.visibilityState !== 'hidden') {
+    if (visible()) {
       void resume()
       return
     }
     if (
       disposed ||
       suspended ||
+      pendingCheck ||
       useGit.getState().busy ||
       useGit.getState().actionExecution ||
       useGit.getState().pendingActionTriggers ||
@@ -99,14 +103,53 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
     flushSync(() => root.render(null))
     releaseView()
   }
+  // A focused WebView can briefly report hidden while the native window stays active.
+  // Avoid tearing down the editor (and its caret) until the native state is known.
+  const checkWindow = () => {
+    if (disposed || pendingCheck) return
+    const check = Symbol()
+    pendingCheck = check
+    void nativeWindowIsActive().then((active) => {
+      if (disposed || pendingCheck !== check) return
+      pendingCheck = undefined
+      confirmedActive = active
+      visibility()
+    })
+  }
+  // Only the view may recover here. Scheduled refresh and automatic AI still require
+  // normal visibility. There is no native call on input in a visible workspace.
+  const wake = () => {
+    if (disposed) return
+    if (!visible()) checkWindow()
+    else if (suspended) {
+      pendingCheck = undefined
+      void resume()
+    }
+  }
+  const resetVisibility = () => {
+    pendingCheck = undefined
+    confirmedActive = false
+    visibility()
+  }
+  const documentVisibility = () => {
+    if (
+      !suspended &&
+      !nativeHidden &&
+      document.visibilityState === 'hidden' &&
+      document.hasFocus()
+    ) {
+      checkWindow()
+    } else resetVisibility()
+  }
   const preferences = (event: Event) => {
     const raw = (event as CustomEvent<Record<string, unknown>>).detail
     if (typeof raw.locale === 'string') locale = raw.locale
     if (!suspended) receiveGitSettings(raw)
   }
-  void onApplicationVisibility((visible) => {
-    nativeHidden = !visible
-    visibility()
+  void onApplicationVisibility((shown) => {
+    nativeHidden = !shown
+    if (shown) wake()
+    else resetVisibility()
   })
     .then((stop) => {
       if (disposed) stop()
@@ -121,11 +164,14 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
       ),
     )
   window.addEventListener('gitgt:preferences', preferences)
-  window.addEventListener('focus', visibility)
+  window.addEventListener('focus', wake)
+  window.addEventListener('pointerdown', wake, true)
+  window.addEventListener('keydown', wake, true)
+  window.addEventListener('blur', resetVisibility)
   window.addEventListener('git:busy', visibility)
   window.addEventListener(AI_BUSY_EVENT, visibility)
-  document.addEventListener('visibilitychange', visibility)
-  void resume()
+  document.addEventListener('visibilitychange', documentVisibility)
+  wake()
   return () => {
     if (disposed) return
     disposed = true
@@ -133,10 +179,13 @@ export function mountGitWorkspace(host: HTMLElement, options: GitWorkspaceOption
     stopNative?.()
     window.removeEventListener('gitgt:preferences', preferences)
     window.removeEventListener('gitgt:palette', palette)
-    window.removeEventListener('focus', visibility)
+    window.removeEventListener('focus', wake)
+    window.removeEventListener('pointerdown', wake, true)
+    window.removeEventListener('keydown', wake, true)
+    window.removeEventListener('blur', resetVisibility)
     window.removeEventListener('git:busy', visibility)
     window.removeEventListener(AI_BUSY_EVENT, visibility)
-    document.removeEventListener('visibilitychange', visibility)
+    document.removeEventListener('visibilitychange', documentVisibility)
     root.unmount()
     releaseView()
     delete host.dataset.gitSuspended

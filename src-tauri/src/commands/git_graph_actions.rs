@@ -910,7 +910,7 @@ pub fn git_rebase_message(
     Ok(String::from_utf8_lossy(&data).trim_end().to_owned())
 }
 
-fn command_quote(path: &Path) -> String {
+pub(super) fn command_quote(path: &Path) -> String {
     // Git executes editor commands through its POSIX shell on Windows as well.
     format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
 }

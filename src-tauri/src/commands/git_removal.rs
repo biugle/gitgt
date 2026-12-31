@@ -1,7 +1,7 @@
 //! Validate files which Git may silently discard when removing a directory.
 use super::{
     git,
-    git_graph::{limits, record, run_command_timeout, stream, strings},
+    git_graph::{limits, record, run_command_timeout, seconds_left, stream, strings},
 };
 use crate::{
     error::{AppError, AppResult},
@@ -29,13 +29,6 @@ fn local_files(directory: &Path) -> AppError {
         "git.removalLocalFiles",
         [("path", directory.display().to_string())],
     )
-}
-
-fn seconds_left(deadline: Instant) -> AppResult<u64> {
-    deadline
-        .checked_duration_since(Instant::now())
-        .map(|remaining| remaining.as_secs().max(1))
-        .ok_or_else(|| AppError::c("git.readTimeout"))
 }
 
 // Only retain gitlinks and the inputs needed to verify files skipped by status.

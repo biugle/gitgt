@@ -21,8 +21,9 @@ A Fetch failure stops the remaining remotes and reports the error. Earlier updat
 
 Branch identity uses full ref namespaces, including when a tag shadows a branch. Selected files,
 submodules and subtree paths use literal Git path semantics for edits and conflict resets.
-On Windows, disable MSYS argument globbing for Git's submodule and subtree scripts in the
-child process only. Keep other MSYS options and leave all other commands unchanged.
+On Windows, disable MSYS argument globbing in the submodule or subtree child process only
+when its arguments contain wildcard characters. Keep other MSYS options. Status and recursive
+enumeration inherit their ordinary environment.
 Project configuration is drained while Git runs and respects Git boolean spellings. On focus,
 wait for project preferences before scheduling Fetch. Refresh and background requests recheck
 their respective switches immediately before fetching. A closed view ignores late reads and
@@ -36,6 +37,10 @@ Batch file actions preserve selection order within the current section and text 
 directory or group preserves matching selected files. If the menu target leaves the section or filter,
 dismiss its menu. Double-clicking a retained row during search debounce or loading uses the shared
 commit locator with the existing filter lock.
+
+File Status and History retain the last page for each repository, including commit and detached
+HEAD jumps, Blame and AI file locations. A delayed navigation event for another repository
+cannot replace this view. Closing the repository clears its saved page.
 
 During input method composition, repository and branch searches, commit history and menu searches leave confirmation and navigation to the input method. A nested cleanup, branch, tag or commit dialog owns dismissal until it closes. The parent keeps its filters and selection.
 
@@ -612,6 +617,16 @@ Changing remotes refreshes each row's upstream default.
 Submodule and subtree lists load only when expanded; registration paths, refs, clean state and heads
 are validated. Submodule init/update/sync/removal and subtree add/configure/pull/push/split/removal use
 the installed Git. Git subtree availability is checked; no tool or hook is installed automatically.
+Use the exact URL read from the registration for the stale-state check. Git for Windows may
+store a local path with different separators. Reject a changed URL before any mutation.
+
+When the submodule check is enabled, a commit checks the containing repository even when
+opened from a subdirectory. Uninitialized modules block the commit. Ask Git for the paths
+of initialized modules recursively and read each working tree's status directly. Include
+staged, unstaged and untracked changes even when status normally hides untracked files.
+An ignored file or a clean direct submodule at a different commit does not by itself block
+the commit. Push still uses Git's check for unpublished submodule commits.
+
 Subtree discovery checks up to 200 matching commits for `git-subtree-dir` trailers and includes
 only directories present in this worktree. Older prefixes can be registered explicitly. Subtree
 removal stages tracked deletion and clears only its corresponding GitGT registration. Remote writes happen only from an explicit user operation.

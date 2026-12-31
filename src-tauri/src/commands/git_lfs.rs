@@ -246,8 +246,7 @@ mod tests {
         {
             return;
         }
-        let remote = super::super::git_test_repo::TestRepo::new();
-        remote.git(&["config", "--local", "receive.denyCurrentBranch", "ignore"]);
+        let remote = super::super::git_test_repo::TestRepo::bare_remote();
         repo.git(&["remote", "add", "origin", remote.path()]);
         assert!(super::super::git::run_text(
             repo.path(),

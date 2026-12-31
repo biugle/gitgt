@@ -154,18 +154,27 @@ export function GitWorkspace({
   onOpenRepositoryList,
 }: GitWorkspaceOptions) {
   const aiEnabled = useAiAvailable()
+  const [page, setPage] = useState<'files' | 'history'>(pageNavigation.get(root) ?? 'history')
+  const navigate = useCallback(
+    (next: 'files' | 'history') => {
+      pageNavigation.set(root, next)
+      if (pageNavigation.size > 128) pageNavigation.delete(pageNavigation.keys().next().value!)
+      setPage(next)
+      useUi.getState().setActivityView(next === 'files' ? 'git' : 'history')
+    },
+    [root],
+  )
   useEffect(() => {
     const locate = (event: Event) => {
-      if ((event as CustomEvent<string>).detail === root) setPage('files')
+      if ((event as CustomEvent<string>).detail === root) navigate('files')
     }
     window.addEventListener(AI_LOCATE_EVENT, locate)
     return () => window.removeEventListener(AI_LOCATE_EVENT, locate)
-  }, [root])
+  }, [root, navigate])
   const savedSidebar = sidebarNavigation.get(root)
   const sidebarScroll = useRef<HTMLDivElement>(null)
   const locale = useLocale()
   const t = useT(),
-    [page, setPage] = useState<'files' | 'history'>(pageNavigation.get(root) ?? 'history'),
     status = useGit((s) => s.statuses[root]),
     busy = useGit((s) => s.busy),
     actionExecution = useGit((s) => s.actionExecution)
@@ -625,15 +634,6 @@ export function GitWorkspace({
         status.staged.length +
         status.conflicts.length,
     )
-  const navigate = useCallback(
-    (next: 'files' | 'history') => {
-      pageNavigation.set(root, next)
-      if (pageNavigation.size > 128) pageNavigation.delete(pageNavigation.keys().next().value!)
-      setPage(next)
-      useUi.getState().setActivityView(next === 'files' ? 'git' : 'history')
-    },
-    [root],
-  )
   useEffect(() => {
     let alive = true,
       stops: UnlistenFn[] = [],
@@ -672,7 +672,10 @@ export function GitWorkspace({
       refresh()
       void git.loadIdentity(root, true)
     }
-    const historyEvent = () => navigate('history'),
+    const historyEvent = (event: Event) => {
+        const target = (event as CustomEvent<{ root: string }>).detail?.root
+        if (!target || target === root) navigate('history')
+      },
       filesEvent = () => {
         if (
           (useGit.getState().projectPreferences[root] ?? useGit.getState().preferences).autoRefresh
@@ -822,14 +825,14 @@ export function GitWorkspace({
     const locate = (event: Event) => {
       if ((event as CustomEvent<{ root: string }>).detail.root !== root) return
       cancelBranchJump()
-      setPage('history')
+      navigate('history')
     }
     window.addEventListener('git:graph-jump', locate)
     return () => {
       window.removeEventListener('git:graph-jump', locate)
       cancelBranchJump()
     }
-  }, [root, cancelBranchJump])
+  }, [root, cancelBranchJump, navigate])
   const [refreshing, setRefreshing] = useState(false)
   const refreshQueued = useRef(false)
   const refreshRunning = useRef(false),
@@ -1589,10 +1592,7 @@ export function GitWorkspace({
                 className="flex h-7 w-full items-center gap-2 px-5 text-left text-xs font-semibold text-fg"
                 aria-current="true"
                 title={`HEAD ${status.head}`}
-                onClick={() => {
-                  setPage('history')
-                  jumpToGitCommit(root, status.head)
-                }}
+                onClick={() => jumpToGitCommit(root, status.head)}
               >
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
                 <span>HEAD</span>

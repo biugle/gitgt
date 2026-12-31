@@ -20,10 +20,10 @@ export const catalog: Record<Key, string> = {
     'Survolez ↑↓ pour voir les commits propres à chaque côté. Vérifiez le sens et les URL avant l’envoi ou la récupération. Modifiez ou retirez la branche suivie. Un tiret garde le commit en local. Actualiser ou un double-clic sur MeiMei lance par défaut fetch --all, configurable dans Git.',
   冲突处理: 'Conflits',
   冲突处理说明:
-    'Avant la fusion, GitGT détecte les conflits en arrière-plan. Passez d’un fichier à l’autre avec le décompte restant. Gardez un côté ou les deux. Les hooks s’exécutent par défaut sur un nouveau commit et sont ignorés le temps d’une réécriture.',
+    'Avant la fusion, détectez les conflits en arrière-plan. Suivez le décompte, changez de fichier et gardez un côté ou les deux. Par défaut, un nouveau commit vérifie les sous-modules et lance les hooks. Une réécriture les ignore pour cette opération.',
   并行工作区: 'Worktrees parallèles',
   并行工作区说明:
-    'Isolez un correctif dans un worktree. Fermer un onglet conserve les fichiers. La suppression normale protège les fichiers ignorés. Utilisez Git-flow, déplacez les onglets ou ouvrez les groupes locaux dans des fenêtres indépendantes. Ouvrez projets, terminaux et dossiers depuis la barre des menus macOS.',
+    'Utilisez les worktrees et Git-flow. Fermer un onglet garde les fichiers. La suppression normale protège les fichiers ignorés. Déplacez les onglets ou ouvrez les groupes locaux dans une autre fenêtre. La réduction conserve la page et le brouillon. Ouvrez projets, terminaux et dossiers depuis le menu macOS.',
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
     'Activez l’assistant et choisissez par tâche Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode ou Pi. Les modèles Codex et leurs réglages par défaut dépendent du CLI et du compte. Tab accepte le message proposé à partir de l’index. Examinez les changements, résolvez les conflits ou rédigez des scripts Actions. Validez chaque écriture de l’assistant. Sous Windows, relancez la détection après installation du CLI.',

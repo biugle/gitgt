@@ -1,7 +1,7 @@
 {
   "name": "GitGT",
   "identifier": "dev.gitgt.desktop",
-  "version": "0.1.23",
+  "version": "0.1.24",
   "description": "A lightweight Git desktop client",
   "repository": "biugle/gitgt",
   "aoraRepository": "sam70361/aora-bot",

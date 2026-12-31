@@ -127,6 +127,10 @@ confirmation, save and Git-idle path. The menu refreshes from startup, recent-wo
 foreground synchronization; it adds no polling or background service. Windows keeps its native taskbar
 behavior.
 
+Single-window commands from the native menu, Dock and menu bar use the target window's label
+at both emission and subscription. Minimize and focus notifications use the same route.
+Application hide, preferences and hosted account updates still reach all windows.
+
 The optional macOS menu bar item is application-wide and disabled by default. It uses Tauri's native
 tray support on macOS only and follows saved preferences and existing Dock/workspace synchronization
 events. Open project, project terminal and project folder submenus share the same bounded,

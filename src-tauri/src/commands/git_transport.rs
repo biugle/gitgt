@@ -5,8 +5,12 @@ use std::{path::Path, process::Command, sync::atomic::AtomicBool};
 // Git for Windows starts submodule and subtree through an MSYS shell. Its
 // startup globbing happens before Git can honor --literal-pathspecs.
 #[cfg(any(windows, test))]
-fn protect_nested_arguments(command: &mut Command, name: Option<&str>) {
-    if !matches!(name, Some("submodule" | "subtree")) {
+fn protect_nested_arguments(command: &mut Command, args: &[String]) {
+    if !matches!(
+        args.first().map(String::as_str),
+        Some("submodule" | "subtree")
+    ) || !args[1..].iter().any(|arg| arg.contains(['[', '?', '*']))
+    {
         return;
     }
     let mut options = command
@@ -44,7 +48,7 @@ pub(super) fn prepare(
     }
     let name = args.get(index).map(String::as_str);
     #[cfg(windows)]
-    protect_nested_arguments(command, name);
+    protect_nested_arguments(command, args.get(index..).unwrap_or_default());
     let network = matches!(
         name,
         Some("fetch" | "pull" | "push" | "clone" | "ls-remote")
@@ -118,7 +122,22 @@ mod tests {
     #[test]
     fn nested_script_arguments_stay_literal_without_changing_other_git_processes() {
         use std::ffi::OsStr;
-        for name in ["submodule", "subtree", "commit", "push", "add"] {
+        for (args, protected) in [
+            (&["submodule", "add", "--", "source", "module[1]"][..], true),
+            (&["submodule", "update", "--", "module[1]"], true),
+            (&["submodule", "deinit", "--", "module[1]"], true),
+            (&["submodule", "sync", "--", "module[1]"], true),
+            (&["subtree", "add", "--prefix=vendor[1]"], true),
+            (&["submodule", "status", "--recursive"], false),
+            (
+                &["submodule", "foreach", "--quiet", "--recursive", "echo"],
+                false,
+            ),
+            (&["submodule", "add", "--", "source", "module1"], false),
+            (&["push", "remote[1]"], false),
+            (&["add", "--", "module[1]"], false),
+            (&[], false),
+        ] {
             for initial in [None, Some("winsymlinks:native glob")] {
                 let mut command = Command::new("git");
                 if let Some(value) = initial {
@@ -126,13 +145,13 @@ mod tests {
                 } else {
                     command.env_remove("MSYS");
                 }
-                protect_nested_arguments(&mut command, Some(name));
+                protect_nested_arguments(&mut command, &super::super::git_graph::strings(args));
                 let actual = command
                     .get_envs()
                     .find(|(key, _)| *key == "MSYS")
                     .unwrap()
                     .1;
-                let expected = if matches!(name, "submodule" | "subtree") {
+                let expected = if protected {
                     Some(match initial {
                         Some(_) => "winsymlinks:native glob noglob",
                         None => "noglob",

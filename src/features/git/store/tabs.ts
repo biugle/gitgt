@@ -1,6 +1,5 @@
 import { create } from 'zustand'
 import { api } from '../lib/ipc'
-import { useUi } from './ui'
 type Tab = { id: string; root: string; kind: 'git-graph' }
 export const useTabs = create<{
   tabs: Tab[]
@@ -14,7 +13,6 @@ export const useTabs = create<{
   diffEpoch: {},
   close: async (id) => set({ tabs: get().tabs.filter((tab) => tab.id !== id) }),
   openGitGraph: (root) => {
-    useUi.getState().setActivityView('history')
     window.dispatchEvent(new CustomEvent('git:open-history', { detail: { root } }))
   },
   openExternalFile: async (path) => api.openConfig(path),

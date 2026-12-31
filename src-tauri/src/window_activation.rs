@@ -1,7 +1,40 @@
 //! Explicit foreground activation after the native runtime has created a window.
-use tauri::Manager;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{Emitter, Manager, WebviewWindow};
 
 static LAST_ACTIVE_WINDOW: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static APPLICATION_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+// Emitter::emit broadcasts even when called on a single WebviewWindow.
+pub fn emit_to_window(window: &WebviewWindow, event: &str, payload: impl serde::Serialize + Clone) {
+    let _ = window.emit_to(window.label(), event, payload);
+}
+
+pub fn application_hidden(app: &tauri::AppHandle) -> tauri::Result<()> {
+    APPLICATION_HIDDEN.store(true, Ordering::Release);
+    app.emit("app:visibility", false)
+}
+
+pub fn focus_changed(window: &WebviewWindow, focused: bool) {
+    if focused {
+        remember_window(window.label());
+        emit_to_window(window, "app:visibility", true);
+        // Showing the entire application can reveal other windows without focusing them.
+        if APPLICATION_HIDDEN.swap(false, Ordering::AcqRel) {
+            for other in window.app_handle().webview_windows().values() {
+                if other.label() != window.label()
+                    && other.is_visible().unwrap_or(false)
+                    && !other.is_minimized().unwrap_or(true)
+                {
+                    emit_to_window(other, "app:visibility", true);
+                }
+            }
+        }
+    } else if window.is_minimized().unwrap_or(false) {
+        emit_to_window(window, "app:visibility", false);
+    }
+}
+
 pub fn remember_window(label: &str) {
     if let Ok(mut last) = LAST_ACTIVE_WINDOW.lock() {
         *last = Some(label.to_owned());

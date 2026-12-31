@@ -17,6 +17,7 @@ const routeUpdateAction = vi.fn()
 const publishUpdate = vi.fn()
 const updateCheck = vi.fn()
 const eventHandlers = new Map<string, (event: { payload: unknown }) => void>()
+const eventTargets = new Map<string, string | undefined>()
 const beginListen = vi.fn(async (_name: string) => {})
 const endListen = vi.fn((name: string, _registration: symbol) => eventHandlers.delete(name))
 const shellSubscriptions = () =>
@@ -30,6 +31,7 @@ beforeEach(() => {
   updatesReady = false
   automaticDownloadsEnabled = false
   eventHandlers.clear()
+  eventTargets.clear()
   beginCloseListener.mockReset()
   stopCloseListener.mockReset()
   beginListen.mockReset()
@@ -67,6 +69,7 @@ beforeEach(() => {
     ) => {
       if (name.startsWith('shell-update-')) expect(options?.target).toBe('current')
       await beginListen(name)
+      eventTargets.set(name, options?.target)
       eventHandlers.set(name, handler)
       const registration = Symbol(name)
       return () => endListen(name, registration)
@@ -146,6 +149,17 @@ async function boot() {
     expect(document.querySelector('[data-section="appearance"]')).not.toBeNull(),
   )
 }
+
+it('routes native menu, Dock and status item commands only to the intended window', async () => {
+  dispose = (await import('./main')).disposeApplication
+  await vi.waitFor(() => expect(eventHandlers.has('shell-open-ai')).toBe(true))
+  for (const name of ['shell-menu', 'shell-open-recent', 'shell-open-ai']) {
+    expect(eventTargets.get(name), name).toBe('current')
+  }
+  for (const name of ['shell-preferences-changed', 'hosted-changed', 'hosted-credential-changed']) {
+    expect(eventHandlers.has(name), name).toBe(true)
+  }
+})
 
 it('restores close protection after a registration error without duplicating other commands', async () => {
   beginCloseListener.mockRejectedValueOnce(new Error('temporarily unavailable'))

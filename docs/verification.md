@@ -11,6 +11,55 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## 0.1.24 submodule and window checks
+
+The [0.1.23 run](https://github.com/biugle/gitgt/actions/runs/52997809106) stopped before packaging.
+Intel macOS timed out while downloading npm dependencies. On Windows, the two bracketed and
+plain submodule paths registered separately, but a preflight for a clean module failed and
+the update request failed its snapshot check. The fixture now reads the registered URL as
+the panel does, rejects a stale one and verifies that sync preserves the sibling's local URL.
+
+Regression cases cover a missing nested checkout, staged and unstaged edits, an untracked
+file hidden from ordinary status, ignored files, a clean checkout at a different commit
+and checks from a project subdirectory. Local checks on macOS cannot establish Windows behavior.
+
+In an isolated optimized Dev build on Apple Silicon, a parent commit stopped at
+`module[1]/lib` despite both the submodule ignore setting and the nested checkout's
+untracked-file display setting. Git confirmed that HEAD and the index had not changed.
+After opening Settings in a second window and closing it through the native Window menu,
+the first window still showed its draft and staged file. Hide and return preserved both.
+Moving only the untracked file out allowed the same draft to commit exactly `review.txt`.
+Syncing the URL from the sidebar changed only `module[1]`, leaving `module1` and the
+three ignored files intact. A second window's language change reached the original
+window while its explicitly selected Git language remained independent.
+
+During local diagnosis the macOS WebView reported hidden for 30–60 ms while the native
+window stayed visible, focused and unminimized. The previous code unmounted the editor.
+In a fresh optimized build without diagnostics, the caret stayed in the commit field
+through roughly a minute of inactivity. Typing more text appended it to the original draft
+without clicking again. Retrying the blocked commit succeeded after moving the hidden file.
+The new commit stayed selected after switching to Welcome and back, hiding and reactivating
+the app, and opening and closing a separate Settings window through its native menus.
+The command log and local Git configuration both confirmed the exact submodule sync target.
+
+## Local Git test paths
+
+On Apple Silicon, set `TMPDIR` to a directory named `资料 仓库 [1]` outside any repository
+before running `pnpm test:rust`. All 546 default tests passed with Apple Git 2.50.1, Git 2.55.0
+and Git 2.56.1. A parent with a broken `.git` file changes Git's diagnostic for a missing
+repository, so that setup was discarded.
+
+Push tests use bare local remotes with a space and Chinese characters in their paths.
+The lease test advances the branch from a second repository, observes the rejected push,
+checks the remote tip and retries successfully after fetching. It does not rely on changing
+`receive.denyCurrentBranch`. The interactive rebase test uses the application's quoting
+for an editor executable whose name contains a space and an apostrophe.
+
+On the same three versions, checked 162 changes hidden by `skip-worktree` or `assume-unchanged`
+using Git's index listing and read-only object hashing. Nine paths included Chinese characters,
+spaces, quotes, a tab, brackets and binary data. With `core.autocrlf` set to `true`, `input` or
+`false`, the changed path was identified, unchanged content matched and the index flags survived.
+
 ## 0.1.23 removal safety
 
 The [0.1.22 tag run](https://github.com/biugle/gitgt/actions/runs/52992126836) was cancelled

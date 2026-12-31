@@ -706,6 +706,12 @@ pub(super) fn hash_output(root: &str, args: &[String]) -> AppResult<[u8; 32]> {
         },
     )
 }
+pub(super) fn seconds_left(deadline: Instant) -> AppResult<u64> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .map(|remaining| remaining.as_secs().max(1))
+        .ok_or_else(|| AppError::c("git.readTimeout"))
+}
 pub(super) fn run_command_timeout<'a>(
     command: impl Into<StreamCommand<'a>>,
     root: &str,

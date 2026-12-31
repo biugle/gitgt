@@ -2690,41 +2690,8 @@ pub(super) fn submodule_push_prefix(root: &str) -> AppResult<Vec<String>> {
     })
 }
 fn check_submodule_worktrees(root: &str) -> AppResult<()> {
-    use super::git_graph::{bounded, strings};
-    let status = bounded(
-        root,
-        &strings(&["submodule", "status", "--recursive"]),
-        64 * 1024,
-        None,
-    )?;
-    let mut paths: Vec<String> = String::from_utf8_lossy(&status)
-        .lines()
-        .filter(|line| line.starts_with('-'))
-        .filter_map(|line| line.split_once(' ').map(|(_, path)| path.to_owned()))
-        .collect();
-    if paths.is_empty() {
-        // Each probe emits only its module path. The untracked-file probe reads one byte, never a full list into the shell.
-        let script = r#"if ! git diff --quiet || ! git diff --cached --quiet || test -n "$(git ls-files --others --exclude-standard | head -c 1)"; then printf '%s\n' "$displaypath"; fi"#;
-        let dirty = bounded(
-            root,
-            &strings(&["submodule", "foreach", "--quiet", "--recursive", script]),
-            64 * 1024,
-            None,
-        )?;
-        paths.extend(
-            String::from_utf8_lossy(&dirty)
-                .lines()
-                .filter(|line| !line.is_empty())
-                .map(String::from),
-        );
-    }
-    if !paths.is_empty() {
-        return Err(AppError::p(
-            "git.submoduleChanges",
-            [("paths", paths.join(", "))],
-        ));
-    }
-    Ok(())
+    let top = repo_paths(root)?.ok_or_else(|| AppError::c("git.notRepo"))?;
+    super::git_nested::check_worktrees(&top.toplevel)
 }
 
 // Use Git's staged object IDs rather than file names or index mtimes, which can
@@ -4801,7 +4768,7 @@ mod tests {
             "module",
         ]);
         parent.commit("module");
-        assert!(super::check_submodule_worktrees(parent.path()).is_ok());
+        super::check_submodule_worktrees(parent.path()).unwrap();
         std::fs::write(parent.root.join("module/a"), "changed").unwrap();
         assert_eq!(
             super::check_submodule_worktrees(parent.path())
@@ -4818,6 +4785,108 @@ mod tests {
         assert!(super::submodule_push_prefix(parent.path())
             .unwrap()
             .is_empty());
+    }
+
+    #[test]
+    fn submodule_preflight_checks_each_registered_tree_without_treating_head_changes_as_edits() {
+        use super::super::git_test_repo::TestRepo;
+        let parent = TestRepo::new();
+        let vendor = TestRepo::new();
+        let library = TestRepo::new();
+        library.write("tracked", "base");
+        library.write(".gitignore", "ignored\n");
+        library.commit("library");
+        let add = |repo: &TestRepo, child: &TestRepo, name: &str| {
+            repo.git(&[
+                "-c",
+                "protocol.file.allow=always",
+                "--literal-pathspecs",
+                "submodule",
+                "add",
+                "--",
+                child.path(),
+                name,
+            ]);
+            repo.commit("module");
+        };
+        add(&vendor, &library, "lib");
+        add(&parent, &vendor, "mod [1]");
+        let check = || super::check_submodule_worktrees(parent.path());
+        let rejected = |path: &str| {
+            let error = check().unwrap_err();
+            assert_eq!(error.code, "git.submoduleChanges", "{error:?}");
+            assert!(error.params["paths"].contains(path), "{error:?}");
+        };
+        rejected("mod [1]/lib");
+        parent.git(&[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "update",
+            "--init",
+            "--recursive",
+        ]);
+        parent.git(&["-C", "mod [1]", "config", "submodule.lib.ignore", "all"]);
+        let nested = |args: &[&str]| parent.git(&[&["-C", "mod [1]/lib"][..], args].concat());
+        nested(&["config", "status.showUntrackedFiles", "no"]);
+        parent.write("mod [1]/lib/ignored", "local cache");
+        check().unwrap();
+        parent.write("review.txt", "only the parent");
+        parent.git(&["add", "review.txt"]);
+        let head = parent.git(&["rev-parse", "HEAD"]);
+        let index = parent.git(&["ls-files", "--stage", "-z"]);
+        let commit = || super::commit_with_options(&parent.root, "review", &Default::default());
+        parent.write("mod [1]/lib/new file", "untracked");
+        let blocked = commit().unwrap_err();
+        assert_eq!(blocked.code, "git.submoduleChanges");
+        assert!(blocked.params["paths"].contains("mod [1]/lib"));
+        assert_eq!(parent.git(&["rev-parse", "HEAD"]), head);
+        assert_eq!(parent.git(&["ls-files", "--stage", "-z"]), index);
+        let hidden = parent.root.join("mod [1]/lib/new file");
+        assert_eq!(std::fs::read_to_string(&hidden).unwrap(), "untracked");
+        std::fs::remove_file(hidden).unwrap();
+        commit().unwrap();
+        assert_eq!(parent.git(&["rev-parse", "HEAD^"]), head);
+        assert_eq!(
+            parent.git(&["diff", "--name-only", "HEAD^", "HEAD"]).trim(),
+            "review.txt"
+        );
+        assert_eq!(
+            std::fs::read_to_string(parent.root.join("mod [1]/lib/ignored")).unwrap(),
+            "local cache"
+        );
+        parent.write("mod [1]/lib/tracked", "edit");
+        rejected("mod [1]/lib");
+        nested(&["add", "tracked"]);
+        rejected("mod [1]/lib");
+        nested(&[
+            "restore",
+            "--source=HEAD",
+            "--staged",
+            "--worktree",
+            "tracked",
+        ]);
+        check().unwrap();
+        parent.git(&[
+            "-C",
+            "mod [1]",
+            "-c",
+            "user.name=GitGT tests",
+            "-c",
+            "user.email=tests@example.invalid",
+            "commit",
+            "-qm",
+            "next",
+            "--allow-empty",
+        ]);
+        check().unwrap();
+        parent.write("mod [1]/local", "new");
+        rejected("mod [1]");
+        let subdir = parent.root.join("project");
+        std::fs::create_dir(&subdir).unwrap();
+        let error = super::check_submodule_worktrees(subdir.to_str().unwrap()).unwrap_err();
+        assert_eq!(error.code, "git.submoduleChanges");
+        assert_eq!(error.params["paths"], "mod [1]");
     }
     use super::{
         apply_discard_change, continue_git_operation, discard_changes, discard_changes_with,
@@ -5740,7 +5809,7 @@ mod tests {
         .unwrap();
         std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
         repo.git(&["config", "core.hooksPath", ".git/no-hooks"]);
-        let editor = repo.root.join(".git/sequence-editor");
+        let editor = repo.root.join(".git/sequence editor's command");
         std::fs::write(
             &editor,
             "#!/bin/sh\nsed -e 's/^pick /reword /' \"$1\" > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"\n",
@@ -5750,7 +5819,10 @@ mod tests {
 
         let mut command = git_cmd(repo.path());
         command
-            .env("GIT_SEQUENCE_EDITOR", &editor)
+            .env(
+                "GIT_SEQUENCE_EDITOR",
+                super::super::git_graph_actions::command_quote(&editor),
+            )
             .env("GIT_EDITOR", "true")
             .args([
                 "-c",
@@ -5851,27 +5923,33 @@ mod tests {
     #[test]
     fn force_push_lease_rejects_remote_updates_not_yet_fetched() {
         let repo = TestRepo::new();
-        let remote = TestRepo::new();
-        remote.git(&["config", "receive.denyCurrentBranch", "ignore"]);
+        let remote = super::super::git_test_repo::TestRepo::bare_remote();
         repo.write("a", "base");
         repo.commit();
         repo.git(&["remote", "add", "origin", remote.path()]);
         let current = repo.git(&["branch", "--show-current"]).trim().to_owned();
         repo.git(&["push", "-u", "origin", &current]);
-        remote.git(&["checkout", "-q", &current]);
-        remote.write("remote", "new");
-        remote.commit();
-        let expected = remote.git(&["rev-parse", "HEAD"]);
+        let peer = TestRepo::new();
+        peer.git(&["fetch", remote.path(), &current]);
+        peer.git(&["checkout", "-q", "--detach", "FETCH_HEAD"]);
+        peer.write("remote", "new");
+        peer.commit();
+        peer.git(&["push", remote.path(), &format!("HEAD:refs/heads/{current}")]);
+        let expected = peer.git(&["rev-parse", "HEAD"]);
         assert!(super::super::git_ui::force_push(repo.path(), None).is_err());
         assert_eq!(remote.git(&["rev-parse", "HEAD"]), expected);
+        repo.git(&["fetch", "origin"]);
+        super::super::git_ui::force_push(repo.path(), None).unwrap();
+        assert_eq!(
+            remote.git(&["rev-parse", "HEAD"]),
+            repo.git(&["rev-parse", "HEAD"])
+        );
     }
     #[test]
     fn remote_rename_updates_only_the_selected_ref_atomically() {
         use super::super::git_ui::{rename_branch, BranchTarget};
         let repo = TestRepo::new();
-        let remote = TestRepo::new();
-        remote.git(&["config", "receive.denyDeleteCurrent", "ignore"]);
-        remote.git(&["config", "receive.denyCurrentBranch", "ignore"]);
+        let remote = super::super::git_test_repo::TestRepo::bare_remote();
         repo.write("a", "base");
         repo.commit();
         repo.git(&["remote", "add", "origin", remote.path()]);
@@ -6330,8 +6408,7 @@ mod tests {
     fn independent_push_does_not_change_conflict_content_index_or_operation() {
         for kind in ["merge", "cherry-pick", "rebase", "revert"] {
             let repo = conflicted_operation(kind);
-            let remote = TestRepo::new();
-            remote.git(&["config", "receive.denyCurrentBranch", "ignore"]);
+            let remote = super::super::git_test_repo::TestRepo::bare_remote();
             repo.git(&["remote", "add", "origin", remote.path()]);
             repo.git(&["push", "-u", "origin", "main"]);
             let before = repo.read("shared.txt");

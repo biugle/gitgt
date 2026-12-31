@@ -1,6 +1,8 @@
 use super::{
     git,
-    git_graph::{bounded, limits, read_job, record, stream, strings},
+    git_graph::{
+        bounded, limits, read_job, record, run_command_timeout, seconds_left, stream, strings,
+    },
     git_removal::{self, Removal},
     git_repositories::validate_clone_url,
 };
@@ -11,12 +13,13 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::BufReader,
+    io::{BufReader, Read},
     path::Path,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
+    time::{Duration, Instant},
 };
 use tauri::{State, Window};
 
@@ -48,6 +51,9 @@ fn path(root: &Path, relative: &str) -> AppResult<std::path::PathBuf> {
     {
         return Err(AppError::c("git.invalidQuery"));
     }
+    checked_directory(root, relative)
+}
+fn checked_directory(root: &Path, relative: &str) -> AppResult<std::path::PathBuf> {
     let absolute = crate::state::resolve_in_root(root, relative)?;
     crate::state::assert_inside(root, &absolute)?;
     if std::fs::symlink_metadata(&absolute).is_ok_and(|metadata| metadata.file_type().is_symlink())
@@ -56,6 +62,90 @@ fn path(root: &Path, relative: &str) -> AppResult<std::path::PathBuf> {
     }
     Ok(absolute)
 }
+fn module_has_changes(directory: &Path, deadline: Instant) -> AppResult<bool> {
+    let args = strings(&[
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=normal",
+        "--no-renames",
+    ]);
+    let directory = directory.to_string_lossy();
+    let enough = Arc::new(AtomicBool::new(false));
+    let done = enough.clone();
+    stream(
+        git::git_cmd(&directory).args(&args),
+        &directory,
+        &args,
+        None,
+        None,
+        seconds_left(deadline)?,
+        enough,
+        move |mut stdout| {
+            let changed = stdout.read(&mut [0])? != 0;
+            done.store(changed, Ordering::Relaxed);
+            Ok(changed)
+        },
+    )
+}
+
+pub(super) fn check_worktrees(root: &str) -> AppResult<()> {
+    let deadline = Instant::now() + Duration::from_secs(limits().read_timeout_seconds);
+    let list = |args: &[&str]| {
+        let args = strings(args);
+        run_command_timeout(
+            git::git_cmd(root).args(&args),
+            root,
+            &args,
+            64 * 1024,
+            None,
+            None,
+            seconds_left(deadline)?,
+        )
+    };
+    let status = list(&["submodule", "status", "--recursive"])?;
+    if status.is_empty() {
+        return Ok(());
+    }
+    let mut paths: Vec<String> = String::from_utf8_lossy(&status)
+        .lines()
+        .filter(|line| line.starts_with('-'))
+        .filter_map(|line| line.split_once(' ').map(|(_, path)| path.to_owned()))
+        .collect();
+    if paths.is_empty() {
+        // Git emits paths as data. Probe each module directly so shell pipelines and a
+        // parent's untracked-file settings cannot decide whether a commit is safe.
+        let names = list(&[
+            "submodule",
+            "foreach",
+            "--quiet",
+            "--recursive",
+            r#"printf '%s\0' "$displaypath""#,
+        ])?;
+        let names =
+            std::str::from_utf8(&names).map_err(|_| AppError::c("git.worktreeCheckFailed"))?;
+        if !names.ends_with('\0') {
+            return Err(AppError::c("git.worktreeCheckFailed"));
+        }
+        for relative in names.split_terminator('\0') {
+            if relative.is_empty() {
+                return Err(AppError::c("git.worktreeCheckFailed"));
+            }
+            let directory = checked_directory(Path::new(root), relative)?;
+            if !directory.join(".git").try_exists()? || module_has_changes(&directory, deadline)? {
+                paths.push(relative.to_owned());
+            }
+        }
+    }
+    if !paths.is_empty() {
+        return Err(AppError::p(
+            "git.submoduleChanges",
+            [("paths", paths.join(", "))],
+        ));
+    }
+    Ok(())
+}
+
 fn read_config(
     root: &str,
     args: &[&str],
@@ -577,21 +667,63 @@ mod tests {
         let list = entries(&repo.root, "submodule", None).unwrap();
         assert_eq!(list.entries.len(), 2);
         assert!(list.entries.iter().all(|entry| entry.initialized));
+        let selected = list
+            .entries
+            .iter()
+            .find(|entry| entry.path == "module[1]")
+            .unwrap();
+        // The panel sends the URL as registered by Git, including its separator spelling.
+        assert!(!selected.url.is_empty());
+        assert_eq!(
+            selected.url,
+            repo.git(&[
+                "config",
+                "--file",
+                ".gitmodules",
+                "--get",
+                "submodule.module[1].url"
+            ])
+            .trim()
+        );
+        assert_eq!(
+            repo.git(&["-C", "module[1]", "rev-parse", "HEAD"]),
+            child.git(&["rev-parse", "HEAD"])
+        );
         let request = NestedRequest {
             kind: "submodule".into(),
             action: "update".into(),
-            path: "module[1]".into(),
-            url: child.path().into(),
+            path: selected.path.clone(),
+            url: selected.url.clone(),
             branch: String::new(),
             expected_head: head,
-            expected_url: Some(child.path().into()),
+            expected_url: Some("changed-after-list".into()),
+        };
+        assert_eq!(
+            mutate(&repo.root, &request).unwrap_err().code,
+            "git.graphChanged"
+        );
+        let request = NestedRequest {
+            expected_url: Some(selected.url.clone()),
+            ..request
         };
         mutate(&repo.root, &request).unwrap();
         let request = NestedRequest {
             action: "sync".into(),
             ..request
         };
+        repo.git(&["config", "submodule.module1.url", "sibling-local"]);
+        repo.git(&["config", "submodule.module[1].url", "old-local"]);
         mutate(&repo.root, &request).unwrap();
+        assert_eq!(
+            repo.git(&["config", "--get", "submodule.module[1].url"])
+                .trim(),
+            selected.url
+        );
+        assert_eq!(
+            repo.git(&["config", "--get", "submodule.module1.url"])
+                .trim(),
+            "sibling-local"
+        );
         std::fs::write(repo.root.join("module[1]/new-file"), "preserve").unwrap();
         let request = NestedRequest {
             action: "remove".into(),

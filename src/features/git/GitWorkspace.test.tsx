@@ -7,6 +7,7 @@ import * as gitErrors from './lib/gitErrors'
 import * as logApi from '../../lib/error-log-api'
 import { forgetRepositoryNavigation, GitWorkspace } from './GitWorkspace'
 import { currentMascotProject } from '../ai/mascot-project'
+import { AI_LOCATE_EVENT } from '../ai/entry'
 import { GitHistoryDialogs } from './components/GitHistoryDialogs'
 import { api } from './lib/ipc'
 import { useGit } from './store/git'
@@ -73,6 +74,55 @@ it('opens the shared project list from the footer path and keeps the full path a
   await act(async () => path.click())
   expect(openRepositories).toHaveBeenCalledOnce()
 })
+it.each(['commit', 'head', 'ai', 'blame'])(
+  'restores the page reached via %s after releasing the repository view',
+  async (entry) => {
+    forgetRepositoryNavigation(root)
+    if (entry === 'head') {
+      const branches = useGit.getState().branches[root]!
+      useGit.setState({ branches: { [root]: { ...branches, detached: true } } })
+    }
+    const show = () =>
+      act(async () =>
+        renderer.render(
+          <GitWorkspace root={root} name="Demo" onWorktree={() => {}} onSettings={() => {}} />,
+        ),
+      )
+    const files = entry === 'ai'
+    const active = () =>
+      host.querySelector(files ? '[data-git-files-view]' : '[data-git-graph-view]')
+    try {
+      await show()
+      await act(async () =>
+        window.dispatchEvent(
+          new CustomEvent('gitgt:git-action', { detail: files ? 'history' : 'files' }),
+        ),
+      )
+      const jump = (target: string) => {
+        if (files) window.dispatchEvent(new CustomEvent(AI_LOCATE_EVENT, { detail: target }))
+        else if (entry === 'blame') useTabs.getState().openGitGraph(target)
+        else if (entry === 'head' && target === root)
+          host.querySelector<HTMLButtonElement>(`button[title="HEAD ${head}"]`)!.click()
+        else
+          window.dispatchEvent(
+            new CustomEvent('git:graph-jump', { detail: { root: target, sha: head } }),
+          )
+      }
+      await act(async () => jump('/other'))
+      expect(active()).toBeNull()
+      expect(useUi.getState().activityView).toBe(files ? 'history' : 'git')
+      await act(async () => jump(root))
+      expect(active()).not.toBeNull()
+      await act(async () => renderer.render(null))
+      await show()
+      expect(active()).not.toBeNull()
+      expect(useUi.getState().activityView).toBe(files ? 'git' : 'history')
+    } finally {
+      forgetRepositoryNavigation(root)
+      forgetGitGraph(root)
+    }
+  },
+)
 it('switches from files to history for a repository-scoped commit location request', async () => {
   await act(async () =>
     renderer.render(

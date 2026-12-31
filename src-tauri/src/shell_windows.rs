@@ -1,5 +1,5 @@
 use crate::commands::git;
-use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 #[tauri::command]
 pub fn default_clone_directory(app: tauri::AppHandle) -> Result<String, String> {
     Ok(app
@@ -72,16 +72,12 @@ pub async fn shell_new_window(
 pub fn shell_hide_application(app: tauri::AppHandle, window: tauri::Window) -> Result<(), String> {
     crate::window_activation::remember_window(window.label());
     #[cfg(target_os = "macos")]
-    {
-        app.hide().map_err(|e| e.to_string())?;
-        app.emit("app:visibility", false).map_err(|e| e.to_string())
-    }
+    app.hide().map_err(|e| e.to_string())?;
     #[cfg(not(target_os = "macos"))]
     {
-        use tauri::Manager;
         for window in app.webview_windows().values() {
             window.hide().map_err(|e| e.to_string())?;
         }
-        app.emit("app:visibility", false).map_err(|e| e.to_string())
     }
+    crate::window_activation::application_hidden(&app).map_err(|e| e.to_string())
 }

@@ -19,10 +19,10 @@ export const catalog = {
     'Hover over ↑↓ to see commits unique to each side. Check push and pull direction and URLs. Set or remove upstreams. A dash in the push checkbox keeps commits local. Refresh or double-click MeiMei to fetch all by default. Disable in Git settings.',
   冲突处理: 'Merge conflicts',
   冲突处理说明:
-    'Check for conflicts in the background before merging. Jump between files and see how many conflicts remain. Keep either side or both. New commits run hooks by default. Rewrites skip them for that operation.',
+    'Check conflicts in the background before merging. Track counts, jump between files and keep one side or both. New commits check submodules and run hooks by default. Rewrites skip hooks for that operation.',
   并行工作区: 'Parallel worktrees',
   并行工作区说明:
-    'Fix bugs in a separate worktree. Closing a tab keeps files. Normal deletion protects ignored files. Use Git-flow, drag tabs or open local groups in independent windows. Open projects, terminals and folders from the macOS menu bar.',
+    'Use worktrees and Git-flow. Closing tabs keeps files. Normal removal protects ignored files. Drag tabs or open local groups in separate windows. Minimize without losing your place or draft. Open projects, terminals and folders from the macOS menu bar.',
   '本地 AI Agent': 'Local AI Agent',
   本地AI说明:
     'Opt in and choose Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models and defaults depend on your CLI and account. Tab accepts drafts based on staged changes. Review changes, resolve conflicts or draft Actions scripts. Approve each assistant write. On Windows, rescan after installing a CLI.',

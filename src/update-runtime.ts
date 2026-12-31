@@ -1,5 +1,5 @@
 import { native } from './lib/api'
-import { windowEvents } from './lib/window-events'
+import { currentWindowTarget, windowEvents } from './lib/window-events'
 import type {
   UpdateActionDecision,
   UpdateCoordinatorSnapshot,
@@ -314,7 +314,7 @@ export class UpdateRuntime {
       this.coordinatorSetup = (async () => {
         // Target this window only. A failed setup must release even the
         // subscriptions completed before the failure and allow a clean retry.
-        const target = (await import('@tauri-apps/api/window')).getCurrentWindow().label
+        const target = await currentWindowTarget()
         if (this.disposed || this.host.signal.aborted) return
         const events = new AbortController()
         this.events = events
@@ -322,7 +322,7 @@ export class UpdateRuntime {
           once: true,
           signal: events.signal,
         })
-        const listen = windowEvents(events.signal, { target })
+        const listen = windowEvents(events.signal, target)
         try {
           await listen<UpdateStatusEvent>('shell-update-state', (event) =>
             this.applyStatus(event.payload),

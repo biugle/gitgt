@@ -7,6 +7,12 @@ import {
 
 export type { EventCallback, UnlistenFn } from '@tauri-apps/api/event'
 
+// An unscoped listener also receives commands addressed to a different window.
+// Application-wide broadcasts still reach every labeled listener.
+export async function currentWindowTarget() {
+  return { target: (await import('@tauri-apps/api/window')).getCurrentWindow().label }
+}
+
 // Tauri types unlisten as void, but the native IPC can still reject after the window exits.
 async function release(stop: UnlistenFn) {
   try {

@@ -1,9 +1,32 @@
 import { native } from './api'
-import { listen } from './window-events'
+import { currentWindowTarget, listen } from './window-events'
 /** Native Hide/minimize can leave document.visibilityState unchanged in a platform WebView. */
-export function onApplicationVisibility(callback: (visible: boolean) => void): Promise<() => void> {
-  if (!native) return Promise.resolve(() => {})
-  return listen<boolean>('app:visibility', ({ payload }) => callback(payload))
+export async function onApplicationVisibility(
+  callback: (visible: boolean) => void,
+): Promise<() => void> {
+  if (!native) return () => {}
+  return listen<boolean>(
+    'app:visibility',
+    ({ payload }) => callback(payload),
+    await currentWindowTarget(),
+  )
+}
+
+/** One-shot check when a suspended repository receives input before WebView visibility catches up. */
+export async function nativeWindowIsActive(): Promise<boolean> {
+  if (!native) return false
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window')
+    const current = getCurrentWindow()
+    const [visible, minimized, focused] = await Promise.all([
+      current.isVisible(),
+      current.isMinimized(),
+      current.isFocused(),
+    ])
+    return visible && !minimized && focused
+  } catch {
+    return false
+  }
 }
 
 export function isWindowForeground() {

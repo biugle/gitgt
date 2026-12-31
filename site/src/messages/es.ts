@@ -20,10 +20,10 @@ export const catalog: Record<Key, string> = {
     'Pasa el cursor por ↑↓ para ver los commits exclusivos de cada lado. Comprueba la dirección y las URL de push y pull. Puedes cambiar o quitar la rama de seguimiento. Un guion indica commit solo local. Actualizar o hacer doble clic en MeiMei ejecuta fetch --all por defecto. Puedes cambiarlo en los ajustes de Git.',
   冲突处理: 'Conflictos',
   冲突处理说明:
-    'Detecta conflictos en segundo plano antes de fusionar. Salta entre archivos y consulta cuántos quedan. Conserva uno o ambos lados. Los commits nuevos ejecutan hooks por defecto. Las reescrituras los omiten solo durante esa operación.',
+    'Detecta conflictos en segundo plano antes de fusionar. Revisa el recuento, cambia de archivo y conserva uno o ambos lados. Cada commit nuevo comprueba submódulos y ejecuta hooks por defecto. Al reescribir, se omiten los hooks solo esa vez.',
   并行工作区: 'Worktrees paralelos',
   并行工作区说明:
-    'Corrige errores en otro worktree. Cerrar la pestaña conserva los archivos. El borrado normal protege los ignorados. Usa Git-flow, arrastra pestañas o abre grupos locales en ventanas independientes. Abre proyectos, terminales y carpetas desde la barra de menús de macOS.',
+    'Usa worktrees y Git-flow. Cerrar pestañas conserva archivos. El borrado normal respeta los ignorados. Arrastra pestañas o abre grupos locales en otra ventana. Minimizar conserva la página y el borrador. Abre proyectos, terminales y carpetas desde el menú de macOS.',
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
     'Activa el asistente y elige Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode o Pi por tarea. Los modelos y ajustes predeterminados de Codex dependen de la CLI y la cuenta. Tab acepta el mensaje basado en el índice. Revisa cambios, resuelve conflictos o redacta scripts de Actions. Autoriza cada escritura del asistente. En Windows, repite la detección tras instalar la CLI.',

@@ -144,6 +144,8 @@ In file status, the buttons on the right of a group heading apply to every match
 
 A fix and a refactor in the same file? Stage just the lines that fix the bug and save the refactor for a separate commit. GitGT also supports stashes, rebases, cherry-picks, resets, submodules, subtrees, Git-flow and optional Git LFS. On Windows, GitGT treats brackets in submodule and subtree paths literally. Removal checks local files in submodules and their descendants. Ignored files in ordinary subtree directories stay on disk.
 
+By default, GitGT checks each submodule before committing. It lists the paths of uninitialized submodules and those with uncommitted changes or untracked files. Ignored files alone do not block a commit.
+
 - Temporarily ignore whitespace in text previews. File lists and totals stay unfiltered. Restore all changes for line and hunk actions.
 - File icons and change status are separate. Compare text, images and SVGs. Stage hunks or lines in unified or split text diffs and see changed lines in Blame. When a file replaces a directory or vice versa, the tree shows both sides. Right-click actions apply only to selected files matching the filter in the current section.
 - Filtering limits diff previews and hunk actions. A commit includes all staged files. When a filter hides staged files, the button shows the total. Hover to see how many are hidden.
@@ -221,6 +223,7 @@ MeiMei ([Powered by AoraBot](https://github.com/sam70361/aora-bot)) is on by def
 ## How the Rust architecture limits memory use
 
 Open several project tabs in one window and only the active project mounts a Git workspace. When you switch projects, GitGT cancels obsolete reads and releases large history and diff data. It keeps the filters and reading position you need when you return. Writes already in progress can finish.
+Opening a project or settings from the menu affects only the targeted window. Minimizing one window leaves the others usable. Restoring it brings you back to the last page and keeps your commit draft.
 
 ![The system WebView communicates with Rust over Tauri IPC. Rust connects to Git, hosting APIs and optional local Agent CLIs.](site/public/brand/architecture.svg)
 

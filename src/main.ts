@@ -1,7 +1,12 @@
 import './styles.css'
 import './workspace-shell.css'
 import './shell-errors.css'
-import { releaseOnAbort, windowEvents, type EventCallback } from './lib/window-events'
+import {
+  currentWindowTarget,
+  releaseOnAbort,
+  windowEvents,
+  type EventCallback,
+} from './lib/window-events'
 import { productName, productStorageNamespace, productVersion } from './lib/product'
 import { api, native, type AppInfo, type UpdateState } from './lib/api'
 import type { UpdateController } from './update-controller'
@@ -1091,7 +1096,7 @@ async function registerWindowListener(subscribe: () => Promise<void>, ready?: ()
 
 async function registerShellEvents() {
   const { signal } = lifecycle
-  const subscribe = windowEvents(signal)
+  const subscribe = windowEvents(signal, await currentWindowTarget())
   const listen = <T>(name: string, handler: EventCallback<T>, ready?: () => void) =>
     registerWindowListener(() => subscribe(name, handler), ready)
   await listen<Record<string, unknown>>('shell-preferences-changed', (event) => {

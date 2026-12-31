@@ -15,7 +15,7 @@ use tauri::{
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::{TrayIcon, TrayIconBuilder},
-    AppHandle, Emitter, Manager,
+    AppHandle, Manager,
 };
 
 const STATUS_ID: &str = "gitgt-menu-bar";
@@ -354,7 +354,11 @@ pub(crate) fn refresh(app: &AppHandle) {
 fn report_error(app: &AppHandle, error: AppError) {
     if let Some(window) = window_activation::preferred_window(app) {
         let _ = window_activation::activate(app, window.label());
-        let _ = window.emit("shell-menu", serde_json::json!({ "error": error }));
+        window_activation::emit_to_window(
+            &window,
+            "shell-menu",
+            serde_json::json!({ "error": error }),
+        );
     }
 }
 
@@ -393,7 +397,7 @@ fn dispatch_project(app: &AppHandle, action: ProjectAction, project: DockRecentP
             let _ = window_activation::activate(app, window.label());
             // The owning window can be showing Settings or Welcome even
             // while it has a current project. Use the existing open route.
-            let _ = window.emit(event, root);
+            window_activation::emit_to_window(&window, event, root);
         } else {
             let owners = app.state::<AppState>().project_tab_windows(&root);
             let window = preferred
@@ -408,7 +412,7 @@ fn dispatch_project(app: &AppHandle, action: ProjectAction, project: DockRecentP
                 .or(preferred);
             if let Some(window) = window {
                 let _ = window_activation::activate(app, window.label());
-                let _ = window.emit(event, root);
+                window_activation::emit_to_window(&window, event, root);
             }
         }
         return;
@@ -492,7 +496,11 @@ pub(crate) fn handle_event(app: &AppHandle, id: &str) -> bool {
         | "status:fullscreen" => {
             if let Some(window) = window_activation::preferred_window(app) {
                 let _ = window_activation::activate(app, window.label());
-                let _ = window.emit("shell-menu", id.replacen("status:", "shell:", 1));
+                window_activation::emit_to_window(
+                    &window,
+                    "shell-menu",
+                    id.replacen("status:", "shell:", 1),
+                );
             }
         }
         "status:quit" => crate::close_all_app_windows(app),

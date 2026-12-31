@@ -18,6 +18,7 @@
 
 ### Staging, diffs and conflicts
 
+- By default, GitGT checks each submodule before committing, including nested modules and untracked files hidden by display settings. Ignored files alone do not block a commit.
 - File group headers can stage or unstage the group, confirm discard or select a staged group for context actions. They cover all matching paths, even in collapsed groups, regardless of row selection. Conflict and unknown groups have no batch controls.
 - A filtered list now shows diffs and hunk actions only for matching files, even after switching projects. When a filter hides staged files, the commit button shows the total number included.
 - Choose **List**, **Tree** or **Group** in file status and history. Groups collapse by change type and sort numbered paths naturally. Local repositories remember the staged, unstaged and history choices separately.
@@ -43,8 +44,13 @@
 
 ### Workspace and website
 
+- Fixed blank views, lost editor focus and returning to the wrong page after restoring a window. Minimizing one window keeps the others usable. Opening projects or settings from native menus now affects only the intended window.
 - Normal worktree deletion and submodule removal protect ignored files and edits hidden by Git index flags. Move local files out before retrying. Force deletion of a worktree still requires a separate confirmation and permanently removes these files.
 - Removing a subtree preserves ordinary ignored files, checks nested submodules and clears its own registration. A leftover folder alone no longer brings the subtree back to the sidebar. Errors identify local changes and ongoing Git operations.
 - Progress and results appear at the top left of the window or dialog that started the action. Fixed text composition, nested focus, long-list alignment and command history during project switches. Motion respects reduced-motion preferences. Retry restores only the window features that failed to start. Commit messages, templates and Action scripts keep the case you type.
 - The website and both guides now illustrate local and remote workflows in light and dark themes. Website updates retain previews, expanded FAQs, keyboard focus and available download links. Dev and production have separate data. Settings transfers remember whether to include Git preferences and recheck the version after an environment import fails.
 - The website loads only the icons it uses. Regenerating the logo leaves the application icon library untouched. Build and release scripts also work from directories reached through symbolic links.
+
+### Verification
+
+- Git tests now use isolated bare remotes and cover spaces and non-ASCII paths. Force-push tests check that a stale lease blocks the write and that fetching the new tip allows a retry.

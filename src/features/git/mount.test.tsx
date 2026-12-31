@@ -13,8 +13,10 @@ const visibilityBridge = vi.hoisted(() => ({
   callback: undefined as ((visible: boolean) => void) | undefined,
   stop: vi.fn(),
   register: vi.fn(),
+  active: vi.fn(async () => false),
 }))
 vi.mock('../../lib/application-visibility', () => ({
+  nativeWindowIsActive: visibilityBridge.active,
   onApplicationVisibility: async (callback: (visible: boolean) => void) => {
     visibilityBridge.register()
     visibilityBridge.callback = callback
@@ -42,6 +44,7 @@ afterEach(() => {
   gitGraphNavigation.clear()
   useGit.setState({ busy: null, temporaryIdentities: {} })
   visibilityBridge.register.mockClear()
+  visibilityBridge.active.mockReset().mockResolvedValue(false)
   visibilityBridge.stop.mockClear()
   visibilityBridge.callback = undefined
   counts.mounted = 0
@@ -213,6 +216,163 @@ it('registers one native visibility listener across repeated focus and preserves
   expect(visibilityBridge.register).toHaveBeenCalledTimes(1)
   await act(async () => dispose())
   expect(visibilityBridge.stop).toHaveBeenCalledTimes(1)
+})
+
+it.each(['webview', 'native', 'blur', 'inactive', 'disposed'])(
+  'keeps the focused editor mounted through brief WebView hides and honors a later %s transition',
+  async (end) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    vi.spyOn(shellApi, 'loadPreferences').mockResolvedValue(normalizePreferences({ locale: 'en' }))
+    const host = document.createElement('div')
+    document.body.append(host)
+    let dispose!: () => void
+    const report = (state: DocumentVisibilityState) => {
+      visibility.mockReturnValue(state)
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    await act(async () => {
+      dispose = mountGitWorkspace(host, {
+        root: '/repo',
+        name: 'Repo',
+        locale: 'en',
+        onWorktree: vi.fn(),
+        onSettings: vi.fn(),
+      })
+    })
+    const original = host.firstElementChild
+    try {
+      visibilityBridge.active.mockResolvedValue(true)
+      await act(async () => report('hidden'))
+      await act(async () => window.dispatchEvent(new Event('git:busy')))
+      expect(host.firstElementChild).toBe(original)
+      await act(async () => report('visible'))
+      let finish!: (active: boolean) => void
+      visibilityBridge.active.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      await act(async () => {
+        report('hidden')
+        window.dispatchEvent(new Event('git:busy'))
+      })
+      expect(host.firstElementChild).toBe(original)
+      await act(async () => {
+        if (end === 'webview') report('visible')
+        if (end === 'native') visibilityBridge.callback?.(false)
+        if (end === 'blur') window.dispatchEvent(new Event('blur'))
+        if (end === 'disposed') dispose()
+        finish(end !== 'inactive' && end !== 'webview')
+      })
+      expect(host.firstElementChild).toBe(end === 'webview' ? original : null)
+      expect(counts.mounted).toBe(1)
+    } finally {
+      await act(async () => dispose())
+    }
+  },
+)
+
+it.each(['focus', 'pointerdown', 'keydown'])(
+  'recovers a suspended view on %s only in the active native window',
+  async (event) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    vi.spyOn(shellApi, 'loadPreferences').mockResolvedValue(normalizePreferences({ locale: 'en' }))
+    const host = document.createElement('div')
+    document.body.append(host)
+    let dispose!: () => void
+    await act(async () => {
+      dispose = mountGitWorkspace(host, {
+        root: '/repo',
+        name: 'Repo',
+        locale: 'en',
+        onWorktree: vi.fn(),
+        onSettings: vi.fn(),
+      })
+    })
+    const interact = () => window.dispatchEvent(new Event(event))
+    try {
+      await act(async () => interact())
+      expect(visibilityBridge.active).not.toHaveBeenCalled()
+      visibility.mockReturnValue('hidden')
+      await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+      expect(host.textContent).toBe('')
+      expect(visibilityBridge.active).not.toHaveBeenCalled()
+      await act(async () => interact())
+      expect(host.textContent).toBe('')
+      visibilityBridge.active.mockResolvedValue(true)
+      await act(async () => {
+        interact()
+        interact()
+      })
+      expect(host.textContent).toContain('Active repository')
+      expect(visibilityBridge.active).toHaveBeenCalledTimes(2)
+      await act(async () => visibilityBridge.callback?.(true))
+      await act(async () => window.dispatchEvent(new Event('git:busy')))
+      expect(counts.mounted).toBe(2)
+      expect(counts.unmounted).toBe(1)
+      await act(async () => window.dispatchEvent(new Event('blur')))
+      expect(host.textContent).toBe('')
+      let finish!: (active: boolean) => void
+      visibilityBridge.active.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      )
+      await act(async () => interact())
+      await act(async () => visibilityBridge.callback?.(false))
+      await act(async () => finish(true))
+      expect(host.textContent).toBe('')
+      await act(async () => visibilityBridge.callback?.(true))
+      expect(host.textContent).toContain('Active repository')
+      expect(visibilityBridge.register).toHaveBeenCalledOnce()
+    } finally {
+      await act(async () => dispose())
+    }
+    visibilityBridge.active.mockClear()
+    interact()
+    expect(visibilityBridge.active).not.toHaveBeenCalled()
+  },
+)
+
+it('restores an initially hidden WebView only while its native confirmation is current', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  vi.spyOn(shellApi, 'loadPreferences').mockResolvedValue(normalizePreferences({ locale: 'en' }))
+  const host = document.createElement('div')
+  document.body.append(host)
+  let dispose!: () => void
+  const mount = () => {
+    dispose = mountGitWorkspace(host, {
+      root: '/repo',
+      name: 'Repo',
+      locale: 'en',
+      onWorktree: vi.fn(),
+      onSettings: vi.fn(),
+    })
+  }
+  visibilityBridge.active.mockResolvedValueOnce(true)
+  await act(async () => mount())
+  expect(host.textContent).toContain('Active repository')
+  await act(async () => dispose())
+  let finish!: (active: boolean) => void
+  visibilityBridge.active.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  await act(async () => mount())
+  await act(async () => dispose())
+  await act(async () => finish(true))
+  expect(host.textContent).toBe('')
+  expect(counts.mounted).toBe(1)
+  expect(visibilityBridge.stop).toHaveBeenCalledTimes(2)
 })
 
 it('keeps an explicit AI task alive while hidden and suspends the view after it completes', async () => {
