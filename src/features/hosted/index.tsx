@@ -20,6 +20,7 @@ import {
   type View,
   type Form,
   type Branch,
+  lostAuthorization,
   useRead,
   shaLabel,
 } from './shared'
@@ -68,20 +69,24 @@ export function mountHosted(host: HTMLElement, options: HostedOptions) {
 }
 
 type ExportJob = { controller: AbortController; clear?: () => void }
-function useArchive({ account, locale }: HostedOptions, repo: ReadRepo) {
+function useArchive(
+  { account, locale }: HostedOptions,
+  repo: ReadRepo | undefined,
+  denied: (error: string) => void,
+) {
   const running = useRef<ExportJob | null>(null)
   const [exporting, set] = useState(false)
-  useLayoutEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    set(false)
+    return () => {
       const job = running.current
       running.current = null
       job?.clear?.()
       job?.controller.abort()
-    },
-    [],
-  )
+    }
+  }, [repo?.id, repo?.publicRead])
   async function archive(sha: string) {
-    if (running.current) return
+    if (!repo || running.current) return
     const job: ExportJob = { controller: new AbortController() }
     running.current = job
     set(true)
@@ -110,7 +115,8 @@ function useArchive({ account, locale }: HostedOptions, repo: ReadRepo) {
         notify(t(saved ? '已导出源码 ZIP' : '已取消导出源码 ZIP'), saved ? 'success' : 'warning')
     } catch (e) {
       if (running.current === job) {
-        if (e === 'cancelled') notify(t('已取消导出源码 ZIP'), 'warning')
+        if (lostAuthorization(e)) denied(hostedError(e, locale))
+        else if (e === 'cancelled') notify(t('已取消导出源码 ZIP'), 'warning')
         else notify(hostedError(e, locale), 'error')
       }
     } finally {
@@ -146,7 +152,7 @@ function Workspace(options: HostedOptions) {
   const current: ReadRepo = info
     ? { id: info.id, path: info.path, ...(publicRead ? { publicRead } : {}) }
     : scope.repo
-  const archive = useArchive(options, current)
+  const archive = useArchive(options, info && current, denied)
   const alive = useRef(true)
   useLayoutEffect(
     () => () => {

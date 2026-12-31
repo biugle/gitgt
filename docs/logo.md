@@ -13,7 +13,7 @@ silhouette. The mark remains recognizable in one color.
   the tree/background proportions are unchanged. Other platforms retain the standard export.
 - [Transparent mark](../assets/logo.svg): identical off-white geometry without the square.
 - [Monochrome mark](../assets/logo-monochrome.svg): identical black geometry on transparency.
-- The shell’s `gitgt` icon inherits the current foreground. Generic Git/group icons remain separate.
+- The shell and website render the same `assets/icon.svg` in both themes. Generic Git and group icons remain separate.
 
 ## Circular construction
 
@@ -44,7 +44,8 @@ contains no third-party artwork.
 
 ## Regeneration
 
-Run `rtk proxy node scripts/logo.mjs`, then format the generated JSON and `src/lib/icons.ts`.
+Run `rtk proxy node scripts/logo.mjs`, then format the generated JSON. The generator writes artwork
+and geometry only. Run `rtk proxy node --test scripts/logo.test.mjs` to compare the generated SVGs with the checked-in versions.
 Run `rtk pnpm exec tauri icon assets/icon.svg --output src-tauri/icons`. Keep only the five files
 referenced by `src-tauri/tauri.conf.json`: `32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.icns`
 and `icon.ico`. Generate the macOS-specific source into a temporary directory with

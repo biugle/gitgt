@@ -766,6 +766,7 @@ it('keeps the same commit under the pointer when appending evicts the first hist
     await act(async () => renderer.render(<GitGraphView root={root} hideToolbar />))
     await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)))
     expect(host.textContent).toContain('commit-0')
+    expect(host.textContent).toContain('1–50')
     const table = host
       .querySelector<HTMLElement>('[data-git-graph-header]')!
       .closest<HTMLElement>('.overflow-auto')!
@@ -794,6 +795,7 @@ it('keeps the same commit under the pointer when appending evicts the first hist
     }
     await more()
     expect(table.scrollTop).toBe(50 * 36 + 5)
+    expect(host.textContent).toContain('51–200')
     expect(table.querySelector(`[title="${commit(100).sha}"]`)).not.toBeNull()
     expect(table.querySelector(`[title="${commit(0).sha}"]`)).toBeNull()
   } finally {

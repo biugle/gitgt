@@ -8,13 +8,13 @@ export const catalog: Record<Key, string> = {
     'Sur GitHub, choisissez vos dépôts personnels, partagés ou d’organisation. Chaque compte retrouve sa liste récente. Gérez branches, tags et PR/MR selon vos droits. Lisez les tickets et commentaires du fork ou du dépôt amont. Ouvrez ou copiez le lien en bas à droite.',
   提交历史: 'Historique',
   提交历史说明:
-    'Toutes les branches et, au choix, les tags dans un graphe. Passez d’une des trois densités à l’autre sans perdre votre place, verrouillez les filtres, copiez un commit ou défilez pour voir la suite. En local, suivez les renommages et cherchez par texte ou expression régulière par lots de 10, annulables.',
+    'Affichez toutes les branches et, au choix, les tags. Passez entre trois densités sans perdre votre place, verrouillez les filtres, copiez les commits et faites défiler la suite. Suivez les renommages locaux. Recherchez du code par texte sensible à la casse ou expression régulière, par lots de 10, avec annulation.',
   分支审查: 'Revue de branche',
   分支审查说明:
     'Examinez les changements depuis l’ancêtre commun, comparez deux versions ou votre copie de travail. Blame indique l’auteur de chaque côté. Retrouvez un commit sur une nouvelle branche sans toucher au travail en cours. Un clic droit exporte les sources en ZIP. Annulez en haut à gauche.',
   暂存与提交: 'Indexation et commits',
   暂存历史说明:
-    'Choisissez Liste, Arborescence ou Groupes par type et nom. Depuis l’en-tête du groupe filtré, sélectionnez ou désindexez les fichiers indexés, indexez les autres ou confirmez leur abandon. Un clic droit agit sur la sélection. Le menu … permet de traiter un type, d’exclure ajouts et copies ou de confirmer l’abandon de tous les résultats. Survolez le nombre ou ciblez l’option pour voir les fichiers et leur état. Indexez lignes ou blocs dans les deux vues. Masquer les espaces conserve les totaux. Blame signale les modifications.',
+    'Choisissez Liste, Arborescence ou Groupes par type et nom. Depuis l’en-tête du groupe filtré, sélectionnez ou désindexez les fichiers indexés, indexez les autres ou confirmez leur abandon. Un clic droit agit sur la sélection. Le menu … permet de traiter un type, d’exclure ajouts et copies ou de confirmer l’abandon de tous les résultats. Survolez le nombre ou ciblez l’option pour voir les fichiers et leur état. Indexez lignes ou blocs dans les deux vues. Masquer les espaces conserve les totaux. Blame signale les modifications. Désindexer une copie préserve l’original. Le filtre limite l’aperçu. La validation inclut tout l’index.',
   多远端同步: 'Dépôts multiples',
   多远端同步说明:
     'Survolez ↑↓ pour voir les commits propres à chaque côté. Vérifiez le sens et les URL avant l’envoi ou la récupération. Modifiez ou retirez la branche suivie. Un tiret garde le commit en local. Actualiser ou un double-clic sur MeiMei lance par défaut fetch --all, configurable dans Git.',
@@ -23,10 +23,10 @@ export const catalog: Record<Key, string> = {
     'Avant la fusion, GitGT détecte les conflits en arrière-plan. Passez d’un fichier à l’autre avec le décompte restant. Gardez un côté ou les deux. Les hooks s’exécutent par défaut sur un nouveau commit et sont ignorés le temps d’une réécriture.',
   并行工作区: 'Worktrees parallèles',
   并行工作区说明:
-    'Isolez un correctif dans un worktree. Fermer son onglet conserve les fichiers. Git-flow est disponible. Déplacez les onglets ou ouvrez chaque groupe local dans sa fenêtre. Accédez aux projets, dossiers et terminaux depuis la barre des menus macOS.',
+    'Isolez un correctif dans un worktree. Fermer son onglet conserve les fichiers. Git-flow est disponible. Déplacez les onglets ou ouvrez chaque groupe local dans sa fenêtre. Fermez-en une sans interrompre les autres. Ouvrez projets, dossiers et terminaux depuis la barre des menus macOS.',
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
-    'Activez l’assistant et choisissez par tâche Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode ou Pi. Les modèles Codex et leurs réglages par défaut dépendent du CLI et du compte. Tab accepte le message proposé à partir de l’index. Examinez les changements, résolvez les conflits ou rédigez des scripts Actions. Validez chaque écriture de l’assistant.',
+    'Activez l’assistant et choisissez par tâche Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode ou Pi. Les modèles Codex et leurs réglages par défaut dépendent du CLI et du compte. Tab accepte le message proposé à partir de l’index. Examinez les changements, résolvez les conflits ou rédigez des scripts Actions. Validez chaque écriture de l’assistant. Sous Windows, relancez la détection après installation du CLI.',
   轻量设计: 'Une empreinte mémoire réduite',
   轻量设计说明:
     'Tauri 2 utilise la WebView du système. Rust limite la sortie de Git. L’historique se charge par pages et seules les lignes proches de la zone visible sont affichées. En changeant de projet, GitGT libère la vue précédente et termine les écritures.',
@@ -35,7 +35,7 @@ export const catalog: Record<Key, string> = {
     '21 palettes, thèmes clair et sombre, 8 langues, polices distinctes pour l’interface et les différences, animations réduites.',
   需要令牌: 'Faut-il un jeton ?',
   平台授权说明:
-    'Push et pull réutilisent SSH ou HTTPS. Les réglages Git indiquent les assistants d’identification, les chemins des clés et l’état de ssh-agent. Pour l’API, ouvrez la page des jetons depuis ces réglages, même sur GitLab auto-hébergé, puis collez le jeton créé. L’œil l’affiche brièvement. Le mode public GitHub exclut les écritures et Blame authentifié. Les dépôts privés exigent un jeton autorisé.',
+    'Push et pull réutilisent SSH ou HTTPS. Les réglages Git indiquent les assistants d’identification, les chemins des clés et l’état de ssh-agent. Pour l’API, ouvrez la page des jetons depuis ces réglages, même sur GitLab auto-hébergé, puis collez le jeton créé. L’œil l’affiche brièvement. Le mode public GitHub exclut les écritures et Blame authentifié. Les dépôts privés exigent un jeton autorisé. Si le jeton expire, l’export ZIP distant s’arrête.',
   需要安装Git: 'Git est-il requis ?',
   需要安装Git说明: 'Git système requis, Git LFS facultatif.',
   导航: 'Navigation',

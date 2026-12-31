@@ -1072,6 +1072,7 @@ export const fr: Record<string, string> = {
   'git.conflictRebaseSides':
     'Pendant un rebase, stage 2 (ours) est la branche cible ; stage 3 (theirs) est le commit rejoué.',
   'git.pushAfterCommit': 'Pousser immédiatement les changements',
+  'git.noMatchingFiles': 'Aucun fichier ne correspond au filtre',
   'git.selectFile': 'Sélectionnez un fichier pour voir les différences',
   'git.filterFiles': 'Filtrer les fichiers',
   'git.workspace': 'Espace de travail',
@@ -1095,6 +1096,8 @@ export const fr: Record<string, string> = {
   'git.stageLines': 'Indexer les lignes sélectionnées',
   'git.unstageLines': 'Désindexer les lignes sélectionnées',
   'git.discardLines': 'Annuler les lignes sélectionnées',
+  'git.filteredCommitScope':
+    'Les {count} fichiers indexés seront tous validés. Le filtre en masque {hidden}.',
   'git.commitBlockedConflicts': 'Résolvez tous les conflits avant de valider',
   'git.signOffOption': 'Sign off',
   'git.regenerateMarkersConfirm':

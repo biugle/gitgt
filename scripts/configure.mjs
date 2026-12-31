@@ -4,6 +4,7 @@ import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validVersion } from './versions.mjs'
 import { developmentIdentity } from './build-profile.mjs'
+import { isMain } from './is-main.mjs'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export function validateConfig(config) {
   if (typeof config.name !== 'string' || !/^[A-Za-z][A-Za-z0-9 -]{0,47}$/.test(config.name))
@@ -218,5 +219,4 @@ export async function configure(args = []) {
     `Configured ${config.name} ${config.version} (${process.platform}); signed updates ${config.updates.enabled ? 'enabled' : 'off'}`,
   )
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  await configure(process.argv.slice(2))
+if (isMain(import.meta)) await configure(process.argv.slice(2))

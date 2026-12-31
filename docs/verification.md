@@ -11,6 +11,51 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## 0.1.21 release review
+
+On 2026-12-31, exercised the optimized Dev app in an isolated profile on Apple Silicon.
+The repositories were disposable and the only test push went to their local bare remote.
+
+- Checked grouped file counts against Git, unstaged and restaged a copy while preserving
+  the independently staged source, cancelled discard-all, and discarded the worktree part
+  of a partially staged file. The index and unrelated files matched the expected contents.
+- Staged a different file during a merge, verified all three conflict stages were still present,
+  resolved externally, refreshed, completed and pushed the two-parent merge. Compared branches
+  in each mode, switched direction, created and closed a linked worktree, reopened it, then
+  removed it after confirmation. Compared the 11 extracted ZIP entries with the selected commit.
+- Repeated code search with a typed lowercase `region` by button and Enter. Both returned the
+  one commit identified by Git. Clearing the search restored 1–11. A read-only Actions task
+  retained `git status --short` and returned the fixture's status. Checked the language picker
+  in dark mode and verified Escape restored focus. Closing the main window kept the independent
+  repository and its unresolved conflict open. Closing the final window ended the process.
+- Repeated the native close sequence after the listener changes. Refresh populated the first
+  project's command history, while the second project's history stayed empty before and after
+  closing the first window. The independent window retained its one unresolved conflict and
+  still blocked completion of the merge.
+- After integrating the group heading actions, expanded and selected a collapsed group, unstaged
+  a copy, cancelled a one-file discard, then staged only that filtered copy from the collapsed
+  group. The independent source edit stayed staged. The filtered commit button reported four
+  files including three hidden. Git confirmed the four paths and the still-unstaged second edit.
+  Switching projects and refreshing retained the matching diff. Repeated filtering on both sides
+  of a partially staged file kept the selected side and its hunk controls. No match cleared them.
+- On arm64 and x86_64 under Rosetta, ran all six normally ignored repository and signing tests
+  with an isolated keyring and a generated 3,000-commit repository with 5,202 refs. The x86_64
+  native suite passed 536 other tests under Rosetta. This does not establish Intel hardware UI
+  behavior. The Windows lookup module and its tests were cross-checked separately. A full local
+  Windows cross-build stopped at the missing MSVC SDK headers.
+- Exercised both website metadata handlers against public GitHub data as TypeScript and
+  transpiled JavaScript. Both returned HTTP 200 for GET and 405 for unsupported methods and
+  released their disconnect listeners. Tested the local site at desktop and mobile widths in
+  all eight languages, cycled through all 12 previews, and checked theme switching and download
+  links. Compared the extracted Apple Silicon Dev ZIP executable with the source bundle and
+  verified its ad hoc signature.
+- Covered late event registration, isolated retries, native close protection, update ownership
+  transfer and disposal during both stages of the command history subscription in automated tests.
+
+Real hosted writes, paid Agent calls, Windows and Intel Mac GUI sessions, installer execution
+and a signed two-version upgrade are outside this local evidence. The earlier hardware report
+applies only to its original revision.
+
 ## Group heading actions
 
 In Chromium on Apple Silicon, the file status page with simulated Git data exposed

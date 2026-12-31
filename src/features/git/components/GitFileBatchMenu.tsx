@@ -3,7 +3,7 @@ import { useT } from '../i18n'
 import { canBatchFile, discardDeletesFile, gitFileBatches } from '../lib/gitFileBatches'
 import type { FileGroup } from '../lib/gitFileKinds'
 import type { GitFile } from '../lib/ipc'
-import { useGit } from '../store/git'
+import { useGit, updateIndexFiles } from '../store/git'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { FileStatusMark } from './FileIcon'
 import { Icon } from './Icon'
@@ -80,17 +80,6 @@ function preview(files: GitFile[], label: string, code?: string) {
   }
 }
 
-// Both entry points pass the original statuses and rename sources to Git for validation.
-function updateIndex(root: string, staged: boolean, files: GitFile[]) {
-  const git = useGit.getState()
-  const update = staged ? git.unstage : git.stage
-  void update(
-    root,
-    files.map((file) => file.path),
-    files,
-  )
-}
-
 export function GitFileGroupActions({
   root,
   group: { kind, files },
@@ -123,7 +112,7 @@ export function GitFileGroupActions({
         data-tip={primary}
         disabled={disabled}
         className={`${button} text-accent hover:bg-accent/10`}
-        onClick={() => updateIndex(root, staged, files)}
+        onClick={() => void updateIndexFiles(root, files, staged)}
       >
         <Icon name={staged ? 'minus' : 'plus'} size={16} strokeWidth={1.8} />
       </button>
@@ -164,7 +153,7 @@ export function GitFileBatchMenu({
       return {
         label,
         preview: preview(files, label, code),
-        onClick: () => updateIndex(root, staged, files),
+        onClick: () => void updateIndexFiles(root, files, staged),
       }
     }
     const result = batches.map((batch) =>

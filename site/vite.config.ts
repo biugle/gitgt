@@ -2,10 +2,10 @@ import { defineConfig, normalizePath } from 'vite'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import site from './site.config.json' with { type: 'json' }
-import githubStars from '../api/github-stars'
-import githubRelease from '../api/github-release'
-import { LOCALES } from '../src/shared/locale'
-import { catalogs, loadCatalog, packCatalog } from './src/i18n'
+import githubStars from '../api/github-stars.ts'
+import githubRelease from '../api/github-release.ts'
+import { LOCALES } from '../src/shared/locale.ts'
+import { catalogs, loadCatalog, packCatalog } from './src/i18n.ts'
 const root = fileURLToPath(new URL('.', import.meta.url))
 const translations = new Map(
   LOCALES.filter(({ id }) => id !== 'en').map(({ id }) => [
@@ -24,7 +24,7 @@ export default defineConfig(({ command }) => ({
         if (!locale) return
         await loadCatalog(locale)
         const values = packCatalog(catalogs[locale]!)
-        return `import { unpackCatalog } from '../i18n'
+        return `import { unpackCatalog } from '../i18n.ts'
           export const catalog = unpackCatalog(${JSON.stringify(values)})`
       },
     },

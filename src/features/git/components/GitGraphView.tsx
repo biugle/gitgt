@@ -2,6 +2,7 @@ import { GraphLayer } from './GraphLayer'
 import {
   useGraphRowHeight,
   GraphDensityPicker,
+  graphRange,
   GraphDateColumn,
   GraphDate,
   copyGraphRows,
@@ -2984,9 +2985,7 @@ export function GitGraphView({
             className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-line-soft px-3 text-2xs text-muted"
           >
             {codeView && rows.length ? (
-              <span className="tabular-nums">
-                {firstOffset + 1}–{firstOffset + rows.length}
-              </span>
+              <span className="tabular-nums">{graphRange(firstOffset, rows.length)}</span>
             ) : null}
             {code.results.loading ? (
               <>
@@ -3025,14 +3024,12 @@ export function GitGraphView({
           </div>
         ) : (
           <div className="flex h-7 shrink-0 items-center gap-2 border-t border-line-soft px-3 text-2xs text-muted">
-            <span className="tabular-nums">
-              {pages[0]?.offset ?? 0}–{(pages[0]?.offset ?? 0) + rows.length}
-            </span>
-            {(pages[0]?.offset ?? 0) > 0 ? (
+            <span className="tabular-nums">{graphRange(firstOffset, rows.length)}</span>
+            {firstOffset > 0 ? (
               <button
                 className="hover:text-fg"
                 disabled={loading || !pageMatches}
-                onClick={() => void load(Math.max(0, pages[0].offset - pageSize))}
+                onClick={() => void load(Math.max(0, firstOffset - pageSize))}
               >
                 {t('git.graph.previous')}
               </button>

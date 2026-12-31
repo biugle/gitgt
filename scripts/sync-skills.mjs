@@ -1,3 +1,4 @@
+import { isMain } from './is-main.mjs'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -66,4 +67,4 @@ export function syncSkills(projectRoot = root) {
   writeFileSync(baselinePath, JSON.stringify({ managed, files }, null, 2) + '\n')
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) syncSkills()
+if (isMain(import.meta)) syncSkills()

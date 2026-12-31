@@ -1044,6 +1044,7 @@ export const ja: Record<string, string> = {
   'git.conflictRebaseSides':
     'リベース中、stage 2 (ours) は移動先ブランチ、stage 3 (theirs) は再適用中のコミットです。',
   'git.pushAfterCommit': '変更をすぐにプッシュ',
+  'git.noMatchingFiles': 'フィルターに一致するファイルはありません',
   'git.selectFile': 'ファイルを選択して差分を表示',
   'git.filterFiles': 'ファイルを絞り込む',
   'git.workspace': 'ワークスペース',
@@ -1067,6 +1068,8 @@ export const ja: Record<string, string> = {
   'git.stageLines': '選択行をステージ',
   'git.unstageLines': '選択行のステージを解除',
   'git.discardLines': '選択行を破棄',
+  'git.filteredCommitScope':
+    'ステージ済みの全 {count} ファイルをコミットします。フィルターで {hidden} 件が非表示です。',
   'git.commitBlockedConflicts': 'すべての競合を解決してからコミットしてください',
   'git.signOffOption': 'サインオフ',
   'git.regenerateMarkersConfirm':

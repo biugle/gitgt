@@ -1,4 +1,5 @@
 import { native } from './lib/api'
+import { windowEvents } from './lib/window-events'
 import type {
   UpdateActionDecision,
   UpdateCoordinatorSnapshot,
@@ -84,7 +85,7 @@ export class UpdateRuntime {
   private coordinatorSetup: Promise<void> | undefined
   private statusPublish: Promise<void> = Promise.resolve()
   private installPreparing = false
-  private eventUnlisteners: Array<() => void> = []
+  private events?: AbortController
   private pendingInstall: PendingUpdateInstall | undefined
   private readonly pendingWindowPreparations = new Map<string, AbortController>()
   private disposed = false
@@ -120,6 +121,7 @@ export class UpdateRuntime {
   async start(): Promise<void> {
     if (this.disposed || !this.host.active() || !this.host.ready()) return
     await this.ensureCoordinator()
+    if (this.disposed || this.host.signal.aborted) return
     if (this.host.checkOnLaunch() || this.host.inSettings()) this.checkAutomatically()
   }
 
@@ -310,49 +312,37 @@ export class UpdateRuntime {
     }
     if (!this.coordinatorSetup) {
       this.coordinatorSetup = (async () => {
-        // Tauri's default Any subscription also receives other windows' targeted events.
-        const { listen: subscribe } = await import('@tauri-apps/api/event')
+        // Target this window only. A failed setup must release even the
+        // subscriptions completed before the failure and allow a clean retry.
         const target = (await import('@tauri-apps/api/window')).getCurrentWindow().label
-        const listen = <T>(
-          name: string,
-          handler: import('@tauri-apps/api/event').EventCallback<T>,
-        ) => subscribe<T>(name, handler, { target })
-        const unlisteners: Array<() => void> = []
+        if (this.disposed || this.host.signal.aborted) return
+        const events = new AbortController()
+        this.events = events
+        this.host.signal.addEventListener('abort', () => events.abort(), {
+          once: true,
+          signal: events.signal,
+        })
+        const listen = windowEvents(events.signal, { target })
         try {
-          unlisteners.push(
-            await listen<UpdateStatusEvent>('shell-update-state', (event) =>
-              this.applyStatus(event.payload),
-            ),
+          await listen<UpdateStatusEvent>('shell-update-state', (event) =>
+            this.applyStatus(event.payload),
           )
-          unlisteners.push(
-            await listen<string>('shell-update-action', (event) => {
-              if (!this.owner || this.installPreparing) return
-              void this.performUpdateAction(event.payload as 'check' | 'download' | 'install')
-            }),
+          await listen<string>('shell-update-action', (event) => {
+            if (!this.owner || this.installPreparing) return
+            void this.performUpdateAction(event.payload as 'check' | 'download' | 'install')
+          })
+          await listen<UpdateOwnerReleasedEvent>('shell-update-owner-released', (event) => {
+            void this.claimAfterOwnerReleased(event.payload)
+          })
+          await listen<UpdateInstallPrepareEvent>('shell-update-install-prepare', (event) => {
+            void this.prepareWindowForInstall(event.payload)
+          })
+          await listen<UpdateInstallReadyEvent>('shell-update-install-ready', (event) =>
+            this.receiveInstallReady(event.payload),
           )
-          unlisteners.push(
-            await listen<UpdateOwnerReleasedEvent>('shell-update-owner-released', (event) => {
-              void this.claimAfterOwnerReleased(event.payload)
-            }),
-          )
-          unlisteners.push(
-            await listen<UpdateInstallPrepareEvent>('shell-update-install-prepare', (event) => {
-              void this.prepareWindowForInstall(event.payload)
-            }),
-          )
-          unlisteners.push(
-            await listen<UpdateInstallReadyEvent>('shell-update-install-ready', (event) =>
-              this.receiveInstallReady(event.payload),
-            ),
-          )
-          if (this.disposed || this.host.signal.aborted) {
-            unlisteners.forEach((unlisten) => unlisten())
-            return
-          }
-          this.eventUnlisteners = unlisteners
+          if (events.signal.aborted) return
           const snapshot: UpdateCoordinatorSnapshot = await updateApi.claimOwner()
-          if (this.disposed || this.host.signal.aborted) {
-            unlisteners.forEach((unlisten) => unlisten())
+          if (events.signal.aborted) {
             await updateApi.releaseOwner().catch(() => {})
             return
           }
@@ -360,8 +350,8 @@ export class UpdateRuntime {
           this.coordinatorReady = true
           this.applyStatus(snapshot.status)
         } catch (error) {
-          unlisteners.forEach((unlisten) => unlisten())
-          this.eventUnlisteners = []
+          events.abort()
+          this.events = undefined
           throw error
         }
       })().catch((error) => {
@@ -501,8 +491,8 @@ export class UpdateRuntime {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
-    this.eventUnlisteners.forEach((unlisten) => unlisten())
-    this.eventUnlisteners = []
+    this.events?.abort()
+    this.events = undefined
     if (native && this.coordinatorReady) void updateApi.releaseOwner().catch(() => {})
     this.owner = false
     this.coordinatorReady = false

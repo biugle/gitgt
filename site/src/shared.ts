@@ -7,7 +7,7 @@ import {
 import { LOCALES, normalizeLocale, type Locale } from '../../src/shared/locale'
 import type { Theme } from '../../src/lib/settings'
 import { escapeHtml } from '../../src/shared/html'
-import { icon } from '../../src/lib/icons'
+import { icon } from './icons'
 import { translate, type Key } from './i18n'
 import { normalizeRepository, githubIcon, starIcon } from './github'
 import { relatedProject } from '../site.config.json'

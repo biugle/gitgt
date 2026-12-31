@@ -44,6 +44,7 @@ export function useRemote() {
 export const date = (value: string) => formatTimestamp(Date.parse(value), currentLocale())
 export const shaLabel = (value: string) => value.slice(0, 9)
 export const fullSha = (value: string) => /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value)
+export const lostAuthorization = (reason: unknown) => reason === 'auth' || reason === 'credential'
 
 type Read =
   'blame' | 'repo' | View | 'commit' | 'compare' | 'pull' | 'changes' | 'issue' | 'issueComments'
@@ -105,7 +106,7 @@ export function useSnapshot<T>(
         (reason) => {
           if (job.signal.aborted) return
           const error = hostedError(reason, locale)
-          const lostAuth = reason === 'auth' || reason === 'credential'
+          const lostAuth = lostAuthorization(reason)
           const inaccessible = lostAuth || ['denied', 'missing', 'stale'].includes(reason)
           set((old) => ({
             key,

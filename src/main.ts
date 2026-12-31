@@ -1,6 +1,7 @@
 import './styles.css'
 import './workspace-shell.css'
 import './shell-errors.css'
+import { releaseOnAbort, windowEvents, type EventCallback } from './lib/window-events'
 import { productName, productStorageNamespace, productVersion } from './lib/product'
 import { api, native, type AppInfo, type UpdateState } from './lib/api'
 import type { UpdateController } from './update-controller'
@@ -43,11 +44,6 @@ let titleClick: ReturnType<typeof setTimeout> | undefined
 let versionClick: ReturnType<typeof setTimeout> | undefined
 let heartTimer: ReturnType<typeof setTimeout> | undefined
 let renderedSettingsSection: string | null = null
-let unlistenClose: (() => void) | undefined
-let unlistenMenu: (() => void) | undefined
-let unlistenPreferences: (() => void) | undefined
-let unlistenDockRecent: (() => void) | undefined
-let unlistenOpenAi: (() => void) | undefined
 let menuContext = ''
 let gitMenuLabels: Record<string, string> = {}
 let gitMenuEnabled: Record<string, boolean> = {}
@@ -97,6 +93,7 @@ let dockRecentContext = ''
 let applicationReady = false
 let dockRecentListenerReady = false
 let menuFailed = false
+const failedListeners: (() => Promise<void>)[] = []
 let shellMascot: ReturnType<typeof import('./features/ai/ShellMascot').mountShellMascot> | undefined
 let mascotSlot: HTMLElement | null = null
 const PAGE_LABELS: Record<Page, Key> = {
@@ -453,22 +450,32 @@ function mascotProps() {
   }
 }
 
+function statusFailure() {
+  if (loadFailed) return { action: 'save', title: t('读取失败') }
+  if (saveState === 'error') return { action: 'save', title: t('保存失败') }
+  if (menuFailed) return { action: 'menu', title: t('菜单更新失败') }
+  if (failedListeners.length) return { action: 'events', title: t('窗口初始化未完成') }
+}
+
 function renderStatus() {
   if (lifecycle.signal.aborted) return
   if (updateState === 'downloading')
     updateController?.showProgress(root, t('正在下载', { progress: updateProgress }))
   const status = root.querySelector<HTMLElement>('#save-status')
   if (!status) return
-  const failure = loadFailed || saveState === 'error' || menuFailed
-  const label = failure
-    ? t(loadFailed ? '读取失败' : menuFailed ? '菜单更新失败' : '保存失败')
-    : `v${info.version}`
-  status.innerHTML = `<button class="version-entry" data-version title="${h(label)}" aria-label="${h(t('关于'))} v${h(info.version)}">v${h(info.version)}${updateState === 'available' ? '<span class="update-dot" aria-hidden="true"></span>' : ''}</button>${failure ? `<button class="icon-button danger" data-retry-${menuFailed ? 'menu' : 'save'} title="${h(label)}" aria-label="${h(t('重试'))}">${icon('warning', 13)}</button>` : ''}`
+  const failure = statusFailure()
+  const label = failure?.title ?? `v${info.version}`
+  status.innerHTML = `<button class="version-entry" data-version title="${h(label)}" aria-label="${h(t('关于'))} v${h(info.version)}">v${h(info.version)}${updateState === 'available' ? '<span class="update-dot" aria-hidden="true"></span>' : ''}</button>${failure ? `<button class="icon-button danger" data-retry-${failure.action} title="${h(label)}" aria-label="${h(t('重试'))}">${icon('warning', 13)}</button>` : ''}`
   status.querySelector('[data-retry-save]')?.addEventListener('click', () => {
     if (loadFailed) void start()
     else void patch({})
   })
   status.querySelector('[data-retry-menu]')?.addEventListener('click', () => syncNativeMenu(true))
+  status.querySelector('[data-retry-events]')?.addEventListener('click', () => {
+    const pending = failedListeners.splice(0)
+    renderStatus()
+    for (const register of pending) void register()
+  })
   const version = status.querySelector<HTMLButtonElement>('[data-version]')!
   version.addEventListener('click', (event) => {
     if (event.detail > 1) return
@@ -1068,119 +1075,121 @@ void import('./runtime-status').then(({ installRuntimeStatus }) => {
   if (!lifecycle.signal.aborted) installRuntimeStatus(lifecycle.signal, root)
 })
 void start()
-if (native)
-  void import('@tauri-apps/api/event').then(async ({ listen }) => {
-    const offPreferences = await listen<Record<string, unknown>>(
-      'shell-preferences-changed',
-      (event) => {
-        void receiveSharedPreferences(event.payload).catch((error) => {
-          recordCapturedError(
-            error,
-            'shared-preferences-sync',
-            'Could not apply shared preferences.',
-          )
-          menuFailed = true
-          renderStatus()
-        })
-      },
-    )
-    if (lifecycle.signal.aborted) offPreferences()
-    else unlistenPreferences = offPreferences
-    const offCredential = await listen<import('./features/hosted/model').Account>(
-      'hosted-credential-changed',
-      ({ payload }) => repositoryShell.hosted?.invalidateCredential(payload),
-    )
-    if (lifecycle.signal.aborted) offCredential()
-    else lifecycle.signal.addEventListener('abort', offCredential, { once: true })
-    const offHosted = await listen<import('./features/hosted/api').HostedState>(
-      'hosted-changed',
-      ({ payload }) => repositoryShell.receiveHosted(payload),
-    )
-    if (lifecycle.signal.aborted) offHosted()
-    else {
-      lifecycle.signal.addEventListener('abort', offHosted, { once: true })
-      repositoryShell.loadHosted()
-    }
-    const off = await listen<string | { error: unknown }>('shell-menu', ({ payload }) => {
-      if (typeof payload === 'string') handleMenuAction(payload)
-      else repositoryShell.error(payload.error)
+async function registerWindowListener(subscribe: () => Promise<void>, ready?: () => void) {
+  if (lifecycle.signal.aborted) return
+  try {
+    await subscribe()
+  } catch (error) {
+    if (lifecycle.signal.aborted) return
+    recordCapturedError(error, 'shell-event-registration')
+    failedListeners.push(() => registerWindowListener(subscribe, ready))
+    renderStatus()
+    return
+  }
+  if (!lifecycle.signal.aborted) ready?.()
+}
+
+async function registerShellEvents() {
+  const { signal } = lifecycle
+  const subscribe = windowEvents(signal)
+  const listen = <T>(name: string, handler: EventCallback<T>, ready?: () => void) =>
+    registerWindowListener(() => subscribe(name, handler), ready)
+  await listen<Record<string, unknown>>('shell-preferences-changed', (event) => {
+    void receiveSharedPreferences(event.payload).catch((error) => {
+      recordCapturedError(error, 'shared-preferences-sync', 'Could not apply shared preferences.')
+      menuFailed = true
+      renderStatus()
     })
-    if (lifecycle.signal.aborted) off()
-    else unlistenMenu = off
-    const offDockRecent = await listen<string>('shell-open-recent', (event) => {
+  })
+  await listen<import('./features/hosted/model').Account>(
+    'hosted-credential-changed',
+    ({ payload }) => repositoryShell.hosted?.invalidateCredential(payload),
+  )
+  await listen<import('./features/hosted/api').HostedState>('hosted-changed', ({ payload }) =>
+    repositoryShell.receiveHosted(payload),
+  )
+  if (signal.aborted) return
+  repositoryShell.loadHosted()
+  await listen<string | { error: unknown }>('shell-menu', ({ payload }) => {
+    if (typeof payload === 'string') handleMenuAction(payload)
+    else repositoryShell.error(payload.error)
+  })
+  await listen<string>(
+    'shell-open-recent',
+    (event) => {
       const candidate =
         repositoryShell.state.tabs.find((repo) => repo.root === event.payload) ??
         repositoryShell.state.recent.find((repo) => repo.root === event.payload)
       void repositoryShell.open(candidate ?? { root: event.payload, groupId: 'default' })
-    })
-    if (lifecycle.signal.aborted) offDockRecent()
-    else {
-      unlistenDockRecent = offDockRecent
+    },
+    () => {
       dockRecentListenerReady = true
       syncDockRecentMenu(true)
+    },
+  )
+  await listen<string>('shell-open-ai', async ({ payload }) => {
+    if (!preferences.ai.enabled || !preferences.ai.statusBar) return
+    const { discoverAgents, isAiAvailable } = await import('./features/ai/models')
+    if (signal.aborted) return
+    const available = await discoverAgents().catch(() => [])
+    if (signal.aborted || !isAiAvailable(preferences.ai, available)) return
+    const candidate =
+      repositoryShell.state.tabs.find((repo) => repo.root === payload) ??
+      repositoryShell.state.recent.find((repo) => repo.root === payload)
+    await repositoryShell.open(candidate ?? { root: payload, groupId: 'default' })
+    if (repositoryShell.activeRoot === payload && !lifecycle.signal.aborted) {
+      const { openAi } = await import('./features/ai/entry')
+      if (!signal.aborted && repositoryShell.activeRoot === payload) openAi(payload)
     }
-    const offAi = await listen<string>('shell-open-ai', async ({ payload }) => {
-      if (!preferences.ai.enabled || !preferences.ai.statusBar) return
-      const { discoverAgents, isAiAvailable } = await import('./features/ai/models')
-      const available = await discoverAgents().catch(() => [])
-      if (!isAiAvailable(preferences.ai, available)) return
-      const candidate =
-        repositoryShell.state.tabs.find((repo) => repo.root === payload) ??
-        repositoryShell.state.recent.find((repo) => repo.root === payload)
-      await repositoryShell.open(candidate ?? { root: payload, groupId: 'default' })
-      if (repositoryShell.activeRoot === payload && !lifecycle.signal.aborted) {
-        const { openAi } = await import('./features/ai/entry')
-        openAi(payload)
+  })
+}
+if (native) {
+  void registerShellEvents().catch((error) => {
+    if (lifecycle.signal.aborted) return
+    recordCapturedError(error, 'shell-events')
+    menuFailed = true
+    renderStatus()
+  })
+  void registerWindowListener(async () => {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window')
+    if (lifecycle.signal.aborted) return
+    const window = getCurrentWindow()
+    const unlisten = await window.onCloseRequested(async (event) => {
+      event.preventDefault()
+      if (closing) return
+      closing = true
+      try {
+        await pendingSave
+        await repositoryShell.waitForIdle()
+        await api.flushPreferences()
+        await window.destroy()
+      } catch (error) {
+        recordCapturedError(
+          error,
+          'window-close-save',
+          'Could not save application state before closing.',
+        )
+        closing = false
+        saveState = 'error'
+        renderStatus()
       }
     })
-    if (lifecycle.signal.aborted) offAi()
-    else unlistenOpenAi = offAi
+    releaseOnAbort(lifecycle.signal, unlisten)
   })
-if (native)
-  void import('@tauri-apps/api/window')
-    .then(({ getCurrentWindow }) => {
-      const window = getCurrentWindow()
-      return window.onCloseRequested(async (event) => {
-        event.preventDefault()
-        if (closing) return
-        closing = true
-        try {
-          await pendingSave
-          await repositoryShell.waitForIdle()
-          await api.flushPreferences()
-          await window.destroy()
-        } catch (error) {
-          recordCapturedError(
-            error,
-            'window-close-save',
-            'Could not save application state before closing.',
-          )
-          closing = false
-          saveState = 'error'
-          renderStatus()
-        }
-      })
-    })
-    .then((unlisten) => {
-      if (lifecycle.signal.aborted) unlisten()
-      else unlistenClose = unlisten
-    })
+}
 export function disposeApplication(): void {
+  if (lifecycle.signal.aborted) return
   clearTimeout(titleClick)
   clearTimeout(versionClick)
   clearTimeout(heartTimer)
   lifecycle.abort()
+  failedListeners.length = 0
   shellMascot?.dispose()
   shellMascot = undefined
   mascotSlot = null
   repositoryShell.dispose()
   disposeSelects?.()
   dismissDialog?.()
-  unlistenClose?.()
-  unlistenMenu?.()
-  unlistenPreferences?.()
-  unlistenDockRecent?.()
-  unlistenOpenAi?.()
   updateController?.dispose()
 }
 if (import.meta.hot) import.meta.hot.dispose(disposeApplication)

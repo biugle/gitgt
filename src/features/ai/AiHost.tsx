@@ -13,7 +13,7 @@ import {
   type CSSProperties,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { listen } from '@tauri-apps/api/event'
+import { listen } from '../../lib/window-events'
 import { isWindowForeground, observeWindowForeground } from '../../lib/application-visibility'
 import { useSettings } from '../git/store/settings'
 import { Picker } from '../git/components/Picker'

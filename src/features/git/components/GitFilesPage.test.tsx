@@ -150,10 +150,200 @@ afterEach(async () => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
+it.each(['A', 'C', 'R'])(
+  'never duplicates an edited %s destination during queued index changes',
+  async (kind) => {
+    const path = 'new.ts'
+    const target = { path, status: kind, originalPath: kind === 'A' ? null : 'old.ts' }
+    const changed = { path, status: 'M' }
+    const before = { ...blank(), staged: [target], changes: [changed] }
+    useGit.setState({ statuses: { [repository]: before } })
+    const unstage = vi.spyOn(api, 'gitUnstage').mockResolvedValue(undefined)
+    const pending = useGit.getState().stage(repository, [path], [changed])
+    const staged = useGit.getState().statuses[repository].staged
+    const queued = useGit.getState().unstage(repository, [path], staged)
+    const shown = useGit.getState().statuses[repository]
+    await Promise.all([pending, queued])
+    expect(staged).toEqual([target])
+    expect(unstage).toHaveBeenCalledWith(repository, [path], [target])
+    expect(shown.untracked).toEqual([{ path, status: '?' }])
+    expect(shown.changes).toEqual(kind === 'R' ? [{ path: 'old.ts', status: 'D' }] : [])
+    expect(useGit.getState().isIndexPending(repository)).toBe(false)
+    expect(useGit.getState().statuses[repository]).toEqual(status)
+  },
+)
+
+it.each(['M', 'D'])(
+  'restores untracked destinations only when still present on disk (%s)',
+  async (work) => {
+    const staged = [
+      { path: 'a', status: 'A' },
+      { path: 'c', status: 'C', originalPath: 'base' },
+      { path: 'r', status: 'R', originalPath: 'original' },
+    ]
+    const paths = staged.map(({ path }) => path)
+    const other = { path: 'base', status: 'M' }
+    const before = {
+      ...blank(),
+      staged: [...staged, other],
+      changes: [other, ...paths.map((path) => ({ path, status: work }))],
+    }
+    useGit.setState({ statuses: { [repository]: before } })
+    vi.spyOn(api, 'gitUnstage').mockResolvedValue(undefined)
+    const pending = useGit.getState().unstage(repository, paths, staged)
+    const shown = useGit.getState().statuses[repository]
+    await pending
+    expect(shown.staged).toEqual([other])
+    expect(shown.changes).toEqual([other, { path: 'original', status: 'D' }])
+    expect(shown.untracked.map(({ path }) => path)).toEqual(work === 'M' ? paths : [])
+  },
+)
+
 async function render() {
   useGit.setState({ statuses: { [repository]: status } })
   await act(async () => renderer.render(<GitFilesPage root={repository} />))
 }
+async function filterStatusFiles(value: string) {
+  const filter = host.querySelector<HTMLInputElement>(`[aria-label="${t('git.filterFiles')}"]`)!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(filter, value)
+    filter.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+it.each(['staged', 'changes', 'untracked', 'conflicts'] as const)(
+  'limits preview and hunk actions to matching %s files after filtering, refreshing and remounting',
+  async (section) => {
+    const hidden = { path: 'earlier.ts', status: 'M' }
+    const match = {
+      path: 'src/file10.ts',
+      status: section === 'untracked' ? '?' : section === 'conflicts' ? 'UU' : 'M',
+    }
+    status =
+      section === 'conflicts'
+        ? { ...blank(), conflicts: [{ ...hidden, status: 'UU' }] }
+        : { ...blank(), changes: [hidden] }
+    status[section].push(match)
+    await render()
+    const reads = vi.mocked(api.gitDiffFull).mock.calls
+    expect(reads.at(-1)?.[1]).toBe(hidden.path)
+    await filterStatusFiles('FILE10')
+    expect(reads.at(-1)?.slice(1, 4)).toEqual([
+      match.path,
+      section === 'staged',
+      section === 'conflicts',
+    ])
+    await filterStatusFiles('missing')
+    expect(host.textContent).not.toContain(t('git.selectFile'))
+    expect(host.textContent).toContain(t('git.noMatchingFiles'))
+    expect(host.querySelector('[data-conflict-context]')).toBeNull()
+    const marker = reads.length
+    await filterStatusFiles('file10')
+    await act(async () => renderer.unmount())
+    renderer = createRoot(host)
+    const prior = gitFilesNavigation.get(repository)!
+    gitFilesNavigation.set(repository, { ...prior, chosenPath: hidden.path, chosenStaged: false })
+    await render()
+    await act(async () =>
+      useGit.setState({ statuses: { [repository]: { ...status, head: 'b'.repeat(40) } } }),
+    )
+    expect(reads.length).toBeGreaterThan(marker)
+    expect([...new Set(reads.slice(marker).map((call) => call[1]))]).toEqual([match.path])
+    await act(async () =>
+      useGit.setState({ statuses: { [repository]: { ...blank(), changes: [hidden] } } }),
+    )
+    expect(host.textContent).toContain(t('git.noMatchingFiles'))
+    expect(reads.at(-1)?.[1]).toBe(match.path)
+  },
+)
+
+it.each([true, false])(
+  'prefers the still-selected side of a partially staged file when the preview is filtered out (staged %s)',
+  async (staged) => {
+    const files = ['before.ts', 'keep.ts', 'after.ts'].map((path) => ({ path, status: 'M' }))
+    status = { ...blank(), changes: files, staged: [...files].reverse() }
+    gitFilesNavigation.set(repository, {
+      message: '',
+      amend: false,
+      skipHooks: false,
+      signOff: false,
+      push: false,
+      search: '',
+      width: 0.42,
+      upper: 0.48,
+      chosenPath: 'before.ts',
+      chosenStaged: staged,
+      selection: { staged, paths: ['keep.ts', 'before.ts'], anchor: 'keep.ts' },
+    })
+    await render()
+    for (const term of ['after', 'keep', 'no-match', 'keep']) {
+      await filterStatusFiles(term)
+      if (term === 'keep') {
+        expect(vi.mocked(api.gitDiffFull).mock.calls.at(-1)?.slice(1, 3)).toEqual([
+          'keep.ts',
+          staged,
+        ])
+        expect(
+          host.querySelectorAll('section')[staged ? 0 : 1].querySelector('[aria-selected="true"]')
+            ?.textContent,
+        ).toContain('keep.ts')
+      }
+    }
+  },
+)
+
+it('cancels the old preview and ignores its late patch after a file filter changes', async () => {
+  status = {
+    ...blank(),
+    changes: [
+      { path: 'hidden.ts', status: 'M' },
+      { path: 'visible.ts', status: 'M' },
+    ],
+  }
+  let finish!: (result: Awaited<ReturnType<typeof api.gitDiffFull>>) => void
+  const diff = vi.mocked(api.gitDiffFull).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  await render()
+  const id = diff.mock.calls[0][5]
+  await filterStatusFiles('visible')
+  expect(api.gitCancelRead).toHaveBeenCalledWith(id)
+  expect(diff.mock.calls.at(-1)?.[1]).toBe('visible.ts')
+  await act(async () =>
+    finish({ patch: '@@ -1 +1 @@\n-old\n+stale-content\n', binary: false, truncated: false }),
+  )
+  expect(host.textContent).not.toContain('stale-content')
+  expect(host.textContent).toContain('visible')
+})
+
+it.each(['visible', 'no-match'])(
+  'shows the whole commit scope when a %s filter hides staged files',
+  async (term) => {
+    status = {
+      ...blank(),
+      staged: [
+        { path: 'visible.ts', status: 'M' },
+        { path: 'hidden.ts', status: 'A' },
+      ],
+    }
+    await render()
+    const submit = host.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    const initial = submit.textContent
+    await filterStatusFiles(term)
+    expect(submit.textContent).toContain('(2)')
+    expect(submit.title).toBe(
+      t('git.filteredCommitScope', { count: 2, hidden: term === 'visible' ? 1 : 2 }),
+    )
+    expect(submit.disabled).toBe(false)
+    await filterStatusFiles('.ts')
+    expect(submit.textContent).toBe(initial)
+    expect(submit.title).toBe('')
+  },
+)
+
 async function click(element: Element | null) {
   expect(element).not.toBeNull()
   await act(async () => element?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
@@ -395,7 +585,7 @@ describe('Git file status workflow', () => {
       fileRow(changesList, 'new-file.txt').dispatchEvent(dragEvent('dragstart', stagedTransfer))
       stagedList.dispatchEvent(dragEvent('drop', stagedTransfer))
     })
-    expect(stage).toHaveBeenCalledWith(repository, ['new-file.txt'])
+    expect(stage).toHaveBeenCalledWith(repository, ['new-file.txt'], status.untracked)
 
     const changesTransfer = createDataTransfer()
     await act(async () => {
@@ -404,7 +594,7 @@ describe('Git file status workflow', () => {
       )
       changesList.dispatchEvent(dragEvent('drop', changesTransfer))
     })
-    expect(unstage).toHaveBeenCalledWith(repository, ['already-staged.txt'])
+    expect(unstage).toHaveBeenCalledWith(repository, ['already-staged.txt'], status.staged)
   })
 
   it('drags the selected files together in visible list order', async () => {
@@ -433,7 +623,11 @@ describe('Git file status workflow', () => {
       sourceStaged: false,
       paths: ['one.txt', 'two.txt', 'three.txt'],
     })
-    expect(stage).toHaveBeenCalledWith(repository, ['one.txt', 'two.txt', 'three.txt'])
+    expect(stage).toHaveBeenCalledWith(
+      repository,
+      ['one.txt', 'two.txt', 'three.txt'],
+      status.untracked,
+    )
   })
 
   it('prevents dragging conflicted files and omits them from a mixed selection', async () => {
@@ -465,7 +659,7 @@ describe('Git file status workflow', () => {
       sourceStaged: false,
       paths: ['plain.txt'],
     })
-    expect(stage).toHaveBeenCalledWith(repository, ['plain.txt'])
+    expect(stage).toHaveBeenCalledWith(repository, ['plain.txt'], status.untracked)
   })
 
   it('keeps unresolved conflicts in the index until explicit resolution, including visual staging', async () => {
@@ -1485,6 +1679,21 @@ describe('file section batch menus', () => {
     })
   })
 
+  it.each([true, false])(
+    'rechecks the displayed status and origins for every filtered file (staged %s)',
+    async (staged) => {
+      const unstage = vi.spyOn(api, 'gitUnstage').mockResolvedValue(undefined)
+      await filteredTree()
+      const files = staged ? allTypes : [...allTypes, ...untracked]
+      await click(trigger(staged).previousElementSibling)
+      expect(staged ? unstage : api.gitStage).toHaveBeenCalledWith(
+        repository,
+        files.map((file) => file.path),
+        files,
+      )
+    },
+  )
+
   it.each([true, false])('directly updates only the filtered type (staged %s)', async (staged) => {
     const unstage = vi.spyOn(api, 'gitUnstage').mockResolvedValue(undefined)
     await filteredTree()
@@ -1835,14 +2044,7 @@ it.each([
         new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true }),
       ),
     )
-    const filter = host.querySelector<HTMLInputElement>(`[aria-label="${t('git.filterFiles')}"]`)!
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
-        filter,
-        '.TXT',
-      )
-      filter.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    await filterStatusFiles('.TXT')
     expect(tree.querySelector('[title="src/two.txt"]')).toBeNull()
     expect(tree.querySelectorAll('[aria-selected="true"]')).toHaveLength(2)
     const open = () =>

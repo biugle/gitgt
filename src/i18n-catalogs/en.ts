@@ -222,6 +222,7 @@ export const catalog = {
   更新失败: 'Update failed. Try again.',
   保存失败: 'Could not save settings. Try again.',
   供应商能力已更新: 'Provider capabilities updated',
+  窗口初始化未完成: 'Some window features could not start. Try again.',
   菜单更新失败: 'The system menu could not be updated. Try again.',
   就绪: 'Ready',
   已保存: 'Saved',

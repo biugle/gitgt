@@ -7,9 +7,68 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
+function makeHost(controller: AbortController): UpdateRuntimeHost {
+  return {
+    signal: controller.signal,
+    ready: () => true,
+    active: () => !controller.signal.aborted,
+    checkOnLaunch: () => false,
+    downloadAutomatically: () => false,
+    inSettings: () => false,
+    canPrepareInstall: () => true,
+    pendingSave: async () => {},
+    waitForRepositoryIdle: async () => {},
+    flushPreferences: async () => {},
+    saveFailed: () => false,
+    setInstallPreparing: () => {},
+    isExpectedPreparationBlock: () => false,
+    statusChanged: () => {},
+    reportFailure: vi.fn(),
+  }
+}
+
 afterEach(() => {
   vi.restoreAllMocks()
   vi.resetModules()
+})
+
+it('releases partial subscriptions and retries updater setup exactly once per window', async () => {
+  const stops: ReturnType<typeof vi.fn>[] = []
+  let fail = true
+  const claimOwner = vi.fn(async () => ({ isOwner: true, status: { state: 'idle' } }))
+  const releaseOwner = vi.fn(async () => {})
+  vi.doMock('./lib/api', () => ({ native: true }))
+  vi.doMock('./lib/update-api', () => ({ updateApi: { claimOwner, releaseOwner } }))
+  vi.doMock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ label: 'owner' }) }))
+  vi.doMock('@tauri-apps/api/event', () => ({
+    listen: async (name: string) => {
+      if (fail && name === 'shell-update-action') {
+        fail = false
+        throw new Error('registration unavailable')
+      }
+      const stop = vi.fn()
+      stops.push(stop)
+      return stop
+    },
+  }))
+  const { UpdateRuntime } = await import('./update-runtime')
+  const controller = new AbortController()
+  const runtime = new UpdateRuntime(makeHost(controller))
+  try {
+    await expect(runtime.start()).rejects.toThrow('registration unavailable')
+    expect(stops).toHaveLength(1)
+    expect(stops[0]).toHaveBeenCalledOnce()
+    expect(claimOwner).not.toHaveBeenCalled()
+    await Promise.all([runtime.start(), runtime.start()])
+    expect(claimOwner).toHaveBeenCalledOnce()
+    expect(stops).toHaveLength(6)
+    for (const stop of stops.slice(1)) expect(stop).not.toHaveBeenCalled()
+  } finally {
+    runtime.dispose()
+    controller.abort()
+  }
+  for (const stop of stops) expect(stop).toHaveBeenCalledOnce()
+  expect(releaseOwner).toHaveBeenCalledOnce()
 })
 
 it.each(['publish', 'begin'] as const)(
@@ -57,23 +116,7 @@ it.each(['publish', 'begin'] as const)(
     }))
     const { UpdateRuntime } = await import('./update-runtime')
     const controller = new AbortController()
-    const host: UpdateRuntimeHost = {
-      signal: controller.signal,
-      ready: () => true,
-      active: () => !controller.signal.aborted,
-      checkOnLaunch: () => false,
-      downloadAutomatically: () => false,
-      inSettings: () => false,
-      canPrepareInstall: () => true,
-      pendingSave: async () => {},
-      waitForRepositoryIdle: async () => {},
-      flushPreferences: async () => {},
-      saveFailed: () => false,
-      setInstallPreparing: () => {},
-      isExpectedPreparationBlock: () => false,
-      statusChanged: () => {},
-      reportFailure: vi.fn(),
-    }
+    const host = makeHost(controller)
     const runtime = new UpdateRuntime(host)
     try {
       await runtime.start()

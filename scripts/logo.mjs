@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isMain } from './is-main.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const n = (value) => Number(value.toFixed(6))
@@ -113,13 +114,6 @@ function generate() {
     resolve(root, 'assets/icon-macos.svg'),
     `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 24 24"><g transform="translate(${n(g.macos.inset)} ${n(g.macos.inset)}) scale(${g.macos.scale})">${frame}${logoMarkup('#f1f0f4')}</g></svg>\n`,
   )
-  const icons = resolve(root, 'src/lib/icons.ts')
-  const source = readFileSync(icons, 'utf8')
-  if (!/  gitgt:\n    '[^\n]*',/.test(source)) throw new Error('GitGT icon slot was not found')
-  writeFileSync(
-    icons,
-    source.replace(/  gitgt:\n    '[^\n]*',/, `  gitgt:\n    '${logoMarkup()}',`),
-  )
   const archive = resolve(root, 'design/logo')
   mkdirSync(resolve(archive, 'iterations'), { recursive: true })
   writeFileSync(resolve(archive, 'geometry.json'), JSON.stringify(g, null, 2) + '\n')
@@ -160,4 +154,4 @@ function generate() {
   )
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) generate()
+if (isMain(import.meta)) generate()

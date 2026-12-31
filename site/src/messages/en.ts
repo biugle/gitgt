@@ -7,13 +7,13 @@ export const catalog = {
     'Select personal, shared or organization repositories on GitHub. Reopen the list to see recent results for that account. Manage branches, tags and PRs/MRs with permission. Read issues and comments on a fork or its upstream. Open or copy the URL at bottom right.',
   提交历史: 'Commit history',
   提交历史说明:
-    'Show all branches in one graph and reveal tags on demand. Keep your place across three densities, lock filters, copy commits and scroll for more. Search local code changes by text or regex in cancellable batches of 10. Track renames across pages.',
+    'Show all branches and optional tags. Switch among three densities without losing your place. Lock filters, copy commits and scroll for more. Track local renames across pages. Code search preserves case, supports regex and loads 10 results at a time. Cancel anytime.',
   分支审查: 'Branch review',
   分支审查说明:
     'See changes since the common ancestor, compare revisions or inspect the worktree. Check Blame on either side. Recover an old commit on a new branch without disturbing work in progress. Right-click a commit for a source ZIP. Cancel at the top left.',
   暂存与提交: 'Staging and commits',
   暂存历史说明:
-    'Choose List, Tree or Group by change type, then name. Group headers act on filtered files. Select or unstage a staged group, stage an unstaged group or confirm discard. Right-click selected files or use … to stage by type, skip additions and copies or confirm discarding all matches. Hover over counts or focus options for file status. Stage lines or hunks in both diff views. Hiding whitespace keeps totals. Blame marks edits.',
+    'Choose List, Tree or Group by change type, then name. Group headers act on filtered files. Select or unstage a staged group, stage an unstaged group or confirm discard. Right-click selected files or use … to stage by type, skip additions and copies or confirm discarding all matches. Hover over counts or focus options for file status. Stage lines or hunks in both diff views. Hiding whitespace keeps totals. Blame marks edits. Unstaging a copy keeps its source staged. Filters limit previews. Commits include the entire index.',
   多远端同步: 'Multiple remotes',
   多远端同步说明:
     'Hover over ↑↓ to see commits unique to each side. Check push and pull direction and URLs. Set or remove upstreams. A dash in the push checkbox keeps commits local. Refresh or double-click MeiMei to fetch all by default. Disable in Git settings.',
@@ -22,10 +22,10 @@ export const catalog = {
     'Check for conflicts in the background before merging. Jump between files and see how many conflicts remain. Keep either side or both. New commits run hooks by default. Rewrites skip them for that operation.',
   并行工作区: 'Parallel worktrees',
   并行工作区说明:
-    'Fix a bug in a separate worktree. Closing its tab keeps the files. Git-flow is supported. Drag tabs or open local groups in separate windows. Reach projects, terminals and folders from the macOS menu bar.',
+    'Fix a bug in a separate worktree. Closing its tab keeps the files. Git-flow is supported. Drag tabs or open local groups in separate windows. Close one and keep working in the others. Open projects, terminals and folders from the macOS menu bar.',
   '本地 AI Agent': 'Local AI Agent',
   本地AI说明:
-    'Opt in and choose Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models and defaults depend on your CLI and account. Tab accepts drafts based on staged changes. Review changes, resolve conflicts or draft Actions scripts. Approve each assistant write.',
+    'Opt in and choose Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models and defaults depend on your CLI and account. Tab accepts drafts based on staged changes. Review changes, resolve conflicts or draft Actions scripts. Approve each assistant write. On Windows, rescan after installing a CLI.',
   轻量设计: 'A smaller memory footprint',
   轻量设计说明:
     'Tauri 2 uses the system WebView. Rust caps Git output. GitGT loads history in pages and renders only rows near the viewport. Switching projects releases the previous view while writes finish.',
@@ -34,7 +34,7 @@ export const catalog = {
     'Choose from 21 palettes, light and dark themes and 8 languages. Set separate UI and diff fonts or reduce motion.',
   需要令牌: 'Do I need a token?',
   平台授权说明:
-    'Local push and pull reuse SSH or HTTPS. Check credential helpers, key paths and ssh-agent in Git settings. For API access, open the token page there, even on self-managed GitLab, then paste the token into GitGT. The eye reveals it briefly. GitHub public read-only access excludes writes and authenticated Blame. Private repos need token access.',
+    'Local push and pull reuse SSH or HTTPS. Check credential helpers, key paths and ssh-agent in Git settings. For API access, open the token page there, even on self-managed GitLab, then paste the token into GitGT. The eye reveals it briefly. GitHub public read-only access excludes writes and authenticated Blame. Private repos need token access. Expired credentials stop remote ZIP exports.',
   需要安装Git: 'Do I need Git?',
   需要安装Git说明: 'System Git is required. Git LFS is optional.',
   导航: 'Navigation',

@@ -1,3 +1,4 @@
+import { isMain } from './is-main.mjs'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -38,7 +39,7 @@ export function verifyUpdaterAssets(directory, manifest, publicKey, verify = exe
     rmSync(temporary, { recursive: true, force: true })
   }
 }
-if (process.argv[1]?.endsWith('verify-updater-assets.mjs')) {
+if (isMain(import.meta)) {
   verifyUpdaterAssets(
     process.argv[2],
     JSON.parse(readFileSync('latest.json', 'utf8')),

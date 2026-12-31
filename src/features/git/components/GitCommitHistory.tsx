@@ -273,6 +273,7 @@ export function GitCommitHistory({
               />
             ) : (
               <textarea
+                data-verbatim
                 autoFocus
                 aria-label={t('git.commitTemplateMessage')}
                 value={editing.value}

@@ -1,7 +1,7 @@
 import { isCompositionKey } from './keyboard'
 import './select-control.css'
 import { positionPopup } from './popup'
-import { icon } from '../lib/icons'
+import { icon } from './icons'
 
 let nextId = 0
 

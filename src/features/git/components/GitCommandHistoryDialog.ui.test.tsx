@@ -13,8 +13,45 @@ vi.mock('../../../lib/error-log-api', () => ({
   recordErrorLog: vi.fn(),
 }))
 
-vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
+const subscribe = vi.hoisted(() => vi.fn(async (_name: string) => () => {}))
+vi.mock('@tauri-apps/api/event', () => ({ listen: subscribe }))
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }))
+
+it.each(['git-command-history:changed', 'git-command-history:cleared'])(
+  'stops loading the abandoned project when it closes during %s',
+  async (target) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const read = vi.spyOn(api, 'gitCommandHistory').mockResolvedValue([])
+    const renderer = createRoot(document.createElement('div'))
+    const stop = vi.fn()
+    let resume!: () => void
+    const pending = new Promise<void>((resolve) => {
+      resume = resolve
+    })
+    subscribe.mockReset().mockImplementation(async (name) => {
+      if (name === target) await pending
+      return stop
+    })
+    try {
+      await act(async () =>
+        renderer.render(<GitCommandHistoryDialog root="/old" onClose={() => {}} />),
+      )
+      expect(subscribe.mock.calls.map(([name]) => name)).toContain(target)
+      const count = subscribe.mock.calls.length
+      await act(async () => renderer.render(null))
+      await act(async () => resume())
+      expect(subscribe).toHaveBeenCalledTimes(count)
+      expect(stop).toHaveBeenCalledTimes(count)
+      expect(read).not.toHaveBeenCalled()
+    } finally {
+      resume()
+      await act(async () => renderer.unmount())
+      subscribe.mockReset()
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
+  },
+)
 
 function record(
   id: string,

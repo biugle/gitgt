@@ -1,6 +1,6 @@
 import { lstatSync, readdirSync, rmSync } from 'node:fs'
 import { resolve, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { isMain } from './is-main.mjs'
 
 function directory(path) {
   // lstat deliberately keeps symlinked directories outside this cleanup's scope.
@@ -42,7 +42,7 @@ export function cleanGenerated(root) {
   return removed
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta)) {
   const root = resolve(import.meta.dirname, '..')
   const removed = cleanGenerated(root)
   console.log(removed.length ? `Removed ${removed.join(', ')}` : 'No generated outputs to remove')

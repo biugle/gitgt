@@ -627,6 +627,7 @@ export function GitActionsDialog({
                     )}
                   </span>
                   <textarea
+                    data-verbatim
                     className={`${settingsInput} mt-1 h-[160px] shrink-0 resize-none font-mono`}
                     value={action.command}
                     disabled={locked}

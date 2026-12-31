@@ -977,6 +977,7 @@ export const zhTW: Record<string, string> = {
   'git.conflictRebaseSides':
     '重定基底時，階段 2（ours）是目標分支；階段 3（theirs）是正在重播的提交。',
   'git.pushAfterCommit': '立即推送變更',
+  'git.noMatchingFiles': '沒有符合篩選條件的檔案',
   'git.selectFile': '選擇檔案查看差異',
   'git.filterFiles': '篩選檔案',
   'git.workspace': '工作區',
@@ -1000,6 +1001,7 @@ export const zhTW: Record<string, string> = {
   'git.stageLines': '暫存所選行',
   'git.unstageLines': '取消暫存所選行',
   'git.discardLines': '捨棄所選行',
+  'git.filteredCommitScope': '將提交全部 {count} 個已暫存檔案，其中 {hidden} 個被篩選條件隱藏。',
   'git.commitBlockedConflicts': '解決所有衝突後才能提交',
   'git.signOffOption': '簽署',
   'git.regenerateMarkersConfirm': '將 {path} 目前的衝突編輯替換為原始衝突標記？目前編輯將遺失。',

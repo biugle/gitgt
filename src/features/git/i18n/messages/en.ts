@@ -1047,6 +1047,7 @@ export const en: Record<string, string> = {
   'git.conflictRebaseSides':
     'During rebase, stage 2 (ours) is the target branch. Stage 3 (theirs) is the commit being replayed.',
   'git.pushAfterCommit': 'Push changes immediately',
+  'git.noMatchingFiles': 'No files match the filter',
   'git.selectFile': 'Select a file to inspect changes',
   'git.filterFiles': 'Filter files',
   'git.workspace': 'Workspace',
@@ -1070,6 +1071,8 @@ export const en: Record<string, string> = {
   'git.stageLines': 'Stage selected lines',
   'git.unstageLines': 'Unstage selected lines',
   'git.discardLines': 'Discard selected lines',
+  'git.filteredCommitScope':
+    'This commit includes all {count} staged files. The filter hides {hidden}.',
   'git.commitBlockedConflicts': 'Resolve all conflicts before committing',
   'git.signOffOption': 'Sign off',
   'git.regenerateMarkersConfirm':

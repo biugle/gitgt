@@ -30,7 +30,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { listen, type UnlistenFn } from '../../lib/window-events'
 import {
   api,
   errorCode,

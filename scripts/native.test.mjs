@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
 function prepareNativeFixture(root) {
@@ -98,6 +98,11 @@ test('native packaging preserves caller identity and forwards bundle arguments w
   const root = mkdtempSync(join(tmpdir(), 'gitgt-native-test-'))
   try {
     const environment = prepareNativeFixture(root)
+    const pathKey = Object.keys(environment).find((key) => key.toLowerCase() === 'path') ?? 'PATH'
+    const nodeDirectory = dirname(process.execPath)
+    const first = join(root, 'tools')
+    const second = join(root, 'more tools')
+    environment[pathKey] = [nodeDirectory, first, '', nodeDirectory, second].join(delimiter)
     writeFileSync(join(root, 'configure.mjs'), 'export async function configure() {}')
     writeFileSync(join(root, 'app.config.json'), JSON.stringify({ updates: { enabled: false } }))
     mkdirSync(join(root, 'node_modules/@tauri-apps/cli'), { recursive: true })
@@ -125,15 +130,15 @@ test('native packaging preserves caller identity and forwards bundle arguments w
       identity: 'Caller signing identity',
       certificatePresent: false,
       updaterPasswordPresent: true,
-      nodePath: dirname(process.execPath),
+      nodePath: nodeDirectory,
       linkerPath:
         process.platform === 'win32'
           ? resolve(environment.VCToolsInstallDir, 'bin', 'Hostx64', 'x64')
-          : environment.PATH.split(process.platform === 'win32' ? ';' : ':')[0],
+          : first,
       sdkPath:
         process.platform === 'win32'
           ? join(environment.WindowsSdkDir, 'bin', '10.0.26100.0', 'x64')
-          : environment.PATH.split(process.platform === 'win32' ? ';' : ':')[1],
+          : second,
     })
   } finally {
     rmSync(root, { recursive: true, force: true })

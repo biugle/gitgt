@@ -21,6 +21,7 @@ import { GitPatchPreview } from '../git/components/GitPatchPreview'
 import { GraphLayer } from '../git/components/GraphLayer'
 import {
   GraphDensityPicker,
+  graphRange,
   useGraphRowHeight,
   GraphDate,
   GraphDateColumn,
@@ -390,9 +391,7 @@ function CommitPage({
   const footer = (
     <div className="flex h-7 shrink-0 items-center gap-2 border-t border-line-soft px-3 text-2xs text-muted">
       <span className="tabular-nums">
-        {query
-          ? list.length + ' / ' + commits.length
-          : (data?.offset ?? 0) + '–' + ((data?.offset ?? 0) + list.length)}
+        {query ? list.length + ' / ' + commits.length : graphRange(data?.offset ?? 0, list.length)}
       </span>
       {!!data?.first && (
         <button className="hover:text-fg" disabled={waiting} onClick={() => load(true)}>

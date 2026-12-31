@@ -1,6 +1,53 @@
 import { expect, it } from 'vitest'
 import { installInputFocus } from './input-focus'
 
+it.each(['text', 'search', 'textarea'])(
+  'keeps %s input literal on pointer and keyboard focus',
+  (type) => {
+    const root = document.createElement('div')
+    const stop = installInputFocus(root)
+    document.body.append(root)
+    try {
+      for (const value of ['', 'feature/qa-10', 'region', 'src/file10.ts']) {
+        const field = document.createElement(type === 'textarea' ? 'textarea' : 'input')
+        if (field instanceof HTMLInputElement) field.type = type
+        else field.dataset.verbatim = ''
+        field.value = value
+        root.append(field)
+        if (value !== 'region')
+          field.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }))
+        field.focus()
+        expect(field.value).toBe(value)
+        expect(field.getAttribute('autocapitalize')).toBe('none')
+        expect(field.getAttribute('autocorrect')).toBe('off')
+        expect(field.getAttribute('spellcheck')).toBe('false')
+        field.dispatchEvent(new Event('pointerup', { bubbles: true }))
+      }
+    } finally {
+      stop()
+      root.remove()
+    }
+  },
+)
+
+it('respects explicit editing choices and leaves prose, secrets and other controls alone', () => {
+  const root = document.createElement('div')
+  root.innerHTML = `<textarea></textarea><input type="password"><input type="number">
+    <input autocapitalize="sentences" autocorrect="on" spellcheck="true">`
+  document.body.append(root)
+  const stop = installInputFocus(root)
+  try {
+    for (const field of root.querySelectorAll<HTMLElement>('input,textarea')) {
+      const before = field.outerHTML
+      field.focus()
+      expect(field.outerHTML).toBe(before)
+    }
+  } finally {
+    stop()
+    root.remove()
+  }
+})
+
 it('defaults first focus to the end, then preserves an intentional pointer position', () => {
   const root = document.createElement('div'),
     first = document.createElement('input'),

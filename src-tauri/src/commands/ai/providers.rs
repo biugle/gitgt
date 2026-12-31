@@ -1,4 +1,6 @@
 use super::process::capture;
+#[cfg(windows)]
+mod windows_path;
 use crate::{
     error::{AppError, AppResult},
     proc,
@@ -284,6 +286,8 @@ fn search_dirs() -> Vec<PathBuf> {
         .iter()
         .flat_map(|path| std::env::split_paths(path))
         .collect();
+    #[cfg(windows)]
+    windows_path::append_installed(&mut dirs);
     #[cfg(target_os = "macos")]
     {
         dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from));
@@ -310,9 +314,15 @@ fn search_dirs() -> Vec<PathBuf> {
         dirs.push(PathBuf::from(local).join("Microsoft/WindowsApps"));
     }
     dirs.retain(|path| path.is_absolute());
-    let mut unique = Vec::new();
+    let mut unique: Vec<PathBuf> = Vec::new();
     for path in dirs {
-        if !unique.contains(&path) && unique.len() < 256 {
+        if unique.len() == 256 {
+            break;
+        }
+        if !unique.iter().any(|seen| {
+            seen == &path
+                || (cfg!(windows) && seen.as_os_str().eq_ignore_ascii_case(path.as_os_str()))
+        }) {
             unique.push(path);
         }
     }

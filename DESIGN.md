@@ -431,6 +431,8 @@ Every icon-only action has an accessible name and a hover/focus tooltip. Ellipsi
 complete text. The delegated tooltip layer loads on first interaction and measures only its current
 target, including disabled controls and modal content; it does not scan, poll or observe the whole page.
 The active tooltip follows live label changes, including the selected History sort order.
+Hide the trigger's hint while its popup is expanded so the hint cannot cover the first item.
+An expanded tree node or section without a popup retains its own tooltip.
 Dismissal preserves the owner's latest title or its removal.
 
 Text fields clear browser-native appearance, margins and shadows. Standard fields use 32px frames,

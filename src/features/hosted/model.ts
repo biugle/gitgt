@@ -1,5 +1,5 @@
 import type { Locale } from '../../shared/locale'
-export type Provider = 'github' | 'gitlab' | 'gitee'
+type Provider = 'github' | 'gitlab' | 'gitee'
 export type Account = {
   provider: Provider
   host: string
@@ -68,7 +68,7 @@ export type Pull = Issue & {
   draft?: boolean
   reviewers?: string[]
 }
-export type Page<T> = { items: T[]; more: boolean; publicRead?: boolean }
+type Page<T> = { items: T[]; more: boolean; publicRead?: boolean }
 export type RepositoryPage = Page<Repo> & {
   restricted?: boolean
   github?: { organizations: string[]; ownedTotal?: number; sso?: boolean }

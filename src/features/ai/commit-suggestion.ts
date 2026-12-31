@@ -1,4 +1,4 @@
-import { listen } from '@tauri-apps/api/event'
+import { listen } from '../../lib/window-events'
 import { useEffect, useRef, useState } from 'react'
 import { errorText, type GitStatus } from '../git/lib/ipc'
 import { useUi } from '../git/store/ui'

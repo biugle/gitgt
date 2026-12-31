@@ -1,6 +1,6 @@
 import { isCompositionKey } from '../../../shared/keyboard'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { windowEvents } from '../../../lib/window-events'
 import { useLocale, useT } from '../i18n'
 import type { MessageKey } from '../i18n/types'
 import { api, type GitCommandHistoryEntry } from '../lib/ipc'
@@ -206,9 +206,10 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
   }, [root])
 
   useEffect(() => {
-    let alive = true
+    const events = new AbortController()
+    const { signal } = events
     const requestVersion = ++loadVersion.current
-    const unlisteners: UnlistenFn[] = []
+    const listen = windowEvents(signal)
     initialExpansion.current = false
     setExpandedIds(new Set())
     setExpandMode('multiple')
@@ -225,22 +226,15 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
     recordRevisions.current.clear()
     void (async () => {
       try {
-        const stop = await listen<HistoryChanged>('git-command-history:changed', (event) => {
-          if (
-            !alive ||
-            event.payload.root !== root ||
-            event.payload.revision <= clearRevision.current
-          )
-            return
+        await listen<HistoryChanged>('git-command-history:changed', (event) => {
+          if (event.payload.root !== root || event.payload.revision <= clearRevision.current) return
           recordRevisions.current.set(event.payload.record.id, event.payload.revision)
           revision.current++
           setRecords((current) => insertRecord(current, event.payload.record))
         })
-        if (alive) unlisteners.push(stop)
-        else stop()
       } catch (error) {
         // The snapshot below remains available, but log the failed live update subscription.
-        if (alive)
+        if (!signal.aborted)
           recordCapturedError(
             error,
             'git-command-history-updates',
@@ -249,15 +243,13 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
           )
       }
       try {
-        const stop = await listen<HistoryCleared>('git-command-history:cleared', (event) => {
-          if (!alive || event.payload.root !== root) return
+        await listen<HistoryCleared>('git-command-history:cleared', (event) => {
+          if (event.payload.root !== root) return
           applyClear(event.payload.revision)
         })
-        if (alive) unlisteners.push(stop)
-        else stop()
       } catch (error) {
         // A local clear still updates this dialog after the native command succeeds.
-        if (alive)
+        if (!signal.aborted)
           recordCapturedError(
             error,
             'git-command-history-updates',
@@ -265,14 +257,15 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
             'warning',
           )
       }
+      if (signal.aborted || requestVersion !== loadVersion.current) return
       const snapshotRevision = revision.current
       const snapshotClearVersion = clearVersion.current
       try {
         const next = await api.gitCommandHistory(root)
-        if (alive && requestVersion === loadVersion.current)
+        if (!signal.aborted && requestVersion === loadVersion.current)
           applySnapshot(next, snapshotRevision, snapshotClearVersion)
       } catch (error) {
-        if (alive && requestVersion === loadVersion.current) {
+        if (!signal.aborted && requestVersion === loadVersion.current) {
           recordCapturedError(
             error,
             'git-command-history-load',
@@ -281,13 +274,12 @@ export function GitCommandHistoryDialog({ root, onClose }: { root: string; onClo
           setLoadFailed(true)
         }
       } finally {
-        if (alive && requestVersion === loadVersion.current) setLoading(false)
+        if (!signal.aborted && requestVersion === loadVersion.current) setLoading(false)
       }
     })()
     return () => {
-      alive = false
+      events.abort()
       if (requestVersion === loadVersion.current) loadVersion.current++
-      for (const unlisten of unlisteners) unlisten()
     }
   }, [root])
 

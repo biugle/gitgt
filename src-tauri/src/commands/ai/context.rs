@@ -461,6 +461,7 @@ fn changed_paths(
     cancel: Option<&AtomicBool>,
 ) -> AppResult<(Vec<String>, bool)> {
     let mut list = args.to_vec();
+    list.insert(list.len() - 1, "--no-renames".into());
     list.insert(list.len() - 1, "--name-only".into());
     list.insert(list.len() - 1, "-z".into());
     let refs: Vec<_> = list.iter().map(String::as_str).collect();
@@ -477,6 +478,42 @@ fn changed_paths(
     Ok((selected, incomplete))
 }
 
+// Even a literal path matches descendants. A file on one side of the diff
+// may be a directory containing unselected or sensitive files on the other.
+// Keep selected descendants in a separate invocation so that the parent's
+// exclusion cannot suppress them. Ordinary selections need just one batch.
+fn file_batches<'a>(paths: impl Iterator<Item = &'a str>) -> AppResult<Vec<Vec<String>>> {
+    let files: BTreeSet<_> = paths.collect();
+    let mut levels: Vec<Vec<String>> = Vec::new();
+    for &path in &files {
+        if sensitive_path(path) || path.split('/').any(|part| matches!(part, "" | "." | "..")) {
+            return Err(AppError::c("git.invalidQuery"));
+        }
+        let depth = path
+            .match_indices('/')
+            .filter(|(i, _)| files.contains(&path[..*i]))
+            .count();
+        if depth >= levels.len() {
+            levels.resize_with(depth + 1, Vec::new);
+        }
+        levels[depth].extend(git::file_pathspecs(path));
+    }
+    let mut batches = Vec::new();
+    for mut level in levels {
+        while !level.is_empty() {
+            // Never split the pair of positive and negative pathspecs.
+            let count = git::path_argument_count(&level) / 2 * 2;
+            if count == 0 {
+                return Err(AppError::c("git.invalidQuery"));
+            }
+            let rest = level.split_off(count);
+            batches.push(level);
+            level = rest;
+        }
+    }
+    Ok(batches)
+}
+
 fn branch_context(root: &Path, scope: &Scope, cancel: Option<&AtomicBool>) -> AppResult<Context> {
     let root_text = root.to_string_lossy();
     let left = ref_sha(&root_text, "HEAD", cancel)?;
@@ -490,12 +527,11 @@ fn branch_context(root: &Path, scope: &Scope, cancel: Option<&AtomicBool>) -> Ap
 
     // Pin both endpoints. No index, working-tree contents or unrelated project history.
     let mut args = vec![
-        "--literal-pathspecs".into(),
+        "--no-literal-pathspecs".into(),
         "diff".into(),
         "--no-ext-diff".into(),
         "--no-textconv".into(),
         "--no-color".into(),
-        "--no-renames".into(),
         "--ignore-submodules=none".into(),
         "--unified=1".into(),
         left.clone(),
@@ -551,12 +587,16 @@ fn branch_context(root: &Path, scope: &Scope, cancel: Option<&AtomicBool>) -> Ap
     if !paths.is_empty() {
         // Pure renames of eligible paths need only the rename metadata.
         args.insert(args.len() - 1, "--find-renames=100%".into());
-        args.extend(paths);
-        let (diff, _, clipped) = diff_snapshot(&root_text, &args, cancel)?;
-        let (text, hidden) = super::redact_evidence(&diff);
-        full = text;
-        truncated |= clipped;
-        omitted = hidden;
+        let base = args.len();
+        for batch in file_batches(paths.iter().map(String::as_str))? {
+            args.truncate(base);
+            args.extend(batch);
+            let (diff, _, clipped) = diff_snapshot(&root_text, &args, cancel)?;
+            let (text, hidden) = super::redact_evidence(&diff);
+            truncated |= clipped;
+            truncated |= add_text(&mut full, &text, FULL_LIMIT);
+            omitted |= hidden;
+        }
     }
     let mut context = finish(summary, full, truncated)?;
     context.omitted = omitted;
@@ -647,7 +687,7 @@ fn collect_single(
         truncated |= add_text(&mut summary, &format!("{path}\n"), SUMMARY_LIMIT);
     }
     let mut patch_args = vec![
-        "--literal-pathspecs".to_owned(),
+        "--no-literal-pathspecs".to_owned(),
         "diff".to_owned(),
         "--no-ext-diff".to_owned(),
         "--no-textconv".to_owned(),
@@ -679,7 +719,7 @@ fn collect_single(
                 patch_args.extend([parent, sha]);
             } else {
                 patch_args = vec![
-                    "--literal-pathspecs".into(),
+                    "--no-literal-pathspecs".into(),
                     "show".into(),
                     "--format=".into(),
                     "--no-ext-diff".into(),
@@ -697,14 +737,6 @@ fn collect_single(
     );
     let mut full = String::new();
     if has_diff {
-        let mut stats = patch_args.clone();
-        stats.push("--stat".into());
-        stats.push("--".into());
-        stats.extend(paths.iter().map(|s| (*s).to_owned()));
-        let refs: Vec<_> = stats.iter().map(String::as_str).collect();
-        if let Ok(stat) = git_text(&root_text, &refs, SUMMARY_LIMIT, cancel) {
-            truncated |= add_text(&mut summary, &stat, SUMMARY_LIMIT);
-        }
         let all_paths = paths.len();
         let mut safe_paths = paths;
         safe_paths.retain(|path| !sensitive_path(path));
@@ -717,18 +749,25 @@ fn collect_single(
             );
         }
         patch_args.push("--".into());
-        patch_args.extend(safe_paths.iter().map(|s| (*s).to_owned()));
-        // Exclude known credential files even in whole-branch/history scopes.
-        if all_paths == 0 {
-            let (selected, incomplete) = changed_paths(&root_text, &patch_args, cancel)?;
+        // Only a whole-commit request lacks a list of files. An empty local
+        // section (e.g. a resolved conflict) must never widen to all changes.
+        let selected;
+        if scope.kind == "commit" && all_paths == 0 {
+            let (files, incomplete) = changed_paths(&root_text, &patch_args, cancel)?;
+            selected = files;
             truncated |= incomplete;
             cacheable &= !truncated;
-            patch_args.extend(selected);
-            if patch_args.last().is_some_and(|arg| arg == "--") {
-                return finish(summary, full, truncated);
-            }
+            safe_paths.extend(selected.iter().map(String::as_str));
         }
-        if all_paths == 0 || !safe_paths.is_empty() {
+        let base = patch_args.len();
+        for batch in file_batches(safe_paths.iter().copied())? {
+            patch_args.truncate(base);
+            patch_args.extend(batch);
+            let mut stats: Vec<_> = patch_args.iter().map(String::as_str).collect();
+            stats.insert(base - 1, "--stat");
+            if let Ok(stat) = git_text(&root_text, &stats, SUMMARY_LIMIT, cancel) {
+                truncated |= add_text(&mut summary, &stat, SUMMARY_LIMIT);
+            }
             let (diff, digest, clipped) = diff_snapshot(&root_text, &patch_args, cancel)?;
             identity.update(digest);
             truncated |= clipped;
@@ -1020,6 +1059,86 @@ mod tests {
         assert!(renamed.full.contains("rename from shared.txt"));
         assert!(!renamed.full.contains("common content"));
         assert_ne!(renamed.fingerprint, diff.fingerprint);
+    }
+
+    #[test]
+    fn branch_evidence_does_not_expand_a_replaced_file_into_a_directory() {
+        let repo = crate::commands::git_test_repo::TestRepo::new();
+        repo.write("[unit]", "file side\n");
+        let file = repo.commit("file");
+        std::fs::remove_file(repo.root.join("[unit]")).unwrap();
+        std::fs::create_dir(repo.root.join("[unit]")).unwrap();
+        repo.write("[unit]/readme", "ordinary child\n");
+        repo.write("[unit]/.env", "synthetic hidden child\n");
+        repo.write("u", "wildcard sibling\n");
+        let directory = repo.commit("directory");
+        for (left, right) in [(&file, &directory), (&directory, &file)] {
+            repo.git(&["checkout", "-q", left]);
+            for paths in [
+                vec![],
+                vec!["[unit]".into()],
+                vec!["[unit]/readme".into()],
+                vec!["[unit]".into(), "[unit]/readme".into()],
+            ] {
+                let scope = Scope {
+                    kind: "branch".into(),
+                    revision: right.clone(),
+                    paths,
+                    ..Scope::default()
+                };
+                let diff = branch_context(&repo.root, &scope, None).unwrap();
+                assert!(!diff.full.contains("synthetic hidden child"));
+                for (name, text) in [
+                    ("[unit]", "file side"),
+                    ("[unit]/readme", "ordinary child"),
+                    ("u", "wildcard sibling"),
+                ] {
+                    assert_eq!(
+                        diff.full.contains(text),
+                        scope.paths.is_empty() || scope.paths.iter().any(|p| p == name)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn long_evidence_batches_retain_exact_files_and_skip_unselected_children() {
+        let repo = crate::commands::git_test_repo::TestRepo::new();
+        let paths: Vec<_> = (0..PATH_LIMIT)
+            .map(|i| format!("[{i}] {}", "x".repeat(70)))
+            .collect();
+        for path in &paths {
+            repo.write(path, "old\n");
+        }
+        repo.commit("original");
+        for path in &paths {
+            repo.write(path, "new\n");
+        }
+        for path in [&paths[0], &paths[PATH_LIMIT - 1]] {
+            std::fs::remove_file(repo.root.join(path)).unwrap();
+            std::fs::create_dir(repo.root.join(path)).unwrap();
+            repo.write(&format!("{path}/.env"), "hidden\n");
+        }
+        repo.git(&["add", "-A"]);
+        let batches = file_batches(paths.iter().map(String::as_str)).unwrap();
+        assert!(batches.len() > 1);
+        let mut actual = Vec::new();
+        for batch in &batches {
+            let mut args = vec![
+                "--no-literal-pathspecs",
+                "diff",
+                "--cached",
+                "--name-only",
+                "-z",
+                "--",
+            ];
+            args.extend(batch.iter().map(String::as_str));
+            actual.extend(repo.git(&args).split_terminator('\0').map(str::to_owned));
+        }
+        let mut expected = paths;
+        expected.sort();
+        assert_eq!(actual, expected);
     }
 
     #[test]

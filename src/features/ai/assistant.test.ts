@@ -114,7 +114,7 @@ it('sends no history, waits for approval, checks the fresh index, uses separate 
   })
   await execute()
   expect(ui.approve).toHaveBeenCalledTimes(1)
-  expect(stage).toHaveBeenCalledWith(root, ['file'])
+  expect(stage).toHaveBeenCalledWith(root, ['file'], [file])
   expect(
     run.mock.calls.map(([r]) => [r.task, r.route.model, r.conversation, r.carryHistory]),
   ).toEqual([
@@ -125,10 +125,34 @@ it('sends no history, waits for approval, checks the fresh index, uses separate 
   expect(navigation.open).toHaveBeenCalledWith('commit')
   expect(ui.result).toHaveBeenCalledWith(2, 'fix: subject')
 })
-it.each(['cancel', 'away and back', 'disabled', 'branch', 'paths', 'contents'])(
+it.each(['stageAll', 'unstageAll'])(
+  'confirms and rechecks the exact rows for %s',
+  async (action) => {
+    const { ui, execute, current, stage } = setup([action])
+    const unstage = vi.spyOn(useGit.getState(), 'unstage').mockResolvedValue(true)
+    const rows = [
+      { path: 'new.ts', status: 'R', originalPath: 'old.ts' },
+      { path: 'copy.ts', status: 'C', originalPath: 'base.ts' },
+    ]
+    if (action === 'stageAll') current.changes = rows
+    else current.staged = rows
+    await execute()
+    const details = ui.approve.mock.calls[0][1]
+    expect(details).toContain('old.ts → new.ts')
+    expect(details).toContain('base.ts → copy.ts')
+    expect(action === 'stageAll' ? stage : unstage).toHaveBeenCalledWith(
+      root,
+      ['new.ts', 'copy.ts'],
+      rows,
+    )
+  },
+)
+
+it.each(['cancel', 'away and back', 'disabled', 'branch', 'paths', 'contents', 'type', 'origin'])(
   'stops before a write after %s',
   async (reason) => {
     const { ui, stage, current, controller, execute, context, run } = setup(['stageAll', 'draft'])
+    if (reason === 'origin') current.changes = [{ ...file, status: 'R', originalPath: 'first' }]
     ui.approve.mockImplementation(async () => {
       if (reason === 'cancel') controller.abort()
       if (reason === 'away and back') {
@@ -138,6 +162,8 @@ it.each(['cancel', 'away and back', 'disabled', 'branch', 'paths', 'contents'])(
       if (reason === 'disabled') useSettings.setState({ ai: normalizeAi({}) })
       if (reason === 'branch') current.branch = 'other'
       if (reason === 'paths') current.changes = [{ ...file, path: 'another' }]
+      if (reason === 'type') current.changes = [{ ...file, status: 'D' }]
+      if (reason === 'origin') current.changes = [{ ...file, status: 'R', originalPath: 'other' }]
       if (reason === 'contents')
         context.mockResolvedValue({
           fingerprint: 'edited',

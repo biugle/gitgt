@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ContextMenu } from '../git/components/ContextMenu'
+import { usePickerMenu } from '../git/components/Picker'
 import { Icon } from '../git/components/Icon'
 import { settingsPicker } from '../git/components/SettingsControls'
 import { useDialogNotice } from '../git/components/useDialogNotice'
@@ -36,23 +37,19 @@ export function RefPicker({
   disabled?: boolean
   notice?: ReturnType<typeof useDialogNotice>['showNotice']
 }) {
-  const [anchor, set] = useState<HTMLButtonElement | null>(null)
+  const { menu, toggle, close } = usePickerMenu(true, 330)
   const value = branch?.all ? t('git.graph.all') : branch?.name || title
-  const close = () => {
-    set(null)
-    anchor?.focus({ preventScroll: true })
-  }
   return (
     <>
       <button
         type="button"
         aria-haspopup="menu"
-        aria-expanded={Boolean(anchor)}
+        aria-expanded={Boolean(menu)}
         aria-label={title}
         title={value}
         disabled={disabled}
         className={settingsPicker + ' gap-2'}
-        onClick={(e) => set(anchor ? null : e.currentTarget)}
+        onClick={toggle}
       >
         <Icon name={branch?.tag ? 'git-tag' : 'git'} size={15} className="shrink-0 text-accent" />
         <span dir="auto" className="flex-1 min-w-0 truncate text-left">
@@ -60,8 +57,8 @@ export function RefPicker({
         </span>
         <Icon name="chevron-down" size={11} className="shrink-0 text-muted" />
       </button>
-      {anchor && !disabled && (
-        <RefsMenu {...{ title, anchor, branch, pick, allowTags, allowAll, close, notice }} />
+      {menu && !disabled && (
+        <RefsMenu {...{ title, menu, branch, pick, allowTags, allowAll, close, notice }} />
       )}
     </>
   )
@@ -69,14 +66,17 @@ export function RefPicker({
 
 function RefsMenu({
   title,
-  anchor,
+  menu,
   branch,
   pick,
   allowTags,
   allowAll,
   close,
   notice,
-}: Parameters<typeof RefPicker>[0] & { anchor: HTMLButtonElement; close: () => void }) {
+}: Parameters<typeof RefPicker>[0] & {
+  menu: NonNullable<ReturnType<typeof usePickerMenu>['menu']>
+  close: () => void
+}) {
   const [tag, choose] = useState(Boolean(branch?.tag))
   const [page, set] = useState(1)
   const response = useRead(useRemote(), tag ? 'tags' : 'branches', { page }, Boolean(notice))
@@ -97,13 +97,13 @@ function RefsMenu({
     })
   return (
     <ContextMenu
-      x={0}
-      y={0}
-      anchor={anchor}
+      x={menu.x}
+      y={menu.y}
+      anchor={menu.anchor}
       onClose={close}
       searchLabel={label('本页搜索')}
       heading={title}
-      width={Math.max(330, anchor.offsetWidth)}
+      width={menu.width}
       maxHeight={330}
       headerActions={
         <div className="flex items-center gap-1 px-2 py-1">

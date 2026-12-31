@@ -1,3 +1,4 @@
+import { isMain } from './is-main.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
@@ -10,10 +11,7 @@ export function validateReleaseVersion(version, current, tags) {
   if (tags.includes(`v${version}`))
     throw new Error('That release tag already exists; publish a new version')
 }
-if (
-  process.argv[1] &&
-  resolve(process.argv[1]) === resolve(import.meta.dirname, 'prepare-release.mjs')
-) {
+if (isMain(import.meta)) {
   const version = (process.argv[2] || '').replace(/^v/, '')
   const git = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
   if (resolve(git(['rev-parse', '--show-toplevel'])) !== root)

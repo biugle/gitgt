@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import app from '../app.config.json'
-import { normalizeRepository } from '../site/src/repository'
+import app from '../app.config.json' with { type: 'json' }
+import { normalizeRepository } from '../site/src/repository.ts'
 import { publicDownloads } from '../scripts/public-release.mjs'
 
 /** Read published public metadata only; never a draft or arbitrary user-provided URL. */

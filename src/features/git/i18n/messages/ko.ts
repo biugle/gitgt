@@ -1036,6 +1036,7 @@ export const ko: Record<string, string> = {
   'git.conflictRebaseSides':
     '리베이스 중 stage 2 (ours)는 대상 브랜치이며 stage 3 (theirs)는 다시 적용하는 커밋입니다.',
   'git.pushAfterCommit': '변경 사항 즉시 푸시',
+  'git.noMatchingFiles': '필터와 일치하는 파일이 없습니다',
   'git.selectFile': '파일을 선택하여 변경 내용 확인',
   'git.filterFiles': '파일 필터',
   'git.workspace': '작업 공간',
@@ -1059,6 +1060,8 @@ export const ko: Record<string, string> = {
   'git.stageLines': '선택 줄 스테이징',
   'git.unstageLines': '선택 줄 스테이징 해제',
   'git.discardLines': '선택 줄 버리기',
+  'git.filteredCommitScope':
+    '스테이징된 파일 {count}개를 모두 커밋합니다. 필터로 숨겨진 파일은 {hidden}개입니다.',
   'git.commitBlockedConflicts': '모든 충돌을 해결한 후 커밋할 수 있습니다',
   'git.signOffOption': '사인오프',
   'git.regenerateMarkersConfirm':

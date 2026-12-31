@@ -11,11 +11,19 @@ download snapshots retain both note variants. Selecting a website language does 
 
 The GitGT website lives in `site/` and uses the existing Vite/TypeScript toolchain. It has no native bridge or desktop runtime dependency. `pnpm site:dev` serves port 1432; `pnpm site:build` produces `site-dist/`. Desktop and website caches and outputs are separate.
 
+Vite configuration imports use explicit extensions and JSON import attributes. The TypeScript
+configuration rewrites relative TypeScript extensions when emitting JavaScript for the metadata
+handlers. Shared controls and the site include only their own icons. Desktop-only icons stay out
+of the website budget.
+
 The page follows a project from remote review through local staging, commits, sync and conflict
 resolution. It covers parallel worktrees and optional local Agents before downloads, release notes and FAQs. Each feature change updates all eight website catalogs,
 both READMEs and the owning documents. Compare their defaults and limitations with the implementation
 during release preflight. Language and theme follow the system until the visitor chooses otherwise.
 The shared selector supports keyboard selection, Escape and focus restoration.
+Across languages, describe literal code search, the source kept when unstaging a copy,
+access loss during remote exports and rescanning installed Agents on Windows. Keep setup
+instructions and the limits of these operations in the linked desktop guides.
 
 The footer places a localized related-project link immediately after the license text, followed by AoraBot. The AI introduction and footer open the repository from `app.config.json.aoraRepository` in a new tab with `noopener noreferrer`.
 `site/site.config.json.relatedProject` owns its label and URL; it opens in a separate tab with no

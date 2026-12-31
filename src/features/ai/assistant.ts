@@ -10,7 +10,7 @@ import { jumpToGitCommit } from '../git/lib/gitGraphState'
 import { defaultFetchRemote } from '../git/lib/gitFetch'
 import { createBranch } from '../git/lib/actions'
 import { performStashAction } from '../git/lib/gitStashActions'
-import { checkoutBranch, fetchRepository, useGit } from '../git/store/git'
+import { checkoutBranch, fetchRepository, updateIndexFiles, useGit } from '../git/store/git'
 import { useWorkspace } from '../git/store/workspace'
 import { useSettings } from '../git/store/settings'
 import { aiApi, type AiScope } from './api'
@@ -196,15 +196,24 @@ export async function executeAssistant(
       case 'unstage':
       case 'unstageAll': {
         const stage = step.action === 'stage' || step.action === 'stageAll'
-        const choices = files(stage ? [...current.changes, ...current.untracked] : current.staged)
-        targets = 'paths' in step ? step.paths : choices
-        if (
-          !targets.length ||
-          targets.length > 256 ||
-          !targets.every((path) => validPath(path) && choices.includes(path))
+        const choices = stage ? [...current.changes, ...current.untracked] : current.staged
+        const paths = 'paths' in step ? step.paths : files(choices)
+        if (!paths.length || paths.length > 256) changed()
+        const byPath = new Map(choices.map((file) => [file.path, file]))
+        const rows = paths.map((path) => {
+          const row = byPath.get(path)
+          if (!row || !validPath(path) || (row.originalPath && !validPath(row.originalPath)))
+            changed()
+          return row
+        })
+        targets = rows.map(
+          ({ status, path, originalPath }) =>
+            `${status} ${originalPath ? originalPath + ' → ' : ''}${path}`,
         )
-          changed()
-        write = () => (stage ? state.stage(root, targets) : state.unstage(root, targets))
+        fingerprint += JSON.stringify(
+          rows.map(({ status, path, originalPath }) => [status, path, originalPath]),
+        )
+        write = () => updateIndexFiles(root, rows, !stage)
         break
       }
       case 'checkout': {

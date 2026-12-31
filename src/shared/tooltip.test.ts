@@ -6,6 +6,36 @@ const boot = () => {
   installTooltips(controller.signal)
   vi.useFakeTimers()
 }
+it.each(['listbox', 'menu', 'dialog'])(
+  'keeps a %s trigger tooltip out of its own open popup',
+  async (kind) => {
+    boot()
+    const trigger = document.createElement('button')
+    trigger.title = 'Selected value'
+    trigger.setAttribute('aria-haspopup', kind)
+    trigger.setAttribute('aria-expanded', 'false')
+    document.body.append(trigger)
+    const bubble = () => document.querySelector('[role="tooltip"]')
+    for (const event of ['focusin', 'pointerover']) {
+      trigger.dispatchEvent(new Event(event, { bubbles: true }))
+      vi.advanceTimersByTime(400)
+      expect(bubble()?.textContent).toBe('Selected value')
+      trigger.setAttribute('aria-expanded', 'true')
+      await Promise.resolve()
+      expect(bubble()).toBeNull()
+      trigger.dispatchEvent(new Event(event, { bubbles: true }))
+      vi.advanceTimersByTime(400)
+      expect(bubble()).toBeNull()
+      trigger.setAttribute('aria-expanded', 'false')
+      trigger.dispatchEvent(new Event('pointerout', { bubbles: true }))
+    }
+    trigger.removeAttribute('aria-haspopup')
+    trigger.setAttribute('aria-expanded', 'true')
+    trigger.dispatchEvent(new Event('pointerover', { bubbles: true }))
+    vi.advanceTimersByTime(400)
+    expect(bubble()?.textContent).toBe('Selected value')
+  },
+)
 afterEach(() => {
   window.getSelection()?.removeAllRanges()
   controller?.abort()

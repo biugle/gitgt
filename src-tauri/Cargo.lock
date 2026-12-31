@@ -1382,7 +1382,7 @@ dependencies = [
 
 [[package]]
 name = "gitgt"
-version = "0.1.20"
+version = "0.1.21"
 dependencies = [
  "dunce",
  "keyring",
@@ -1405,6 +1405,7 @@ dependencies = [
  "tauri-plugin-updater",
  "toml 1.2.3+spec-1.1.0",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

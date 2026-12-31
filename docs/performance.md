@@ -6,8 +6,11 @@ All production budgets live in `app.config.json`; the limits are 60 KiB for init
 
 File status, commit history, file history and Stash compare images directly. The separate conflict read still runs when required. File history and Stash share one cancellable revision preview. Tree nodes allocate child maps only for directories. Ordinary file selection skips the list traversal needed for Shift ranges.
 
-Batch file toggles use a set of selected paths. AI context selection retains at most 256 paths
-in display order and checks explicit selections against current status, including omitted entries.
+Pending index updates use path maps so each file appears only once on each side.
+AI context selection retains at most 256 paths in display order and checks explicit selections
+against current status, including omitted entries. Diff reads keep each file and its subtree
+exclusion together within a 24 KiB argument budget. Selected descendants use separate reads.
+All batches share the same retained evidence and summary limits.
 The draft digest stops collecting once the distinct path limit is exceeded. Model menus reuse
 options across stream updates. Operation summaries format only visible rows, up to 40 for status
 and branches or 10 for history.
@@ -183,6 +186,7 @@ Submodule and subtree lists each read paths, URLs and branches in one bounded co
 snapshot, with up to 64 distinct paths. Task output batches invalid UTF-8 without splitting
 valid multibyte sequences across events.
 
+- Each window owns its native event subscriptions. Closing a window or command history dialog stops further registration and reads. Late subscriptions detach once, including when native cleanup rejects after teardown. A failed shell subscription can be retried independently. Updater setup rolls back partial subscriptions before a retry and releases a late ownership claim.
 - Official window/updater bridges load on demand. Updates register only when configured for releases; the automatic-check preference defaults on. One webview owns update checks and the single package resource per app process; the five-minute automatic-check cooldown is shared by every window. Checks run asynchronously on each enabled launch and when the global Settings page opens, with no recurring polling timer. Update state refreshes the footer and About page without rebuilding the active repository view or settings form.
 - Update checks have a 15-second deadline; explicit downloads override it with five minutes. Download
   feedback coalesces repeated values and throttles intermediate changes to 100 ms, preserving completion.

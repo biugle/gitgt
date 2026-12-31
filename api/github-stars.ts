@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import app from '../app.config.json'
-import { normalizeRepository } from '../site/src/repository'
-import { readLimitedJson } from '../src/shared/http'
+import app from '../app.config.json' with { type: 'json' }
+import { normalizeRepository } from '../site/src/repository.ts'
+import { readLimitedJson } from '../src/shared/http.ts'
 
 /** Public repository metadata only. The optional token stays in the server environment. */
 export default async function githubStars(request: IncomingMessage, response: ServerResponse) {

@@ -1,3 +1,4 @@
+import { isMain } from './is-main.mjs'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { validVersion } from './versions.mjs'
@@ -32,7 +33,7 @@ export function makeManifest({ files, signature, repository, version, notes, not
     },
   }
 }
-if (process.argv[1]?.endsWith('updater-manifest.mjs')) {
+if (isMain(import.meta)) {
   const directory = process.argv[2],
     repository = process.env.GITHUB_REPOSITORY,
     version = process.env.VERSION

@@ -1,3 +1,4 @@
+import { isMain } from './is-main.mjs'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { compareVersions, validVersion } from './versions.mjs'
@@ -88,5 +89,4 @@ export function releaseNotes(version, output = 'release-notes.md') {
   writeFileSync('release-fragment.zh.md', chineseSummary)
   writeReleaseHistory(records)
 }
-if (process.argv[1]?.endsWith('release-notes.mjs'))
-  releaseNotes((process.argv[2] || '').replace(/^v/, ''), process.argv[3])
+if (isMain(import.meta)) releaseNotes((process.argv[2] || '').replace(/^v/, ''), process.argv[3])

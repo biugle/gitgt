@@ -1,3 +1,4 @@
+import { isMain } from './is-main.mjs'
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve, relative, posix } from 'node:path'
 
@@ -63,4 +64,4 @@ export function checkSkills(projectRoot = root) {
   )
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) checkSkills()
+if (isMain(import.meta)) checkSkills()

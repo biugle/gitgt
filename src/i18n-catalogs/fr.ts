@@ -221,6 +221,7 @@ export const catalog = {
   更新失败: 'Échec de la mise à jour. Réessayez.',
   保存失败: 'Impossible d’enregistrer les réglages. Réessayez.',
   供应商能力已更新: 'Capacités du fournisseur mises à jour',
+  窗口初始化未完成: 'Certaines fonctions de la fenêtre n’ont pas pu démarrer. Réessayez.',
   菜单更新失败: 'Impossible de mettre à jour le menu système. Réessayez.',
   就绪: 'Prêt',
   已保存: 'Enregistré',

@@ -460,6 +460,88 @@ it('loads review changes on demand and blocks a second merge when a reviewed hea
   expect(dialog.querySelector('[role="alert"]')?.textContent).toBe('stale')
   expect(button(t('合并记录'), dialog.querySelector('footer')!).disabled).toBe(true)
 })
+it.each(['merge', 'review refresh', 'archive'] as const)(
+  'clears inaccessible repository data when credentials expire during %s',
+  async (during) => {
+    await open()
+    if (during === 'archive') {
+      await act(async () => {
+        host
+          .querySelector('button.host-column')!
+          .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+      })
+      request.mockRejectedValueOnce('credential')
+      await click(t('导出源码 ZIP'), document)
+    } else {
+      await click('Merge requests')
+      await click(t('合并记录'))
+      if (during === 'review refresh') request.mockRejectedValueOnce('stale')
+      request.mockRejectedValueOnce('auth')
+      await click(t('合并记录'), host.querySelector('[role="dialog"] footer')!)
+    }
+    expect(host.querySelector('aside, [role="dialog"], .host-ticket, [data-git-sha]')).toBeNull()
+    expect(host.textContent).not.toContain(info.web)
+    expect(currentNoticeAction()).toBeUndefined()
+    expect(host.textContent).toContain(during === 'archive' ? 'credential' : 'auth')
+    await click(t('common.retry'))
+    expect(host.textContent).toContain('Fix export')
+    expect(calls().filter((op) => op === 'merge' || op === 'zip')).toHaveLength(1)
+  },
+)
+it.each(['auth', 'denied', 'public'] as const)(
+  'cancels a private ZIP when sync changes access to %s and ignores late completion',
+  async (access) => {
+    await open()
+    await act(async () => {
+      host
+        .querySelector('button.host-column')!
+        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    })
+    let finish!: (value: boolean) => void
+    request.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    await click(t('导出源码 ZIP'), document)
+    const [op, , signal] = request.mock.calls.at(-1)!
+    expect(op).toBe('zip')
+    expect(signal?.aborted).toBe(false)
+    if (access === 'public')
+      request.mockResolvedValueOnce({ ...info, publicRead: true, writable: false })
+    else request.mockRejectedValueOnce(access)
+    await click('Sync')
+    expect(signal?.aborted).toBe(true)
+    expect(currentNoticeAction()).toBeUndefined()
+    await act(async () => finish(true))
+    expect(currentNotice()?.message).not.toBe(t('已导出源码 ZIP'))
+    expect(!!host.querySelector('aside')).toBe(access === 'public')
+  },
+)
+it('lets the user close a stale review and cancels only the outstanding read', async () => {
+  await open()
+  await click('Merge requests')
+  await click(t('合并记录'))
+  const dialog = host.querySelector('[role="dialog"]')!
+  let reject!: (reason: string) => void
+  request.mockRejectedValueOnce('stale').mockImplementationOnce(
+    () =>
+      new Promise((_, fail) => {
+        reject = fail
+      }),
+  )
+  await click(t('合并记录'), dialog.querySelector('footer')!)
+  const followUp = request.mock.calls.at(-1)!
+  expect(followUp[0]).toBe('pull')
+  expect(button(t('合并记录'), dialog.querySelector('footer')!).disabled).toBe(true)
+  await click(t('common.close'), dialog)
+  expect(followUp[2]?.aborted).toBe(true)
+  expect(host.querySelector('[role="dialog"]')).toBeNull()
+  await act(async () => reject('auth'))
+  expect(host.textContent).toContain('Fix export')
+  expect(calls().filter((op) => op === 'merge')).toHaveLength(1)
+})
 it.each(['auth', 'credential'])(
   'clears previous content on lost authorization (%s)',
   async (cause) => {
@@ -726,6 +808,7 @@ it.each(['github', 'gitlab', 'gitee'] as const)(
 
 it('loads one pinned next page at the scroll edge, keeps selection and supports retry after a failed append', async () => {
   await open()
+  expect(host.textContent).toContain('1–2')
   const table = host.querySelector('.host-table')!.parentElement!
   Object.defineProperties(table, { scrollHeight: { value: 120 }, clientHeight: { value: 60 } })
   let fail!: (reason: string) => void
@@ -749,6 +832,7 @@ it('loads one pinned next page at the scroll edge, keeps selection and supports 
   })
   await click(t('common.retry'))
   expect(host.querySelectorAll('button.host-column')).toHaveLength(3)
+  expect(host.textContent).toContain('1–3')
   expect(host.querySelector('button.host-column[aria-pressed=true]')?.textContent).toContain(
     'Fix export',
   )

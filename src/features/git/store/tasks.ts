@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { listen, type UnlistenFn } from '../../../lib/window-events'
 import { api, type TaskDefinition } from '../lib/ipc'
 import { recordCapturedError } from '../../../lib/error-log-api'
 import actionDefaults from '../lib/gitActionDefaults.json'

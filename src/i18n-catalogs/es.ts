@@ -223,6 +223,7 @@ export const catalog = {
   更新失败: 'No se pudo actualizar. Inténtalo de nuevo.',
   保存失败: 'No se pudieron guardar los ajustes. Inténtalo de nuevo.',
   供应商能力已更新: 'Capacidades del proveedor actualizadas',
+  窗口初始化未完成: 'No se pudieron iniciar algunas funciones de la ventana. Inténtalo de nuevo.',
   菜单更新失败: 'No se pudo actualizar el menú del sistema. Inténtalo de nuevo.',
   就绪: 'Listo',
   已保存: 'Guardado',

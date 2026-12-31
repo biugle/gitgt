@@ -830,10 +830,9 @@ fn to_workspace_rel(path: &str, prefix: &str) -> Option<String> {
     if prefix.is_empty() {
         return Some(path.to_string());
     }
-    if path.len() < prefix.len() {
-        return None;
-    }
-    let (head, rest) = path.split_at(prefix.len());
+    // Porcelain includes siblings. A byte offset from the workspace name
+    // can fall inside an unrelated path's multibyte character.
+    let (head, rest) = path.split_at_checked(prefix.len())?;
     let same = if cfg!(windows) {
         head.eq_ignore_ascii_case(prefix)
     } else {
@@ -1016,7 +1015,11 @@ pub(super) fn read_status_cancel(
                 push_pair(&mut status.staged, &mut status.changes, &xy, path, &prefix);
                 let original = original
                     .and_then(|raw| to_workspace_rel(&String::from_utf8_lossy(raw), &prefix));
-                if let Some(file) = status.staged.get_mut(before.0).filter(|f| f.status == "R") {
+                if let Some(file) = status
+                    .staged
+                    .get_mut(before.0)
+                    .filter(|f| matches!(f.status.as_str(), "R" | "C"))
+                {
                     file.original_path = original.clone();
                 }
                 if let Some(file) = status
@@ -1785,10 +1788,12 @@ fn check_file_selection(
         } else {
             &status.changes
         };
+        // A copy staged from outside a subfolder has no visible original.
+        // Unstaging it resets the destination only. Renames need both ends.
+        let needs_original = file.status == "R" || (!staged && file.status == "C");
         if file.path != *path
             || status_file(rows, path) != Some(file)
-            || ((file.status == "R" || (!staged && file.status == "C"))
-                && file.original_path.is_none())
+            || (needs_original && file.original_path.is_none())
         {
             return Err(AppError::p(error, [("path", path.clone())]));
         }
@@ -1821,7 +1826,7 @@ enum IndexAction {
 
 // Leave room for Git's executable, root and options on Windows (32K command
 // line). Count UTF-8 bytes plus quotes and a separator as an upper bound.
-fn path_argument_count(paths: &[impl AsRef<str>]) -> usize {
+pub(super) fn path_argument_count(paths: &[impl AsRef<str>]) -> usize {
     let mut bytes = 0;
     for (i, path) in paths.iter().enumerate() {
         bytes += path.as_ref().len() + 3;
@@ -2017,7 +2022,9 @@ fn unstage_changes(root: &Path, paths: &[String], expected: Option<&[GitFile]>) 
         if matches!(file.status.as_str(), "A" | "R" | "C") {
             removals.insert(file.path.as_str());
         }
-        if selected.contains(file.path.as_str()) {
+        // A rename owns both paths. A copy only owns its destination, even
+        // when a separate edit to its source is already in the index.
+        if file.status == "R" && selected.contains(file.path.as_str()) {
             if let Some(original) = file.original_path.as_deref() {
                 selected.insert(original);
             }
@@ -6614,6 +6621,50 @@ mod tests {
     }
 
     #[test]
+    fn subdirectory_status_ignores_unrelated_paths_across_unicode_boundaries() {
+        let repo = TestRepo::new();
+        for name in ["a", "ab", "中文", "repo"] {
+            std::fs::create_dir(repo.root.join(name)).unwrap();
+            repo.write(&format!("{name}/文件.txt"), "first");
+        }
+        repo.write("资料.txt", "outside");
+        repo.write("🚀.txt", "outside");
+        repo.commit();
+        for name in ["a", "ab", "中文", "repo"] {
+            repo.write(&format!("{name}/文件.txt"), "second");
+        }
+        repo.write("资料.txt", "changed");
+        repo.write("🚀.txt", "changed");
+        repo.write("🎉.txt", "new");
+        for name in ["a", "ab", "中文", "repo"] {
+            let status = read_status(&repo.root.join(name)).unwrap();
+            assert_eq!(status.changes.len(), 1);
+            assert_eq!(status.changes[0].path, "文件.txt");
+            assert!(status.untracked.is_empty());
+        }
+    }
+
+    #[test]
+    fn stale_stage_selection_never_marks_a_new_conflict_resolved() {
+        for operation in ["merge", "cherry-pick", "rebase"] {
+            let repo = conflicted_operation(operation);
+            let before = repo.git(&["ls-files", "-u"]);
+            repo.write("extra", "untracked");
+            let mut expected = read_status(&repo.root).unwrap().untracked;
+            expected.push(super::GitFile {
+                path: "shared.txt".to_owned(),
+                original_path: None,
+                status: "M".to_owned(),
+            });
+            let result =
+                super::stage_changes(&repo.root, names(&["extra", "shared.txt"]), &expected);
+            assert_eq!(result.unwrap_err().code, "git.fileActionStatusChanged");
+            assert_eq!(before, repo.git(&["ls-files", "-u"]));
+            assert_eq!(repo.git(&["ls-files", "--", "extra"]), "");
+        }
+    }
+
+    #[test]
     fn long_path_lists_preserve_literal_selection_across_index_and_worktree_writes() {
         let repo = TestRepo::new();
         let names = (0..320)
@@ -6767,6 +6818,61 @@ mod tests {
             assert_eq!(repo.read("other"), "unselected");
             assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "");
         }
+    }
+
+    #[test]
+    fn unstaging_a_copy_checks_its_origin_without_resetting_the_source() {
+        for (source, destination) in [("source", "copy"), ("z", "[copy].txt")] {
+            let repo = TestRepo::new();
+            repo.git(&["config", "status.renames", "copies"]);
+            repo.write(source, "original\n");
+            repo.commit();
+            repo.write(source, "staged independently\n");
+            repo.write(destination, "original\n");
+            repo.git(&["add", "-A"]);
+            repo.write(source, "later edit\n");
+            let staged = read_status(&repo.root).unwrap().staged;
+            let copy = staged.iter().find(|file| file.path == destination).unwrap();
+            assert_eq!(copy.status, "C");
+            assert_eq!(copy.original_path.as_deref(), Some(source));
+            let mut stale = copy.clone();
+            stale.original_path = Some("another".to_string());
+            let paths = names(&[destination]);
+            assert!(super::unstage_changes(&repo.root, &paths, Some(&[stale])).is_err());
+            assert_eq!(
+                repo.git(&["show", &format!(":{destination}")]),
+                "original\n"
+            );
+            super::unstage_changes(&repo.root, &paths, Some(std::slice::from_ref(copy))).unwrap();
+            assert_eq!(
+                repo.git(&["show", &format!(":{source}")]),
+                "staged independently\n"
+            );
+            assert_eq!(repo.read(source), "later edit\n");
+            assert_eq!(repo.read(destination), "original\n");
+            assert_eq!(repo.git(&["ls-files"]).trim(), source);
+        }
+    }
+
+    #[test]
+    fn unstaging_a_copy_in_a_subfolder_never_requires_access_to_the_sibling_source() {
+        let repo = TestRepo::new();
+        repo.git(&["config", "status.renames", "copies"]);
+        repo.write("source", "original\n");
+        repo.commit();
+        repo.write("source", "staged independently\n");
+        std::fs::create_dir(repo.root.join("scope")).unwrap();
+        repo.write("scope/copy", "original\n");
+        repo.git(&["add", "-A"]);
+        let root = repo.root.join("scope");
+        let staged = read_status(&root).unwrap().staged;
+        assert_eq!(staged.len(), 1);
+        assert_eq!(staged[0].status, "C");
+        assert!(staged[0].original_path.is_none());
+        super::unstage_changes(&root, &names(&["copy"]), Some(&staged)).unwrap();
+        assert_eq!(repo.git(&["show", ":source"]), "staged independently\n");
+        assert_eq!(repo.git(&["ls-files"]).trim(), "source");
+        assert_eq!(repo.read("scope/copy"), "original\n");
     }
 
     #[test]

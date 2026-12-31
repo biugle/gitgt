@@ -65,7 +65,7 @@ export function sameGitAccount(a: Account, b: Account) {
   )
 }
 
-export function gitCandidates(records: GitAuthentication['accounts'], known: Account[]) {
+function gitCandidates(records: GitAuthentication['accounts'], known: Account[]) {
   const found: Account[] = []
   for (const entry of records) {
     if (!entry.stored) continue

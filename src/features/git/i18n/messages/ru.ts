@@ -1050,6 +1050,7 @@ export const ru: Record<string, string> = {
   'git.conflictRebaseSides':
     'При перебазировании stage 2 (ours) — целевая ветка, stage 3 (theirs) — повторяемый коммит.',
   'git.pushAfterCommit': 'Сразу отправить изменения',
+  'git.noMatchingFiles': 'Нет файлов, соответствующих фильтру',
   'git.selectFile': 'Выберите файл для просмотра изменений',
   'git.filterFiles': 'Фильтр файлов',
   'git.workspace': 'Рабочая область',
@@ -1073,6 +1074,8 @@ export const ru: Record<string, string> = {
   'git.stageLines': 'Индексировать выбранные строки',
   'git.unstageLines': 'Убрать выбранные строки из индекса',
   'git.discardLines': 'Отменить выбранные строки',
+  'git.filteredCommitScope':
+    'В коммит войдут все файлы в индексе ({count}). Фильтр скрывает {hidden}.',
   'git.commitBlockedConflicts': 'Разрешите все конфликты перед коммитом',
   'git.signOffOption': 'Sign off',
   'git.regenerateMarkersConfirm':

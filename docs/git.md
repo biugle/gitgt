@@ -98,6 +98,12 @@ unstages the group. The checklist expands the group and selects its matching fil
 right-click actions without changing Git state. Conflict and unknown groups and all history
 views omit these controls.
 
+The active file filter also limits the diff preview, hunk controls and conflict navigation,
+including after a refresh or tab restoration. If the active file is filtered out, prefer a
+remaining selection in its own staged or unstaged section. If no files match, clear the preview and cancel
+the old read. A commit still uses the entire index. When the filter hides staged paths, the
+commit button shows the full staged count and its tooltip gives the hidden count.
+
 Stage and Unstage in a file’s context menu act on selected rows, including both paths of a staged rename. If a file
 becomes a directory, selecting only the deletion leaves its new children untracked. When Git
 cannot represent a file and its descendants in the same index, select the affected deletion
@@ -111,9 +117,9 @@ modifications, renames, copies and file type changes. Unstaged additions include
 and intent-to-add files. A move reported as a deletion and an untracked file stays in those
 two categories. Stage or unstage one type directly. When additions or copies appear alongside
 other changes, also offer to stage or unstage everything except new files and copies.
-These index operations leave files on disk intact and require no confirmation. Before a
+These index operations leave files on disk intact and require no confirmation. Before any
 group or menu action writes, recheck the requested paths and change types against fresh Git status.
-Reject a changed category or rename source before processing any file.
+The same checks cover checkboxes, drag and drop, context menus and confirmed AI staging. Reject a changed category, conflict or changed visible rename or copy source before processing any file. Renames include both paths. Unstaging a copy resets only the destination, even if the source is outside the current subfolder. Pending edits keep the staged identity of an addition, copy or rename until Git confirms the final status.
 
 Hover over a count badge or focus a menu item with the keyboard to scroll through the affected
 paths and statuses. Single-type actions show the file list’s colored status letter after the
@@ -492,8 +498,8 @@ editing and Edit message dialogs require an explicit X/Close control and ignore 
 nested confirmations handle their own Escape. Git labels in the title menu use the selected Git locale
 even before the active repository publishes its current action-state snapshot.
 
-Branch-name search/creation disables system capitalization, spelling corrections and autocorrect
-so technical ref names retain the exact typed case.
+Single-line text and search fields, commit messages and templates, and Action scripts disable automatic capitalization and correction by default
+to preserve literal queries, identifiers and commands. Explicit field settings override these defaults.
 
 ## Explicit commit signing
 
@@ -1466,7 +1472,7 @@ Reopening Visible repositories can reuse that account's recent directory in the 
 
 History opens on the default branch and pins later pages to its first commit. All branches lazily gathers branch tips and follows unresolved parents by SHA. Show each loaded commit once and order children before shared parents in the default view, even when author dates disagree. Branch counts reflect the loaded scope. Keep this option out of branch creation, comparisons and merge targets.
 
-Use the remote graph toolbar to locate the tip, return to the top or lock the search, reference and tag filters. Show tags starts off. When enabled, match loaded tags by full commit SHA and allow additional pages on demand. The date heading reverses the loaded window in memory, retaining the selected SHA. Changing density preserves the first visible commit and its offset within the row. If the tip has left the window, locate it by rereading its recorded page. Only apply a result containing the exact SHA and respect locked filters. Scrolling to the older edge and choosing Load more share a request. Both orders use the local graph geometry, commit details and copy actions. Copy selected rows in display order. The context menu targets the clicked commit and offers its information, visible labels, message or subject, full SHA and short ID.
+Use the remote graph toolbar to locate the tip, return to the top or lock the search, reference and tag filters. Show tags starts off. When enabled, match loaded tags by full commit SHA and allow additional pages on demand. The date heading reverses the loaded window in memory, retaining the selected SHA. Changing density preserves the first visible commit and its offset within the row. If the tip has left the window, locate it by rereading its recorded page. Only apply a result containing the exact SHA and respect locked filters. Scrolling to the older edge and choosing Load more share a request. Both orders use the local graph geometry, commit details and copy actions. Copy selected rows in display order. The context menu targets the clicked commit and offers its information, visible labels, message or subject, full SHA and short ID. Locking filters closes an open reference menu and cancels its pending read. Unlocking does not reopen the menu.
 
 Keep List, Tree and Group file views and unified or split diffs local to the hosted history pane. Request line attribution only for the selected file and a known revision. Use the parent and original path for deletions. When provider attribution fails, offer the corresponding web view. Ignore whitespace in fetched patches only within complete hunks under the row limit. Compare existing replacement pairs after removing ASCII whitespace, preserve their coordinates and omit hunks containing only such edits. Leave unmatched insertions, deletions and incomplete hunks visible. This is display-only. Local diffs continue to use Git’s `-w`.
 
@@ -1474,7 +1480,7 @@ Branch, tag, pull request and Issue lists filter the current page locally. Keep 
 
 For forks, only provider-supplied parent metadata may enable an Issue source picker. Default to the parent if the fork disables Issues or reports zero open issues, otherwise retain the fork. Display the chosen repository. A source change clears the selection and cancels the previous read including comments. Only the Issues list, detail, links and discussion use this override. A GitHub list may provide the complete body or an explicit empty description. Fetch missing descriptions separately and show comments even on an empty description. Render all content as text.
 
-After verifying the GitHub login, a 403 unrelated to rate limits on the first page of the selected organization’s repositories, an exact repository lookup or repository metadata may trigger a public request to GitHub’s official API. Accept only public projects matching the requested identity. Keep one source for the entire directory window. A denial on a later page clears the affected results. Mark public browsing as read-only and disable writes and authenticated line attribution. Private repositories require token access. A denied Issue list, detail or comment request for a confirmed public upstream can also retry once without credentials. Invalid credentials, rate limits, missing resources, writes and other providers never trigger a public retry. Clear inaccessible content at the affected scope. Clear the whole repository view if the credentials expire or the repository remains inaccessible.
+After verifying the GitHub login, a 403 unrelated to rate limits on the first page of the selected organization’s repositories, an exact repository lookup or repository metadata may trigger a public request to GitHub’s official API. Accept only public projects matching the requested identity. Keep one source for the entire directory window. A denial on a later page clears the affected results. Mark public browsing as read-only and disable writes and authenticated line attribution. Private repositories require token access. A denied Issue list, detail or comment request for a confirmed public upstream can also retry once without credentials. Invalid credentials, rate limits, missing resources, writes and other providers never trigger a public retry. Clear inaccessible content at the affected scope. Clear the whole repository view if the credentials expire or the repository remains inaccessible. Expired credentials during merge, post-rejection review or ZIP export clear the repository view. Cancel an in-progress export when the project becomes unavailable or switches to public access. Ignore stale completion notices. After a rejected merge, the user can close the review while it rereads the current tip. Closing cancels that read and never repeats the write.
 
 Remote groups operate independently of local remotes, fetch schedules, push destinations and upstream selection. GitHub, GitLab and Gitee support browsing, comparison, exporting a revision, creating branches and tags, PR/MR workflows and read-only Issues. Open repository information from the toolbar using already loaded metadata. Expose the web URL and HTTPS and SSH clone addresses for copying. The footer link opens the repository in the browser. Its adjacent copy button copies the full web URL. Export ZIP from the commit context menu using the clicked commit’s SHA even if another commit is selected. Reuse a matching open request when possible. Approval and merge check the current head against the reviewed SHA. On change, refresh and inspect the updated diff. A submitted write with an uncertain outcome requires a refresh before retrying.
 

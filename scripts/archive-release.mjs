@@ -1,3 +1,4 @@
+import { isMain } from './is-main.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { compareVersions } from './versions.mjs'
 import { writeReleaseHistory } from './release-history.mjs'
@@ -25,7 +26,7 @@ export function consumeSummary(current, fragment) {
   const after = current.slice(index + consumed.length).replace(/^\n+/, '')
   return before + (after ? '\n\n' + after.trimEnd() : '') + '\n'
 }
-if (process.argv[1]?.endsWith('archive-release.mjs')) {
+if (isMain(import.meta)) {
   const current = readFileSync('changes/unreleased.md', 'utf8')
   writeFileSync(
     'changes/unreleased.md',

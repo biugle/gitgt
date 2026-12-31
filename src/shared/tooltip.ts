@@ -14,6 +14,7 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
     leading: string | undefined
     projects: string | undefined
   } | null = null
+  const popupTrigger = '[aria-haspopup]:not([aria-haspopup="false"]), [role="combobox"]'
   const titleChanged = (record: MutationRecord) => record.attributeName === 'title'
   const observer = new MutationObserver((records) => {
     if (!target) return
@@ -37,8 +38,11 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
         'data-tip-interactive',
         'data-tip-omitted',
         'aria-label',
+        'aria-expanded',
       ],
     })
+    const trigger = element.parentElement?.closest(popupTrigger)
+    if (trigger) observer.observe(trigger, { attributeFilter: ['aria-expanded'] })
   }
   const hide = () => {
     if (!target) return
@@ -108,6 +112,7 @@ export function installTooltips(signal: AbortSignal, initial?: Event) {
   }
   const show = () => {
     if (!target?.isConnected || signal.aborted) return hide()
+    if (target.closest(popupTrigger)?.getAttribute('aria-expanded') === 'true') return hide()
     const item = candidate(target)
     if (item?.el !== target) return hide()
     if (!bubble) {

@@ -13,6 +13,7 @@ import {
   Empty,
   Tool,
   fullSha,
+  lostAuthorization,
   shaLabel,
   useRead,
   useRemote,
@@ -68,8 +69,7 @@ export function ActionDialog({ form, close }: { form: Form; close: () => void })
   const [body, describe] = useState('')
   const [strategy, choose] = useState<NonNullable<Query['strategy']>>('merge')
   const [pending, set] = useState(false)
-  const [settled, finish] = useState('')
-  const [latest, replace] = useState('')
+  const [settled, finish] = useState<{ message: string; stale: boolean }>()
   const alive = useRef(true)
   const submitted = useRef(false)
   useLayoutEffect(
@@ -87,14 +87,23 @@ export function ActionDialog({ form, close }: { form: Form; close: () => void })
       : null,
     true,
   )
+  const pull = 'pull' in form ? form.pull : null
+  // Once a write has been rejected the user can close immediately. The
+  // optional reread follows the same cancellation and access rules as Review.
+  const fresh = useRead(
+    remote,
+    'pull',
+    settled?.stale && pull ? { number: pull.number } : null,
+    true,
+  )
+  const latest = fresh.data?.sha
   const fallback =
     pending || comparison.waiting
       ? { message: t('tasks.running'), kind: 'info' as const }
       : settled || comparison.error
-        ? { message: settled || comparison.error!, kind: 'error' as const }
+        ? { message: settled?.message || comparison.error!, kind: 'error' as const }
         : undefined
   const { notice, showNotice, dismissNotice } = useDialogNotice(null, fallback)
-  const pull = 'pull' in form ? form.pull : null
   const valid = create
     ? name.trim() && source && fullSha(source.sha)
     : action === 'createPull'
@@ -138,19 +147,10 @@ export function ActionDialog({ form, close }: { form: Form; close: () => void })
     } catch (reason) {
       if (!alive.current) return
       const message = hostedError(reason, currentLocale())
-      if (
-        ['unknown', 'stale', 'auth', 'credential', 'missing', 'denied'].includes(String(reason))
-      ) {
-        finish(message)
-        if (pull && reason === 'stale') {
-          try {
-            const fresh = await hosted('pull', { account, repo, number: pull.number })
-            if (alive.current && fresh.sha !== pull.sha) replace(fresh.sha)
-          } catch {
-            /* Keep the original failed-write notice and require a new review. */
-          }
-        }
-      } else showNotice(message, 'error')
+      if (lostAuthorization(reason)) remote.denied(message)
+      else if (['unknown', 'stale', 'missing', 'denied'].includes(String(reason)))
+        finish({ message, stale: reason === 'stale' })
+      else showNotice(message, 'error')
     } finally {
       if (alive.current) {
         set(false)
@@ -278,7 +278,7 @@ export function ActionDialog({ form, close }: { form: Form; close: () => void })
             <div className="host-target">
               {pull.source} → {pull.target} · {pull.sha}
             </div>
-            {latest && (
+            {latest && latest !== pull.sha && (
               <div className="host-target text-danger">
                 {label('重新审查')} · {latest}
               </div>

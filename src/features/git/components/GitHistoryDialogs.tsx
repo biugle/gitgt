@@ -843,6 +843,7 @@ export function GitHistoryDialogs({
             </div>
             <div className="p-4">
               <textarea
+                data-verbatim
                 autoFocus
                 aria-label={t('git.graph.message')}
                 value={message.value}

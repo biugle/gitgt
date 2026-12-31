@@ -200,6 +200,64 @@ export async function branchMutation(
       jumpToGitCommit(root, headToLocate, true, undefined, { fresh: true })
   }
 }
+/** All file-list actions use the rows the user saw. A queued write must not
+ * resolve a new conflict or change a different rename at the same path. */
+export function updateIndexFiles(root: string, files: GitFile[], staged: boolean) {
+  if (!files.length) return Promise.resolve(false)
+  const git = useGit.getState()
+  const update = staged ? git.unstage : git.stage
+  return update(
+    root,
+    files.map((file) => file.path),
+    files,
+  )
+}
+
+// Another click can arrive before the queued native write and refresh finish.
+// Preserve the index identity of edited additions, copies and renames. A path
+// cannot be both untracked and changed on the worktree side.
+function pendingIndexStatus(status: GitStatus, paths: string[], unstage: boolean): GitStatus {
+  const byPath = (files: GitFile[]) => new Map(files.map((file) => [file.path, file]))
+  const staged = byPath(status.staged)
+  const changes = byPath(status.changes)
+  const untracked = byPath(status.untracked)
+  const newPath = (file: GitFile) => ['A', 'C', 'R'].includes(file.status)
+  for (const path of paths) {
+    const index = staged.get(path)
+    const work = changes.get(path) ?? untracked.get(path)
+    if (unstage) {
+      if (!index) continue
+      staged.delete(path)
+      if (newPath(index)) {
+        changes.delete(path)
+        if (work?.status !== 'D') untracked.set(path, { path, status: '?' })
+        if (index.status === 'R' && index.originalPath) {
+          const original = index.originalPath
+          changes.set(original, { path: original, status: untracked.delete(original) ? 'M' : 'D' })
+        }
+      } else if (untracked.delete(path)) changes.set(path, { path, status: 'M' })
+      else if (!work) changes.set(path, index)
+    } else if (work) {
+      changes.delete(path)
+      untracked.delete(path)
+      if (index && newPath(index)) {
+        if (work.status === 'D') {
+          staged.delete(path)
+          if (index.status === 'R' && index.originalPath)
+            staged.set(index.originalPath, { path: index.originalPath, status: 'D' })
+        }
+      } else if (work.status === '?') staged.set(path, { path, status: index ? 'M' : 'A' })
+      else staged.set(path, work)
+    }
+  }
+  return {
+    ...status,
+    staged: [...staged.values()],
+    changes: [...changes.values()],
+    untracked: [...untracked.values()],
+  }
+}
+
 async function indexMutation(
   root: string,
   action: string,
@@ -608,20 +666,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       root,
       'stage',
       () => api.gitStage(root, paths, expectedChanges),
-      (status) => {
-        const chosen = new Set(paths)
-        const moved = [...status.changes, ...status.untracked]
-          .filter((file) => chosen.has(file.path))
-          .map((file) => ({ ...file, status: file.status === '?' ? 'A' : file.status }))
-        return {
-          ...status,
-          staged: [
-            ...new Map([...status.staged, ...moved].map((file) => [file.path, file])).values(),
-          ],
-          changes: status.changes.filter((file) => !chosen.has(file.path)),
-          untracked: status.untracked.filter((file) => !chosen.has(file.path)),
-        }
-      },
+      (status) => pendingIndexStatus(status, paths, false),
     )
   },
   unstage: async (root, paths, expectedChanges) => {
@@ -629,32 +674,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       root,
       'unstage',
       () => api.gitUnstage(root, paths, expectedChanges),
-      (status) => {
-        const chosen = new Set(paths),
-          moved = status.staged.filter((file) => chosen.has(file.path))
-        return {
-          ...status,
-          staged: status.staged.filter((file) => !chosen.has(file.path)),
-          changes: [
-            ...new Map(
-              [...status.changes, ...moved.filter((file) => file.status !== 'A')].map((file) => [
-                file.path,
-                file,
-              ]),
-            ).values(),
-          ],
-          untracked: [
-            ...new Map(
-              [
-                ...status.untracked,
-                ...moved
-                  .filter((file) => file.status === 'A')
-                  .map((file) => ({ ...file, status: '?' })),
-              ].map((file) => [file.path, file]),
-            ).values(),
-          ],
-        }
-      },
+      (status) => pendingIndexStatus(status, paths, true),
     )
   },
   discard: async (root, paths) => get().discardFiles(root, paths),

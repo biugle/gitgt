@@ -7,6 +7,8 @@ let requestClose: ((event: CloseEvent) => Promise<void>) | undefined
 let dispose: (() => void) | undefined
 const save = vi.fn()
 const destroy = vi.fn()
+const beginCloseListener = vi.fn(async () => {})
+const stopCloseListener = vi.fn()
 const menu = vi.fn()
 const dock = vi.fn()
 const claimUpdateOwner = vi.fn()
@@ -15,6 +17,10 @@ const routeUpdateAction = vi.fn()
 const publishUpdate = vi.fn()
 const updateCheck = vi.fn()
 const eventHandlers = new Map<string, (event: { payload: unknown }) => void>()
+const beginListen = vi.fn(async (_name: string) => {})
+const endListen = vi.fn((name: string, _registration: symbol) => eventHandlers.delete(name))
+const shellSubscriptions = () =>
+  beginListen.mock.calls.filter(([name]) => name.startsWith('shell-') || name.startsWith('hosted-'))
 let updatesReady = false
 let automaticDownloadsEnabled = false
 
@@ -24,6 +30,10 @@ beforeEach(() => {
   updatesReady = false
   automaticDownloadsEnabled = false
   eventHandlers.clear()
+  beginCloseListener.mockReset()
+  stopCloseListener.mockReset()
+  beginListen.mockReset()
+  endListen.mockClear()
   save.mockReset().mockResolvedValue(undefined)
   destroy.mockReset().mockResolvedValue(undefined)
   claimUpdateOwner.mockReset().mockResolvedValue({
@@ -56,8 +66,10 @@ beforeEach(() => {
       options?: { target: string },
     ) => {
       if (name.startsWith('shell-update-')) expect(options?.target).toBe('current')
+      await beginListen(name)
       eventHandlers.set(name, handler)
-      return () => eventHandlers.delete(name)
+      const registration = Symbol(name)
+      return () => endListen(name, registration)
     },
   }))
   vi.doMock('@tauri-apps/plugin-updater', () => ({ check: updateCheck }))
@@ -67,8 +79,9 @@ beforeEach(() => {
       setTheme: vi.fn().mockResolvedValue(undefined),
       destroy,
       onCloseRequested: async (handler: typeof requestClose) => {
+        await beginCloseListener()
         requestClose = handler
-        return vi.fn()
+        return stopCloseListener
       },
     }),
   }))
@@ -134,6 +147,43 @@ async function boot() {
   )
 }
 
+it('restores close protection after a registration error without duplicating other commands', async () => {
+  beginCloseListener.mockRejectedValueOnce(new Error('temporarily unavailable'))
+  dispose = (await import('./main')).disposeApplication
+  const retry = () => document.querySelector<HTMLButtonElement>('[data-retry-events]')
+  await vi.waitFor(() => expect(retry()).not.toBeNull())
+  await vi.waitFor(() => expect(eventHandlers.has('shell-open-ai')).toBe(true))
+  const subscriptions = shellSubscriptions()
+  expect(requestClose).toBeUndefined()
+  retry()!.click()
+  await vi.waitFor(() => expect(requestClose).toBeTypeOf('function'))
+  expect(shellSubscriptions()).toEqual(subscriptions)
+  expect(retry()).toBeNull()
+  const event = { preventDefault: vi.fn() }
+  await requestClose!(event)
+  expect(event.preventDefault).toHaveBeenCalledOnce()
+  expect(destroy).toHaveBeenCalledOnce()
+  dispose()
+  expect(stopCloseListener).toHaveBeenCalledOnce()
+})
+
+it('releases a late native close listener once even if its window disappeared', async () => {
+  let resume!: () => void
+  beginCloseListener.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        resume = resolve
+      }),
+  )
+  stopCloseListener.mockRejectedValueOnce(new Error('window gone'))
+  dispose = (await import('./main')).disposeApplication
+  await vi.waitFor(() => expect(beginCloseListener).toHaveBeenCalledOnce())
+  dispose()
+  resume()
+  await vi.waitFor(() => expect(stopCloseListener).toHaveBeenCalledOnce())
+  expect(destroy).not.toHaveBeenCalled()
+})
+
 it('waits for pending saves and coalesces repeated native close requests', async () => {
   let finishSave!: () => void
   save.mockReturnValueOnce(new Promise<void>((resolve) => (finishSave = resolve)))
@@ -176,6 +226,72 @@ it('lets the latest change supersede an unsaved preference without writing the w
   }
   expect(save.mock.calls.at(-1)?.[0]).not.toHaveProperty('workspace')
 })
+it.each(['shell-preferences-changed', 'shell-update-state'])(
+  'stops registration as soon as the window closes during %s',
+  async (target) => {
+    updatesReady = target.startsWith('shell-update')
+    let resume!: () => void
+    const waiting = new Promise<void>((resolve) => {
+      resume = resolve
+    })
+    beginListen.mockImplementation(async (name) => {
+      if (name === target) await waiting
+    })
+    dispose = (await import('./main')).disposeApplication
+    await vi.waitFor(() => expect(beginListen).toHaveBeenCalledWith(target))
+    dispose()
+    const count = beginListen.mock.calls.length
+    resume()
+    await vi.waitFor(() => expect(endListen).toHaveBeenCalledWith(target, expect.anything()))
+    expect(beginListen).toHaveBeenCalledTimes(count)
+    expect(eventHandlers.size).toBe(0)
+    expect(claimUpdateOwner).not.toHaveBeenCalled()
+  },
+)
+
+it.each(['hosted-credential-changed', 'shell-open-recent', 'shell-menu'])(
+  'preserves independent window commands if %s fails to register',
+  async (target) => {
+    beginListen.mockImplementation(async (name) => {
+      if (name === target) throw new Error('registration unavailable')
+    })
+    dispose = (await import('./main')).disposeApplication
+    await vi.waitFor(() => expect(eventHandlers.has('shell-open-ai')).toBe(true))
+    expect(eventHandlers.has('shell-preferences-changed')).toBe(true)
+    if (target !== 'shell-menu') expect(eventHandlers.has('shell-menu')).toBe(true)
+    expect(eventHandlers.has(target)).toBe(false)
+    const retry = () => document.querySelector<HTMLButtonElement>('[data-retry-events]')
+    await vi.waitFor(() => expect(retry()).not.toBeNull())
+    beginListen.mockReset()
+    retry()!.click()
+    await vi.waitFor(() => expect(eventHandlers.has(target)).toBe(true))
+    expect(shellSubscriptions()).toEqual([[target]])
+    expect(retry()).toBeNull()
+    dispose()
+    expect(eventHandlers.size).toBe(0)
+  },
+)
+
+it('unsubscribes once when the window closes during the updater ownership claim', async () => {
+  updatesReady = true
+  let finish!: () => void
+  claimUpdateOwner.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ isOwner: true, status: { state: 'idle' } })
+      }),
+  )
+  dispose = (await import('./main')).disposeApplication
+  await vi.waitFor(() => expect(claimUpdateOwner).toHaveBeenCalledOnce())
+  dispose()
+  finish()
+  await vi.waitFor(() => expect(releaseUpdateOwner).toHaveBeenCalledOnce())
+  expect(eventHandlers.size).toBe(0)
+  const stops = endListen.mock.calls.map(([, registration]) => registration)
+  expect(endListen).toHaveBeenCalledWith('shell-update-state', expect.anything())
+  expect(stops.length).toBe(new Set(stops).size)
+})
+
 it('releases updater ownership when a webview reloads or leaves the page', async () => {
   updatesReady = true
   const application = await import('./main')

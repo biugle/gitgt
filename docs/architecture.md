@@ -11,6 +11,7 @@ update/restart, native chrome and application lifetime. Load the Git workspace o
 | `app.config.json`                          | Product identity, version, window, updates, resource budgets                     |
 | `scripts/configure.mjs`                    | Validate configuration and generate platform metadata                            |
 | `src/main.ts`                              | Welcome/settings, grouped tabs, active Git mounting and shell lifetime           |
+| `src/lib/window-events.ts`                 | Window-scoped Tauri events, late registration cleanup and safe disposal          |
 | `src/lib/api.ts`                           | Typed native shell boundary and browser fallbacks                                |
 | `src/lib/settings.ts`                      | One preference schema/default source; preserve unknown fields                    |
 | `src/theme/`                               | Shared palette registry, local UI colors and palette loading                     |

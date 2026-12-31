@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { observeWindowForeground } from './application-visibility'
+import { observeWindowForeground, onApplicationVisibility } from './application-visibility'
 
 const bridge = vi.hoisted(() => ({
   callback: undefined as ((event: { payload: boolean }) => void) | undefined,
@@ -13,7 +13,19 @@ vi.mock('@tauri-apps/api/event', () => ({
   },
 }))
 
+it('releases a native event once and ignores queued callbacks when its window is gone', async () => {
+  bridge.stop.mockReset().mockRejectedValueOnce(new Error('window disappeared'))
+  const change = vi.fn()
+  const stop = await onApplicationVisibility(change)
+  stop()
+  stop()
+  bridge.callback?.({ payload: true })
+  expect(bridge.stop).toHaveBeenCalledOnce()
+  expect(change).not.toHaveBeenCalled()
+})
+
 it('suspends on native hide even if WebView focus and visibility remain unchanged', async () => {
+  bridge.stop.mockReset()
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   const transitions: boolean[] = []

@@ -112,7 +112,12 @@ it('locks only filters and shares the visible tag identities across rows, select
     await setQuery('v2')
     expect(host.querySelectorAll('button.host-column')).toHaveLength(1)
     expect(match('v1')).toBeNull()
+    read.mockResolvedValueOnce({ items: [{ name: 'main', sha }], more: false })
+    const picker = button(t('git.graph.references'))
+    await click(t('git.graph.references'))
+    expect(picker.getAttribute('aria-expanded')).toBe('true')
     await click(t('git.graph.lockFilters'))
+    expect(picker.getAttribute('aria-expanded')).toBe('false')
     expect([tags.disabled, query.disabled, button(t('git.graph.references')).disabled]).toEqual([
       true,
       true,
@@ -122,6 +127,8 @@ it('locks only filters and shares the visible tag identities across rows, select
     expect(currentNotice()?.message).toBe(t('git.graph.unlockHint'))
     expect(query.value).toBe('v2')
     await click(t('git.graph.unlockFilters'))
+    expect(picker.getAttribute('aria-expanded')).toBe('false')
+    expect(read.mock.calls.filter(([op]) => op === 'branches')).toHaveLength(1)
     await click(t('git.graph.locateCurrent'))
     expect(query.value).toBe('')
     expect(match('v1')?.closest('button')?.getAttribute('aria-pressed')).toBe('true')

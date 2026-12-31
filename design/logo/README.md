@@ -42,10 +42,10 @@
 ## 重建
 
 唯一生成源是 [scripts/logo.mjs](../../scripts/logo.mjs)。运行
-`rtk proxy node scripts/logo.mjs`，同时生成正式 SVG、应用内标记、当前几何、构造图、线稿
-及当前圆弧版快照。探索稿、前两份迭代草图和用户参考不会被生成器覆盖。随后格式化生成的 JSON 和
-`src/lib/icons.ts`，运行 `rtk proxy node --test scripts/logo.test.mjs` 验证圆形交点、留白、比例
-和横线位置，再按 [图标文档](../../docs/logo.md) 导出原生图标。
+`rtk proxy node scripts/logo.mjs`，同时生成正式 SVG、当前几何、构造图、线稿及当前圆弧版快照。
+应用和官网直接引用 `assets/icon.svg`。生成器保留源码、探索稿、前两份迭代草图和用户参考。
+格式化生成的 JSON 后，运行 `rtk proxy node --test scripts/logo.test.mjs` 验证圆形交点、留白、比例、
+横线位置和生成结果，再按 [图标文档](../../docs/logo.md) 导出原生图标。
 
 辅助图中的蓝色和黄色只用于解释构造；成品继续保持两种实色。各 SVG 可独立打开、放大或导出，
 没有字体、外部资源、滤镜或动画。

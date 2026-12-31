@@ -30,7 +30,7 @@ import {
   type GitRepositoryRef,
   type GitSigningConfig,
 } from '../lib/ipc'
-import { useGit, branchMutation, pushSelection } from '../store/git'
+import { useGit, branchMutation, pushSelection, updateIndexFiles } from '../store/git'
 import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
@@ -121,9 +121,10 @@ export function GitFilesPage({ root }: { root: string }) {
     [search, setSearch] = useState(saved?.search ?? ''),
     [width, setWidth] = useState(saved?.width ?? 0.42),
     [upper, setUpper] = useState(saved?.upper ?? 0.48)
-  const [chosen, setChosen] = useState<{ file: GitFile; staged: boolean; entry?: 1 | -1 } | null>(
-      null,
-    ),
+  const [requested, setRequested] = useState<{ path: string; staged: boolean; entry?: 1 | -1 }>({
+      path: saved?.chosenPath ?? '',
+      staged: saved?.chosenStaged ?? false,
+    }),
     [selection, setSelection] = useState<Selection>(
       saved?.selection ?? { staged: false, paths: [], anchor: '' },
     )
@@ -138,6 +139,57 @@ export function GitFilesPage({ root }: { root: string }) {
     [loading, setLoading] = useState(false)
   const [lines, setLines] = useState<GitLineSelection[]>([]),
     [view, setView] = useState<'unified' | 'split' | 'blame'>(saved?.diffView ?? 'unified')
+  const term = search.toLowerCase()
+  const filterFiles = useCallback(
+    (files: GitFile[]) =>
+      term ? files.filter((file) => file.path.toLowerCase().includes(term)) : files,
+    [term],
+  )
+  const staged = useMemo(
+    () =>
+      filterFiles([
+        ...(status?.staged ?? []),
+        ...(status?.conflicts ?? []).filter((file) => conflictIntent.has(file.path)),
+      ]),
+    [status, conflictIntent, filterFiles],
+  )
+  const changes = useMemo(
+    () =>
+      filterFiles([
+        ...(status?.conflicts ?? []).filter((file) => !conflictIntent.has(file.path)),
+        ...(status?.changes ?? []),
+        ...(status?.untracked ?? []),
+      ]),
+    [status, conflictIntent, filterFiles],
+  )
+  // Resolve every preview from the rows that passed the filter in this render.
+  // A restored path, a moved file or a stale response must not expose actions
+  // on a hidden file, even for one frame.
+  const chosen = useMemo(() => {
+    const own = requested.staged ? staged : changes
+    const other = requested.staged ? changes : staged
+    if (requested.path) {
+      const match = own.find((file) => file.path === requested.path)
+      if (match) return { file: match, staged: requested.staged, entry: requested.entry }
+      const moved = other.find((file) => file.path === requested.path)
+      if (moved) return { file: moved, staged: !requested.staged }
+    }
+    if (selectedPaths.size) {
+      const selected = (selection.staged ? staged : changes).find((file) =>
+        selectedPaths.has(file.path),
+      )
+      if (selected) return { file: selected, staged: selection.staged }
+    }
+    const first = changes[0] ?? staged[0]
+    return first ? { file: first, staged: !changes.length } : null
+  }, [requested, staged, changes, selectedPaths, selection.staged])
+  useEffect(() => {
+    if (!chosen || (requested.path === chosen.file.path && requested.staged === chosen.staged))
+      return
+    setRequested((current) =>
+      current === requested ? { path: chosen.file.path, staged: chosen.staged } : current,
+    )
+  }, [chosen, requested])
   const image = chosen && isImagePath(chosen.file.path)
   const operationMessage = useRef(saved?.operationMessage ?? '')
   const [operationHooks, setOperationHooks] = useState(saved?.operationHooks)
@@ -252,7 +304,6 @@ export function GitFilesPage({ root }: { root: string }) {
     changes: saved?.changesScroll ?? 0,
     diff: saved?.diffScroll ?? 0,
   })
-  const restorePath = useRef(saved?.chosenPath ?? '')
   const savedConflictPaths = useMemo(() => [...conflictIntent], [conflictIntent])
   const preventSuspend = useMemo(
     () =>
@@ -323,7 +374,7 @@ export function GitFilesPage({ root }: { root: string }) {
     search,
     width,
     upper,
-    chosenPath: chosen?.file.path ?? restorePath.current,
+    chosenPath: chosen?.file.path ?? requested.path,
     chosenStaged: chosen?.staged ?? saved?.chosenStaged,
     diffView: view,
     selection,
@@ -346,7 +397,7 @@ export function GitFilesPage({ root }: { root: string }) {
     search,
     width,
     upper,
-    chosenPath: chosen?.file.path ?? restorePath.current,
+    chosenPath: chosen?.file.path ?? requested.path,
     chosenStaged: chosen?.staged ?? saved?.chosenStaged,
     diffView: view,
     selection,
@@ -370,12 +421,6 @@ export function GitFilesPage({ root }: { root: string }) {
     [status?.conflicts],
   )
   const selectedConflict = status?.conflicts.find((file) => file.path === chosen?.file.path)
-  const term = search.toLowerCase()
-  const filterFiles = useCallback(
-    (files: GitFile[]) =>
-      term ? files.filter((file) => file.path.toLowerCase().includes(term)) : files,
-    [term],
-  )
   const conflictFiles = useMemo(
     () => filterFiles(status?.conflicts ?? []),
     [status?.conflicts, filterFiles],
@@ -404,28 +449,12 @@ export function GitFilesPage({ root }: { root: string }) {
     () => new Set(conflictPreview.ready && selectedConflict ? [selectedConflict.path] : []),
     [conflictPreview.ready, selectedConflict],
   )
-  const staged = useMemo(
-    () =>
-      filterFiles([
-        ...(status?.staged ?? []),
-        ...(status?.conflicts ?? []).filter((file) => conflictIntent.has(file.path)),
-      ]),
-    [status, conflictIntent, filterFiles],
-  )
-  const changes = useMemo(
-    () =>
-      filterFiles([
-        ...(status?.conflicts ?? []).filter((file) => !conflictIntent.has(file.path)),
-        ...(status?.changes ?? []),
-        ...(status?.untracked ?? []),
-      ]),
-    [status, conflictIntent, filterFiles],
-  )
   const [aiLine, setAiLine] = useState<{ path: string; line: number } | null>(null)
   const revealPath =
     chosen && (chosen.entry || aiLine?.path === chosen.file.path) ? chosen.file.path : undefined
   useEffect(() => {
     const locate = () => {
+      if (!status) return
       const location = takeAiLocation(root)
       if (!location) return
       const file =
@@ -435,7 +464,7 @@ export function GitFilesPage({ root }: { root: string }) {
       if (!file) return
       const isStaged = Boolean(status?.staged.some((item) => item.path === file.path))
       setSearch('')
-      setChosen({ file, staged: isStaged })
+      setRequested({ path: file.path, staged: isStaged })
       setSelection({ paths: [file.path], staged: isStaged, anchor: file.path })
       setAiLine({ path: file.path, line: location.line })
     }
@@ -485,46 +514,6 @@ export function GitFilesPage({ root }: { root: string }) {
       return paths.length === current.size ? current : new Set(paths)
     })
   }, [status, conflictPaths])
-  useEffect(() => {
-    if (!status) return
-    const allStaged = [
-        ...(status?.staged ?? []),
-        ...(status?.conflicts ?? []).filter((file) => conflictIntent.has(file.path)),
-      ],
-      allChanges = [
-        ...(status?.changes ?? []),
-        ...(status?.untracked ?? []),
-        ...(status?.conflicts ?? []).filter((file) => !conflictIntent.has(file.path)),
-      ]
-    if (!chosen && restorePath.current) {
-      const path = restorePath.current
-      restorePath.current = ''
-      const preferred = saved?.chosenStaged ? allStaged : allChanges
-      const fallback = saved?.chosenStaged ? allChanges : allStaged
-      const restored =
-        preferred.find((file) => file.path === path) ?? fallback.find((file) => file.path === path)
-      if (restored) {
-        setChosen({ file: restored, staged: allStaged.includes(restored) })
-        return
-      }
-    }
-    if (chosen) {
-      const own = chosen.staged ? allStaged : allChanges,
-        other = chosen.staged ? allChanges : allStaged
-      const matching = own.find((file) => file.path === chosen.file.path)
-      if (matching) {
-        if (matching !== chosen.file) setChosen({ file: matching, staged: chosen.staged })
-        return
-      }
-      const moved = other.find((file) => file.path === chosen.file.path)
-      if (moved) {
-        setChosen({ file: moved, staged: !chosen.staged })
-        return
-      }
-    }
-    const file = changes[0] ?? staged[0]
-    setChosen(file ? { file, staged: !changes.includes(file) } : null)
-  }, [status, conflictIntent])
   useEffect(() => {
     let alive = true
     const identity = previewKey
@@ -596,7 +585,7 @@ export function GitFilesPage({ root }: { root: string }) {
     event: Pick<React.MouseEvent, 'shiftKey' | 'ctrlKey' | 'metaKey'>,
     visiblePaths?: string[],
   ) => {
-    setChosen({ file, staged: isStaged })
+    setRequested({ path: file.path, staged: isStaged })
     let paths = [file.path],
       anchor = file.path
     if (visiblePaths && event.shiftKey && selection.staged === isStaged && selection.anchor) {
@@ -622,7 +611,7 @@ export function GitFilesPage({ root }: { root: string }) {
       files.length &&
       (!chosen || chosen.staged !== isStaged || !paths.includes(chosen.file.path))
     )
-      setChosen({ file: files[0], staged: isStaged })
+      setRequested({ path: files[0].path, staged: isStaged })
   }
   const toggle = (files: GitFile[], isStaged: boolean) => {
     if (locked) return
@@ -637,12 +626,7 @@ export function GitFilesPage({ root }: { root: string }) {
         return next
       })
     const normal = files.filter((file) => !conflictPaths.has(file.path))
-    const paths = normal.map((file) => file.path)
-    if (!paths.length) return
-    if (isStaged) void useGit.getState().unstage(root, paths)
-    else if (normal.some((file) => file.status === 'R'))
-      void useGit.getState().stage(root, paths, normal)
-    else void useGit.getState().stage(root, paths)
+    void updateIndexFiles(root, normal, isStaged)
   }
   const dropFiles = (targetStaged: boolean, sourceStaged: boolean, paths: string[]) => {
     if (locked || sourceStaged === targetStaged) return
@@ -669,7 +653,7 @@ export function GitFilesPage({ root }: { root: string }) {
   ) => {
     if (selection.staged !== isStaged || !selectedPaths.has(file.path))
       setSelection({ staged: isStaged, paths: [file.path], anchor: file.path })
-    setChosen({ file, staged: isStaged })
+    setRequested({ path: file.path, staged: isStaged })
     setMenu({ file, staged: isStaged, x, y, anchor })
   }
   const rebasing = status?.operation?.kind === 'rebase'
@@ -684,7 +668,7 @@ export function GitFilesPage({ root }: { root: string }) {
         index < 0 ? (direction === 1 ? 0 : count - 1) : (index + direction + count) % count
       ]
     const staged = conflictIntent.has(file.path)
-    setChosen({ file, staged, entry: direction })
+    setRequested({ path: file.path, staged, entry: direction })
     setSelection({ staged, paths: [file.path], anchor: file.path })
     setConflictView({ path: file.path, mode: activeView })
   }
@@ -897,6 +881,8 @@ export function GitFilesPage({ root }: { root: string }) {
       : t(amend ? 'git.amendCommit' : 'git.commit'),
     submitLabel =
       forcePush && shouldPushAfterCommit && !operation ? t('git.forceCommit') : baseLabel,
+    stagedCount = status?.staged.length ?? 0,
+    hiddenStaged = status?.conflicts.length ? 0 : stagedCount - staged.length,
     showPushMarker = shouldPushAfterCommit,
     emptyMessage = !message.trim()
   const setBypassHooks = (checked: boolean) => {
@@ -1356,7 +1342,7 @@ export function GitFilesPage({ root }: { root: string }) {
                       ? { ...chosen.file, status: 'U' }
                       : chosen?.file
                   }
-                  fallback={t('git.selectFile')}
+                  fallback={t('diff.view')}
                 />
                 {whitespace.control}
                 {!image ? (
@@ -1366,7 +1352,8 @@ export function GitFilesPage({ root }: { root: string }) {
                     value={activeView}
                     onPick={(value) => {
                       if (selectedConflict) {
-                        if (chosen?.entry) setChosen({ file: chosen.file, staged: chosen.staged })
+                        if (chosen?.entry)
+                          setRequested({ path: chosen.file.path, staged: chosen.staged })
                         setConflictView({
                           path: selectedConflict.path,
                           mode: value as typeof activeView,
@@ -1457,7 +1444,9 @@ export function GitFilesPage({ root }: { root: string }) {
               {chosen && loadedPreview !== previewKey ? (
                 <div className="p-4 text-xs text-muted">{t('diff.loading')}</div>
               ) : !chosen ? (
-                <div className="p-4 text-xs text-muted">{t('git.selectFile')}</div>
+                <div className="p-4 text-xs text-muted">
+                  {t(term ? 'git.noMatchingFiles' : 'git.selectFile')}
+                </div>
               ) : image ? (
                 <Suspense fallback={<span>{t('diff.loading')}</span>}>
                   <GitImagePreview
@@ -1627,6 +1616,7 @@ export function GitFilesPage({ root }: { root: string }) {
         </div>
         <div className="relative">
           <textarea
+            data-verbatim
             ref={textarea}
             className={`${settingsInput} h-[74px] resize-none py-2 font-mono text-xs`}
             value={message}
@@ -1811,9 +1801,15 @@ export function GitFilesPage({ root }: { root: string }) {
             type="submit"
             className={`ml-auto flex min-h-8 items-center justify-center gap-1 rounded px-5 text-xs font-semibold text-accent-fg disabled:cursor-not-allowed disabled:opacity-40 ${forcePush && push ? 'git-button-danger' : 'git-button-primary'} ${amend && !operation ? 'git-button-amend' : ''} ${(skipHooks || amend) && !operation ? 'git-button-bypass' : ''}`}
             disabled={!canCommit}
-            title={status?.conflicts.length ? t('git.commitBlockedConflicts') : undefined}
+            title={
+              status?.conflicts.length
+                ? t('git.commitBlockedConflicts')
+                : hiddenStaged > 0
+                  ? t('git.filteredCommitScope', { count: stagedCount, hidden: hiddenStaged })
+                  : undefined
+            }
           >
-            {submitLabel}
+            {hiddenStaged > 0 ? `${submitLabel} (${stagedCount})` : submitLabel}
             {showPushMarker ? (
               <span className="git-commit-push-marker font-bold" data-git-commit-push-marker>
                 ({t('git.push')})

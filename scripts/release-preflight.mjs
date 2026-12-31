@@ -1,3 +1,4 @@
+import { isMain } from './is-main.mjs'
 import { validVersion } from './versions.mjs'
 
 export function decodeSigningText(value, kind) {
@@ -36,7 +37,7 @@ export function checkReleaseEnvironment(env, osSigning = false) {
   if (notarize && !apple) throw new Error('Apple notarization requires a signing certificate')
   group(['WINDOWS_CERTIFICATE', 'WINDOWS_CERTIFICATE_PASSWORD'])
 }
-if (process.argv[1]?.endsWith('release-preflight.mjs')) {
+if (isMain(import.meta)) {
   checkReleaseEnvironment(process.env, process.argv.includes('--os-signing'))
   console.log('Release signing configuration checked')
 }

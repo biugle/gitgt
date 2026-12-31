@@ -11,6 +11,11 @@ import { useSettings } from '../store/settings'
 import { Picker } from './Picker'
 import { Icon } from './Icon'
 
+/** The page offset is zero-based. Only real commits count towards this inclusive range. */
+export function graphRange(offset: number, count: number) {
+  return count ? `${offset + 1}–${offset + count}` : '0'
+}
+
 /** During an asynchronous reorder the arrow describes the currently drawn rows. */
 export function GraphDateColumn({
   ascending,

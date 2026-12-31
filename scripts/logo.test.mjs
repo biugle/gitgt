@@ -1,6 +1,40 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { logoGeometry, logoMarkup } from './logo.mjs'
+
+test('the standalone generator reproduces the shipped artwork without editing application code', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'gitgt-logo-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  mkdirSync(join(root, 'scripts'))
+  mkdirSync(join(root, 'assets'))
+  const cli = join(root, 'scripts/logo.mjs')
+  copyFileSync(new URL('./is-main.mjs', import.meta.url), join(root, 'scripts/is-main.mjs'))
+  copyFileSync(new URL('./logo.mjs', import.meta.url), cli)
+  execFileSync(process.execPath, [cli], { cwd: root, stdio: 'pipe' })
+  for (const file of [
+    'assets/icon.svg',
+    'assets/icon-macos.svg',
+    'assets/logo.svg',
+    'assets/logo-monochrome.svg',
+    'design/logo/construction.svg',
+    'design/logo/wireframe.svg',
+    'design/logo/iterations/03-circular-canopy.svg',
+  ]) {
+    assert.equal(
+      readFileSync(join(root, file), 'utf8'),
+      readFileSync(new URL('../' + file, import.meta.url), 'utf8'),
+      file,
+    )
+  }
+  assert.deepEqual(
+    JSON.parse(readFileSync(join(root, 'design/logo/geometry.json'), 'utf8')),
+    logoGeometry(),
+  )
+})
 
 const close = (actual, expected) =>
   assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`)
