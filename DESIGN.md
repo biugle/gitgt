@@ -341,6 +341,13 @@ hosted history. Show the current view’s icon in narrow file status panels. Gro
 change-type headings. Keep the same file rows and locale-aware natural path order as List
 within each group.
 
+Align file status actions at the right of each group heading, separate from the disclosure
+control. In Unstaged files, put Stage (+) first, followed by the red discard action. Use a
+trash icon for additions and copies, restore for deletions and undo for other changes. In
+Staged files, put Unstage (−) first and the checklist icon for selecting the group second.
+Keep both actions available when collapsed. Omit them for conflicts, unknown types and
+history. Keep the existing More menus and reuse their discard confirmation.
+
 Control feedback remains brief. Both OS and application reduced-motion settings remove unnecessary
 transitions without changing state. Date-order replacements show a loading status immediately, then
 fade in the new history rows and graph together without moving lanes. Page disposal removes listeners

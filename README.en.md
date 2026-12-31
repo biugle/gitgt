@@ -137,6 +137,11 @@ Suppose you pull from `upstream` and push to your own `origin`. Pick the remote 
 
 File status, local history and hosted history offer **List**, **Tree** and **Group** views. Group puts additions, modifications, deletions and other change types in collapsible sections with counts. Each section keeps the natural name order of List, so `file2.ts` comes before `file10.ts`. GitGT remembers the views for staged files, unstaged files and local history separately for each repository.
 
+In file status, the buttons on the right of a group heading apply to every matching file in that group, even when collapsed or only a few rows are selected. These buttons are absent from **Conflicts**, **Other** and all history views.
+
+- **Unstaged files** — Click **+** to stage the group immediately. Click the red icon and confirm to discard the group’s changes. The trash icon deletes additions or copies. The restore icon brings back deleted files.
+- **Staged files** — Click **−** to unstage the group immediately. Click the checklist to expand and select the group for right-click actions. Selecting files leaves the index intact.
+
 A fix and a refactor in the same file? Stage just the lines that fix the bug and save the refactor for a separate commit. GitGT also supports stashes, rebases, cherry-picks, resets, submodules, subtrees, Git-flow and optional Git LFS.
 
 - Temporarily ignore whitespace in text previews. File lists and totals stay unfiltered. Restore all changes for line and hunk actions.

@@ -92,6 +92,8 @@ The ten feature groups, six FAQs and closing architecture section cover the same
 - Cover hunk and line staging, filtered selections, changed-line Blame, file renames, graph density,
   copying commit information and the different hook defaults for new commits and rewrites.
   Explain List, Tree and Group in staging and history. Group sorts each type in List order.
+  In file status, group headings can stage or discard matching unstaged files and unstage or
+  select matching staged files. Selecting a group expands it without changing Git state.
   Describe how the menus beside Stage all and Unstage all apply to filtered changes by type
   and can skip new files and copies. Hovering over a count badge or focusing a menu item previews
   the affected files and statuses. Discard requires confirmation and applies to unstaged changes.

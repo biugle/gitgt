@@ -615,11 +615,13 @@ export function GitFilesPage({ root }: { root: string }) {
     }
     setSelection({ staged: isStaged, paths, anchor })
   }
-  const selectAll = (isStaged: boolean) => {
-    const files = isStaged ? staged : changes
+  const selectFiles = (files: GitFile[], isStaged: boolean) => {
     const paths = files.map((file) => file.path)
     setSelection({ staged: isStaged, paths, anchor: paths[0] ?? '' })
-    if (files.length && (!chosen || chosen.staged !== isStaged))
+    if (
+      files.length &&
+      (!chosen || chosen.staged !== isStaged || !paths.includes(chosen.file.path))
+    )
       setChosen({ file: files[0], staged: isStaged })
   }
   const toggle = (files: GitFile[], isStaged: boolean) => {
@@ -1203,6 +1205,8 @@ export function GitFilesPage({ root }: { root: string }) {
                   </div>
                 </div>
                 <GitStatusFiles
+                  root={root}
+                  pendingIndex={pendingIndex}
                   files={staged}
                   reveal={chosen?.staged ? revealPath : undefined}
                   initialScrollTop={saved?.stagedScroll}
@@ -1216,7 +1220,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   staged
                   disabled={locked}
                   onSelect={(file, event, visible) => select(file, true, event, visible)}
-                  onSelectAll={() => selectAll(true)}
+                  onSelectAll={(files) => selectFiles(files, true)}
                   onToggle={(file) => toggleFile(file, true)}
                   onMenu={(file, x, y, anchor) => openMenu(file, true, x, y, anchor)}
                   onDropFiles={(sourceStaged, paths) => dropFiles(true, sourceStaged, paths)}
@@ -1310,6 +1314,8 @@ export function GitFilesPage({ root }: { root: string }) {
                   </div>
                 </div>
                 <GitStatusFiles
+                  root={root}
+                  pendingIndex={pendingIndex}
                   files={changes}
                   reveal={chosen?.staged ? undefined : revealPath}
                   initialScrollTop={saved?.changesScroll}
@@ -1323,7 +1329,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   staged={false}
                   disabled={locked}
                   onSelect={(file, event, visible) => select(file, false, event, visible)}
-                  onSelectAll={() => selectAll(false)}
+                  onSelectAll={(files) => selectFiles(files, false)}
                   onToggle={(file) => toggleFile(file, false)}
                   onMenu={(file, x, y, anchor) => openMenu(file, false, x, y, anchor)}
                   onDropFiles={(sourceStaged, paths) => dropFiles(false, sourceStaged, paths)}

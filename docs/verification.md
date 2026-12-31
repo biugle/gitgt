@@ -11,6 +11,20 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## Group heading actions
+
+In Chromium on Apple Silicon, the file status page with simulated Git data exposed
+both actions on each of six change types per section. At 620 × 630 all eight languages
+kept both buttons visible and separate from the disclosure control. A 720 × 550
+viewport reproduced a group heading at the bottom edge. Selecting the group brought
+its first file fully into view. Checks covered light and dark styling and a hover tooltip.
+
+Selecting the staged group expanded it without a write. Stage and Unstage sent the
+expected paths and statuses, including a rename source. Cancelling the discard dialog
+sent no write. Confirming a collapsed additions group sent only its tracked and
+untracked paths to the simulated Git API. Component tests cover filtering, busy and
+pending index writes, and the absence of actions in conflict, unknown and history groups.
+
 ## Grouped file views and website artwork
 
 Chromium on Apple Silicon with simulated repository data exercised List → Tree → Group

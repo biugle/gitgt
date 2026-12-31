@@ -183,6 +183,7 @@ function fileRow(list: Element, path: string) {
   )!
 }
 const statusListProps = () => ({
+  root: repository,
   selected: new Set<string>(),
   conflicts: new Set<string>(),
   staged: false,
@@ -1353,6 +1354,22 @@ describe('file section batch menus', () => {
     ['除新增外的改动', existing],
   ] as const
 
+  async function renderFiltered(mode: 'tree' | 'group') {
+    gitFilesNavigation.set(repository, {
+      message: '',
+      amend: false,
+      skipHooks: false,
+      signOff: false,
+      push: false,
+      stagedMode: mode,
+      changesMode: mode,
+      search: '.TXT',
+      width: 0.42,
+      upper: 0.48,
+    })
+    await render()
+  }
+
   async function filteredTree() {
     status = {
       ...blank(),
@@ -1361,24 +1378,112 @@ describe('file section batch menus', () => {
       untracked: [...untracked, { path: 'hidden-new.md', status: '?' }],
       conflicts: [{ path: 'conflict.txt', status: 'DD' }],
     }
-    gitFilesNavigation.set(repository, {
-      message: '',
-      amend: false,
-      skipHooks: false,
-      signOff: false,
-      push: false,
-      stagedMode: 'tree',
-      changesMode: 'tree',
-      search: '.TXT',
-      width: 0.42,
-      upper: 0.48,
-    })
-    await render()
+    await renderFiltered('tree')
     for (const tree of host.querySelectorAll('[role="tree"]')) {
       await click(tree.querySelector('[role="treeitem"][title="src"]'))
       expect(tree.querySelector('[title="src/edit.txt"]')).toBeNull()
     }
   }
+
+  describe('group header actions', () => {
+    const added = { path: 'draft.txt', status: 'A' }
+    const renamed = { path: 'move.txt', originalPath: 'old.txt', status: 'R' }
+    const header = (key: string) =>
+      host.querySelector<HTMLButtonElement>(`[role="treeitem"][title="${t(key)}"]`)!
+    const action = (key: string, label: string) =>
+      header(key).parentElement!.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+
+    beforeEach(async () => {
+      status = {
+        ...blank(),
+        staged: [
+          { path: 'edit.txt', status: 'M' },
+          { path: 'src/edit.txt', status: 'M' },
+          { path: 'hidden.md', status: 'M' },
+          renamed,
+          { path: 'move.md', originalPath: 'old.md', status: 'R' },
+        ],
+        changes: [added, { path: 'other.md', status: 'A' }, { path: 'unknown.txt', status: 'X' }],
+        untracked: [...untracked, { path: 'hidden-new.md', status: '?' }],
+        conflicts: [{ path: 'conflict.txt', status: 'DD' }],
+      }
+      await renderFiltered('group')
+    })
+
+    it('stages and unstages collapsed groups with filtered statuses and paths', async () => {
+      const unstage = vi.spyOn(api, 'gitUnstage').mockResolvedValue(undefined)
+      await click(header('文件分组新增'))
+      await click(header('文件分组重命名'))
+      await click(action('文件分组新增', t('暂存所有新增')))
+      expect(api.gitStage).toHaveBeenCalledExactlyOnceWith(
+        repository,
+        ['draft.txt', 'new.txt'],
+        [added, ...untracked],
+      )
+      expect(header('文件分组新增').getAttribute('aria-expanded')).toBe('false')
+      await click(action('文件分组重命名', t('取消暂存所有重命名')))
+      expect(unstage).toHaveBeenCalledExactlyOnceWith(repository, [renamed.path], [renamed])
+      expect(header('文件分组重命名').getAttribute('aria-expanded')).toBe('false')
+      expect(useUi.getState().confirmReq).toBeNull()
+    })
+
+    it('confirms only filtered additions before discarding a collapsed group', async () => {
+      const discard = vi
+        .spyOn(api, 'gitDiscardChanges')
+        .mockResolvedValue({ restored: [], deleted: [], error: null })
+      await click(header('文件分组新增'))
+      for (const answer of [false, true]) {
+        await click(action('文件分组新增', t('丢弃所有新增')))
+        expect(useUi.getState().confirmReq).toMatchObject({
+          title: t('丢弃所有新增'),
+          danger: true,
+          message: t('确认删除新增文件', { count: 2 }),
+          details: [{ label: 'draft.txt' }, { label: 'new.txt' }],
+        })
+        expect(discard).not.toHaveBeenCalled()
+        await act(async () => useUi.getState().answerConfirm(answer))
+        if (!answer) expect(discard).not.toHaveBeenCalled()
+      }
+      expect(discard).toHaveBeenCalledExactlyOnceWith(
+        repository,
+        [added.path],
+        ['new.txt'],
+        [added],
+      )
+    })
+
+    it('expands and selects only the filtered staged group without writing', async () => {
+      const unstage = vi.spyOn(api, 'gitUnstage').mockResolvedValue(undefined)
+      await click(host.querySelector('[aria-selected][title="old.txt → move.txt"]'))
+      await click(header('文件分组修改'))
+      expect(host.querySelector('[aria-selected][title="edit.txt"]')).toBeNull()
+      await click(action('文件分组修改', t('选中整组文件', { type: t('文件分组修改') })))
+      expect(header('文件分组修改').getAttribute('aria-expanded')).toBe('true')
+      const selected = host.querySelectorAll<HTMLElement>('[role="treeitem"][aria-selected=true]')
+      expect([...selected].map((row) => row.title)).toEqual(['edit.txt', 'src/edit.txt'])
+      expect(unstage).not.toHaveBeenCalled()
+      expect(api.gitStage).not.toHaveBeenCalled()
+      expect(useUi.getState().confirmReq).toBeNull()
+    })
+
+    it('omits actions for conflicts and unknowns and locks writes while busy', async () => {
+      for (const key of ['文件分组冲突', '文件分组其他']) {
+        const toggle = header(key)
+        expect(toggle.parentElement!.querySelectorAll('button')).toHaveLength(1)
+      }
+      const writes = () => [
+        action('文件分组新增', t('暂存所有新增')),
+        action('文件分组新增', t('丢弃所有新增')),
+        action('文件分组重命名', t('取消暂存所有重命名')),
+      ]
+      for (const lock of [{ busy: 'commit' }, { indexPending: { [repository]: 1 } }]) {
+        expect(writes().every((button) => !button.disabled)).toBe(true)
+        await act(async () => useGit.setState(lock))
+        expect(writes().every((button) => button.disabled)).toBe(true)
+        await act(async () => useGit.setState({ busy: null, indexPending: {} }))
+      }
+    })
+  })
 
   it.each([true, false])('directly updates only the filtered type (staged %s)', async (staged) => {
     const unstage = vi.spyOn(api, 'gitUnstage').mockResolvedValue(undefined)

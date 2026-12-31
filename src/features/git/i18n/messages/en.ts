@@ -678,6 +678,7 @@ export const en: Record<string, string> = {
   'git.graph.fileList': 'List',
   'git.graph.fileTree': 'Tree',
   文件分组视图: 'Group',
+  选中整组文件: 'Select all files in the group ({type})',
   文件分组新增: 'Additions',
   文件分组修改: 'Modifications',
   文件分组删除: 'Deletions',

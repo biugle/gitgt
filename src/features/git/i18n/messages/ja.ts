@@ -677,6 +677,7 @@ export const ja: Record<string, string> = {
   'git.graph.fileList': 'リスト',
   'git.graph.fileTree': 'フォルダーツリー',
   文件分组视图: 'グループ',
+  选中整组文件: 'グループ内の全ファイルを選択（{type}）',
   文件分组新增: '追加',
   文件分组修改: '修正',
   文件分组删除: '削除',

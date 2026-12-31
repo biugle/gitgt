@@ -144,7 +144,6 @@ export function GitGraphFiles({
                 return (
                   <GitFileGroup
                     key={gitFileRowKey(row.path)}
-                    label={row.name}
                     group={row.group}
                     index={start + offset}
                     height={rowHeight}

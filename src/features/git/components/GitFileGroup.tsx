@@ -1,51 +1,59 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { isCompositionKey } from '../../../shared/keyboard'
 import { useT } from '../i18n'
-import { gitFileRowPadding, type GitFileRow } from '../lib/gitGraphFiles'
+import { gitFileRowPadding } from '../lib/gitGraphFiles'
+import type { FileGroup } from '../lib/gitFileKinds'
 import { FileStatusMark } from './FileIcon'
 import { Icon } from './Icon'
 
 export function GitFileGroup({
-  label,
   group,
   expanded,
   height,
   index,
   toggle,
+  children,
 }: {
-  label: string
-  group: NonNullable<GitFileRow['group']>
+  group: FileGroup
   expanded: boolean
   height: number
   index: number
   toggle: (closed?: boolean) => void
+  children?: ReactNode
 }) {
   const t = useT()
-  const name = t(label)
+  const name = t(group.kind.label)
   return (
-    <button
-      type="button"
-      role="treeitem"
-      aria-level={1}
-      aria-expanded={expanded}
-      data-file-row={index}
-      title={name}
-      className="git-file-row flex w-full items-center gap-1 bg-panel pr-3 text-left text-xs hover:bg-hover"
-      style={{ height, paddingLeft: gitFileRowPadding(0) }}
-      onClick={() => toggle()}
-      onKeyDown={(event) => {
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-        event.preventDefault()
-        toggle(event.key === 'ArrowLeft')
-      }}
+    <div
+      role="presentation"
+      className="flex w-full items-center bg-panel pr-2 text-xs"
+      style={{ height }}
     >
-      <span className="git-file-marker w-[14px]">
-        <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={10} />
-      </span>
-      <FileStatusMark status={group.code} />
-      <span className="git-file-name min-w-0 truncate font-semibold">{name}</span>
-      <span className="shrink-0 tabular-nums text-muted">{group.count}</span>
-    </button>
+      <button
+        type="button"
+        role="treeitem"
+        aria-level={1}
+        aria-expanded={expanded}
+        data-file-row={index}
+        title={name}
+        className="git-file-row flex h-full min-w-0 flex-1 items-center gap-1 pr-1 text-left hover:bg-hover"
+        style={{ paddingLeft: gitFileRowPadding(0) }}
+        onClick={() => toggle()}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+          event.preventDefault()
+          toggle(event.key === 'ArrowLeft')
+        }}
+      >
+        <span className="git-file-marker w-[14px]">
+          <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size={10} />
+        </span>
+        <FileStatusMark status={group.kind.code} />
+        <span className="git-file-name min-w-0 truncate font-semibold">{name}</span>
+        <span className="shrink-0 tabular-nums text-muted">{group.files.length}</span>
+      </button>
+      {children}
+    </div>
   )
 }
 

@@ -91,6 +91,13 @@ under additions and conflicts in their own group. Each group collapses independe
 uses the same locale-aware path order as List, so `file2` precedes `file10`. Collapsing a
 group changes visibility only. It leaves filters, Git status and the batch action scope intact.
 
+File status group headings act on all files of that type matching the section’s filter, even
+when collapsed, regardless of row selection. In unstaged groups, **+** stages the group and
+the red action opens the same discard confirmation as the More menu. In staged groups, **−**
+unstages the group. The checklist expands the group and selects its matching files for
+right-click actions without changing Git state. Conflict and unknown groups and all history
+views omit these controls.
+
 Stage and Unstage in a file’s context menu act on selected rows, including both paths of a staged rename. If a file
 becomes a directory, selecting only the deletion leaves its new children untracked. When Git
 cannot represent a file and its descendants in the same index, select the affected deletion
@@ -104,8 +111,8 @@ modifications, renames, copies and file type changes. Unstaged additions include
 and intent-to-add files. A move reported as a deletion and an untracked file stays in those
 two categories. Stage or unstage one type directly. When additions or copies appear alongside
 other changes, also offer to stage or unstage everything except new files and copies.
-These index operations leave files on disk intact and require no confirmation. Before any
-menu action writes, recheck the requested paths and change types against fresh Git status.
+These index operations leave files on disk intact and require no confirmation. Before a
+group or menu action writes, recheck the requested paths and change types against fresh Git status.
 Reject a changed category or rename source before processing any file.
 
 Hover over a count badge or focus a menu item with the keyboard to scroll through the affected
@@ -113,11 +120,11 @@ paths and statuses. Single-type actions show the file list’s colored status le
 badge. Mixed actions show individual statuses in the preview. Hover over a shortened path to
 read it in full.
 
-Only the menu beside **Stage all** offers discard. Choose one type or use the red actions at
-the bottom. **Discard all except additions** keeps untracked files, intent-to-add additions and
-copies. **Discard all changes** also deletes those files from disk. Review the affected files
-before confirming. Discarding deletions or modifications restores the indexed
-version, preserving staged edits. Undoing an unstaged rename restores the original path and
+Discard one type from an unstaged group heading or the menu beside **Stage all**. The menu
+also has red actions for multiple types. **Discard all except additions** keeps untracked
+files, intent-to-add additions and copies. **Discard all changes** also deletes those files
+from disk. Review the affected files before confirming. Discarding deletions or modifications
+restores the indexed version, preserving staged edits. Undoing an unstaged rename restores the original path and
 removes the destination. Discarding a copy leaves the source alone. Ordinary file context-menu
 discard uses the same confirmation and restore rules for its selected paths. Conflicted files
 keep their separate resolution actions.

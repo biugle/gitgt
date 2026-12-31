@@ -35,6 +35,7 @@ const key = async (element: Element, key: string) =>
 
 function statusProps() {
   return {
+    root: '/repo',
     conflicts: new Set(['conflict']),
     disabled: false,
     staged: false,
@@ -83,6 +84,9 @@ it.each(['history', 'status'])(
     expect(rows().length).toBeLessThan(25)
     expect(group().textContent).toContain(t('文件分组修改'))
     expect(group().textContent).toContain('1200')
+    expect(group().parentElement!.querySelectorAll('button[aria-label]')).toHaveLength(
+      surface === 'history' ? 0 : 2,
+    )
     await key(group(), 'ArrowLeft')
     expect(rows()).toHaveLength(1)
     expect(group().getAttribute('aria-expanded')).toBe('false')
@@ -103,7 +107,48 @@ it.each(['history', 'status'])(
   },
 )
 
-it('passes only visible files in grouped range order and keeps status actions off headers and conflicts', async () => {
+it.each([false, true])(
+  'reveals the first selected group member at the viewport edge (collapsed %s)',
+  async (collapsed) => {
+    const files = [
+      { path: 'first', status: 'A' },
+      { path: 'second', status: 'A' },
+      { path: 'file10', status: 'M' },
+      { path: 'file2', status: 'M' },
+    ]
+    const props = statusProps()
+    const render = (selected: Set<string>) =>
+      renderer.render(
+        <GitStatusFiles
+          {...props}
+          staged
+          files={files}
+          selected={selected}
+          mode="group"
+          onSelectAll={(members) => render(new Set(members.map((file) => file.path)))}
+        />,
+      )
+    await act(async () => render(new Set()))
+    const list = host.querySelector<HTMLElement>('[role="tree"]')!
+    const header = host.querySelector<HTMLButtonElement>(`[title="${t('文件分组修改')}"]`)!
+    if (collapsed) await act(async () => header.click())
+    const select = header.parentElement!.querySelectorAll('button')[2]
+    select.focus()
+    await act(async () => select.click())
+    expect(header.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(select)
+    const first = list.querySelector<HTMLElement>('[aria-selected=true]')!
+    expect(first.title).toBe('file2')
+    expect(list.scrollTop).toBe((Number(first.dataset.fileRow) + 1) * 28 - list.clientHeight)
+    await act(async () => {
+      list.scrollTop = 0
+      list.dispatchEvent(new Event('scroll'))
+    })
+    expect(list.scrollTop).toBe(0)
+  },
+)
+
+it('passes only visible files in grouped range order and keeps checkboxes and drags off headers and conflicts', async () => {
   const files = [
     { path: 'src/file10', status: 'M' },
     { path: 'src/file2', status: 'M' },

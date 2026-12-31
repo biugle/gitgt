@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useT } from '../i18n'
-import { canBatchFile, gitFileBatches } from '../lib/gitFileBatches'
+import { canBatchFile, discardDeletesFile, gitFileBatches } from '../lib/gitFileBatches'
+import type { FileGroup } from '../lib/gitFileKinds'
 import type { GitFile } from '../lib/ipc'
 import { useGit } from '../store/git'
 import { ContextMenu, type MenuItem } from './ContextMenu'
@@ -79,6 +80,70 @@ function preview(files: GitFile[], label: string, code?: string) {
   }
 }
 
+// Both entry points pass the original statuses and rename sources to Git for validation.
+function updateIndex(root: string, staged: boolean, files: GitFile[]) {
+  const git = useGit.getState()
+  const update = staged ? git.unstage : git.stage
+  void update(
+    root,
+    files.map((file) => file.path),
+    files,
+  )
+}
+
+export function GitFileGroupActions({
+  root,
+  group: { kind, files },
+  staged,
+  disabled,
+  onSelect,
+}: {
+  root: string
+  group: FileGroup
+  staged: boolean
+  disabled: boolean
+  onSelect: (files: GitFile[]) => void
+}) {
+  const t = useT()
+  if (!('stage' in kind)) return null
+  const primary = t(staged ? kind.unstage : kind.stage)
+  const secondary = staged ? t('选中整组文件', { type: t(kind.label) }) : t(kind.discard)
+  const discardIcon = discardDeletesFile(kind.code)
+    ? 'trash'
+    : kind.code === 'D'
+      ? 'rotate-ccw'
+      : 'undo'
+  const button =
+    'flex h-6 w-6 shrink-0 items-center justify-center rounded disabled:cursor-not-allowed disabled:opacity-40'
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={primary}
+        data-tip={primary}
+        disabled={disabled}
+        className={`${button} text-accent hover:bg-accent/10`}
+        onClick={() => updateIndex(root, staged, files)}
+      >
+        <Icon name={staged ? 'minus' : 'plus'} size={16} strokeWidth={1.8} />
+      </button>
+      <button
+        type="button"
+        aria-label={secondary}
+        data-tip={secondary}
+        disabled={!staged && disabled}
+        className={`${button} ${staged ? 'text-muted hover:bg-hover hover:text-fg' : 'text-danger hover:bg-danger/10'}`}
+        onClick={() => {
+          if (staged) onSelect(files)
+          else void useGit.getState().discardAllChanges(root, files, secondary)
+        }}
+      >
+        <Icon name={staged ? 'list-check' : discardIcon} size={15} strokeWidth={1.8} />
+      </button>
+    </>
+  )
+}
+
 export function GitFileBatchMenu({
   root,
   files,
@@ -99,15 +164,7 @@ export function GitFileBatchMenu({
       return {
         label,
         preview: preview(files, label, code),
-        onClick: () => {
-          const git = useGit.getState()
-          const update = staged ? git.unstage : git.stage
-          void update(
-            root,
-            files.map((file) => file.path),
-            files,
-          )
-        },
+        onClick: () => updateIndex(root, staged, files),
       }
     }
     const result = batches.map((batch) =>

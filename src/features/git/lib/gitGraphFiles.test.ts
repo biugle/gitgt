@@ -104,7 +104,20 @@ it('keeps every status in menu order and reuses List collation within each nonem
           ? [{ code: statuses[0], count: members.length }, ...members.map((row) => row.file)]
           : []
       })
-      expect(rows.map((row) => row.group ?? row.file)).toEqual(expected)
+      const headers = rows.flatMap((row) => row.group ?? [])
+      expect(
+        rows.map(({ group, file }) =>
+          group ? { code: group.kind.code, count: group.files.length } : file,
+        ),
+      ).toEqual(expected)
+      const collapsed = gitFileRows(
+        input,
+        'group',
+        new Set(rows.filter((row) => row.group).map((row) => row.path)),
+        locale,
+      )
+      expect(collapsed.map((row) => row.group)).toEqual(headers)
+      expect(headers.flatMap((group) => group.files)).toEqual(rows.flatMap((row) => row.file ?? []))
       expect(
         rows.filter((row) => row.file).every((row) => row.name === row.path && row.depth === 1),
       ).toBe(true)

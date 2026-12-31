@@ -1,13 +1,13 @@
 import type { GitFile } from './ipc'
 import type { FileViewMode } from '../../../shared/repository-views'
-import { gitFileKind, groupGitFiles } from './gitFileKinds'
+import { gitFileKind, groupGitFiles, type FileGroup } from './gitFileKinds'
 
 export type GitFileRow = {
   path: string
   name: string
   depth: number
   file?: GitFile
-  group?: { code: string; count: number }
+  group?: FileGroup
 }
 const fileRowBasePadding = 12
 const fileTreeIndent = 14
@@ -59,16 +59,13 @@ export function gitFileRows(
   const byPath = (a: GitFile, b: GitFile) => compare(a.path, b.path)
   const rows: GitFileRow[] = []
   if (mode === 'group') {
-    for (const { kind, files: members } of groupGitFiles(files)) {
-      const path = groupKey(kind.code)
-      rows.push({
-        path,
-        name: kind.label,
-        depth: 0,
-        group: { code: kind.code, count: members.length },
-      })
+    for (const group of groupGitFiles(files)) {
+      // The header keeps the same ordered targets even when no children are mounted.
+      group.files.sort(byPath)
+      const path = groupKey(group.kind.code)
+      rows.push({ path, name: group.kind.label, depth: 0, group })
       if (!collapsed.has(path)) {
-        for (const file of members.sort(byPath))
+        for (const file of group.files)
           rows.push({ path: file.path, name: file.path, depth: 1, file })
       }
     }

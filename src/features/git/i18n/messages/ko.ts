@@ -670,6 +670,7 @@ export const ko: Record<string, string> = {
   'git.graph.fileList': '목록',
   'git.graph.fileTree': '폴더 트리',
   文件分组视图: '그룹',
+  选中整组文件: '그룹의 모든 파일 선택({type})',
   文件分组新增: '추가',
   文件分组修改: '수정',
   文件分组删除: '삭제',

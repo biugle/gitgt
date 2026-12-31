@@ -627,6 +627,7 @@ export const zhCN: Record<string, string> = {
   'git.graph.fileList': '列表',
   'git.graph.fileTree': '目录树',
   文件分组视图: '分组',
+  选中整组文件: '选中整组文件（{type}）',
   文件分组新增: '新增',
   文件分组修改: '修改',
   文件分组删除: '删除',

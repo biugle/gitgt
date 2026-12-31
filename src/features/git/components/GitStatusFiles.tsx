@@ -1,5 +1,6 @@
 import type { FileViewMode } from '../../../shared/repository-views'
 import { GitFileGroup, useGroupNavigation } from './GitFileGroup'
+import { GitFileGroupActions } from './GitFileBatchMenu'
 import { useGitFileViewport } from '../lib/useGitFileViewport'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { GitFile } from '../lib/ipc'
@@ -17,6 +18,7 @@ import { FileIcon, FileStatusMark, fileStatusClass } from './FileIcon'
 import { Checkbox } from './Checkbox'
 const gitFileDragType = 'application/x-gitgt-file-paths'
 export function GitStatusFiles({
+  root,
   files,
   reveal,
   mode = 'list',
@@ -25,6 +27,7 @@ export function GitStatusFiles({
   readyConflicts,
   staged,
   disabled,
+  pendingIndex = false,
   onSelect,
   onToggle,
   onSelectAll,
@@ -33,6 +36,7 @@ export function GitStatusFiles({
   initialScrollTop = 0,
   onScrollPosition,
 }: {
+  root: string
   initialScrollTop?: number
   onScrollPosition?: (top: number) => void
   files: GitFile[]
@@ -43,13 +47,14 @@ export function GitStatusFiles({
   readyConflicts?: Set<string>
   staged: boolean
   disabled: boolean
+  pendingIndex?: boolean
   onSelect: (
     file: GitFile,
     event: Pick<React.MouseEvent, 'shiftKey' | 'ctrlKey' | 'metaKey'>,
     visiblePaths?: string[],
   ) => void
   onToggle: (file: GitFile) => void
-  onSelectAll: () => void
+  onSelectAll: (files: GitFile[]) => void
   onMenu: (file: GitFile, x: number, y: number, anchor?: HTMLElement) => void
   onDropFiles: (sourceStaged: boolean, paths: string[]) => void
 }) {
@@ -77,13 +82,18 @@ export function GitStatusFiles({
   const navigate = useGroupNavigation(rows.length, rowHeight, onScroll)
   // Reveal a navigation target once without pinning the viewport or moving keyboard focus.
   const revealed = useRef<{ path?: string; mode: FileViewMode } | null>(null)
+  const groupTarget = useRef<string | null>(null)
   useLayoutEffect(() => {
     const node = container.current
-    if (!node || (revealed.current?.mode === mode && revealed.current.path === reveal)) return
-    if (reveal) {
-      const index = rows.findIndex((row) => row.file?.path === reveal)
+    if (!node) return
+    if (!groupTarget.current && revealed.current?.mode === mode && revealed.current.path === reveal)
+      return
+    const target = groupTarget.current ?? reveal
+    groupTarget.current = null
+    if (target) {
+      const index = rows.findIndex((row) => row.file?.path === target)
       if (index < 0) {
-        const next = revealFileParents(files, mode, reveal, collapsed)
+        const next = revealFileParents(files, mode, target, collapsed)
         if (next.size !== collapsed.size) setCollapsed(next)
         return
       }
@@ -94,7 +104,7 @@ export function GitStatusFiles({
       onScroll(node.scrollTop)
     }
     revealed.current = { path: reveal, mode }
-  }, [reveal, rows, mode])
+  }, [reveal, rows, mode, selected])
   const toggle = (path: string, closed?: boolean) =>
     setCollapsed((current) => {
       const next = new Set(current)
@@ -123,7 +133,7 @@ export function GitStatusFiles({
         if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'a') {
           event.preventDefault()
           event.stopPropagation()
-          onSelectAll()
+          onSelectAll(files)
         }
       }}
       onMouseDown={(event) => {
@@ -177,13 +187,24 @@ export function GitStatusFiles({
               return (
                 <GitFileGroup
                   key={gitFileRowKey(row.path)}
-                  label={row.name}
                   group={row.group}
                   index={start + offset}
                   height={rowHeight}
                   expanded={!collapsed.has(row.path)}
                   toggle={(closed) => toggle(row.path, closed)}
-                />
+                >
+                  <GitFileGroupActions
+                    root={root}
+                    group={row.group}
+                    staged={staged}
+                    disabled={disabled || pendingIndex}
+                    onSelect={(members) => {
+                      groupTarget.current = members[0].path
+                      if (collapsed.has(row.path)) toggle(row.path, false)
+                      onSelectAll(members)
+                    }}
+                  />
+                </GitFileGroup>
               )
             const file = row.file,
               conflict = conflicts.has(row.path)

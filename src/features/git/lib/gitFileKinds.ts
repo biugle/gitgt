@@ -51,6 +51,7 @@ const kinds = [
 ] as const
 
 type FileKind = (typeof kinds)[number]
+export type FileGroup = { kind: FileKind; files: GitFile[] }
 const byStatus = new Map<string, FileKind>(kinds.map((kind) => [kind.code, kind]))
 
 const unmerged = new Set(['U', 'UU', 'AU', 'UA', 'DU', 'UD', 'AA', 'DD'])
@@ -63,7 +64,7 @@ export function gitFileKind(file: GitFile) {
 }
 
 /** Group existing file references in menu order, retaining the caller's order within each group. */
-export function groupGitFiles(files: GitFile[]) {
+export function groupGitFiles(files: GitFile[]): FileGroup[] {
   const groups = new Map<FileKind, GitFile[]>()
   for (const file of files) {
     const kind = gitFileKind(file)

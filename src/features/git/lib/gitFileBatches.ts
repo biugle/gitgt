@@ -1,9 +1,10 @@
 import type { GitFile } from './ipc'
 import type { TFunction } from '../i18n'
 import type { ConfirmDetail } from '../store/ui'
-import { gitFileKind, groupGitFiles } from './gitFileKinds'
+import { gitFileKind, groupGitFiles, type FileGroup } from './gitFileKinds'
 
-const added = (file: GitFile) => gitFileKind(file).code === 'A' || file.status === 'C'
+export const discardDeletesFile = (code: FileGroup['kind']['code']) => code === 'A' || code === 'C'
+const added = (file: GitFile) => discardDeletesFile(gitFileKind(file).code)
 export const canBatchFile = (file: GitFile) => 'stage' in gitFileKind(file)
 
 export function gitFileBatches(files: GitFile[]) {
