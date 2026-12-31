@@ -21,7 +21,7 @@ Download the universal macOS DMG or the Windows x64 EXE from [Releases](https://
 
 - **Work locally.** Open, clone or create a repository from Welcome. Organize groups by team or task in the top row and switch projects in the row below. Drag to reorder either row, pin frequent choices or open a local project or group in a separate window.
 - **Explore a hosted project.** Choose **+ → Add remote group…** in the tab bar and select a GitHub, Gitee or GitLab account. GitGT loads content when you open a project. Browsing leaves no clone, history or diffs on disk.
-- **Pick up an urgent fix.** Create a worktree from a local project using the suggested branch name and folder. Closing its tab releases the view. The worktree stays on disk, ready to reopen.
+- **Pick up an urgent fix.** Create a worktree from a local project using the suggested branch name and folder. Closing its tab releases the view. The worktree stays on disk, ready to reopen. Normal deletion checks for ignored files and edits hidden by Git index flags. A separately confirmed force deletion removes these files too.
 
 Check the top left of the app for progress, cancellation and results. The Actions editor, Git settings and commit recovery each show feedback in their own top-left corner. Ordinary notices last four seconds.
 
@@ -142,7 +142,7 @@ In file status, the buttons on the right of a group heading apply to every match
 - **Unstaged files** — Click **+** to stage the group immediately. Click the red icon and confirm to discard the group’s changes. The trash icon deletes additions or copies. The restore icon brings back deleted files.
 - **Staged files** — Click **−** to unstage the group immediately. Click the checklist to expand and select the group for right-click actions. Selecting files leaves the index intact.
 
-A fix and a refactor in the same file? Stage just the lines that fix the bug and save the refactor for a separate commit. GitGT also supports stashes, rebases, cherry-picks, resets, submodules, subtrees, Git-flow and optional Git LFS. On Windows, GitGT treats brackets in submodule and subtree paths literally.
+A fix and a refactor in the same file? Stage just the lines that fix the bug and save the refactor for a separate commit. GitGT also supports stashes, rebases, cherry-picks, resets, submodules, subtrees, Git-flow and optional Git LFS. On Windows, GitGT treats brackets in submodule and subtree paths literally. Removal checks local files in submodules and their descendants. Ignored files in ordinary subtree directories stay on disk.
 
 - Temporarily ignore whitespace in text previews. File lists and totals stay unfiltered. Restore all changes for line and hunk actions.
 - File icons and change status are separate. Compare text, images and SVGs. Stage hunks or lines in unified or split text diffs and see changed lines in Blame. When a file replaces a directory or vice versa, the tree shows both sides. Right-click actions apply only to selected files matching the filter in the current section.

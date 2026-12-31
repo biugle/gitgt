@@ -57,6 +57,31 @@ pub struct GitStatus {
 }
 
 impl GitStatus {
+    pub(super) fn require_clean_worktree(&self) -> AppResult<()> {
+        if !self.is_repo || self.error.is_some() {
+            return Err(AppError::c("git.worktreeCheckFailed"));
+        }
+        self.require_no_operation()?;
+        if !self.changes.is_empty()
+            || !self.staged.is_empty()
+            || !self.conflicts.is_empty()
+            || !self.untracked.is_empty()
+        {
+            return Err(AppError::c("git.branchDirty"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn require_no_operation(&self) -> AppResult<()> {
+        if let Some(operation) = &self.operation {
+            return Err(AppError::p(
+                "git.operationInProgress",
+                [("operation", operation.kind.clone())],
+            ));
+        }
+        Ok(())
+    }
+
     /// Empty state on failure: is_repo comes from the caller (a repo whose status failed is still
     /// a repo, otherwise the frontend would treat a transient failure as "not in a git repo")
     fn empty(is_repo: bool, message: Option<String>) -> Self {
@@ -4468,6 +4493,33 @@ fn reset_conflict(root: &str, rel: &str) -> AppResult<()> {
 #[cfg(test)]
 mod tests {
     use super::{fetch_remotes, FetchOptions, FetchSource};
+    #[test]
+    fn clean_worktree_checks_preserve_operation_names_and_reject_unavailable_status() {
+        for kind in ["merge", "cherry-pick", "am", "rebase", "revert"] {
+            let mut status = super::GitStatus::empty(true, None);
+            assert!(status.require_clean_worktree().is_ok());
+            status.operation = Some(super::GitOperation {
+                kind: kind.to_owned(),
+                can_skip: false,
+            });
+            for error in [
+                status.require_no_operation().unwrap_err(),
+                status.require_clean_worktree().unwrap_err(),
+            ] {
+                assert_eq!(error.code, "git.operationInProgress");
+                assert_eq!(error.params["operation"], kind);
+            }
+        }
+        for status in [
+            super::GitStatus::empty(true, Some("status failed".into())),
+            super::GitStatus::empty(false, None),
+        ] {
+            assert_eq!(
+                status.require_clean_worktree().unwrap_err().code,
+                "git.worktreeCheckFailed"
+            );
+        }
+    }
     #[test]
     fn command_output_is_stable_without_replacing_the_users_credential_helper() {
         use super::super::git_test_repo::TestRepo;

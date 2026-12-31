@@ -39,9 +39,7 @@ fn guard(root: &Path, expected_head: Option<&str>, require_clean: bool) -> AppRe
         }
     }
     let status = git::read_status(root)?;
-    if status.operation.is_some() {
-        return Err(AppError::c("git.operationInProgress"));
-    }
+    status.require_no_operation()?;
     if require_clean
         && (!status.changes.is_empty() || !status.staged.is_empty() || !status.conflicts.is_empty())
     {

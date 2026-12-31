@@ -991,12 +991,7 @@ fn tag_action(
         if String::from_utf8_lossy(&head).trim() != expected_head {
             return Err(AppError::c("git.graphChanged"));
         }
-        if git::read_status(std::path::Path::new(root))?
-            .operation
-            .is_some()
-        {
-            return Err(AppError::c("git.branchDirty"));
-        }
+        git::read_status(std::path::Path::new(root))?.require_no_operation()?;
         let commit = bounded(
             root,
             &strings(&["rev-parse", "--verify", &format!("{full}^{{commit}}")]),

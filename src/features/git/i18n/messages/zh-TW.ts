@@ -222,7 +222,9 @@ export const zhTW: Record<string, string> = {
   'error.git.tagSyncRemoteChanged': '遠端設定已變更，請重新選擇並預覽標籤同步。',
   'error.git.tagSyncChanged': '本機或遠端標籤已變更，請重新核對同步內容。',
   'error.git.currentBranchCannotDelete': '不能刪除目前分支',
-  'error.git.branchDirty': '合併或重定基底前請先儲存並提交或 stash 變更',
+  'error.git.branchDirty': '工作區有本機變更。請先提交、貯藏或移走受影響的檔案，再重試。',
+  'error.git.removalLocalFiles':
+    '「{path}」內有未追蹤或被忽略的檔案。請先將這些檔案移出目錄，再重試。',
   'error.git.branchInUse': '此分支已在 worktree 中簽出，不能再簽出到其他工作樹或在此變更。',
   'error.git.batchDeleteBranchInUse':
     '已取消整批刪除：分支「{branch}」正在其他 worktree 中簽出，未刪除任何分支。',

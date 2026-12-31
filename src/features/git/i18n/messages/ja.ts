@@ -233,7 +233,10 @@ export const ja: Record<string, string> = {
   'error.git.tagSyncChanged':
     'ローカルまたはリモートのタグが変更されました。同期内容を再確認してください。',
   'error.git.currentBranchCannotDelete': '現在のブランチは削除できません',
-  'error.git.branchDirty': 'マージやリベース前に保存し、コミットまたは stash してください',
+  'error.git.branchDirty':
+    'ローカルの変更があります。対象ファイルをコミット、スタッシュまたは移動してから再試行してください。',
+  'error.git.removalLocalFiles':
+    '「{path}」に未追跡または無視されたファイルがあります。ディレクトリの外に移動してから再試行してください。',
   'error.git.branchInUse':
     'このブランチはすでに worktree でチェックアウトされているため、変更したり別の worktree でチェックアウトしたりできません。',
   'error.git.batchDeleteBranchInUse':

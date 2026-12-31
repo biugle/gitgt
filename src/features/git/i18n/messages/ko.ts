@@ -232,7 +232,10 @@ export const ko: Record<string, string> = {
   'error.git.tagSyncChanged':
     '로컬 또는 원격 태그가 변경되었습니다. 동기화 내용을 다시 확인하세요.',
   'error.git.currentBranchCannotDelete': '현재 브랜치를 삭제할 수 없습니다',
-  'error.git.branchDirty': '병합 또는 리베이스 전에 저장하고 커밋하거나 stash 하세요',
+  'error.git.branchDirty':
+    '로컬 변경 사항이 있습니다. 해당 파일을 커밋하거나 스태시하거나 다른 곳으로 옮긴 후 다시 시도하세요.',
+  'error.git.removalLocalFiles':
+    '‘{path}’에 추적되지 않거나 무시된 파일이 있습니다. 디렉터리 밖으로 옮긴 후 다시 시도하세요.',
   'error.git.branchInUse':
     '이 브랜치는 이미 worktree에서 체크아웃되어 있어 변경하거나 다른 worktree에서 체크아웃할 수 없습니다.',
   'error.git.batchDeleteBranchInUse':

@@ -447,9 +447,7 @@ pub(super) fn pull_branch(
     check_branch_owner(root, remote, branch)?;
     validate_name(root, branch)?;
     let status = read_status(Path::new(root))?;
-    if status.operation.is_some() {
-        return Err(AppError::c("git.operationInProgress"));
-    }
+    status.require_no_operation()?;
     let mut args = Vec::new();
     if let Some(identity) = identity {
         validate_identity(identity)?;
@@ -506,9 +504,7 @@ fn pull_selection(root: &Path, request: &PullSelection) -> AppResult<String> {
     validate_name(&text, &request.remote_branch)?;
     validate_name(&text, &request.local_branch)?;
     let status = read_status(root)?;
-    if status.operation.is_some() {
-        return Err(AppError::c("git.operationInProgress"));
-    }
+    status.require_no_operation()?;
     if let Some(options) = &request.options {
         super::git_config::remember_project_options(
             &text,
@@ -755,12 +751,7 @@ fn delete_selection(
     delete_remote: bool,
     force: bool,
 ) -> AppResult<DeleteSelectionResult> {
-    if let Some(operation) = read_status(Path::new(root))?.operation {
-        return Err(AppError::p(
-            "git.operationInProgress",
-            [("operation", operation.kind)],
-        ));
-    }
+    read_status(Path::new(root))?.require_no_operation()?;
     if targets.is_empty() || targets.len() > super::git_graph::limits().normal.refs {
         return Err(AppError::c("git.invalidQuery"));
     }
@@ -1341,9 +1332,7 @@ fn pull_selected_local_branch(root: &str, target: &BranchTarget) -> AppResult<St
         return Err(AppError::c("git.branchInUse"));
     }
     let status_before = read_status(Path::new(root))?;
-    if status_before.operation.is_some() {
-        return Err(AppError::c("git.operationInProgress"));
-    }
+    status_before.require_no_operation()?;
 
     fetch_branch(
         root,
@@ -1382,9 +1371,7 @@ fn pull_selected_local_branch(root: &str, target: &BranchTarget) -> AppResult<St
 
     if is_current {
         let status = read_status(Path::new(root))?;
-        if status.operation.is_some() {
-            return Err(AppError::c("git.operationInProgress"));
-        }
+        status.require_no_operation()?;
         if !status.staged.is_empty()
             || !status.changes.is_empty()
             || !status.untracked.is_empty()
@@ -1643,9 +1630,7 @@ fn integrate_branch_with_overrides(
     let target = full_ref(&root_str, target)?;
     let merge_target = short_unambiguous_ref(&root_str, &target)?;
     let status = read_status(root)?;
-    if status.operation.is_some() {
-        return Err(AppError::c("git.operationInProgress"));
-    }
+    status.require_no_operation()?;
     if !status.staged.is_empty() || !status.changes.is_empty() || !status.conflicts.is_empty() {
         return Err(AppError::c("git.branchDirty"));
     }

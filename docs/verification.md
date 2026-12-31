@@ -11,6 +11,32 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## 0.1.23 removal safety
+
+The [0.1.22 tag run](https://github.com/biugle/gitgt/actions/runs/52992126836) was cancelled
+before packaging. On Apple Silicon, the optimized app refused to remove a submodule containing
+an untracked file. After moving the file, sync, update and removal targeted `module[1]` and left
+`module1` registered. Further disposable Git tests exposed files omitted by normal status.
+Both unforced worktree removal and submodule deinitialization could erase ignored files.
+
+Regression cases use real Git repositories with ignored files, hidden index flags, nested gitlinks,
+a clean sibling with a similar name, an older subtree configuration and uninitialized directories.
+They check content, index flags, registration, recovery after moving files and separately selected
+force removal. The shell tests verify a failed confirmation retains the tab and never retries
+with force.
+
+On 2027-01-01 local time, tested the optimized 0.1.23 Dev build in an isolated Apple Silicon
+profile with four disposable tabs. Removal of `module[1]` stopped on an ignored file, identified
+its directory, then succeeded after moving that file. The sibling `module1` and its local file
+survived. Cancelled the explicit Force delete dialog. In the ordinary worktree dialog, retried
+after an ignored file and again after an edit hidden by `assume-unchanged`. Restoring the original
+content allowed deletion. The linked tab closed and its branch remained. Removing `vendor[1]`
+staged only its tracked file, preserved ignored files and a custom configuration key, and
+left only the tracked sibling in the sidebar after Refresh. Searching for the parent SHA still
+returned one result. Rechecked files, index and registrations with Git before exiting.
+
+Both Git 2.55.0 and 2.56.1 passed the 545 default native tests on this Mac.
+
 ## 0.1.22 compatibility follow-up
 
 The [0.1.21 tag run](https://github.com/biugle/gitgt/actions/runs/52985887380) stopped before

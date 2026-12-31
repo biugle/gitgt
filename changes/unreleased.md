@@ -43,6 +43,8 @@
 
 ### Workspace and website
 
+- Normal worktree deletion and submodule removal protect ignored files and edits hidden by Git index flags. Move local files out before retrying. Force deletion of a worktree still requires a separate confirmation and permanently removes these files.
+- Removing a subtree preserves ordinary ignored files, checks nested submodules and clears its own registration. A leftover folder alone no longer brings the subtree back to the sidebar. Errors identify local changes and ongoing Git operations.
 - Progress and results appear at the top left of the window or dialog that started the action. Fixed text composition, nested focus, long-list alignment and command history during project switches. Motion respects reduced-motion preferences. Retry restores only the window features that failed to start. Commit messages, templates and Action scripts keep the case you type.
 - The website and both guides now illustrate local and remote workflows in light and dark themes. Website updates retain previews, expanded FAQs, keyboard focus and available download links. Dev and production have separate data. Settings transfers remember whether to include Git preferences and recheck the version after an environment import fails.
 - The website loads only the icons it uses. Regenerating the logo leaves the application icon library untouched. Build and release scripts also work from directories reached through symbolic links.

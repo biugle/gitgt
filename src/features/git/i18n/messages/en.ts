@@ -236,7 +236,10 @@ export const en: Record<string, string> = {
     'Remote settings changed. Select the remote and review the tag sync again.',
   'error.git.tagSyncChanged': 'Local or remote tags changed. Review the tag sync again.',
   'error.git.currentBranchCannotDelete': 'Cannot delete the current branch',
-  'error.git.branchDirty': 'Save and commit or stash changes before merging or rebasing',
+  'error.git.branchDirty':
+    'Local changes may be lost. Commit, stash or move the affected files before retrying.',
+  'error.git.removalLocalFiles':
+    '“{path}” contains untracked or ignored files. Move them outside the directory before retrying.',
   'error.git.branchInUse':
     'This branch is already checked out in a worktree and cannot be changed or checked out elsewhere.',
   'error.git.batchDeleteBranchInUse':

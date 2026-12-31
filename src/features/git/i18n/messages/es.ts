@@ -237,7 +237,10 @@ export const es: Record<string, string> = {
   'error.git.tagSyncChanged':
     'Las etiquetas locales o remotas cambiaron. Revisa la sincronización de nuevo.',
   'error.git.currentBranchCannotDelete': 'No se puede eliminar la rama actual',
-  'error.git.branchDirty': 'Guarde y confirme o haga stash antes de fusionar o rebasar',
+  'error.git.branchDirty':
+    'Hay cambios locales. Confírmalos, guárdalos en un stash o mueve los archivos afectados antes de volver a intentarlo.',
+  'error.git.removalLocalFiles':
+    '«{path}» contiene archivos sin seguimiento o ignorados. Muévelos fuera del directorio antes de volver a intentarlo.',
   'error.git.branchInUse':
     'Esta rama ya está extraída en un worktree y no se puede modificar ni extraer en otro.',
   'error.git.batchDeleteBranchInUse':

@@ -80,8 +80,16 @@ export const catalog: RepositoryCatalog = {
   校验仓库地址: 'Vérification de l’adresse du dépôt',
   仓库地址有效: 'Adresse du dépôt valide',
   强制删除: 'Supprimer de force',
+  工作树本地文件:
+    'Déplacez les fichiers non suivis ou ignorés hors de l’arbre de travail avant de le supprimer.',
+  工作树有改动:
+    'Validez, remisez ou déplacez les modifications locales avant de supprimer cet arbre de travail.',
+  工作树内仍有打开的项目:
+    'Fermez les projets de cet arbre de travail dans toutes les fenêtres avant de réessayer.',
+  工作树状态已更改:
+    'L’arbre de travail a changé. Actualisez-le et vérifiez son état avant de réessayer.',
   强制删除工作树确认:
-    'Supprimer définitivement ce worktree, y compris les modifications non validées et les nouveaux fichiers ? Son onglet de projet et son entrée récente seront également supprimés.',
+    'La suppression forcée efface définitivement cet arbre de travail, y compris les modifications non validées, les nouveaux fichiers et les fichiers ignorés. Les onglets et l’entrée des projets récents seront aussi supprimés. Continuer ?',
   克隆地址不可用: 'Vérifiez l’adresse Git, l’authentification et le réseau.',
   删除项目: 'Supprimer le projet',
   删除项目说明: 'Retirer ce projet de toutes les fenêtres et listes ?',

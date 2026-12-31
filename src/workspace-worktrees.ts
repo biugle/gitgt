@@ -100,6 +100,20 @@ type Host = {
   receiveWorkspace: (workspace: Workspace) => void
   open: (repo: Pick<Repository, 'root' | 'groupId'> & Partial<Repository>) => Promise<void>
 }
+const removalErrors = new Map<string, RepositoryKey>([
+  ['git.removalLocalFiles', '工作树本地文件'],
+  ['git.branchDirty', '工作树有改动'],
+  ['git.operationInProgress', '操作进行中'],
+  ['git.worktreeRemovalInProgress', '操作进行中'],
+  ['git.worktreeStillOpen', '工作树内仍有打开的项目'],
+  ['git.worktreeLocked', '工作树锁定说明'],
+  ['git.worktreeStale', '工作树失效说明'],
+  ['git.graphChanged', '工作树状态已更改'],
+  ['git.readTimeout', '检查工作区超时'],
+  ['git.worktreeCheckFailed', '无法验证工作区'],
+  ['io.permissionDenied', '无法验证工作区'],
+])
+
 export class Worktrees {
   constructor(private host: Host) {}
   private repositoryForWorktree(repo: Repository, w: Worktree) {
@@ -121,12 +135,20 @@ export class Worktrees {
   private async removeWorktree(repo: Repository, w: Worktree, force: boolean) {
     await this.host.waitForIdle()
     if (this.host.disposed()) return
-    await nativeCall('git_worktree_remove', {
-      root: repo.root,
-      path: w.path,
-      force,
-      expectedHead: w.head,
-    })
+    try {
+      await nativeCall('git_worktree_remove', {
+        root: repo.root,
+        path: w.path,
+        force,
+        expectedHead: w.head,
+      })
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
+        const key = removalErrors.get(error.code)
+        if (key) throw new Error(this.host.t(key), { cause: error })
+      }
+      throw error
+    }
     // The native command persists and broadcasts removal. Apply the same result if
     // the IPC response beats that event or this tab was never saved.
     if (!this.host.disposed()) {

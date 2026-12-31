@@ -79,8 +79,12 @@ export const catalog: RepositoryCatalog = {
   校验仓库地址: 'Checking repository address',
   仓库地址有效: 'Repository address is valid',
   强制删除: 'Force delete',
+  工作树本地文件: 'Move untracked or ignored files outside the worktree before deleting it.',
+  工作树有改动: 'Commit, stash or move local changes before deleting this worktree.',
+  工作树内仍有打开的项目: 'Close open projects inside this worktree in all windows, then retry.',
+  工作树状态已更改: 'The worktree has changed. Refresh and review it before retrying.',
   强制删除工作树确认:
-    'Permanently remove this worktree, including uncommitted changes and new files. Its project tab and recent entry will also be removed.',
+    'Force delete permanently removes this worktree, including uncommitted changes, new files and ignored files. Its tabs and recent entry will also be removed. Continue?',
   克隆地址不可用: 'Git address unavailable: check address, authentication and network.',
   删除项目: 'Delete project',
   删除项目说明: 'Remove this project from all windows and project records?',

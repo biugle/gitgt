@@ -222,7 +222,8 @@ export const zhCN: Record<string, string> = {
   'error.git.tagSyncRemoteChanged': '远端配置已变化，请重新选择并预览标签同步。',
   'error.git.tagSyncChanged': '本地或远端标签已变化，请重新核对同步内容。',
   'error.git.currentBranchCannotDelete': '不能删除当前分支',
-  'error.git.branchDirty': '合并或变基前请先保存并提交或 stash 改动',
+  'error.git.branchDirty': '工作区有本地改动。请先提交、贮藏或移走受影响的文件，再重试。',
+  'error.git.removalLocalFiles': '「{path}」内有未跟踪或被忽略的文件。请先将它们移出目录，再重试。',
   'error.git.branchInUse': '此分支已在 worktree 中检出，不能再检出到其他工作树或在此修改。',
   'error.git.batchDeleteBranchInUse':
     '已取消整批删除：分支「{branch}」正在其他 worktree 中检出，没有删除任何分支。',

@@ -1,6 +1,7 @@
 use super::{
     git,
-    git_graph::{bounded, limits, read_job, strings},
+    git_graph::{bounded, limits, read_job, record, stream, strings},
+    git_removal::{self, Removal},
     git_repositories::validate_clone_url,
 };
 use crate::{
@@ -9,9 +10,13 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
+    io::BufReader,
     path::Path,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
 };
 use tauri::{State, Window};
 
@@ -30,9 +35,11 @@ pub struct NestedList {
     entries: Vec<NestedEntry>,
     available: bool,
 }
+const MAX_NESTED_PATH_BYTES: usize = 4096;
+
 fn path(root: &Path, relative: &str) -> AppResult<std::path::PathBuf> {
     if relative.is_empty()
-        || relative.len() > 4096
+        || relative.len() > MAX_NESTED_PATH_BYTES
         || relative.starts_with('-')
         || relative.contains(['\0', '\n', '\r', '\\'])
         || relative
@@ -63,6 +70,53 @@ fn read_config(
         Err(error) => Err(error),
     }
 }
+// A historical trailer can outlive its subtree. An ignored file can even
+// keep its directory on disk. Match the candidates against the index once.
+fn tracked_subtrees(
+    root: &str,
+    mut candidates: BTreeSet<String>,
+    cancel: Option<&AtomicBool>,
+) -> AppResult<Vec<String>> {
+    if candidates.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut args = strings(&["--literal-pathspecs", "ls-files", "-z", "--"]);
+    let paths = candidates.iter().collect::<Vec<_>>();
+    if git::path_argument_count(&paths) == paths.len() {
+        args.extend(candidates.iter().cloned());
+    }
+    let enough = Arc::new(AtomicBool::new(false));
+    let done = enough.clone();
+    stream(
+        git::git_cmd(root).args(&args),
+        root,
+        &args,
+        cancel,
+        None,
+        limits().read_timeout_seconds,
+        enough,
+        move |stdout| {
+            let mut reader = BufReader::new(stdout);
+            let mut found = Vec::new();
+            // Keep only the longest permitted prefix and its separating slash.
+            while let Some(entry) = record(&mut reader, 0, MAX_NESTED_PATH_BYTES + 1)? {
+                for (index, _) in entry.iter().enumerate().filter(|(_, byte)| **byte == b'/') {
+                    if let Ok(parent) = std::str::from_utf8(&entry[..index]) {
+                        if let Some(name) = candidates.take(parent) {
+                            found.push(name);
+                        }
+                    }
+                }
+                if candidates.is_empty() {
+                    done.store(true, Ordering::Relaxed);
+                    break;
+                }
+            }
+            Ok(found)
+        },
+    )
+}
+
 fn entries(root: &Path, kind: &str, cancel: Option<&AtomicBool>) -> AppResult<NestedList> {
     let check_cancelled = || {
         if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
@@ -182,26 +236,29 @@ fn entries(root: &Path, kind: &str, cancel: Option<&AtomicBool>) -> AppResult<Ne
         Err(error) if error.code == "git.readCancelled" => return Err(error),
         other => other.unwrap_or_default(),
     };
+    let mut candidates = BTreeSet::new();
     for rel in history
         .lines()
         .filter_map(|line| line.strip_prefix("git-subtree-dir: "))
     {
         check_cancelled()?;
-        // A historical trailer can outlive a removal or exist only on another branch.
         if !result.contains_key(rel) && path(root, rel).is_ok_and(|dir| dir.is_dir()) {
-            result.insert(
-                rel.into(),
-                NestedEntry {
-                    section: String::new(),
-                    path: rel.into(),
-                    url: String::new(),
-                    branch: String::new(),
-                    initialized: true,
-                },
-            );
-            if result.len() > 64 {
-                return Err(AppError::c("git.outputLimit"));
-            }
+            candidates.insert(rel.to_owned());
+        }
+    }
+    for rel in tracked_subtrees(&text, candidates, cancel)? {
+        result.insert(
+            rel.clone(),
+            NestedEntry {
+                section: String::new(),
+                path: rel,
+                url: String::new(),
+                branch: String::new(),
+                initialized: true,
+            },
+        );
+        if result.len() > 64 {
+            return Err(AppError::c("git.outputLimit"));
         }
     }
     Ok(NestedList {
@@ -267,7 +324,7 @@ fn finish_submodule_removal(root: &Path, entry: &NestedEntry) -> AppResult<()> {
             limits().structured_bytes,
             None,
         )?;
-        let mut fields = std::collections::BTreeSet::new();
+        let mut fields = BTreeSet::new();
         for key in keys.split_terminator('\0') {
             if key
                 .rsplit_once('.')
@@ -294,16 +351,7 @@ fn mutate(root: &Path, request: &NestedRequest) -> AppResult<String> {
     if status.head != request.expected_head {
         return Err(AppError::c("git.graphChanged"));
     }
-    if status.operation.is_some() {
-        return Err(AppError::c("git.operationInProgress"));
-    }
-    if !status.changes.is_empty()
-        || !status.staged.is_empty()
-        || !status.conflicts.is_empty()
-        || !status.untracked.is_empty()
-    {
-        return Err(AppError::c("git.branchDirty"));
-    }
+    status.require_clean_worktree()?;
     let list = entries(root, &request.kind, None)?;
     let registered = list.entries.iter().find(|entry| entry.path == request.path);
     if request.action != "add" && request.action != "configure" && registered.is_none() {
@@ -351,17 +399,7 @@ fn mutate(root: &Path, request: &NestedRequest) -> AppResult<String> {
                 ],
             ),
             "remove" => {
-                if absolute.join(".git").exists() {
-                    let child = git::read_status(&absolute)?;
-                    if child.operation.is_some()
-                        || !child.changes.is_empty()
-                        || !child.staged.is_empty()
-                        || !child.untracked.is_empty()
-                        || !child.conflicts.is_empty()
-                    {
-                        return Err(AppError::c("git.branchDirty"));
-                    }
-                }
+                git_removal::protect(&absolute, Removal::Directory)?;
                 run(
                     &text,
                     &[
@@ -385,20 +423,33 @@ fn mutate(root: &Path, request: &NestedRequest) -> AppResult<String> {
         if !list.available {
             return Err(AppError::c("git.subtreeUnavailable"));
         }
+        let section = registered
+            .map(|entry| entry.section.as_str())
+            .filter(|name| !name.is_empty());
         if request.action == "remove" {
+            git_removal::protect(root, Removal::TrackedSubtree(&request.path))?;
             let output = run(
                 &text,
                 &["--literal-pathspecs", "rm", "-r", "--", &request.path],
             )?;
-            use sha2::{Digest, Sha256};
-            let prefix = format!(
-                "gitgt.subtree.{:x}",
-                Sha256::digest(request.path.as_bytes())
-            );
-            let _ = git::run_text_with_timeout(
-                &text,
-                &["config", "--local", "--remove-section", &prefix],
-            )?;
+            // A discovered subtree has no registration. Existing installations
+            // may use a different section name. Leave unrelated settings intact.
+            if let Some(prefix) = section {
+                for field in ["url", "branch", "path"] {
+                    let args = strings(&[
+                        "config",
+                        "--local",
+                        "--unset-all",
+                        &format!("{prefix}.{field}"),
+                    ]);
+                    if let Err(error) = bounded(&text, &args, limits().structured_bytes, None) {
+                        // git config --unset-all exits 5 for an absent key.
+                        if !error.params.get("exitCode").is_some_and(|code| code == "5") {
+                            return Err(error);
+                        }
+                    }
+                }
+            }
             return Ok(output);
         }
         if request.action == "split" {
@@ -437,10 +488,12 @@ fn mutate(root: &Path, request: &NestedRequest) -> AppResult<String> {
             run(&text, &args)?
         };
         use sha2::{Digest, Sha256};
-        let prefix = format!(
-            "gitgt.subtree.{:x}",
-            Sha256::digest(request.path.as_bytes())
-        );
+        let prefix = section.map(str::to_owned).unwrap_or_else(|| {
+            format!(
+                "gitgt.subtree.{:x}",
+                Sha256::digest(request.path.as_bytes())
+            )
+        });
         for (key, value) in [
             ("path", request.path.as_str()),
             ("url", request.url.as_str()),
@@ -503,6 +556,7 @@ mod tests {
     fn submodule_list_update_and_clean_removal_use_registered_paths() {
         let child = super::super::git_test_repo::TestRepo::new();
         child.write("file", "one");
+        child.write(".gitignore", "local.data\n");
         child.commit("child");
         let repo = super::super::git_test_repo::TestRepo::new();
         repo.write("file", "one");
@@ -546,9 +600,14 @@ mod tests {
         assert!(mutate(&repo.root, &request).is_err());
         assert!(repo.root.join("module[1]/new-file").exists());
         std::fs::remove_file(repo.root.join("module[1]/new-file")).unwrap();
+        repo.write("module1/local.data", "sibling");
         mutate(&repo.root, &request).unwrap();
         assert!(!repo.root.join("module[1]").exists());
         assert!(repo.root.join("module1/file").is_file());
+        assert_eq!(
+            std::fs::read_to_string(repo.root.join("module1/local.data")).unwrap(),
+            "sibling"
+        );
         let remaining = entries(&repo.root, "submodule", None).unwrap().entries;
         assert_eq!(remaining.len(), 1);
         assert!(remaining[0].initialized && remaining[0].path == "module1");
@@ -563,6 +622,136 @@ mod tests {
         assert!(local.contains("submodule.module1.url"));
         assert!(!local.contains("submodule.module[1]."));
     }
+    #[test]
+    fn nested_removals_keep_ignored_files_in_direct_and_descendant_modules() {
+        use super::super::git_test_repo::TestRepo;
+        let leaf = TestRepo::new();
+        leaf.write(".gitignore", "private.local\n");
+        leaf.commit("ignore local files");
+        let vendor = TestRepo::new();
+        vendor.write(".gitignore", "private.local\n");
+        vendor.commit("vendor");
+        vendor.git(&[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "--",
+            leaf.path(),
+            "leaf",
+        ]);
+        vendor.commit("include nested module");
+        let repo = TestRepo::new();
+        repo.write("main", "parent");
+        repo.commit("parent");
+        repo.git(&[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "--",
+            vendor.path(),
+            "lib/vendor",
+        ]);
+        repo.git(&[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "update",
+            "--init",
+            "--recursive",
+        ]);
+        let head = repo.commit("register module");
+        repo.git(&["config", "gitgt.subtree.sample.path", "lib"]);
+        let modules = std::fs::read(repo.root.join(".gitmodules")).unwrap();
+        for prefix in ["lib/vendor", "lib/vendor/leaf"] {
+            let local = repo.root.join(prefix).join("private.local");
+            std::fs::write(&local, "preserve").unwrap();
+            assert!(repo
+                .git(&["status", "--porcelain", "--ignore-submodules=none"])
+                .is_empty());
+            for (kind, target) in [("submodule", "lib/vendor"), ("subtree", "lib")] {
+                let request = NestedRequest {
+                    kind: kind.into(),
+                    action: "remove".into(),
+                    path: target.into(),
+                    url: String::new(),
+                    branch: String::new(),
+                    expected_head: head.clone(),
+                    expected_url: None,
+                };
+                let error = mutate(&repo.root, &request).unwrap_err();
+                assert_eq!(error.code, "git.removalLocalFiles");
+                assert!(crate::paths::same_path(
+                    std::path::Path::new(&error.params["path"]),
+                    local.parent().unwrap()
+                ));
+                assert_eq!(std::fs::read_to_string(&local).unwrap(), "preserve");
+                assert_eq!(
+                    std::fs::read(repo.root.join(".gitmodules")).unwrap(),
+                    modules
+                );
+                assert!(repo.root.join("lib/vendor/.git").is_file());
+                assert!(repo.git(&["diff", "--cached", "--name-only"]).is_empty());
+            }
+            std::fs::remove_file(local).unwrap();
+        }
+    }
+
+    #[test]
+    fn historical_subtrees_require_tracked_files_and_removal_preserves_ignored_siblings() {
+        for configured in [false, true] {
+            let repo = super::super::git_test_repo::TestRepo::new();
+            repo.write(".gitignore", "*.local\n");
+            for name in ["vendor1", "vendor[1]", "vendor"] {
+                std::fs::create_dir(repo.root.join(name)).unwrap();
+                repo.write(&format!("{name}/cache.local"), "private");
+            }
+            repo.write("vendor1/file", "sibling");
+            repo.write("vendor[1]/file", "selected");
+            let head = repo.commit("subtrees\n\ngit-subtree-dir: vendor\ngit-subtree-dir: vendor1\ngit-subtree-dir: vendor[1]\n");
+            if configured {
+                repo.git(&["config", "gitgt.subtree.legacy.path", "vendor[1]"]);
+                repo.git(&["config", "gitgt.subtree.legacy.custom", "preserve"]);
+            }
+            let listed = || {
+                entries(&repo.root, "subtree", None)
+                    .unwrap()
+                    .entries
+                    .into_iter()
+                    .map(|e| e.path)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(listed(), ["vendor1", "vendor[1]"]);
+            let request = NestedRequest {
+                kind: "subtree".into(),
+                action: "remove".into(),
+                path: "vendor[1]".into(),
+                url: String::new(),
+                branch: String::new(),
+                expected_head: head,
+                expected_url: Some(String::new()),
+            };
+            mutate(&repo.root, &request).unwrap();
+            assert_eq!(listed(), ["vendor1"]);
+            if configured {
+                assert_eq!(
+                    repo.git(&["config", "--get", "gitgt.subtree.legacy.custom"])
+                        .trim(),
+                    "preserve"
+                );
+            }
+            assert!(repo.root.join("vendor1/file").exists());
+            assert!(!repo.root.join("vendor[1]/file").exists());
+            for name in ["vendor1", "vendor[1]", "vendor"] {
+                assert_eq!(
+                    std::fs::read_to_string(repo.root.join(name).join("cache.local")).unwrap(),
+                    "private"
+                );
+            }
+        }
+    }
+
     #[test]
     fn subtree_add_pull_split_push_and_removal_are_local_only() {
         let child = super::super::git_test_repo::TestRepo::new();

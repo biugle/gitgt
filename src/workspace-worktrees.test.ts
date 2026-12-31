@@ -288,6 +288,42 @@ it.each([
   },
 )
 
+it.each([
+  ['git.removalLocalFiles', '工作树本地文件'],
+  ['git.branchDirty', '工作树有改动'],
+  ['git.operationInProgress', '操作进行中'],
+  ['git.worktreeStillOpen', '工作树内仍有打开的项目'],
+  ['git.worktreeLocked', '工作树锁定说明'],
+  ['git.worktreeStale', '工作树失效说明'],
+  ['git.graphChanged', '工作树状态已更改'],
+] as const)(
+  'explains %s without retrying worktree removal or dropping the tab',
+  async (code, key) => {
+    const { menus, currentForm, submitCurrent, workspace, receiveWorkspace } = await setup(
+      'main',
+      true,
+    )
+    workspace.tabs.push({
+      id: '/worktree',
+      root: '/worktree',
+      name: 'linked',
+      groupId: 'default',
+      isWorktree: true,
+    })
+    menus[0].items[1].onContext?.()
+    menus[1].items.find((item) => item.label === 'Delete')!.action()
+    vi.mocked(nativeCall).mockRejectedValueOnce({ code, params: {} })
+    await expect(submitCurrent(currentForm())).rejects.toThrow(repositoryText('en', key))
+    expect(
+      vi.mocked(nativeCall).mock.calls.filter(([command]) => command === 'git_worktree_remove'),
+    ).toEqual([
+      ['git_worktree_remove', expect.objectContaining({ path: '/worktree', force: false })],
+    ])
+    expect(receiveWorkspace).not.toHaveBeenCalled()
+    expect(workspace.tabs.some((tab) => tab.root === '/worktree')).toBe(true)
+  },
+)
+
 it.each(['Delete', 'Force delete'])(
   'keeps the original tab and selection on failed %s',
   async (label) => {

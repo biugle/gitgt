@@ -542,12 +542,7 @@ fn apply(root: &str, request: RepairRequest) -> AppResult<RepairResult> {
         }
         git_graph_actions::execute_return_reset_with_untracked(root, &plan, true)?;
     } else {
-        if let Some(operation) = git::read_status(Path::new(root))?.operation {
-            return Err(AppError::p(
-                "git.operationInProgress",
-                [("operation", operation.kind)],
-            ));
-        }
+        git::read_status(Path::new(root))?.require_no_operation()?;
         let (ok, text) = git::run_with_timeout(
             root,
             &["switch", "--no-overwrite-ignore", "--", &request.target],

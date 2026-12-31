@@ -19,6 +19,7 @@ pub mod git_preferences;
 pub mod git_recovery;
 pub mod git_remote;
 mod git_remote_cache;
+mod git_removal;
 pub mod git_repair;
 pub mod git_repositories;
 pub mod git_rescue;

@@ -2,6 +2,7 @@
 use super::{
     git,
     git_graph::{bounded, strings},
+    git_removal::{self, Removal},
 };
 use crate::{
     error::{AppError, AppResult},
@@ -858,6 +859,9 @@ pub(super) fn remove_worktree(
     let _removal =
         state.reserve_worktree_removal(&canonical, WorktreeReservation::ConfirmedRemoval)?;
     validate_worktree_directory(root, requested, expected_head)?;
+    if !force {
+        git_removal::protect(&canonical, Removal::Directory)?;
+    }
     let mut args = strings(&["worktree", "remove"]);
     if force {
         args.push("--force".into());
@@ -1243,6 +1247,61 @@ mod tests {
         .is_err());
         assert!(!destination.exists());
     }
+    #[test]
+    fn ordinary_worktree_removal_protects_ignored_files_until_moved_or_explicitly_forced() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write(".gitignore", "*.local\ncache/\n");
+        let head = repo.commit("ignored local settings");
+        let state = AppState::default();
+        for (index, file) in ["config.local", "cache/data", "cache/a/b"]
+            .iter()
+            .enumerate()
+        {
+            let linked = repo.root.join(format!("work {index}"));
+            let path = linked.to_str().unwrap();
+            repo.git(&["worktree", "add", "--detach", "--", path, "HEAD"]);
+            let local = linked.join(file);
+            std::fs::create_dir_all(local.parent().unwrap()).unwrap();
+            std::fs::write(&local, "local data").unwrap();
+            assert!(repo.git(&["-C", path, "status", "--porcelain"]).is_empty());
+            let error = remove_worktree(&state, &repo.root, path, &head, false).unwrap_err();
+            assert_eq!(error.code, "git.removalLocalFiles");
+            assert_eq!(std::fs::read_to_string(&local).unwrap(), "local data");
+            let force = index == 1;
+            if !force {
+                std::fs::remove_file(&local).unwrap();
+            }
+            remove_worktree(&state, &repo.root, path, &head, force).unwrap();
+            assert!(!linked.exists());
+            assert_eq!(worktree_list(repo.path()).unwrap().len(), 1);
+        }
+    }
+    #[test]
+    fn ordinary_worktree_removal_rechecks_files_hidden_by_index_flags() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        let file = "local [1].txt";
+        repo.write(file, "original\n");
+        let head = repo.commit("initial");
+        let state = AppState::default();
+        for flag in ["--assume-unchanged", "--skip-worktree"] {
+            let linked = repo.root.join("linked");
+            let path = linked.to_str().unwrap();
+            repo.git(&["worktree", "add", "--detach", "--", path, "HEAD"]);
+            repo.git(&["-C", path, "update-index", flag, "--", file]);
+            let local = linked.join(file);
+            std::fs::write(&local, "edited locally\n").unwrap();
+            let index = repo.git(&["-C", path, "ls-files", "-v"]);
+            assert!(repo.git(&["-C", path, "status", "--porcelain"]).is_empty());
+            let error = remove_worktree(&state, &repo.root, path, &head, false).unwrap_err();
+            assert_eq!(error.code, "git.branchDirty");
+            assert_eq!(std::fs::read_to_string(&local).unwrap(), "edited locally\n");
+            assert_eq!(index, repo.git(&["-C", path, "ls-files", "-v"]));
+            std::fs::write(&local, "original\n").unwrap();
+            remove_worktree(&state, &repo.root, path, &head, false).unwrap();
+            assert!(!linked.exists());
+        }
+    }
+
     #[test]
     fn confirmed_force_removal_releases_all_windows_but_preserves_main_locked_and_stale_guards() {
         let repo = super::super::git_test_repo::TestRepo::new();

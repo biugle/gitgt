@@ -23,7 +23,7 @@ export const catalog: Record<Key, string> = {
     '合并前在后台预判冲突。查看各文件剩余冲突数，跨文件逐块处理，可保留一侧或双方。新提交默认执行 hooks，改写已有提交时仅本次跳过。',
   并行工作区: '并行 worktree',
   并行工作区说明:
-    '另开工作树修复问题，保留当前分支的改动。关闭标签仍保留文件。支持 Git-flow。可拖动标签，给本地分组单独开窗，关闭时不影响其他窗口。从 macOS 菜单栏直达项目、终端和文件夹。',
+    '用独立工作树修复问题。关闭标签会保留文件，普通删除遇到被忽略的文件会停止。支持 Git-flow。拖动标签或将本地分组独立开窗，关闭时不影响其他窗口。可从 macOS 菜单栏打开项目、终端和文件夹。',
   '本地 AI Agent': '本地 AI Agent',
   本地AI说明:
     '按需启用，按任务选用 Gemini CLI、Antigravity CLI（agy acp）、DeepSeek Harness、ZCode、Pi 等。Codex 模型及默认值取决于 CLI 和账号。按 Tab 采纳基于暂存内容拟写的提交说明。助手可审查改动、处理冲突或起草 Actions 脚本，每次写入都需确认。Windows 安装 CLI 后可重新检测。',

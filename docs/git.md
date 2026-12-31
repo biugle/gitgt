@@ -306,6 +306,20 @@ separate confirmed operation, passes `--force` only for that choice, and does no
 Stale registrations use Repair & clean up from the parent repository. Never manually recursively delete
 a user directory as a replacement for `git worktree remove`.
 
+Before ordinary worktree deletion or submodule deinitialization, check the actual working tree,
+including initialized descendant submodules. Stop on untracked or ignored files, changes hidden
+by `assume-unchanged` or `skip-worktree`, an active operation or unreadable state. Empty,
+uninitialized module directories are safe. Never let Git discover the parent as their repository.
+Use the existing separate Force delete confirmation for worktrees. Its warning includes ignored files.
+An active-operation refusal carries the operation name. A local-file warning does not assume that
+the requested operation was a merge or rebase.
+
+Subtree removal uses literal `git rm -r`. It checks gitlinks under the selected prefix before any
+write and leaves ordinary ignored files in place. Remove only the path, URL and branch of the actual
+registration. Reuse that section when editing it. History trailers without a registration require
+both a directory and a currently tracked descendant. A directory left behind by ignored files alone
+cannot restore the entry.
+
 Repository paths compare by canonical filesystem identity when they exist and by equivalent native
 path components otherwise. This includes Windows drive-case and verbatim-prefix spellings, so closing
 or removing a worktree releases the same grants, logical tabs, tasks and pending reads that were

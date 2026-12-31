@@ -23,7 +23,7 @@ export const catalog: Record<Key, string> = {
     'Detecta conflictos en segundo plano antes de fusionar. Salta entre archivos y consulta cuántos quedan. Conserva uno o ambos lados. Los commits nuevos ejecutan hooks por defecto. Las reescrituras los omiten solo durante esa operación.',
   并行工作区: 'Worktrees paralelos',
   并行工作区说明:
-    'Aísla un arreglo en otro worktree. Cerrar la pestaña conserva los archivos. Admite Git-flow. Arrastra pestañas o abre grupos locales en ventanas independientes. Cierra una y sigue en las demás. Abre proyectos, carpetas y terminales desde la barra de menús de macOS.',
+    'Corrige errores en otro worktree. Cerrar la pestaña conserva los archivos. El borrado normal protege los ignorados. Usa Git-flow, arrastra pestañas o abre grupos locales en ventanas independientes. Abre proyectos, terminales y carpetas desde la barra de menús de macOS.',
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
     'Activa el asistente y elige Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode o Pi por tarea. Los modelos y ajustes predeterminados de Codex dependen de la CLI y la cuenta. Tab acepta el mensaje basado en el índice. Revisa cambios, resuelve conflictos o redacta scripts de Actions. Autoriza cada escritura del asistente. En Windows, repite la detección tras instalar la CLI.',

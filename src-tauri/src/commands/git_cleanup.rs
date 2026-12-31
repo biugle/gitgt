@@ -70,9 +70,7 @@ fn plan(root: &str, kind: &str, force: bool, cancel: Option<&AtomicBool>) -> App
     let mut merged = HashSet::new();
     if kind == "branches" {
         let status = git::read_status(Path::new(root))?;
-        if status.operation.is_some() {
-            return Err(AppError::c("git.branchDirty"));
-        }
+        status.require_no_operation()?;
         if let Ok(current) = git_recovery::reset_target_branch(root) {
             protected.insert(current);
         }

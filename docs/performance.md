@@ -116,6 +116,15 @@ once per movement. Interruptions sample the current transform and opacity once b
 the animation. Pointer presses hold a moving target during click recognition. No per-frame React
 state updates or layout reads are needed for footer travel.
 
+## Directory removal
+
+Only explicit removal requests inspect the index for local files. Stream NUL-delimited records,
+collapse untracked directories, stop on the first unsafe entry and retain only gitlinks and the
+paths and IDs needed for files skipped by status. The structured output budget bounds retained
+data across nested directories. A single read deadline limits traversal. Compare skipped files in
+a batch without updating the index. Subtree history discovery shares one cancellable index scan
+across all candidate directories and can stop as soon as every candidate is found.
+
 ## History graph drawing
 
 Only submitting a code query, retrying or manually changing pages starts a code scan. Typing,

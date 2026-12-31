@@ -51,6 +51,22 @@ it('reports Git timeouts without guessing a shared deadline in any language', as
     expect(message, locale).not.toBe(errorText({ code: 'git.readCancelled', params: {} }))
   }
 })
+it('shows the affected directory and the current operation in removal errors', async () => {
+  for (const locale of LOCALES) {
+    await awaitCatalog(locale)
+    applyLocale(locale)
+    const path = 'workspace/module[1]'
+    const removal = errorText({ code: 'git.removalLocalFiles', params: { path } })
+    expect(removal).toContain(path)
+    expect(removal).not.toMatch(/[{}]/)
+    for (const operation of ['cherry-pick', 'merge', 'rebase']) {
+      const active = errorText({ code: 'git.operationInProgress', params: { operation } })
+      expect(active).toContain(operation)
+      expect(active).not.toMatch(/[{}]/)
+    }
+    expect(errorText({ code: 'git.branchDirty', params: {} })).not.toBe(t('common.unknownError'))
+  }
+})
 it('explains Git-flow guard failures without requiring native error parameters', async () => {
   const codes = [
     'git.operationActive',

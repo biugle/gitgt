@@ -22,7 +22,7 @@ export const catalog = {
     'Check for conflicts in the background before merging. Jump between files and see how many conflicts remain. Keep either side or both. New commits run hooks by default. Rewrites skip them for that operation.',
   并行工作区: 'Parallel worktrees',
   并行工作区说明:
-    'Fix a bug in a separate worktree. Closing its tab keeps the files. Git-flow is supported. Drag tabs or open local groups in separate windows. Close one and keep working in the others. Open projects, terminals and folders from the macOS menu bar.',
+    'Fix bugs in a separate worktree. Closing a tab keeps files. Normal deletion protects ignored files. Use Git-flow, drag tabs or open local groups in independent windows. Open projects, terminals and folders from the macOS menu bar.',
   '本地 AI Agent': 'Local AI Agent',
   本地AI说明:
     'Opt in and choose Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models and defaults depend on your CLI and account. Tab accepts drafts based on staged changes. Review changes, resolve conflicts or draft Actions scripts. Approve each assistant write. On Windows, rescan after installing a CLI.',

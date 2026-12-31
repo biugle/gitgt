@@ -243,7 +243,9 @@ export const fr: Record<string, string> = {
     'Les tags locaux ou distants ont changé. Vérifiez à nouveau leur synchronisation.',
   'error.git.currentBranchCannotDelete': 'Impossible de supprimer la branche actuelle',
   'error.git.branchDirty':
-    'Enregistrez puis commitez ou remisez les modifications avant une fusion ou un rebase',
+    'Des modifications locales risquent d’être perdues. Validez-les, remisez-les ou déplacez les fichiers concernés avant de réessayer.',
+  'error.git.removalLocalFiles':
+    '« {path} » contient des fichiers non suivis ou ignorés. Déplacez-les hors du dossier avant de réessayer.',
   'error.git.branchInUse':
     'Cette branche est déjà extraite dans un worktree et ne peut pas être modifiée ni extraite ailleurs.',
   'error.git.batchDeleteBranchInUse':
