@@ -31,7 +31,7 @@ branch navigation, and only the owning window receives its task output.
 In status and commit trees, a deleted file and its same-name replacement directory (or the reverse) have independent rows. Collapsing a directory hides only its descendants. Left collapses and Right expands. Range selection follows the visible file order. A focused row control handles its own Enter key.
 
 Batch file actions preserve selection order within the current section and text filter. Collapsing a
-directory preserves matching selected descendants. If the menu target leaves the section or filter,
+directory or group preserves matching selected files. If the menu target leaves the section or filter,
 dismiss its menu. Double-clicking a retained row during search debounce or loading uses the shared
 commit locator with the existing filter lock.
 
@@ -85,6 +85,12 @@ that notice.
 
 ## Staging and commits
 
+Staged files, unstaged files, local history and hosted history offer **List**, **Tree** and
+**Group**, in that order. Group the loaded files by Git change type, with untracked files
+under additions and conflicts in their own group. Each group collapses independently and
+uses the same locale-aware path order as List, so `file2` precedes `file10`. Collapsing a
+group changes visibility only. It leaves filters, Git status and the batch action scope intact.
+
 Stage and Unstage in a file’s context menu act on selected rows, including both paths of a staged rename. If a file
 becomes a directory, selecting only the deletion leaves its new children untracked. When Git
 cannot represent a file and its descendants in the same index, select the affected deletion
@@ -92,7 +98,7 @@ alongside the new path. An incomplete selection fails before writing. Unstage re
 the first commit, non-recursive cached removal retains Git’s protection for staged-only content.
 
 The menus beside **Stage all** and **Unstage all** count all changes matching the file filter
-in their own section, including matches in collapsed folders, regardless of row selection.
+in their own section, including matches in collapsed folders and groups, regardless of row selection.
 Both skip unresolved conflicts. Use Git’s status for that side to group additions, deletions,
 modifications, renames, copies and file type changes. Unstaged additions include untracked
 and intent-to-add files. A move reported as a deletion and an untracked file stays in those
@@ -126,7 +132,7 @@ branch and tip before writing. A missing parent at a shallow boundary stops the 
 Only a confirmed root commit on an attached branch can return to the pre-commit state. Git
 checks the old object ID when removing that branch ref. The index and working files stay intact.
 
-File status has staged and unstaged collections, list/tree layouts, selected-file diff and commit editor. Each action runs against the active repository directory. Git state is reloaded after staging, unstaging, discarding, resolving and committing; UI state does not substitute for actual index status. Amend, author override, sign-off and bypass-hook options retain the migrated native contracts. Amend automatically bypasses project hooks for its one Git invocation because it rewrites an existing commit; ordinary new commits run configured hooks unless the user explicitly selects Bypass commit hooks. When after-commit Push is enabled, the commit action adds a bold `(Push)` marker using the button's contrasting foreground color. Selecting Amend shows a warning-colored dashed border; selecting Bypass commit hooks shows a danger-colored dashed border. When both are selected, the left half of the border is warning-colored and the right half is danger-colored. Amend/bypass borders apply only to ordinary commits; the Push marker also describes the selected push after an active operation finishes.
+File status has staged and unstaged collections, a selected-file diff and a commit editor. Each action runs against the active repository directory. Git state is reloaded after staging, unstaging, discarding, resolving and committing; UI state does not substitute for actual index status. Amend, author override, sign-off and bypass-hook options retain the migrated native contracts. Amend automatically bypasses project hooks for its one Git invocation because it rewrites an existing commit; ordinary new commits run configured hooks unless the user explicitly selects Bypass commit hooks. When after-commit Push is enabled, the commit action adds a bold `(Push)` marker using the button's contrasting foreground color. Selecting Amend shows a warning-colored dashed border; selecting Bypass commit hooks shows a danger-colored dashed border. When both are selected, the left half of the border is warning-colored and the right half is danger-colored. Amend/bypass borders apply only to ordinary commits; the Push marker also describes the selected push after an active operation finishes.
 
 Ordinary nonempty commits do not ask for an extra confirmation. An empty or whitespace-only message keeps the Commit action enabled and requires a confirmation; only the confirmed native request passes Git's `--allow-empty-message` option. Continuing an active Git operation still requires its operation message. Existing Amend and Force push confirmations remain in effect.
 
@@ -586,8 +592,8 @@ URLs and cancelled reads are released on change/unmount. Gravatar receives a nor
 uses no referrer and falls back on load failure. Large-file configuration covers HTTP upload buffering
 and installed Git LFS preferences; LFS is an external extension, not bundled Git functionality.
 
-Ctrl/Cmd+A in a file list selects every file in that list's current filter, including collapsed tree
-children. Selection stays scoped to staging or changes; editable fields keep native text selection.
+Ctrl/Cmd+A in a file list selects every file matching its current filter, including files in collapsed
+folders and groups. Selection stays scoped to staging or changes. Editable fields keep native text selection.
 
 Sidebar Tags sits below All branches and opens the tag browser. The top Tag action opens the shared
 Add/Remove tabs, preserving paged tag selection, creation, checkout/push and guarded deletion.
@@ -633,8 +639,9 @@ the sticky graph header without smooth scrolling.
 
 History defaults to all refs,
 remotes and tags. A project or worktree without a user-saved date order opens newest-first and locates the active tip (current HEAD
-in All/Current scope); a user-selected per-repository order is preserved. Filter and independent staging/change list-tree choices persist as bounded per-repository
-scalars; ordinary jumps widen scope only for an excluded reachable target, while checkout follows the actual new HEAD. Current local HEAD uses a solid accent badge without
+in All/Current scope). A user-selected per-repository order is preserved. Filters and independent
+staged, unstaged and history file views persist as bounded per-repository preferences.
+Ordinary jumps widen scope only for an excluded reachable target, while checkout follows the actual new HEAD. Current local HEAD uses a solid accent badge without
 changing normal commit ordering. Badge order prioritizes current HEAD/branch, other local branches, remote HEAD, remote branches and then tags. Branch labels truncate in the middle beyond 25 characters;
 tags beyond 10. Short local branches stay whole. Commit subjects may shrink to 10% of the Description column, with a complete tooltip, so references can use the remaining width before tags enter +N.
 Overflow refs are used only when space is exhausted and expose newline-separated complete names.
@@ -1454,7 +1461,7 @@ History opens on the default branch and pins later pages to its first commit. Al
 
 Use the remote graph toolbar to locate the tip, return to the top or lock the search, reference and tag filters. Show tags starts off. When enabled, match loaded tags by full commit SHA and allow additional pages on demand. The date heading reverses the loaded window in memory, retaining the selected SHA. Changing density preserves the first visible commit and its offset within the row. If the tip has left the window, locate it by rereading its recorded page. Only apply a result containing the exact SHA and respect locked filters. Scrolling to the older edge and choosing Load more share a request. Both orders use the local graph geometry, commit details and copy actions. Copy selected rows in display order. The context menu targets the clicked commit and offers its information, visible labels, message or subject, full SHA and short ID.
 
-Keep file list/tree and unified/split choices with their panes. Request line attribution only for the selected file and a known revision. Use the parent and original path for deletions. When provider attribution fails, offer the corresponding web view. Ignore whitespace in fetched patches only within complete hunks under the row limit. Compare existing replacement pairs after removing ASCII whitespace, preserve their coordinates and omit hunks containing only such edits. Leave unmatched insertions, deletions and incomplete hunks visible. This is display-only. Local diffs continue to use Git’s `-w`.
+Keep List, Tree and Group file views and unified or split diffs local to the hosted history pane. Request line attribution only for the selected file and a known revision. Use the parent and original path for deletions. When provider attribution fails, offer the corresponding web view. Ignore whitespace in fetched patches only within complete hunks under the row limit. Compare existing replacement pairs after removing ASCII whitespace, preserve their coordinates and omit hunks containing only such edits. Leave unmatched insertions, deletions and incomplete hunks visible. This is display-only. Local diffs continue to use Git’s `-w`.
 
 Branch, tag, pull request and Issue lists filter the current page locally. Keep paging available at the foot of the list even when nothing matches on that page. Switching pages retains the search. Changing a ticket status filter resets the page and selection. For GitHub Issues, switching from All open to Created by me can use the current complete, successful first page and match the verified login case-insensitively. Incomplete pages, a changed source, a failed read or a new sync must use the provider query.
 

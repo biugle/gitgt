@@ -209,6 +209,12 @@ Git-domain preferences keep the shared stable field contracts (preview limits, G
 
 `gitRepositoryViews` stores repository-specific controls. The commit editor's after-commit Push preference defaults to enabled and retains an explicit choice independently for each repository across view remounts and restarts.
 
+Local repositories remember the staged, unstaged and history file views independently in
+`stagedMode`, `changesMode` and `historyMode`. Each accepts `list`, `tree` or `group` and
+defaults to `list`. If a mode is missing or invalid, honor the corresponding legacy `stagedTree`
+or `changesTree` flag when present. Hosted history keeps its file view in memory. Collapsed groups stay
+local to the file pane.
+
 Same-section preference changes preserve the content scroll and focused control; section navigation
 starts at the top. Global/project Git signing lives in Git's configuration, not the app preference JSON.
 The shell preference schema owns gitSearchTemplates normalization/defaults. These bounded common

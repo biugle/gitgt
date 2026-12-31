@@ -633,7 +633,6 @@ export function GitHistoryDialogs({
                 <div className="min-h-0 flex-1 overflow-auto py-1">
                   <GitGraphFiles
                     files={files}
-                    tree={false}
                     selected={file?.path ?? ''}
                     onSelect={(path) => setFile(files.find((item) => item.path === path))}
                   />

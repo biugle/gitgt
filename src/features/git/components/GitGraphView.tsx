@@ -114,7 +114,8 @@ import { GitFilePreviewTitle } from './GitFilePreviewTitle'
 import { GitBlameView } from './GitBlameView'
 import { GitHistoryDialogs, type GitHistoryDialog } from './GitHistoryDialogs'
 import { RefVisibilityCheckbox } from './RefVisibilityCheckbox'
-import type { RefVisibility } from '../../../shared/repository-views'
+import type { FileViewMode, RefVisibility } from '../../../shared/repository-views'
+import { GitFileViewPicker } from './GitFileViewPicker'
 import { Picker } from './Picker'
 import { compactFilterPicker, compactInput } from './SettingsControls'
 import { onMemoryReclaim } from '../lib/memory'
@@ -346,7 +347,9 @@ export function GitGraphView({
   const [workflowDialog, setWorkflowDialog] = useState<GitDialog | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [tagsDialog, setTagsDialog] = useState<{ browse: boolean; target?: string } | null>(null)
-  const [fileMode, setFileMode] = useState<'list' | 'tree'>(saved?.fileMode ?? 'list')
+  const [fileMode, setFileMode] = useState<FileViewMode>(
+    saved?.fileMode ?? remembered.historyMode ?? 'list',
+  )
   const [toolsMenu, setToolsMenu] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(
     null,
   )
@@ -3088,15 +3091,12 @@ export function GitGraphView({
             style={{ height: `${filesHeight * 100}%` }}
           >
             <div className="flex h-7 shrink-0 items-center border-b border-line-soft bg-panel px-2">
-              <Picker
-                label={t('git.graph.fileView')}
-                hideLabel
+              <GitFileViewPicker
                 value={fileMode}
-                onPick={(value) => setFileMode(value as typeof fileMode)}
-                options={[
-                  { id: 'list', label: t('git.graph.fileList') },
-                  { id: 'tree', label: t('git.graph.fileTree') },
-                ]}
+                onPick={(mode) => {
+                  setFileMode(mode)
+                  rememberView({ historyMode: mode })
+                }}
               />
               {aiEnabled && (
                 <button
@@ -3130,7 +3130,8 @@ export function GitGraphView({
               files={visibleFiles}
               revision={selected === '*' ? null : selected}
               parent={selectedParent ?? ''}
-              tree={fileMode === 'tree'}
+              mode={fileMode}
+              revealSelected={fileMode === 'group'}
               selected={visibleFile}
               onSelect={setFile}
             />

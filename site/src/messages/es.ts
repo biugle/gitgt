@@ -14,7 +14,7 @@ export const catalog: Record<Key, string> = {
     'Revisa los cambios desde el ancestro común, compara versiones o examina el árbol de trabajo. Consulta la autoría de ambos lados. Recupera un commit en otra rama sin tocar tus cambios. Con el botón derecho, exporta el código en ZIP. Cancela arriba a la izquierda.',
   暂存与提交: 'Preparación y commits',
   暂存历史说明:
-    'Prepara líneas o bloques en ambas vistas. Haz clic derecho en la selección o usa … para preparar o retirar cambios filtrados por tipo. Puedes omitir archivos nuevos y copias. Pasa el cursor por la cifra o enfoca la opción con el teclado para ver los archivos y su estado. Confirma antes de descartar un tipo de cambio sin preparar o todos los resultados. Ocultar espacios conserva los totales. Blame resalta las líneas modificadas.',
+    'Elige Lista, Árbol de carpetas o Grupos. Cada grupo reúne un tipo de cambio y mantiene el orden por nombre de la lista. Prepara líneas o bloques en ambas vistas de diferencias. Haz clic derecho en la selección o usa … para preparar o retirar cambios filtrados por tipo. Puedes omitir archivos nuevos y copias. Pasa el cursor por la cifra o enfoca la opción con el teclado para ver los archivos y su estado. Confirma antes de descartar un tipo de cambio sin preparar o todos los resultados. Ocultar espacios conserva los totales. Blame resalta las líneas modificadas.',
   多远端同步: 'Varios remotos',
   多远端同步说明:
     'Pasa el cursor por ↑↓ para ver los commits exclusivos de cada lado. Comprueba la dirección y las URL de push y pull. Puedes cambiar o quitar la rama de seguimiento. Un guion indica commit solo local. Actualizar o hacer doble clic en MeiMei ejecuta fetch --all por defecto. Puedes cambiarlo en los ajustes de Git.',
@@ -27,9 +27,9 @@ export const catalog: Record<Key, string> = {
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
     'Activa el asistente y elige Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode o Pi por tarea. Los modelos y ajustes predeterminados de Codex dependen de la CLI y la cuenta. Tab acepta el mensaje basado en el índice. Revisa cambios, resuelve conflictos o redacta scripts de Actions. Autoriza cada escritura del asistente.',
-  轻量设计: 'Diseño ligero',
+  轻量设计: 'Menor uso de memoria',
   轻量设计说明:
-    'Git y WebView del sistema. Solo se dibujan las filas cercanas a la vista. Cambiar de proyecto libera datos y deja terminar las escrituras.',
+    'Tauri 2 usa la WebView del sistema. Rust limita la salida de Git. El historial se carga por páginas y solo se dibujan las filas cercanas a la vista. Al cambiar de proyecto se libera la vista anterior y se completan las escrituras.',
   个性外观: 'Apariencia',
   个性外观说明:
     '21 paletas, temas claro y oscuro, 8 idiomas, fuentes distintas para interfaz y diferencias y opción de reducir el movimiento.',
@@ -63,7 +63,8 @@ export const catalog: Record<Key, string> = {
   反馈问题: 'Avisar de un fallo',
   官网标题: '{name} — Un cliente Git ligero y multiplataforma',
   首页标题: 'Cada repositorio,\ncon elegancia en su lugar!',
-  首页介绍: 'Git Turbo — revisa cambios remotos y haz commits locales en una ventana.',
+  首页介绍:
+    'Un cliente Git ligero hecho con Rust. Revisa cambios remotos y haz commits locales en una ventana.',
   下载平台: 'Descargar para {platform}',
   浏览界面: 'Ver interfaz',
   本地验收包: 'Prueba local',

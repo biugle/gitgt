@@ -1,4 +1,9 @@
 export type RefVisibility = 'none' | 'local' | 'all'
+export const FILE_VIEW_MODES = ['list', 'tree', 'group'] as const
+export type FileViewMode = (typeof FILE_VIEW_MODES)[number]
+export function isFileViewMode(value: unknown): value is FileViewMode {
+  return FILE_VIEW_MODES.some((mode) => mode === value)
+}
 export type RepositoryView = {
   scope?: 'all' | 'local' | 'current' | 'branch'
   remoteSource?: string
@@ -8,8 +13,9 @@ export type RepositoryView = {
   remoteMode?: RefVisibility
   tagMode?: RefVisibility
   ascending?: boolean
-  stagedTree?: boolean
-  changesTree?: boolean
+  stagedMode?: FileViewMode
+  changesMode?: FileViewMode
+  historyMode?: FileViewMode
   branchTree?: boolean
   pushAfterCommit?: boolean
 }
@@ -31,15 +37,15 @@ export function normalizeRepositoryViews(value: unknown): Record<string, Reposit
       continue
     const source = raw as Record<string, unknown>,
       view: RepositoryView = {}
-    for (const key of [
-      'remote',
-      'tags',
-      'ascending',
-      'stagedTree',
-      'changesTree',
-      'branchTree',
-    ] as const)
+    for (const key of ['remote', 'tags', 'ascending', 'branchTree'] as const)
       if (typeof source[key] === 'boolean') view[key] = source[key]
+    for (const section of ['staged', 'changes'] as const) {
+      const key = `${section}Mode` as const
+      const legacy = source[`${section}Tree`]
+      if (isFileViewMode(source[key])) view[key] = source[key]
+      else if (typeof legacy === 'boolean') view[key] = legacy ? 'tree' : 'list'
+    }
+    if (isFileViewMode(source.historyMode)) view.historyMode = source.historyMode
     view.pushAfterCommit =
       typeof source.pushAfterCommit === 'boolean'
         ? source.pushAfterCommit

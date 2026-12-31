@@ -334,8 +334,12 @@ path reveals it in full.
 
 Separate discard actions from staging. End the unstaged menu with Discard all except additions
 when applicable, then Discard all changes. Use danger text for both. Confirm discards with the
-affected count and file list, marking files to be deleted in red. Use the list or tree icon for
-the view picker in narrow file panels.
+affected count and file list, marking files to be deleted in red.
+
+Order the file view picker as List, Tree, Group in both file status sections and in local and
+hosted history. Show the current view’s icon in narrow file status panels. Group uses collapsible
+change-type headings. Keep the same file rows and locale-aware natural path order as List
+within each group.
 
 Control feedback remains brief. Both OS and application reduced-motion settings remove unnecessary
 transitions without changing state. Date-order replacements show a loading status immediately, then

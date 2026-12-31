@@ -13,7 +13,7 @@ export const catalog = {
     'See changes since the common ancestor, compare revisions or inspect the worktree. Check Blame on either side. Recover an old commit on a new branch without disturbing work in progress. Right-click a commit for a source ZIP. Cancel at the top left.',
   暂存与提交: 'Staging and commits',
   暂存历史说明:
-    'Stage lines or hunks in either view. Right-click a selection or use … to stage or unstage filtered files by type, optionally skipping additions and copies. Hover over a count badge or focus a menu item to preview files and statuses. Confirm before discarding one type of unstaged change or all matches. Hiding whitespace preserves totals. Blame highlights changed lines.',
+    'Choose List, Tree or Group. Group sorts files by change type, then by name as in List. Stage lines or hunks in either diff view. Right-click a selection or use … to stage or unstage filtered files by type, optionally skipping additions and copies. Hover over a count badge or focus a menu item to preview files and statuses. Confirm before discarding one type of unstaged change or all matches. Hiding whitespace preserves totals. Blame highlights changed lines.',
   多远端同步: 'Multiple remotes',
   多远端同步说明:
     'Hover over ↑↓ to see commits unique to each side. Check push and pull direction and URLs. Set or remove upstreams. A dash in the push checkbox keeps commits local. Refresh or double-click MeiMei to fetch all by default. Disable in Git settings.',
@@ -26,9 +26,9 @@ export const catalog = {
   '本地 AI Agent': 'Local AI Agent',
   本地AI说明:
     'Opt in and choose Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models and defaults depend on your CLI and account. Tab accepts drafts based on staged changes. Review changes, resolve conflicts or draft Actions scripts. Approve each assistant write.',
-  轻量设计: 'Lightweight',
+  轻量设计: 'A smaller memory footprint',
   轻量设计说明:
-    'GitGT uses your system’s Git and WebView. Long lists render only the rows near the viewport. Switching projects releases view data while writes finish.',
+    'Tauri 2 uses the system WebView. Rust caps Git output. GitGT loads history in pages and renders only rows near the viewport. Switching projects releases the previous view while writes finish.',
   个性外观: 'Appearance',
   个性外观说明:
     'Choose from 21 palettes, light and dark themes and 8 languages. Set separate UI and diff fonts or reduce motion.',
@@ -62,7 +62,8 @@ export const catalog = {
   反馈问题: 'Report a bug',
   官网标题: '{name} — A lightweight cross-platform Git client',
   首页标题: 'Every repository,\nelegantly in its place!',
-  首页介绍: 'Git Turbo — review remote changes and commit locally in one window.',
+  首页介绍:
+    'A lightweight Git client built with Rust. Review remote changes and commit locally in one window.',
   下载平台: 'Download for {platform}',
   浏览界面: 'Explore GitGT',
   本地验收包: 'Local preview build',

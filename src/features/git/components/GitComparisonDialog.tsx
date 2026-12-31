@@ -478,7 +478,6 @@ export function ComparisonResult({
   const files = (items: typeof tracked) => (
     <GitGraphFiles
       files={items}
-      tree={false}
       readOnly
       revealSelected
       selected={path}

@@ -1,7 +1,7 @@
 import { isCompositionKey } from '../../../shared/keyboard'
 import { useGitConflictPreview } from '../lib/useGitConflictPreview'
 import { useRepositoryView } from '../lib/repositoryView'
-import { DEFAULT_REPOSITORY_VIEW } from '../../../shared/repository-views'
+import { DEFAULT_REPOSITORY_VIEW, type FileViewMode } from '../../../shared/repository-views'
 import { gitFileMenu } from '../lib/gitFileMenu'
 import { expectedFetchUrl, invalidPushTarget } from '../lib/remoteBranches'
 import { useGitFilePresence } from '../lib/useGitFilePresence'
@@ -51,6 +51,7 @@ import {
 import { useCommitSuggestion } from '../../ai/commit-suggestion'
 import { reportGitError } from '../lib/gitErrors'
 import type { GitLineSelection } from '../lib/gitLineSelection'
+import { GitFileViewPicker } from './GitFileViewPicker'
 import { GitFileBatchMenu } from './GitFileBatchMenu'
 import { GitStatusFiles } from './GitStatusFiles'
 import { GitPatchPreview } from './GitPatchPreview'
@@ -111,11 +112,11 @@ export function GitFilesPage({ root }: { root: string }) {
   const pushLabel = upstream
     ? t('git.pushAfterCommitTo', { branch: upstream })
     : t('git.pushAfterCommit')
-  const [stagedTree, setStagedTree] = useState(
-      saved?.stagedTree ?? remembered.stagedTree ?? saved?.tree ?? false,
+  const [stagedMode, setStagedMode] = useState<FileViewMode>(
+      saved?.stagedMode ?? remembered.stagedMode ?? 'list',
     ),
-    [changesTree, setChangesTree] = useState(
-      saved?.changesTree ?? remembered.changesTree ?? saved?.tree ?? false,
+    [changesMode, setChangesMode] = useState<FileViewMode>(
+      saved?.changesMode ?? remembered.changesMode ?? 'list',
     ),
     [search, setSearch] = useState(saved?.search ?? ''),
     [width, setWidth] = useState(saved?.width ?? 0.42),
@@ -317,9 +318,8 @@ export function GitFilesPage({ root }: { root: string }) {
     signOff,
     sign,
     push,
-    tree: changesTree,
-    stagedTree,
-    changesTree,
+    stagedMode,
+    changesMode,
     search,
     width,
     upper,
@@ -341,9 +341,8 @@ export function GitFilesPage({ root }: { root: string }) {
     signOff,
     sign,
     push,
-    tree: changesTree,
-    stagedTree,
-    changesTree,
+    stagedMode,
+    changesMode,
     search,
     width,
     upper,
@@ -423,6 +422,8 @@ export function GitFilesPage({ root }: { root: string }) {
     [status, conflictIntent, filterFiles],
   )
   const [aiLine, setAiLine] = useState<{ path: string; line: number } | null>(null)
+  const revealPath =
+    chosen && (chosen.entry || aiLine?.path === chosen.file.path) ? chosen.file.path : undefined
   useEffect(() => {
     const locate = () => {
       const location = takeAiLocation(root)
@@ -601,10 +602,10 @@ export function GitFilesPage({ root }: { root: string }) {
     if (visiblePaths && event.shiftKey && selection.staged === isStaged && selection.anchor) {
       const left = visiblePaths.indexOf(selection.anchor),
         right = visiblePaths.indexOf(file.path)
-      if (left >= 0 && right >= 0)
+      if (left >= 0 && right >= 0) {
         paths = visiblePaths.slice(Math.min(left, right), Math.max(left, right) + 1)
-
-      anchor = selection.anchor
+        anchor = selection.anchor
+      }
     } else if ((event.ctrlKey || event.metaKey) && selection.staged === isStaged) {
       const next = new Set(selection.paths)
       if (next.has(file.path)) next.delete(file.path)
@@ -1154,20 +1155,13 @@ export function GitFilesPage({ root }: { root: string }) {
                   >
                     {t('git.section.staged')}
                   </span>
-                  <Picker
-                    label={t('git.graph.fileView') + ' · ' + t('git.section.staged')}
-                    hideLabel
-                    icon={<Icon name={stagedTree ? 'folder-tree' : 'list-view'} size={14} />}
-                    valueClassName="git-file-view-label text-fg"
-                    value={stagedTree ? 'tree' : 'list'}
+                  <GitFileViewPicker
+                    section={t('git.section.staged')}
+                    value={stagedMode}
                     onPick={(value) => {
-                      setStagedTree(value === 'tree')
-                      rememberView({ stagedTree: value === 'tree' })
+                      setStagedMode(value)
+                      rememberView({ stagedMode: value })
                     }}
-                    options={[
-                      { id: 'list', label: t('git.graph.fileList') },
-                      { id: 'tree', label: t('git.graph.fileTree') },
-                    ]}
                   />
                   <span className="text-xs text-muted">{staged.length}</span>
                   {aiEnabled && (
@@ -1210,12 +1204,12 @@ export function GitFilesPage({ root }: { root: string }) {
                 </div>
                 <GitStatusFiles
                   files={staged}
-                  reveal={chosen?.entry && chosen.staged ? chosen.file.path : undefined}
+                  reveal={chosen?.staged ? revealPath : undefined}
                   initialScrollTop={saved?.stagedScroll}
                   onScrollPosition={(top) => {
                     scrollPosition.current.staged = top
                   }}
-                  tree={stagedTree}
+                  mode={stagedMode}
                   selected={selection.staged ? selectedPaths : new Set()}
                   conflicts={conflictPaths}
                   readyConflicts={readyConflicts}
@@ -1254,20 +1248,13 @@ export function GitFilesPage({ root }: { root: string }) {
                   >
                     {t('git.section.changes')}
                   </span>
-                  <Picker
-                    label={t('git.graph.fileView') + ' · ' + t('git.section.changes')}
-                    hideLabel
-                    icon={<Icon name={changesTree ? 'folder-tree' : 'list-view'} size={14} />}
-                    valueClassName="git-file-view-label text-fg"
-                    value={changesTree ? 'tree' : 'list'}
+                  <GitFileViewPicker
+                    section={t('git.section.changes')}
+                    value={changesMode}
                     onPick={(value) => {
-                      setChangesTree(value === 'tree')
-                      rememberView({ changesTree: value === 'tree' })
+                      setChangesMode(value)
+                      rememberView({ changesMode: value })
                     }}
-                    options={[
-                      { id: 'list', label: t('git.graph.fileList') },
-                      { id: 'tree', label: t('git.graph.fileTree') },
-                    ]}
                   />
                   <span className="text-xs text-muted">{changes.length}</span>
                   {aiEnabled && (
@@ -1324,12 +1311,12 @@ export function GitFilesPage({ root }: { root: string }) {
                 </div>
                 <GitStatusFiles
                   files={changes}
-                  reveal={chosen?.entry && !chosen.staged ? chosen.file.path : undefined}
+                  reveal={chosen?.staged ? undefined : revealPath}
                   initialScrollTop={saved?.changesScroll}
                   onScrollPosition={(top) => {
                     scrollPosition.current.changes = top
                   }}
-                  tree={changesTree}
+                  mode={changesMode}
                   selected={!selection.staged ? selectedPaths : new Set()}
                   conflicts={conflictPaths}
                   readyConflicts={readyConflicts}

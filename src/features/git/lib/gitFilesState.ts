@@ -1,4 +1,5 @@
 import limits from './commitMessageLimits.json'
+import type { FileViewMode } from '../../../shared/repository-views'
 export type GitFilesNavigation = {
   message: string
   operationMessage?: string
@@ -8,9 +9,8 @@ export type GitFilesNavigation = {
   signOff: boolean
   sign?: boolean
   push: boolean
-  stagedTree?: boolean
-  changesTree?: boolean
-  tree: boolean
+  stagedMode?: FileViewMode
+  changesMode?: FileViewMode
   search: string
   width: number
   upper: number

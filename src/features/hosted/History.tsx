@@ -29,6 +29,8 @@ import {
 } from '../git/components/GraphControls'
 import { selectListedRows, type SelectionGesture } from '../git/lib/gitLineSelection'
 import { GitToolDialog } from '../git/components/GitToolDialog'
+import type { FileViewMode } from '../../shared/repository-views'
+import { GitFileViewPicker } from '../git/components/GitFileViewPicker'
 import { Picker } from '../git/components/Picker'
 import { gitGraphPaneSize } from '../git/lib/gitGraphState'
 import { Splitter } from '../git/components/Splitter'
@@ -828,7 +830,7 @@ export function Diff({
   const panel = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(gitGraphPaneSize('detailsWidth'))
   const [height, setHeight] = useState(gitGraphPaneSize('filesHeight'))
-  const [fileMode, setFileMode] = useState('list')
+  const [fileMode, setFileMode] = useState<FileViewMode>('list')
   const [selected, select] = useState('')
   const [mode, setMode] = useState('unified')
   const files = useMemo(
@@ -872,16 +874,7 @@ export function Diff({
             style={{ height: children ? height * 100 + '%' : '100%' }}
           >
             <div className={bar}>
-              <Picker
-                label={t('git.graph.fileView')}
-                hideLabel
-                value={fileMode}
-                onPick={setFileMode}
-                options={[
-                  { id: 'list', label: t('git.graph.fileList') },
-                  { id: 'tree', label: t('git.graph.fileTree') },
-                ]}
-              />
+              <GitFileViewPicker value={fileMode} onPick={setFileMode} />
               {changes && (
                 <span
                   className="shrink-0 text-muted"
@@ -901,7 +894,7 @@ export function Diff({
               selected={file?.path ?? ''}
               onSelect={select}
               revision={revision}
-              tree={fileMode === 'tree'}
+              mode={fileMode}
               readOnly
               revealSelected
             />

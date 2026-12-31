@@ -865,6 +865,24 @@ body.dialog-fallback-active::before {
   color: var(--muted);
   font-size: 12px;
 }
+#architecture {
+  padding-bottom: 56px;
+  border-top: 1px solid var(--line);
+}
+#architecture .feature-row {
+  border: 0;
+}
+.brand-art {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: 20px;
+}
+.brand-art img {
+  display: block;
+  border-radius: 12px;
+  width: 100%;
+  height: auto;
+}
 .release-content {
   max-width: 75ch;
   font-size: 14px;

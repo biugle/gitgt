@@ -11,6 +11,19 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## Grouped file views and website artwork
+
+Chromium on Apple Silicon with simulated repository data exercised List → Tree → Group
+menu order, independently switching both file sections to Group, natural sorting of
+numbered paths, collapse and expansion, Shift ranges after hiding the selection anchor,
+and Home/End navigation. At 720 × 550 all eight languages reached the last file by
+keyboard. The checks included light and dark styling. Component tests cover local
+and hosted history, 1,200-file lists and locating a file in a collapsed group.
+
+The production website preview loaded both original images in all eight locales.
+At 1,270 px they appeared side by side. At 375 px they stacked without horizontal
+overflow. These checks exercised the browser renderer with external requests blocked.
+
 ## File status count previews
 
 In Chromium on Apple Silicon, the GitGT file status page with simulated Git data

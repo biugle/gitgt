@@ -14,7 +14,7 @@ export const catalog: Record<Key, string> = {
     'Examinez les changements depuis l’ancêtre commun, comparez deux versions ou votre copie de travail. Blame indique l’auteur de chaque côté. Retrouvez un commit sur une nouvelle branche sans toucher au travail en cours. Un clic droit exporte les sources en ZIP. Annulez en haut à gauche.',
   暂存与提交: 'Indexation et commits',
   暂存历史说明:
-    'Indexez des lignes ou des blocs dans les deux vues. Faites un clic droit sur la sélection ou utilisez … pour indexer ou désindexer par type après filtrage. Vous pouvez exclure les nouveaux fichiers et les copies. Survolez le compteur ou ciblez l’option au clavier pour voir les fichiers et leur état. Confirmez pour annuler un type de changement non indexé ou toute la liste. Masquer les espaces conserve les totaux. Blame signale les lignes modifiées.',
+    'Choisissez Liste, Arborescence ou Groupes. Les groupes classent les fichiers par type de changement, puis par nom comme dans la liste. Indexez des lignes ou des blocs dans les deux vues de diff. Faites un clic droit sur la sélection ou utilisez … pour indexer ou désindexer par type après filtrage. Vous pouvez exclure les nouveaux fichiers et les copies. Survolez le compteur ou ciblez l’option au clavier pour voir les fichiers et leur état. Confirmez pour annuler un type de changement non indexé ou toute la liste. Masquer les espaces conserve les totaux. Blame signale les lignes modifiées.',
   多远端同步: 'Dépôts multiples',
   多远端同步说明:
     'Survolez ↑↓ pour voir les commits propres à chaque côté. Vérifiez le sens et les URL avant l’envoi ou la récupération. Modifiez ou retirez la branche suivie. Un tiret garde le commit en local. Actualiser ou un double-clic sur MeiMei lance par défaut fetch --all, configurable dans Git.',
@@ -27,9 +27,9 @@ export const catalog: Record<Key, string> = {
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
     'Activez l’assistant et choisissez par tâche Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode ou Pi. Les modèles Codex et leurs réglages par défaut dépendent du CLI et du compte. Tab accepte le message proposé à partir de l’index. Examinez les changements, résolvez les conflits ou rédigez des scripts Actions. Validez chaque écriture de l’assistant.',
-  轻量设计: 'Légèreté',
+  轻量设计: 'Une empreinte mémoire réduite',
   轻量设计说明:
-    'Git et WebView du système. Seules les lignes proches de l’écran sont rendues. Changer de projet libère les données et laisse les écritures se terminer.',
+    'Tauri 2 utilise la WebView du système. Rust limite la sortie de Git. L’historique se charge par pages et seules les lignes proches de la zone visible sont affichées. En changeant de projet, GitGT libère la vue précédente et termine les écritures.',
   个性外观: 'Apparence',
   个性外观说明:
     '21 palettes, thèmes clair et sombre, 8 langues, polices distinctes pour l’interface et les différences, animations réduites.',
@@ -63,7 +63,8 @@ export const catalog: Record<Key, string> = {
   反馈问题: 'Signaler un bug',
   官网标题: '{name} — Un client Git léger et multiplateforme',
   首页标题: 'Chaque dépôt,\nélégamment à sa place !',
-  首页介绍: 'Git Turbo — revue à distance et commits locaux dans une seule fenêtre.',
+  首页介绍:
+    'Un client Git léger écrit en Rust. Examinez les changements distants et validez en local dans la même fenêtre.',
   下载平台: 'Télécharger pour {platform}',
   浏览界面: 'Voir l’interface',
   本地验收包: 'Test local',

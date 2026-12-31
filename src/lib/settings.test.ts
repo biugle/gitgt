@@ -59,6 +59,40 @@ it('defaults commit push on and preserves independent per-repository choices', (
     '/repo/invalid': { pushAfterCommit: true },
   })
 })
+it('migrates legacy file trees and normalizes each repository file view independently', () => {
+  const settings = normalizePreferences({
+    gitRepositoryViews: {
+      '/legacy': { stagedTree: false, changesTree: true },
+      '/mixed': {
+        stagedTree: true,
+        stagedMode: 'group',
+        changesMode: 'list',
+        historyMode: 'tree',
+        branchTree: true,
+      },
+      '/invalid': {
+        stagedMode: ['group'],
+        changesMode: 1,
+        changesTree: true,
+        historyMode: 'group',
+      },
+      '/future': { stagedMode: 'tree', changesMode: 'group', historyMode: 'unknown' },
+    },
+  })
+  expect(settings.gitRepositoryViews).toEqual({
+    '/legacy': { stagedMode: 'list', changesMode: 'tree', pushAfterCommit: true },
+    '/mixed': {
+      stagedMode: 'group',
+      changesMode: 'list',
+      historyMode: 'tree',
+      branchTree: true,
+      pushAfterCommit: true,
+    },
+    '/invalid': { changesMode: 'tree', historyMode: 'group', pushAfterCommit: true },
+    '/future': { stagedMode: 'tree', changesMode: 'group', pushAfterCommit: true },
+  })
+  expect(normalizePreferences(settings).gitRepositoryViews).toEqual(settings.gitRepositoryViews)
+})
 it('defaults to a complete ISO-style timestamp while preserving manual and future choices', () => {
   expect(normalizePreferences({}).dateFormat).toBe('iso')
   expect(normalizePreferences({ dateFormat: null }).dateFormat).toBe('iso')

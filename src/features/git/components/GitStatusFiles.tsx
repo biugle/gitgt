@@ -1,9 +1,12 @@
+import type { FileViewMode } from '../../../shared/repository-views'
+import { GitFileGroup, useGroupNavigation } from './GitFileGroup'
 import { useGitFileViewport } from '../lib/useGitFileViewport'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { GitFile } from '../lib/ipc'
 import {
   type GitFileRow,
   gitFileRows,
+  revealFileParents,
   gitFileRowKey,
   gitFileRowPadding,
   gitFileTreeMinWidth,
@@ -16,7 +19,7 @@ const gitFileDragType = 'application/x-gitgt-file-paths'
 export function GitStatusFiles({
   files,
   reveal,
-  tree,
+  mode = 'list',
   selected,
   conflicts,
   readyConflicts,
@@ -34,7 +37,7 @@ export function GitStatusFiles({
   onScrollPosition?: (top: number) => void
   files: GitFile[]
   reveal?: string
-  tree: boolean
+  mode?: FileViewMode
   selected: Set<string>
   conflicts: Set<string>
   readyConflicts?: Set<string>
@@ -55,13 +58,14 @@ export function GitStatusFiles({
     [collapsed, setCollapsed] = useState<Set<string>>(new Set()),
     [dropActive, setDropActive] = useState(false)
   const rows = useMemo(
-    () => gitFileRows(files, tree, collapsed, locale),
-    [files, tree, collapsed, locale],
+    () => gitFileRows(files, mode, collapsed, locale),
+    [files, mode, collapsed, locale],
   )
   const treeMinWidth = useMemo(
-    () => (tree ? gitFileTreeMinWidth(rows, 88) : undefined),
-    [rows, tree],
+    () => (mode === 'tree' ? gitFileTreeMinWidth(rows, 88) : undefined),
+    [rows, mode],
   )
+  const hierarchical = mode !== 'list'
   const rowHeight = 28
   const { container, start, end, onScroll } = useGitFileViewport(
     rows.length,
@@ -70,15 +74,16 @@ export function GitStatusFiles({
     initialScrollTop,
     'status',
   )
+  const navigate = useGroupNavigation(rows.length, rowHeight, onScroll)
   // Reveal a navigation target once without pinning the viewport or moving keyboard focus.
-  const revealed = useRef<string | undefined>(undefined)
+  const revealed = useRef<{ path?: string; mode: FileViewMode } | null>(null)
   useLayoutEffect(() => {
     const node = container.current
-    if (!node || revealed.current === reveal) return
+    if (!node || (revealed.current?.mode === mode && revealed.current.path === reveal)) return
     if (reveal) {
       const index = rows.findIndex((row) => row.file?.path === reveal)
       if (index < 0) {
-        const next = new Set([...collapsed].filter((path) => !reveal.startsWith(`${path}/`)))
+        const next = revealFileParents(files, mode, reveal, collapsed)
         if (next.size !== collapsed.size) setCollapsed(next)
         return
       }
@@ -88,8 +93,8 @@ export function GitStatusFiles({
         node.scrollTop = top + rowHeight - node.clientHeight
       onScroll(node.scrollTop)
     }
-    revealed.current = reveal
-  }, [reveal, rows])
+    revealed.current = { path: reveal, mode }
+  }, [reveal, rows, mode])
   const toggle = (path: string, closed?: boolean) =>
     setCollapsed((current) => {
       const next = new Set(current)
@@ -110,10 +115,11 @@ export function GitStatusFiles({
     <div
       ref={container}
       style={{ overflowAnchor: 'none' }}
-      role={tree ? 'tree' : 'listbox'}
+      role={hierarchical ? 'tree' : 'listbox'}
       aria-multiselectable
       tabIndex={0}
       onKeyDown={(event) => {
+        if (mode === 'group') navigate(event)
         if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'a') {
           event.preventDefault()
           event.stopPropagation()
@@ -166,14 +172,27 @@ export function GitStatusFiles({
         style={{ height: rows.length * rowHeight, minWidth: treeMinWidth }}
       >
         <div className="absolute inset-x-0" style={{ top: start * rowHeight }}>
-          {rows.slice(start, end).map((row) => {
+          {rows.slice(start, end).map((row, offset) => {
+            if (row.group)
+              return (
+                <GitFileGroup
+                  key={gitFileRowKey(row.path)}
+                  label={row.name}
+                  group={row.group}
+                  index={start + offset}
+                  height={rowHeight}
+                  expanded={!collapsed.has(row.path)}
+                  toggle={(closed) => toggle(row.path, closed)}
+                />
+              )
             const file = row.file,
               conflict = conflicts.has(row.path)
             return (
               <div
                 key={gitFileRowKey(row.path, file)}
-                role={tree ? 'treeitem' : 'option'}
-                aria-level={tree ? row.depth + 1 : undefined}
+                data-file-row={mode === 'group' ? start + offset : undefined}
+                role={hierarchical ? 'treeitem' : 'option'}
+                aria-level={hierarchical ? row.depth + 1 : undefined}
                 aria-selected={file ? selected.has(row.path) : undefined}
                 aria-expanded={!file ? !collapsed.has(row.path) : undefined}
                 tabIndex={0}

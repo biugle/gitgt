@@ -72,6 +72,15 @@ it('shows the product features without a screenshot wall when captures have not 
   expect(sections.get('分支审查')).toContain('找回旧提交')
   expect(sections.get('多远端同步')).toContain('↑↓')
   expect(document.querySelector('#qa')?.textContent).toContain('SSH')
+  const figures = document.querySelectorAll<HTMLImageElement>('#qa + #architecture a img')
+  expect(figures).toHaveLength(2)
+  for (const [index, figure] of [...figures].entries()) {
+    const { src, width, height, alt } = site.brand[index]
+    expect(figure.src).toBe(new URL(src, document.baseURI).href)
+    expect(figure.closest('a')?.href).toBe(figure.src)
+    expect(figure.getAttribute('loading')).toBe('lazy')
+    expect([figure.width, figure.height, figure.alt]).toEqual([width, height, alt])
+  }
   expect(document.querySelector('#download')).not.toBeNull()
   for (const [selector, text] of [
     ['#features', 'Powered by AoraBot'],
@@ -191,6 +200,9 @@ it('packs each lazy translation independently of message order and keeps hosted 
   for (const { id } of LOCALES) {
     await loadCatalog(id)
     const catalog = catalogs[id]!
+    expect(catalog.首页介绍).toContain('Rust')
+    expect(catalog.轻量设计说明).toContain('WebView')
+    expect(catalog.轻量设计说明).toContain('Rust')
     const reordered = Object.fromEntries(Object.entries(catalog).reverse()) as Catalog
     expect(unpackCatalog(packCatalog(reordered))).toEqual(catalog)
     for (const host of ['GitHub', 'Gitee', 'GitLab']) {

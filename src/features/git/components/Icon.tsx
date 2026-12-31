@@ -14,6 +14,7 @@ export type IconName =
   | 'folder-tree'
   | 'list'
   | 'list-view'
+  | 'group-view'
   | 'folder'
   | 'submodule'
   | 'subtree'
@@ -239,6 +240,13 @@ const shapes: Record<IconName, ReactNode> = {
     <>
       <rect x="3.5" y="4.5" width="17" height="5" rx="1.2" />
       <path d="M7 7h10M3.5 12.5h17M3.5 17.5h17" />
+    </>
+  ),
+  'group-view': (
+    <>
+      <rect x="3" y="4" width="5" height="6" rx="1.2" />
+      <rect x="3" y="14" width="5" height="6" rx="1.2" />
+      <path d="M12 5h9M12 9h6M12 15h9M12 19h6" />
     </>
   ),
   folder: (

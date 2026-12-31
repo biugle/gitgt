@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GitFilesPage } from './GitFilesPage'
+import { locateAiFile } from '../../ai/entry'
 import { installTooltips } from '../../../shared/tooltip'
 import { GitGraphFiles } from './GitGraphFiles'
 import { GitStatusFiles } from './GitStatusFiles'
@@ -247,7 +248,6 @@ describe('Git file status workflow', () => {
       renderer.render(
         <GitGraphFiles
           files={[{ path: 'src/new-file.tsx', status: 'A' }]}
-          tree={false}
           selected="src/new-file.tsx"
           onSelect={() => {}}
         />,
@@ -268,9 +268,7 @@ describe('Git file status workflow', () => {
     }))
     const props = statusListProps()
     await act(async () =>
-      renderer.render(
-        <GitStatusFiles {...props} files={files} tree={false} initialScrollTop={1403} />,
-      ),
+      renderer.render(<GitStatusFiles {...props} files={files} initialScrollTop={1403} />),
     )
     const list = host.querySelector<HTMLElement>('[role="listbox"]')!
     expect(list.scrollTop).toBe(1403)
@@ -282,23 +280,12 @@ describe('Git file status workflow', () => {
       // The WebView can clamp the scroll position before delivering its next scroll event.
       list.scrollTop = 0
       renderer.render(
-        <GitStatusFiles
-          {...props}
-          files={files.slice(0, 3)}
-          tree={false}
-          initialScrollTop={1403}
-        />,
+        <GitStatusFiles {...props} files={files.slice(0, 3)} initialScrollTop={1403} />,
       )
     })
     expect(list.querySelectorAll('[role="option"]')).toHaveLength(3)
     const history = (revision: string) => (
-      <GitGraphFiles
-        files={files}
-        tree={false}
-        selected=""
-        onSelect={vi.fn()}
-        revision={revision}
-      />
+      <GitGraphFiles files={files} selected="" onSelect={vi.fn()} revision={revision} />
     )
     await act(async () => renderer.render(history('first')))
     const historyList = host.querySelector<HTMLElement>('[role="list"]')!
@@ -319,7 +306,7 @@ describe('Git file status workflow', () => {
       { path: 'root-file.ts', status: 'A' },
     ]
     const props = { files, ...statusListProps() }
-    await act(async () => renderer.render(<GitStatusFiles {...props} tree />))
+    await act(async () => renderer.render(<GitStatusFiles {...props} mode="tree" />))
     const tree = host.querySelector<HTMLElement>('[role="tree"]')!
     const folder = [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')].find(
       (row) => row.getAttribute('title') === 'root',
@@ -332,7 +319,7 @@ describe('Git file status workflow', () => {
     expect(folder.firstElementChild?.classList).toContain('w-[14px]')
     expect(file.firstElementChild?.hasAttribute('data-checkbox-control')).toBe(true)
     expect(tree.firstElementChild?.getAttribute('style')).toContain('min-width:')
-    await act(async () => renderer.render(<GitStatusFiles {...props} tree={false} />))
+    await act(async () => renderer.render(<GitStatusFiles {...props} />))
     expect(
       host.querySelector('[role="listbox"]')?.firstElementChild?.getAttribute('style'),
     ).not.toContain('min-width:')
@@ -350,9 +337,9 @@ describe('Git file status workflow', () => {
       await act(async () =>
         renderer.render(
           view === 'history' ? (
-            <GitGraphFiles files={files} tree selected="src" onSelect={props.onSelect} />
+            <GitGraphFiles files={files} mode="tree" selected="src" onSelect={props.onSelect} />
           ) : (
-            <GitStatusFiles {...props} files={files} tree />
+            <GitStatusFiles {...props} files={files} mode="tree" />
           ),
         ),
       )
@@ -632,7 +619,6 @@ describe('Git file status workflow', () => {
       skipHooks: false,
       signOff: false,
       push: false,
-      tree: false,
       search: '',
       width: 0.42,
       upper: 0.48,
@@ -687,7 +673,6 @@ describe('Git file status workflow', () => {
       skipHooks: false,
       signOff: false,
       push: false,
-      tree: false,
       search: '',
       width: 0.42,
       upper: 0.48,
@@ -725,7 +710,6 @@ describe('Git file status workflow', () => {
         skipHooks: false,
         signOff: false,
         push: false,
-        tree: false,
         search: '',
         width: 0.42,
         upper: 0.48,
@@ -764,7 +748,6 @@ describe('Git file status workflow', () => {
       skipHooks: false,
       signOff: false,
       push: false,
-      tree: false,
       search: '',
       width: 0.42,
       upper: 0.48,
@@ -778,6 +761,77 @@ describe('Git file status workflow', () => {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
     expect(commit).not.toHaveBeenCalled()
   })
+  it.each(['staged', 'changes'] as const)(
+    'remembers the %s file view independently and selects only visible grouped rows',
+    async (section) => {
+      const files = [
+        { path: 'a.txt', status: 'M' },
+        { path: 'b.txt', status: 'A' },
+        { path: 'c.txt', status: 'M' },
+        { path: 'd.txt', status: 'D' },
+      ]
+      status = { ...blank(), staged: files, changes: files }
+      const other = section === 'staged' ? 'changes' : 'staged'
+      useSettings.setState({
+        gitRepositoryViews: normalizePreferences({
+          gitRepositoryViews: {
+            [repository]: { [`${other}Tree`]: true, historyMode: 'list' },
+          },
+        }).gitRepositoryViews,
+      })
+      const patch = vi
+        .spyOn(shellApi, 'patchPreferences')
+        .mockImplementation(async (value) => normalizePreferences(value))
+      await render()
+      const picker = (id: string) =>
+        host.querySelector<HTMLButtonElement>(
+          `button[aria-label="${t('git.graph.fileView')} · ${t('git.section.' + id)}"]`,
+        )!
+      const group = t('文件分组视图')
+      expect(picker(other).dataset.tip).toBe(t('git.graph.fileTree'))
+      expect(picker(section).dataset.tip).toBe(t('git.graph.fileList'))
+      expect(patch).not.toHaveBeenCalled()
+      await click(picker(section))
+      const options = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')]
+      expect(options.map((item) => item.textContent)).toEqual([
+        t('git.graph.fileList'),
+        t('git.graph.fileTree'),
+        group,
+      ])
+      await click(options[2])
+      expect(picker(section).dataset.tip).toBe(group)
+      expect(useSettings.getState().gitRepositoryViews[repository]).toMatchObject({
+        [`${section}Mode`]: 'group',
+        [`${other}Mode`]: 'tree',
+        historyMode: 'list',
+      })
+      const list = picker(section).closest('section')!
+      const extend = (name: string) =>
+        act(async () =>
+          list
+            .querySelector(`[title="${name}"][aria-selected]`)!
+            .dispatchEvent(
+              new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }),
+            ),
+        )
+      const selected = () =>
+        [...list.querySelectorAll<HTMLElement>('[aria-selected=true]')].map((row) => row.title)
+      await click(list.querySelector('[title="a.txt"][aria-selected]'))
+      await extend('c.txt')
+      expect(selected()).toEqual(['a.txt', 'c.txt'])
+      await click(list.querySelector('[title="b.txt"][aria-selected]'))
+      await click(list.querySelector(`[title="${t('文件分组新增')}"]`))
+      await extend('a.txt')
+      expect(selected()).toEqual(['a.txt'])
+      await extend('c.txt')
+      expect(selected()).toEqual(['a.txt', 'c.txt'])
+      await act(async () => renderer.render(null))
+      gitFilesNavigation.clear()
+      await render()
+      expect(picker(section).dataset.tip).toBe(group)
+      expect(picker(other).dataset.tip).toBe(t('git.graph.fileTree'))
+    },
+  )
   it('defaults commit push on and remembers the explicit choice per repository', async () => {
     status = { ...blank(), staged: [{ path: 'new.txt', status: 'A' }] }
     vi.spyOn(shellApi, 'patchPreferences').mockImplementation(async (patch) =>
@@ -931,7 +985,6 @@ describe('Git file status workflow', () => {
       skipHooks: false,
       signOff: false,
       push: false,
-      tree: false,
       search: '',
       width: 0.42,
       upper: 0.48,
@@ -1314,7 +1367,8 @@ describe('file section batch menus', () => {
       skipHooks: false,
       signOff: false,
       push: false,
-      tree: true,
+      stagedMode: 'tree',
+      changesMode: 'tree',
       search: '.TXT',
       width: 0.42,
       upper: 0.48,
@@ -1622,11 +1676,37 @@ it('applies shift-selected delete, discard and ignore to every selected file', a
 })
 
 it.each(['staged', 'changes'] as const)(
-  'limits %s menu actions to the current filter and section, including collapsed children',
+  'reveals an AI target inside a collapsed %s group',
   async (section) => {
+    status = { ...blank(), [section]: [{ path: 'src/target.ts', status: 'M' }] }
+    useSettings.setState({
+      gitRepositoryViews: normalizePreferences({
+        gitRepositoryViews: { [repository]: { [`${section}Mode`]: 'group' } },
+      }).gitRepositoryViews,
+    })
+    await render()
+    const group = host.querySelector(`[role="treeitem"][title="${t('文件分组修改')}"]`)!
+    const target = () => host.querySelector('[role="treeitem"][title="src/target.ts"]')
+    await click(group)
+    expect(target()).toBeNull()
+    await act(async () => locateAiFile(repository, 'src/target.ts', 1))
+    expect(target()?.getAttribute('aria-selected')).toBe('true')
+    await click(group)
+    expect(target()).toBeNull()
+  },
+)
+
+it.each([
+  ['staged', 'tree'],
+  ['changes', 'tree'],
+  ['staged', 'group'],
+  ['changes', 'group'],
+] as const)(
+  'limits %s menu actions to the current filter and section, including collapsed %s children',
+  async (section, mode) => {
     const files = ['one.txt', 'hidden.ts', 'moved.txt', 'src/two.txt'].map((path) => ({
       path,
-      status: 'M',
+      status: path === 'src/two.txt' ? 'D' : 'M',
     }))
     status = { ...blank(), [section]: files }
     gitFilesNavigation.set(repository, {
@@ -1635,14 +1715,16 @@ it.each(['staged', 'changes'] as const)(
       skipHooks: false,
       signOff: false,
       push: false,
-      tree: true,
+      stagedMode: mode,
+      changesMode: mode,
       search: '',
       width: 0.42,
       upper: 0.48,
     })
     await render()
     const tree = host.querySelectorAll('[role="tree"]')[section === 'staged' ? 0 : 1]
-    await click(tree.querySelector('[role="treeitem"][title="src"]'))
+    const parent = mode === 'group' ? t('文件分组删除') : 'src'
+    await click(tree.querySelector(`[role="treeitem"][title="${parent}"]`))
     await act(async () =>
       tree.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true }),
@@ -1789,7 +1871,6 @@ it('discards restored automatic operation text after an operation ended while th
     skipHooks: false,
     signOff: false,
     push: false,
-    tree: false,
     search: '',
     width: 40,
     upper: 70,
@@ -1844,7 +1925,6 @@ it.each(['unified', 'split'] as const)(
       skipHooks: false,
       signOff: false,
       push: true,
-      tree: false,
       search: '',
       width: 0.42,
       upper: 0.48,
@@ -2080,7 +2160,6 @@ it.each(['unified', 'split'] as const)(
       skipHooks: false,
       signOff: false,
       push: true,
-      tree: false,
       search: '',
       width: 0.42,
       upper: 0.48,
@@ -2224,7 +2303,8 @@ it('crosses filtered conflict files at both edges, revealing only the selected f
     skipHooks: false,
     signOff: false,
     push: false,
-    tree: true,
+    stagedMode: 'tree',
+    changesMode: 'tree',
     search: '.TXT',
     width: 0.42,
     upper: 0.48,

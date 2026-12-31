@@ -158,11 +158,13 @@ components:
 
 Keep the cool neutral ground, lavender actions and local system typography. Real GitGT
 interface captures carry the visual character. The desktop system remains in [DESIGN.md](../DESIGN.md).
-Do not introduce a new
-palette, downloaded font, illustration, framework or decorative animation.
+Keep the architecture diagram and launch poster in their own section after the FAQ.
+Use the existing palette and local fonts. Avoid extra frameworks or decorative animation.
 
-The page has one offer, one screenshot section, eleven compact capability descriptions, downloads,
-release notes and FAQ. Development and deployment instructions live in README/source documentation.
+The page has one offer, one screenshot section, ten compact capability descriptions, downloads,
+release notes, FAQ and a closing section on memory use. Its two static images retain their 2:1
+proportions, stack on narrow screens and link to full-size originals. Development and deployment
+instructions live in the source documentation.
 
 ## Tokens and ownership
 

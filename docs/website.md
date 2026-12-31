@@ -55,8 +55,8 @@ isolated Demo workspace: invented commits, branch names, files and author identi
 or real credentials. Light and dark captures use the same scenario and canonical UI. Resize/encode the
 window capture as WebP without changing its contents. `src` is light, `darkSrc` is dark, so the two-row
 wall displays separate theme rows. Native settings and workspace used for capture are restored afterward.
-The image budget is 1 MiB across all configured screenshots. Original captures and acceptance artifacts
-remain outside the desktop/source distribution; only reviewed Demo WebP images belong in `site/public`.
+All screenshots and brand images share the 1 MiB image budget. Original captures and acceptance artifacts
+remain outside the desktop/source distribution. Only reviewed Demo WebP images belong in `site/public/screenshots`.
 Six paired scenes show local history, remote history with tags, branch review with Blame,
 staging and commit suggestions, an AI review with a follow-up question, and conflict resolution.
 The twelve 1918 × 1200 WebP files total 1,002,136 bytes. The packaged macOS Demo build uses
@@ -77,7 +77,7 @@ product fields and the small HTML escaping helper, excluding native settings/upd
 
 The hero connects remote review and local commits in one GitGT window. Website and desktop update notes share a bounded Markdown presentation subset (headings, lists with wrapped continuation, emphasis, code and HTTP(S) links). Internal language markers are hidden; external HTML and images cannot execute or load.
 
-The eleven feature groups and six FAQs cover the same workflows in all eight languages.
+The ten feature groups, six FAQs and closing architecture section cover the same workflows in all eight languages.
 
 - Lead with remote groups and collaboration. Explain when a remote project loads, how to open
   an imported copy, and which actions require platform permissions. Distinguish SSH and HTTPS
@@ -91,6 +91,7 @@ The eleven feature groups and six FAQs cover the same workflows in all eight lan
   read-only comparisons, background merge estimates and navigation across conflicted files.
 - Cover hunk and line staging, filtered selections, changed-line Blame, file renames, graph density,
   copying commit information and the different hook defaults for new commits and rewrites.
+  Explain List, Tree and Group in staging and history. Group sorts each type in List order.
   Describe how the menus beside Stage all and Unstage all apply to filtered changes by type
   and can skip new files and copies. Hovering over a count badge or focusing a menu item previews
   the affected files and statuses. Discard requires confirmation and applies to unstaged changes.
@@ -101,6 +102,11 @@ The eleven feature groups and six FAQs cover the same workflows in all eight lan
   Dev and production and gives the default three-day history per worktree.
 - Keep system Git requirements, optional Git LFS, macOS menu bar access, appearance, reduced motion,
   preference transfer and updates consistent with the desktop app.
+
+After the FAQ, explain how Tauri 2 uses the system WebView, Rust bounds Git output and the client
+pages history, renders visible rows and releases inactive views. Both READMEs share the site's
+[architecture diagram](../site/public/brand/architecture.svg) and [poster](../site/public/brand/gitgt.webp).
+The site loads these images lazily outside the screenshot wall. Keep them separate from desktop assets.
 
 Both READMEs use the same six pairs with theme-aware `picture` elements and localized alt text.
 They link to the [development guide](development.md), [release process](releases.md) and this deployment guide.

@@ -1,8 +1,7 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import icons from '../lib/file-icons.json'
 import { Icon } from './Icon'
-export const isConflictFileStatus = (status?: string) =>
-  Boolean(status?.includes('U') || status === 'AA' || status === 'DD')
+import { isConflictFileStatus } from '../lib/gitFileKinds'
 export const fileStatusClass = (status?: string) =>
   isConflictFileStatus(status)
     ? 'text-conflict'

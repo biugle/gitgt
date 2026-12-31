@@ -197,6 +197,10 @@ it.each(['history', 'compare'])(
       await act(async () => rows[2].click())
       expect(header().textContent).toContain('src/old.ts → src/b.ts')
       expect(host.querySelectorAll('[data-diff-pane]')).toHaveLength(2)
+      await choose(t('git.graph.fileView'), t('文件分组视图'))
+      expect(host.querySelectorAll('.git-file-row[aria-expanded=true]')).toHaveLength(2)
+      expect(header().textContent).toContain('src/old.ts → src/b.ts')
+      expect(host.querySelectorAll('[data-diff-pane]')).toHaveLength(2)
       await render('second')
       expect(host.textContent).toContain('pending')
       expect(host.textContent).not.toContain('src/b.ts')
@@ -204,6 +208,10 @@ it.each(['history', 'compare'])(
       await render('second', { files: [{ path: 'next.ts', status: 'M', patch }], truncated: false })
       expect(header().textContent).toContain('next.ts')
       expect(host.querySelector('[role=tree]')).not.toBeNull()
+      expect(host.querySelectorAll('.git-file-row[aria-expanded=true]')).toHaveLength(1)
+      expect(
+        host.querySelector(`button[aria-label="${t('git.graph.fileView')}"]`)?.textContent,
+      ).toBe(t('文件分组视图'))
       expect(host.querySelectorAll('[data-diff-pane]')).toHaveLength(2)
     } finally {
       await act(async () => root.unmount())

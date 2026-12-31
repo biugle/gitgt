@@ -168,11 +168,17 @@ function featureOverview(): string {
     ['冲突处理', '冲突处理说明'],
     ['并行工作区', '并行工作区说明'],
     ['本地 AI Agent', '本地AI说明'],
-    ['轻量设计', '轻量设计说明'],
     ['个性外观', '个性外观说明'],
   ]
   const credit = ` (${aoraLink('Powered by AoraBot')})`
   return `<section id="features" class="feature-overview">${features.map(([title, description]) => `<div class="feature-row"><h2>${h(t(title))}</h2><p>${h(t(description))}${description === '本地AI说明' ? credit : ''}</p></div>`).join('')}</section>`
+}
+function architecture(): string {
+  const figures = site.brand.map(
+    ({ src, width, height, alt }) =>
+      `<a href="${image(src)}" target="_blank" rel="noopener noreferrer"><img src="${image(src)}" width="${width}" height="${height}" loading="lazy" decoding="async" alt="${h(alt)}"></a>`,
+  )
+  return `<section id="architecture" aria-labelledby="architecture-title"><div class="feature-row"><h2 id="architecture-title">${h(t('轻量设计'))}</h2><p>${h(t('轻量设计说明'))}</p></div><div class="brand-art">${figures.join('')}</div></section>`
 }
 function screenshotWall(): string {
   const items = wallItems()
@@ -247,7 +253,7 @@ function render(): void {
     .map((line) => `<span>${h(line)}</span>`)
     .join(
       '',
-    )}</h1><p>${h(name)} · ${h(t('首页介绍'))}</p></div>${downloadAction()}</div>${screenshotWall()}</section>${featureOverview()}${downloads()}${changelog()}${questions()}</main>${footer(locale)}<div id="copy-status" class="sr-only" role="status"></div><dialog class="lightbox" aria-label="${h(t('放大截图'))}"><div class="lightbox-bar"><span class="lightbox-title"></span><div class="lightbox-actions"><div class="lightbox-navigation"><button class="icon-link" data-previous-zoom aria-label="${h(t('上一张截图'))}" data-tip="${h(t('上一张截图'))}">${icon('chevron', 18)}</button><span class="lightbox-position" aria-live="polite"></span><button class="icon-link" data-next-zoom aria-label="${h(t('下一张截图'))}" data-tip="${h(t('下一张截图'))}">${icon('chevron', 18)}</button></div><button class="text-link" data-detail-zoom></button><button class="icon-link" data-close-zoom aria-label="${h(t('关闭'))}" data-tip="${h(t('关闭'))}">${icon('close', 20)}</button></div></div><div class="lightbox-viewport" tabindex="0" role="region" aria-label="${h(t('查看截图细节'))}"></div></dialog>`
+    )}</h1><p>${h(name)} · ${h(t('首页介绍'))}</p></div>${downloadAction()}</div>${screenshotWall()}</section>${featureOverview()}${downloads()}${changelog()}${questions()}${architecture()}</main>${footer(locale)}<div id="copy-status" class="sr-only" role="status"></div><dialog class="lightbox" aria-label="${h(t('放大截图'))}"><div class="lightbox-bar"><span class="lightbox-title"></span><div class="lightbox-actions"><div class="lightbox-navigation"><button class="icon-link" data-previous-zoom aria-label="${h(t('上一张截图'))}" data-tip="${h(t('上一张截图'))}">${icon('chevron', 18)}</button><span class="lightbox-position" aria-live="polite"></span><button class="icon-link" data-next-zoom aria-label="${h(t('下一张截图'))}" data-tip="${h(t('下一张截图'))}">${icon('chevron', 18)}</button></div><button class="text-link" data-detail-zoom></button><button class="icon-link" data-close-zoom aria-label="${h(t('关闭'))}" data-tip="${h(t('关闭'))}">${icon('close', 20)}</button></div></div><div class="lightbox-viewport" tabindex="0" role="region" aria-label="${h(t('查看截图细节'))}"></div></dialog>`
   disposeSelects = enhanceSelects(root)
   const flow = root.querySelector<HTMLElement>('.screenshot-flow')
   wallMotion = flow

@@ -82,15 +82,42 @@ fn reference(entry: &Value) -> Option<Value> {
     })
 }
 
-fn file_status(file: &Value) -> &'static str {
-    match text(&file["status"]) {
+fn file_status(file: &Value, delta: &Value) -> &'static str {
+    // A wrapped delta can leave the provider's status on the outer file.
+    let status = delta["status"]
+        .as_str()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| text(&file["status"]));
+    // Git name-status may append a similarity score to copies and renames.
+    let scored = |letter: char| {
+        status.strip_prefix(letter).is_some_and(|score| {
+            score.len() <= 3
+                && score.bytes().all(|b| b.is_ascii_digit())
+                && score.parse::<u8>().is_ok_and(|n| n <= 100)
+        })
+    };
+    // GitLab exposes the two modes. A change to the executable bit alone is M.
+    let kind = |key: &str| match text(&delta[key]) {
+        "100644" | "100755" => Some("file"),
+        "120000" => Some("symlink"),
+        "160000" => Some("gitlink"),
+        _ => None,
+    };
+    match status {
         "added" | "new" | "A" => "A",
         "deleted" | "removed" | "D" => "D",
         "renamed" | "R" => "R",
-        _ if file["new_file"] == true => "A",
-        _ if file["deleted_file"] == true => "D",
-        _ if file["renamed_file"] == true => "R",
-        _ => "M",
+        "copied" | "C" => "C",
+        "T" => "T",
+        _ if scored('C') => "C",
+        _ if scored('R') => "R",
+        _ if delta["new_file"] == true => "A",
+        _ if delta["deleted_file"] == true => "D",
+        _ if delta["renamed_file"] == true => "R",
+        _ => match (kind("a_mode"), kind("b_mode")) {
+            (Some(a), Some(b)) if a != b => "T",
+            _ => "M",
+        },
     }
 }
 
@@ -117,8 +144,9 @@ pub(super) fn changes(files: &Value, commits: &Value, mut truncated: bool) -> Ou
         }
         let old = file["previous_filename"]
             .as_str()
+            .filter(|value| !value.is_empty())
             .unwrap_or_else(|| text(&delta["old_path"]));
-        let mut item = json!({"path":path, "status":file_status(delta)});
+        let mut item = json!({"path":path, "status":file_status(file, delta)});
         if !old.is_empty() && old.len() <= 4096 && old != path {
             item["oldPath"] = json!(old);
         }
@@ -394,6 +422,44 @@ mod tests {
                 assert_eq!(value["messageTruncated"] == true, size > 8192);
                 assert_eq!(value["message"].is_string(), size > 1024 && size <= 8192);
             }
+        }
+    }
+
+    #[test]
+    fn file_status_keeps_copies_and_type_changes_distinct_from_edits() {
+        for (status, expected) in [
+            ("copied", "C"),
+            ("C", "C"),
+            ("C075", "C"),
+            ("R100", "R"),
+            ("T", "T"),
+            ("changed", "M"),
+            ("C101", "M"),
+            ("unknown", "M"),
+        ] {
+            for file in [
+                json!({"filename":"dest","previous_filename":"source","status":status,"patch":"diff"}),
+                json!({"status":status,"previous_filename":"","patch":{"new_path":"dest","old_path":"source","diff":"diff"}}),
+            ] {
+                let data = changes(&json!([file]), &Value::Null, false).unwrap();
+                let row = &data["files"][0];
+                assert_eq!(row["path"], "dest");
+                assert_eq!(row["oldPath"], "source");
+                assert_eq!(row["status"], expected);
+            }
+        }
+        for (old, new, expected) in [
+            ("100644", "100755", "M"),
+            ("100755", "120000", "T"),
+            ("120000", "160000", "T"),
+            ("160000", "100644", "T"),
+            ("000000", "120000", "M"),
+            ("invalid", "100644", "M"),
+        ] {
+            let files = json!([{"new_path":"path","old_path":"path","a_mode":old,"b_mode":new}]);
+            let data = changes(&files, &Value::Null, false).unwrap();
+            assert_eq!(data["files"][0]["status"], expected);
+            assert!(data["files"][0]["oldPath"].is_null());
         }
     }
 

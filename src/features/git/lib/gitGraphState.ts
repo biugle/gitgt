@@ -38,7 +38,7 @@ export type GitGraphNavigation = {
   history?: number
   detailsWidth?: number
   filesHeight?: number
-  fileMode?: 'list' | 'tree'
+  fileMode?: import('../../../shared/repository-views').FileViewMode
 }
 /** No commits or hunks are persisted. Only navigation for projects still open in this window. */
 export const gitGraphNavigation = new Map<string, GitGraphNavigation>()

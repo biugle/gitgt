@@ -9,7 +9,7 @@
 - Reopen the project picker with recent results for that account or let it reload automatically. Replacing or removing the token clears the account’s recent list and active repository view. Reads of the same keychain entry run one at a time and queued requests can be cancelled. Edit saved projects while waiting. The picker and repository view match imported copies by fetch or push URL, including verified linked worktrees. **Clone locally** stays available. **Open local copy** appears beside it when a copy matches. Choose a path if several match.
 - Remote groups and tabs share local pin icons, list styling and counts. Branch, tag, PR/MR and issue lists keep paging controls at the bottom even when a search has no results on that page.
 - Locate the branch tip even after paging through long histories, jump to the top or lock remote history filters. Changing density keeps your place. Show tags is off by default and loads tags on demand. Switch to All branches, click Date to reverse loaded history and scroll to the edge or choose Load more. Remote history shares local commit details, multi-row copying, context menu copy actions and graph rendering. A single path joining across consecutive rows now follows one diagonal without an extra bend.
-- Choose a file list or tree and a unified or split diff. Load Blame on demand and ignore paired whitespace edits in complete remote hunks.
+- Choose List, Tree or Group for files and a unified or split diff. Load Blame on demand and ignore paired whitespace edits in complete remote hunks.
 - Read Issue comments and switch between a fork and its upstream when available. Filter a complete single page of open GitHub issues by author without a second list request. Denied GitHub Issue reads on a confirmed public upstream can retry once anonymously. Public results are marked read-only. Inaccessible content is cleared.
 - After account verification, GitGT can use GitHub’s public API if a request for the first page of an organization’s repositories, an exact path or repository details returns a 403 unrelated to rate limits. Public browsing is read-only and excludes authenticated Blame. Private repositories require token access.
 - Match self-managed GitLab token pages to the instance’s help. Offer a fallback for older versions, GitHub classic tokens and Gitee token management.
@@ -17,6 +17,8 @@
 - Test connection uses saved credentials by default. A replacement is tested without saving. Sync manually or prefill a clone. Use Gitee’s website for branch or tag deletion, approval and merging.
 
 ### Guides and screenshots
+
+- The website and both READMEs now show how Rust and Tauri 2 limit memory use, with an architecture diagram and a GitGT poster.
 
 - Both READMEs and the website show six workflows in light and dark themes using fictional data. The website explains remote access, local copies and branch review in all eight languages.
 
@@ -66,6 +68,7 @@
 
 ### Diffs, conflicts and local changes
 
+- Choose **Group** after **Tree** in staged files, unstaged files, local history or remote history. Collapse files by change type. Each group keeps the natural path order of **List**. Local repositories remember the three view choices separately.
 - Temporarily ignore whitespace in text previews without changing file lists or totals. Restore the full diff to act on individual lines or hunks.
 - File history follows renames across pages. Retry failed text previews in file history and Stash. File status, commit history, file history and Stash load image comparisons directly, skipping redundant text diffs.
 - The Merge dialog estimates conflicts between committed revisions in the background. Expand the count to see up to 20 paths, or merge immediately. Temporary objects are cleaned up even on cancellation.

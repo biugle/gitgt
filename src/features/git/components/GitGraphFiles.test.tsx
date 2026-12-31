@@ -30,7 +30,7 @@ it('reveals a restored selection in sorted rows only on request and permits manu
       renderer.render(
         <GitGraphFiles
           files={items}
-          tree={false}
+          mode="list"
           selected={selected}
           onSelect={select}
           revealSelected={revealSelected}

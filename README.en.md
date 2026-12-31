@@ -4,7 +4,9 @@
 <p align="center"><strong>English</strong> · <a href="README.md">简体中文</a></p>
 <p align="center"><a href="https://github.com/biugle/gitgt/releases/latest">Download</a> · <a href="https://github.com/biugle/gitgt/releases/latest/download/CHANGELOG.en.md">Changelog</a> · <a href="https://github.com/biugle/gitgt/issues">Report an issue</a></p>
 
-GitGT is a lightweight Git client for macOS and Windows. **Browse your team’s commit graph, diffs and issues without cloning a repository.** When you’re ready to edit, open a local copy you’ve already imported or start a separate worktree and leave your current changes in place.
+GitGT is a lightweight Git client for macOS and Windows built with **Rust and Tauri 2**. It uses the system WebView and loads the active repository on demand to limit memory use when you have several projects open.
+
+**Browse your team’s commit graph, diffs and issues without cloning a repository.** When you’re ready to edit, open a local copy you’ve already imported or start a separate worktree and leave your current changes in place.
 
 [Get started](#get-started) · [Hosted repositories](#hosted-repositories) · [Branch review](#branch-review) · [Recover a commit](#recover-a-commit) · [Push and pull](#push-and-pull) · [Local AI Agents](#local-ai-agents)
 
@@ -133,6 +135,8 @@ Suppose you pull from `upstream` and push to your own `origin`. Pick the remote 
 
 ## Stage, commit and merge
 
+File status, local history and hosted history offer **List**, **Tree** and **Group** views. Group puts additions, modifications, deletions and other change types in collapsible sections with counts. Each section keeps the natural name order of List, so `file2.ts` comes before `file10.ts`. GitGT remembers the views for staged files, unstaged files and local history separately for each repository.
+
 A fix and a refactor in the same file? Stage just the lines that fix the bug and save the refactor for a separate commit. GitGT also supports stashes, rebases, cherry-picks, resets, submodules, subtrees, Git-flow and optional Git LFS.
 
 - Temporarily ignore whitespace in text previews. File lists and totals stay unfiltered. Restore all changes for line and hunk actions.
@@ -201,11 +205,24 @@ MeiMei ([Powered by AoraBot](https://github.com/sam70361/aora-bot)) is on by def
 
 ## Performance, appearance and settings
 
-- **On-demand loading** — GitGT uses the system WebView and installed Git. Long lists render visible rows and image comparisons skip the text diff. Inactive projects release history and previews. Reads can be cancelled. Writes retain Git’s checks and locks.
+- **On-demand loading** — Welcome loads no repository views. Image comparisons skip the text diff. Reads can be cancelled. Writes retain Git’s checks and locks.
 - **Safeguards** — When a file and directory replace each other, Stage and Unstage identify additional paths you must select. Switching to a missing branch leaves same-name files alone. Undo stops at a missing parent in a shallow clone and keeps the branch intact.
 - **Appearance and languages** — Choose from 21 local palettes, light and dark themes, separate UI and diff fonts and independent languages for the shell and Git views. Project switches, search, chat and window highlights respect reduced motion. macOS also offers menu bar shortcuts and Quick Look.
 - **Preferences** — Transfer preferences, saved text, local groups and scripts for the same OS. Clear the Git settings checkbox to exclude your Git name and email. Project paths, remote groups, SSH settings, credentials and signing keys stay local.
 - **Updates** — By default, GitGT checks for updates at launch, downloads them and verifies signatures. You confirm installation and can turn off automatic downloads.
+
+## How the Rust architecture limits memory use
+
+Open several project tabs in one window and only the active project mounts a Git workspace. When you switch projects, GitGT cancels obsolete reads and releases large history and diff data. It keeps the filters and reading position you need when you return. Writes already in progress can finish.
+
+![The system WebView communicates with Rust over Tauri IPC. Rust connects to Git, hosting APIs and optional local Agent CLIs.](site/public/brand/architecture.svg)
+
+- **Interface** — GitGT uses WKWebView on macOS and WebView2 on Windows, so the installer needs no bundled browser. History loads in pages. Long lists render only the visible rows and a small buffer.
+- **Rust core** — Rust validates repositories and paths, caps Git process output and serializes writes. GitGT calls hosting APIs on demand and runs an installed Agent CLI only when you enable AI.
+
+[Architecture](docs/architecture.md) · [Memory management and performance limits](docs/performance.md)
+
+![GitGT poster, Rust × Tauri 2 for macOS and Windows](site/public/brand/gitgt.webp)
 
 ## Learn more
 

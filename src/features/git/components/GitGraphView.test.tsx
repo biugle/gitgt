@@ -5,6 +5,8 @@ import { expect, it, vi } from 'vitest'
 import { currentNotice, currentNoticeAction, clearNotice } from '../../../shared/notice'
 import { installTooltips } from '../../../shared/tooltip'
 import { GitGraphView } from './GitGraphView'
+import { api as shellApi } from '../../../lib/api'
+import { normalizePreferences } from '../../../lib/settings'
 import { api, type GitGraphDetail, type GitGraphLabel, type GitGraphPage } from '../lib/ipc'
 import { copyText } from '../lib/clipboard'
 import * as clipboard from '../../../lib/clipboard'
@@ -2771,6 +2773,66 @@ function setupCopyGraph() {
   }
   return { mount, dispose, root, host, commit, commitTime, allLabels, page }
 }
+it('changes the history file layout without reloading history, moving the selection or changing staging views', async () => {
+  const { host, mount, dispose, root } = setupCopyGraph()
+  const previous = useSettings.getState().gitRepositoryViews
+  useSettings.setState({
+    gitRepositoryViews: {
+      [root]: { historyMode: 'tree', stagedMode: 'list', changesMode: 'group' },
+    },
+  })
+  vi.spyOn(shellApi, 'patchPreferences').mockImplementation(async (value) =>
+    normalizePreferences(value),
+  )
+  const files = vi.mocked(api.gitGraphFiles).mockResolvedValue({
+    files: [
+      { path: 'src/one.ts', status: 'M' },
+      { path: 'src/two.ts', status: 'D' },
+    ],
+    hasMore: false,
+  })
+  const diff = vi.spyOn(api, 'gitGraphDiff').mockResolvedValue({
+    patch: '@@ -1 +1 @@\n-old\n+new\n',
+    binary: false,
+    truncated: false,
+  })
+  try {
+    await mount()
+    const picker = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('git.graph.fileView')}"]`,
+    )!
+    expect(picker.dataset.tip).toBe(t('git.graph.fileTree'))
+    await vi.waitFor(() =>
+      expect(host.querySelector('[role=treeitem][title="src/two.ts"]')).not.toBeNull(),
+    )
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[role=treeitem][title="src/two.ts"]')!.click(),
+    )
+    const pages = vi.mocked(api.gitGraphPage).mock.calls.length
+    const reads = files.mock.calls.length
+    const previews = diff.mock.calls.length
+    await act(async () => picker.click())
+    const group = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')].find(
+      (button) => button.textContent === t('文件分组视图'),
+    )!
+    await act(async () => group.click())
+    expect(host.querySelectorAll('.git-file-row[aria-expanded=true]')).toHaveLength(2)
+    expect(host.querySelector('.git-file-row[aria-selected=true]')?.getAttribute('title')).toBe(
+      'src/two.ts',
+    )
+    expect(api.gitGraphPage).toHaveBeenCalledTimes(pages)
+    expect(files).toHaveBeenCalledTimes(reads)
+    expect(diff).toHaveBeenCalledTimes(previews)
+    expect(useSettings.getState().gitRepositoryViews[root]).toMatchObject({
+      historyMode: 'group',
+      stagedMode: 'list',
+      changesMode: 'group',
+    })
+  } finally {
+    await dispose()
+    useSettings.setState({ gitRepositoryViews: previous })
+  }
+})
 it('retries the same changed-file page, keeps earlier previews and selects a retained file after eviction', async () => {
   const { host, mount, dispose } = setupCopyGraph()
   vi.spyOn(budget, 'gitGraphPage').mockReturnValue(2)

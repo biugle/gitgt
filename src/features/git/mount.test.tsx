@@ -72,7 +72,8 @@ it('tombstones a hidden view, preserving drafts/scalars and restoring on show wi
     skipHooks: false,
     signOff: false,
     push: false,
-    tree: false,
+    stagedMode: 'group',
+    changesMode: 'tree',
     search: 'filter',
     width: 0.4,
     upper: 0.5,
@@ -110,7 +111,11 @@ it('tombstones a hidden view, preserving drafts/scalars and restoring on show wi
   expect(counts.unmounted).toBe(1)
   expect(useGit.getState().statuses['/repo']).toBeUndefined()
   expect(useGit.getState().temporaryIdentities['/repo']).toEqual(temporary)
-  expect(gitFilesNavigation.get('/repo')?.message).toBe('unfinished')
+  expect(gitFilesNavigation.get('/repo')).toMatchObject({
+    message: 'unfinished',
+    stagedMode: 'group',
+    changesMode: 'tree',
+  })
   expect(gitGraphNavigation.get('/repo')?.search).toBe('author')
   visibility.mockReturnValue('visible')
   await act(async () => document.dispatchEvent(new Event('visibilitychange')))

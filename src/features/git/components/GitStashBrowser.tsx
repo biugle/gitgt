@@ -275,7 +275,6 @@ export function GitStashBrowser({
             <GitGraphFiles
               files={files.map((item) => item.file)}
               revision={chosen?.source.sha ?? selected}
-              tree={false}
               selected={file}
               onSelect={setFile}
             />

@@ -1,6 +1,14 @@
 import type { GitFile } from './ipc'
+import type { FileViewMode } from '../../../shared/repository-views'
+import { gitFileKind, groupGitFiles } from './gitFileKinds'
 
-export type GitFileRow = { path: string; name: string; depth: number; file?: GitFile }
+export type GitFileRow = {
+  path: string
+  name: string
+  depth: number
+  file?: GitFile
+  group?: { code: string; count: number }
+}
 const fileRowBasePadding = 12
 const fileTreeIndent = 14
 
@@ -20,16 +28,55 @@ export function gitFileTreeMinWidth(rows: readonly GitFileRow[], controlsWidth: 
   return `max(100%, calc(${gitFileRowPadding(depth) + controlsWidth}px + 12ch))`
 }
 
+// Real file and folder rows never end in '/'. Keep collapsed groups independent
+// of actual folders named A, M etc. when switching between Tree and Group.
+const groupKey = (code: string) => `${code}/`
+
+export function revealFileParents(
+  files: GitFile[],
+  mode: FileViewMode,
+  path: string,
+  collapsed: Set<string>,
+) {
+  if (mode === 'group') {
+    const file = files.find((item) => item.path === path)
+    if (!file) return collapsed
+    const next = new Set(collapsed)
+    next.delete(groupKey(gitFileKind(file).code))
+    return next
+  }
+  return new Set([...collapsed].filter((folder) => !path.startsWith(`${folder}/`)))
+}
+
 /** Derived only from resident file pages; no repository tree or file content is loaded. */
 export function gitFileRows(
   files: GitFile[],
-  tree: boolean,
+  mode: FileViewMode,
   collapsed: Set<string>,
   locale: string,
 ): GitFileRow[] {
   const compare = new Intl.Collator(locale, { numeric: true }).compare
-  const sorted = [...files].sort((a, b) => compare(a.path, b.path))
-  if (!tree) return sorted.map((file) => ({ path: file.path, name: file.path, depth: 0, file }))
+  const byPath = (a: GitFile, b: GitFile) => compare(a.path, b.path)
+  const rows: GitFileRow[] = []
+  if (mode === 'group') {
+    for (const { kind, files: members } of groupGitFiles(files)) {
+      const path = groupKey(kind.code)
+      rows.push({
+        path,
+        name: kind.label,
+        depth: 0,
+        group: { code: kind.code, count: members.length },
+      })
+      if (!collapsed.has(path)) {
+        for (const file of members.sort(byPath))
+          rows.push({ path: file.path, name: file.path, depth: 1, file })
+      }
+    }
+    return rows
+  }
+  const sorted = [...files].sort(byPath)
+  if (mode === 'list')
+    return sorted.map((file) => ({ path: file.path, name: file.path, depth: 0, file }))
   type Node = { path: string; name: string; file?: GitFile; children?: Map<string, Node> }
   const root: Node = { path: '', name: '' }
   for (const file of sorted) {
@@ -47,7 +94,6 @@ export function gitFileRows(
     }
     node.file = file
   }
-  const rows: GitFileRow[] = []
   const visit = (node: Node, depth: number) => {
     if (!node.children) return
     for (const child of [...node.children.values()].sort(

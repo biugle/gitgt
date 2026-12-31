@@ -23,24 +23,25 @@ const runtimeBytes = assets.reduce(
 )
 if (runtimeBytes > config.budgets.runtimeGzipBytes)
   throw new Error('Website runtime exceeded its configured budget')
-const images = existsSync('site-dist/screenshots')
-  ? readdirSync('site-dist/screenshots').filter((name) => /\.(png|jpe?g|webp)$/i.test(name))
-  : []
-const imageBytes = images.reduce(
-  (sum, name) => sum + statSync(resolve('site-dist/screenshots', name)).size,
-  0,
-)
+const images = ['screenshots', 'brand'].flatMap((dir) => {
+  const root = resolve('site-dist', dir)
+  if (!existsSync(root)) return []
+  return readdirSync(root)
+    .filter((name) => /\.(png|jpe?g|webp|svg)$/i.test(name))
+    .map((name) => resolve(root, name))
+})
+const imageBytes = images.reduce((sum, path) => sum + statSync(path).size, 0)
 if (imageBytes > config.budgets.imageBytes)
-  throw new Error('Website screenshots exceeded their configured budget')
-for (const screenshot of config.screenshots)
-  for (const name of [screenshot.src, screenshot.darkSrc].filter(Boolean))
-    if (!statSync(resolve('site-dist', name)).isFile())
-      throw new Error('Missing website screenshot')
+  throw new Error('Website images exceeded their configured budget')
+for (const { src, darkSrc } of [...config.screenshots, ...config.brand])
+  for (const name of [src, darkSrc].filter(Boolean))
+    if (!images.includes(resolve('site-dist', name)))
+      throw new Error(`Missing or unbudgeted website image: ${name}`)
 for (const name of assets) {
   const text = readFileSync(resolve('site-dist/assets', name), 'utf8')
   if (/__TAURI_INTERNALS__|tauri-drag-region|THESIS:|OWN-WORLD:|SEED REFERENCE:/.test(text))
     throw new Error('Native bridge or design metadata leaked into the website')
 }
 console.log(
-  `Website JS + CSS gzip: ${runtimeBytes} / ${config.budgets.runtimeGzipBytes} bytes; screenshots: ${imageBytes} / ${config.budgets.imageBytes} bytes`,
+  `Website JS + CSS gzip: ${runtimeBytes} / ${config.budgets.runtimeGzipBytes} bytes; images: ${imageBytes} / ${config.budgets.imageBytes} bytes`,
 )
