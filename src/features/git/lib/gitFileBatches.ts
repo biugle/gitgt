@@ -36,16 +36,11 @@ export function gitFileBatches(files: GitFile[]) {
     return files ? [{ ...action, files }] : []
   })
   const existing = all.filter((file) => !added(file))
-  if (existing.length && existing.length < all.length) {
-    batches.push({
-      code: 'existing',
-      stage: '暂存除新增外的改动',
-      unstage: '取消暂存除新增外的改动',
-      discard: '丢弃除新增外的改动',
-      files: existing,
-    })
+  return {
+    batches,
+    all,
+    existing: existing.length && existing.length < all.length ? existing : null,
   }
-  return { batches, all }
 }
 
 export function discardConfirmation(files: GitFile[], title: string, t: TFunction) {

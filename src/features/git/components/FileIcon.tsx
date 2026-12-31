@@ -1,5 +1,6 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import icons from '../lib/file-icons.json'
+import { Icon } from './Icon'
 export const isConflictFileStatus = (status?: string) =>
   Boolean(status?.includes('U') || status === 'AA' || status === 'DD')
 export const fileStatusClass = (status?: string) =>
@@ -16,6 +17,29 @@ export const fileStatusClass = (status?: string) =>
             : status
               ? 'text-warning'
               : ''
+export function FileStatusMark({
+  status,
+  conflictLabel,
+}: {
+  status: string
+  conflictLabel?: string
+}) {
+  return (
+    <span
+      className={`git-file-marker git-file-status ${conflictLabel ? 'text-conflict' : fileStatusClass(status)}`}
+      aria-label={conflictLabel ?? status}
+    >
+      {conflictLabel || isConflictFileStatus(status) ? (
+        <Icon name="warning" size={conflictLabel ? 15 : 14} />
+      ) : status === '?' ? (
+        'A'
+      ) : (
+        status
+      )}
+    </span>
+  )
+}
+
 export function resolveFileIcon(name: string, isDir = false, isOpen = false) {
   const lower = name.split(/[\\/]/).at(-1)?.toLowerCase() ?? ''
   if (isDir) return isOpen ? icons.defaultFolderOpen : icons.defaultFolder

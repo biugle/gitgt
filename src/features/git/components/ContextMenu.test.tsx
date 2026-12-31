@@ -54,6 +54,51 @@ it('keeps the next menu item visible and only repeats clipped preview text', asy
   }
 })
 
+it.each([240, 320, 440])(
+  'keeps the count preview beside a %i px menu on a small screen',
+  async (width) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('innerWidth', 720)
+    vi.useFakeTimers()
+    const renderer = createRoot(document.createElement('div'))
+    try {
+      await act(async () =>
+        renderer.render(
+          <ContextMenu
+            x={8}
+            y={20}
+            onClose={() => {}}
+            focusFirstOnOpen
+            items={[
+              { label: 'Changes', preview: { badge: '4', content: 'Paths' }, onClick: () => {} },
+            ]}
+          />,
+        ),
+      )
+      const menu = document.querySelector<HTMLElement>('[data-context-menu]')!
+      const bounds = new DOMRect(8, 20, width, 100)
+      vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue(bounds)
+      await act(async () => vi.advanceTimersByTimeAsync(400))
+      const preview = menu.querySelector<HTMLElement>('[data-menu-preview]')!
+      const left = parseFloat(preview.style.left)
+      expect(left).toBeGreaterThan(bounds.right)
+      expect(left + parseFloat(preview.style.maxWidth)).toBeLessThan(window.innerWidth)
+      const button = menu.querySelector('button')!
+      await act(async () => button.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })))
+      await act(async () => preview.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
+      await act(async () => vi.advanceTimersByTimeAsync(300))
+      expect(preview.isConnected).toBe(true)
+      await act(async () => preview.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })))
+      await act(async () => vi.advanceTimersByTimeAsync(300))
+      expect(preview.isConnected).toBe(false)
+    } finally {
+      await act(async () => renderer.unmount())
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  },
+)
+
 it('keeps keyboard focus rings inside scrollable menu rows', () => {
   const styles = readFileSync(resolve(process.cwd(), 'src/styles.css'), 'utf8')
   expect(styles).toMatch(

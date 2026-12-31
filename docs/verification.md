@@ -11,6 +11,20 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## File status count previews
+
+In Chromium on Apple Silicon, the GitGT file status page with simulated Git data
+showed both menus in all eight languages at 720 × 550. Each preview fit beside its
+menu. Further checks at 620, 720 and 1,100 px covered long directories, long basenames,
+multi-part extensions and short paths that fit without truncation.
+
+With 1,207 unstaged entries, scrolling reached the last modification and the preview
+mounted at most 20 rows. Hover showed full paths and rename sources. Arrow keys,
+Home, End and Escape moved focus into, through and out of the preview. Stage and
+unstage ran directly. Both red actions opened confirmation. Cancelling made no write
+request and confirming sent the expected paths to the simulated Git API. This exercise
+did not cover native windows, installers or upgrades.
+
 ## File status batch menus
 
 On Apple Silicon with macOS 15.7.9 and Apple Git 2.50.1, an isolated checkout of the

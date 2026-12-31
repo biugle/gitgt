@@ -1,5 +1,4 @@
-import { FileIcon, fileStatusClass, isConflictFileStatus } from './FileIcon'
-import { Icon } from './Icon'
+import { FileIcon, FileStatusMark } from './FileIcon'
 import type { GitFile } from '../lib/ipc'
 
 export function GitFilePreviewTitle({
@@ -19,18 +18,7 @@ export function GitFilePreviewTitle({
   const title = previousPath ? `${previousPath} → ${path}` : path
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1 text-xs" data-file-preview-title>
-      <span
-        className={`git-file-marker git-file-status ${fileStatusClass(status)}`}
-        aria-label={status}
-      >
-        {isConflictFileStatus(status) ? (
-          <Icon name="warning" size={14} />
-        ) : status === '?' ? (
-          'A'
-        ) : (
-          status
-        )}
-      </span>
+      <FileStatusMark status={status} />
       <span className="git-file-marker w-[14px]">
         <FileIcon name={path} size={14} />
       </span>

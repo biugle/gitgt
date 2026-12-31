@@ -13,7 +13,7 @@ import {
 } from '../lib/gitGraphFiles'
 import { currentLocale } from '../i18n'
 import { Icon } from './Icon'
-import { FileIcon, fileStatusClass, isConflictFileStatus } from './FileIcon'
+import { FileIcon, FileStatusMark } from './FileIcon'
 import { selectListedRows } from '../lib/gitLineSelection'
 import { useAiAvailable, aiLabel, attachAi, reviewAi, checkAi } from '../../ai/entry'
 
@@ -169,18 +169,7 @@ export function GitGraphFiles({
               >
                 {row.file ? (
                   <>
-                    <span
-                      className={`git-file-marker git-file-status ${fileStatusClass(row.file.status)}`}
-                      aria-label={row.file.status}
-                    >
-                      {isConflictFileStatus(row.file.status) ? (
-                        <Icon name="warning" size={14} />
-                      ) : row.file.status === '?' ? (
-                        'A'
-                      ) : (
-                        row.file.status
-                      )}
-                    </span>
+                    <FileStatusMark status={row.file.status} />
                     <span className="git-file-marker w-[14px]">
                       <FileIcon name={row.path} status={row.file.status} size={14} />
                     </span>

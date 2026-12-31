@@ -10,7 +10,7 @@ import {
 } from '../lib/gitGraphFiles'
 import { useLocale, useT } from '../i18n'
 import { Icon } from './Icon'
-import { FileIcon, fileStatusClass } from './FileIcon'
+import { FileIcon, FileStatusMark, fileStatusClass } from './FileIcon'
 import { Checkbox } from './Checkbox'
 const gitFileDragType = 'application/x-gitgt-file-paths'
 export function GitStatusFiles({
@@ -233,26 +233,18 @@ export function GitStatusFiles({
                       label={t(staged ? 'git.unstageFile' : 'git.stageFile', { path: row.path })}
                       onChange={() => onToggle(file)}
                     />
-                    <span
-                      className={`git-file-marker git-file-status ${conflict ? 'text-conflict' : fileStatusClass(file.status)}`}
-                      aria-label={
+                    <FileStatusMark
+                      status={file.status}
+                      conflictLabel={
                         conflict
                           ? t(
                               readyConflicts?.has(row.path)
                                 ? '冲突内容已处理，待标记已解决'
                                 : 'git.pendingConflict',
                             )
-                          : file.status
+                          : undefined
                       }
-                    >
-                      {conflict ? (
-                        <Icon name="warning" size={15} />
-                      ) : file.status === '?' ? (
-                        'A'
-                      ) : (
-                        file.status
-                      )}
-                    </span>
+                    />
                     <span className="git-file-marker flex w-[14px] shrink-0 items-center justify-center">
                       <FileIcon name={row.path} status={conflict ? 'U' : file.status} size={14} />
                     </span>

@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GitFilesPage } from './GitFilesPage'
+import { installTooltips } from '../../../shared/tooltip'
 import { GitGraphFiles } from './GitGraphFiles'
 import { GitStatusFiles } from './GitStatusFiles'
 import { api, type GitBranches, type GitRepositoryRefs, type GitStatus } from '../lib/ipc'
@@ -1267,7 +1268,17 @@ describe('file section batch menus', () => {
     )!
   const options = () =>
     Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menu"] button'))
-  const option = (key: string) => options().find((button) => button.title === t(key))!
+  const actionLabel = (button: HTMLButtonElement) => button.querySelector('.truncate')?.textContent
+  const option = (key: string) => options().find((button) => actionLabel(button) === t(key))!
+  const expectBatch = (key: string, kind: string, files: readonly { status: string }[]) => {
+    const button = option(key)
+    const code = kind === '全部' || kind === '除新增外的改动' ? '' : files[0].status
+    expect(button.textContent).toBe(t(key) + files.length + (code ? ' ' + code : ''))
+    if (code) {
+      const mark = host.querySelector(`.git-file-status[aria-label="${code}"]`)!
+      expect(button.querySelector('.git-file-status')?.className).toBe(mark.className)
+    }
+  }
   const allTypes = [
     { path: 'draft.txt', status: 'A' },
     { path: 'edit.txt', status: 'M' },
@@ -1331,7 +1342,7 @@ describe('file section batch menus', () => {
       await click(button)
       expect(document.activeElement).toBe(options()[0])
       expect(option('git.discardAllChanges') == null).toBe(staged)
-      expect(option(key).textContent).toBe(t(key) + rows.length)
+      expectBatch(key, kind, rows)
       await click(option(key))
       expect(useUi.getState().confirmReq).toBeNull()
       expect(action).toHaveBeenLastCalledWith(
@@ -1362,8 +1373,11 @@ describe('file section batch menus', () => {
             : '丢弃所有' + kind
       await click(button)
       expect(options().at(-1)).toBe(option('git.discardAllChanges'))
-      expect(options().at(-1)?.dataset.menuTone).toBe('danger')
-      expect(option(key).textContent).toBe(t(key) + rows.length)
+      expect(options().at(-2)).toBe(option('丢弃除新增外的改动'))
+      expect(options().filter((button) => button.dataset.menuTone === 'danger')).toEqual(
+        options().slice(-2),
+      )
+      expectBatch(key, kind, rows)
       await click(option(key))
       const req = useUi.getState().confirmReq!
       expect(req).toMatchObject({ title: t(key), danger: true })
@@ -1391,6 +1405,125 @@ describe('file section batch menus', () => {
         tracked,
       )
       discard.mockClear()
+    }
+  })
+
+  const previewRows = () =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-menu-preview] [data-tip]'))
+  const keyOn = async (target: Element, key: string) => {
+    await act(async () =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })),
+    )
+  }
+  const waitForPreview = async () => {
+    await act(async () => vi.advanceTimersByTimeAsync(450))
+  }
+
+  it.each([true, false])(
+    'previews the actual filtered paths on hover without writing (staged %s)',
+    async (staged) => {
+      await filteredTree()
+      const controller = new AbortController()
+      vi.useFakeTimers()
+      installTooltips(controller.signal)
+      try {
+        await click(trigger(staged))
+        const hover = async (el: Element) => {
+          await act(async () => el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })))
+          await waitForPreview()
+        }
+        for (const [kind, files] of groups) {
+          const key =
+            (staged ? '取消暂存' : '暂存') + (kind === '除新增外的改动' ? kind : '所有' + kind)
+          const expected = !staged && kind === '新增' ? [...files, ...untracked] : files
+          await hover(option(key).lastElementChild!)
+          expect(previewRows().map((row) => row.dataset.tip)).toEqual(
+            expected.map((file) =>
+              'originalPath' in file ? `${file.originalPath} → ${file.path}` : file.path,
+            ),
+          )
+          expect(
+            previewRows().map((row) => row.querySelector('.git-file-status')?.textContent),
+          ).toEqual(expected.map((file) => (file.status === '?' ? 'A' : file.status)))
+        }
+        if (!staged) {
+          await hover(option('丢弃除新增外的改动').lastElementChild!)
+          expect(previewRows()).toHaveLength(existing.length)
+          await hover(option('git.discardAllChanges').lastElementChild!)
+          expect(previewRows()).toHaveLength(allTypes.length + untracked.length)
+          const rename = previewRows().find((row) => row.dataset.tip === 'old.txt → move.txt')!
+          rename.dispatchEvent(new Event('pointerover', { bubbles: true }))
+          await waitForPreview()
+          expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('old.txt → move.txt')
+        }
+        await keyOn(document.activeElement!, 'Escape')
+        expect(previewRows()).toHaveLength(0)
+        expect(api.gitStage).not.toHaveBeenCalled()
+        expect(useUi.getState().confirmReq).toBeNull()
+      } finally {
+        controller.abort()
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it('keeps large previews bounded and lets the keyboard reach the final file and return safely', async () => {
+    const files = Array.from({ length: 1200 }, (_, index) => ({
+      status: 'M',
+      path: `src/${index}/${'nested/'.repeat(12)}<name>.test.ts`,
+    }))
+    status = { ...blank(), changes: files }
+    await render()
+    vi.useFakeTimers()
+    try {
+      await click(trigger(false))
+      const action = option('暂存所有修改')
+      await waitForPreview()
+      expect(previewRows().length).toBeGreaterThan(0)
+      expect(previewRows().length).toBeLessThan(40)
+      await keyOn(action, 'ArrowRight')
+      expect(document.activeElement).toBe(previewRows()[0])
+      await keyOn(document.activeElement!, 'End')
+      const last = previewRows().at(-1)!
+      expect(document.activeElement).toBe(last)
+      await act(async () =>
+        option('git.discardAllChanges').lastElementChild!.dispatchEvent(
+          new MouseEvent('mouseover', { bubbles: true }),
+        ),
+      )
+      await waitForPreview()
+      expect(document.activeElement).toBe(last)
+      expect(last.dataset.tip).toBe(files.at(-1)!.path)
+      expect(last.textContent).toContain('<name>.test.ts')
+      expect(last.querySelector('name')).toBeNull()
+      await keyOn(last, 'Enter')
+      expect(api.gitStage).not.toHaveBeenCalled()
+      await keyOn(last, 'Escape')
+      expect(document.activeElement).toBe(action)
+      await waitForPreview()
+      expect(previewRows()).toHaveLength(0)
+      await keyOn(action, 'Escape')
+      expect(document.activeElement).toBe(trigger(false))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('closes the preview when a status refresh replaces its menu action', async () => {
+    status = { ...blank(), changes: allTypes }
+    await render()
+    vi.useFakeTimers()
+    try {
+      await click(trigger(false))
+      await waitForPreview()
+      expect(previewRows()[0].dataset.tip).toBe('draft.txt')
+      status = { ...status, changes: existing }
+      await act(async () => useGit.setState({ statuses: { [repository]: status } }))
+      expect(options()[0]).toBe(option('暂存所有修改'))
+      expect(previewRows()).toHaveLength(0)
+      expect(api.gitStage).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
     }
   })
 
@@ -1426,7 +1559,7 @@ describe('file section batch menus', () => {
     const button = trigger(false)
     expect(trigger(true).disabled).toBe(true)
     await click(button)
-    expect(options().map((row) => row.title)).toEqual(
+    expect(options().map(actionLabel)).toEqual(
       ['暂存所有新增', '丢弃所有新增', 'git.discardAllChanges'].map((key) => t(key)),
     )
     await act(async () =>

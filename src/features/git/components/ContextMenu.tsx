@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { Icon, type IconName } from './Icon'
 import { createPortal } from 'react-dom'
 import { positionPopup } from '../../../shared/popup'
+import { useMenuPreview } from './MenuPreview'
 
 export type MenuItem =
   | {
@@ -11,6 +12,7 @@ export type MenuItem =
       label: string
       description?: string
       shortcut?: string
+      preview?: { badge: ReactNode; content: ReactNode }
       danger?: boolean
       tone?: 'accent' | 'emphasis' | 'emphasis-light' | 'success' | 'warning' | 'danger' | 'ai'
       disabled?: boolean
@@ -131,6 +133,7 @@ export function ContextMenu({
     return () => observer?.disconnect()
   }, [x, y, items, search, maxHeight, minWidth, width, anchor, align])
 
+  const preview = useMenuPreview(filtered)
   useEffect(() => {
     const onDown = (event: MouseEvent) => {
       const target = event.target
@@ -140,6 +143,7 @@ export function ContextMenu({
     }
     const onKey = (event: KeyboardEvent) => {
       if (isCompositionKey(event)) return
+      if (event.target instanceof Element && event.target.closest('[data-menu-preview]')) return
       if (
         event.key !== 'Escape' &&
         !(dismissOnHorizontalArrow && ['ArrowLeft', 'ArrowRight'].includes(event.key))
@@ -299,6 +303,7 @@ export function ContextMenu({
             viewport.scrollTop += Math.ceil((item.bottom - bounds.bottom) / scale)
         }}
         onScroll={(event) => {
+          preview.scrolled()
           const node = event.currentTarget,
             downward = node.scrollTop > previousScroll.current
           previousScroll.current = node.scrollTop
@@ -338,6 +343,7 @@ export function ContextMenu({
                 <button
                   key={`${item.label}-${i}`}
                   data-menu-index={i}
+                  {...(item.preview && preview.trigger(i))}
                   disabled={item.disabled}
                   title={tooltipOnOverflowOnly ? undefined : (item.description ?? item.label)}
                   onClick={() => {
@@ -395,6 +401,13 @@ export function ContextMenu({
                     >
                       {item.checked ? <Icon name="check" size={11} /> : null}
                     </span>
+                  ) : item.preview ? (
+                    <span
+                      className="flex h-full shrink-0 items-center text-xs"
+                      onMouseEnter={(event) => preview.hover(i, event.currentTarget)}
+                    >
+                      {item.preview.badge}
+                    </span>
                   ) : item.shortcut ? (
                     <span className="shrink-0 text-xs text-muted">{item.shortcut}</span>
                   ) : null}
@@ -404,6 +417,7 @@ export function ContextMenu({
           </div>
         </div>
       </div>
+      {preview.panel}
     </div>,
     anchor?.closest('dialog[open],[role="dialog"][aria-modal="true"]') ??
       document.activeElement?.closest('dialog[open],[role="dialog"][aria-modal="true"]') ??

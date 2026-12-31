@@ -102,10 +102,15 @@ These index operations leave files on disk intact and require no confirmation. B
 menu action writes, recheck the requested paths and change types against fresh Git status.
 Reject a changed category or rename source before processing any file.
 
-Only the menu beside **Stage all** offers discard. Review the file count and paths before
-confirming. Discard one type or choose **Discard all except new files** to keep untracked
-files, intent-to-add additions and copies. The red **Discard all changes** action at the bottom
-also deletes those files from disk. Discarding deletions or modifications restores the indexed
+Hover over a count badge or focus a menu item with the keyboard to scroll through the affected
+paths and statuses. Single-type actions show the file list’s colored status letter after the
+badge. Mixed actions show individual statuses in the preview. Hover over a shortened path to
+read it in full.
+
+Only the menu beside **Stage all** offers discard. Choose one type or use the red actions at
+the bottom. **Discard all except additions** keeps untracked files, intent-to-add additions and
+copies. **Discard all changes** also deletes those files from disk. Review the affected files
+before confirming. Discarding deletions or modifications restores the indexed
 version, preserving staged edits. Undoing an unstaged rename restores the original path and
 removes the destination. Discarding a copy leaves the source alone. Ordinary file context-menu
 discard uses the same confirmation and restore rules for its selected paths. Conflicted files

@@ -92,7 +92,8 @@ The eleven feature groups and six FAQs cover the same workflows in all eight lan
 - Cover hunk and line staging, filtered selections, changed-line Blame, file renames, graph density,
   copying commit information and the different hook defaults for new commits and rewrites.
   Describe how the menus beside Stage all and Unstage all apply to filtered changes by type
-  and can skip new files and copies. Discard requires confirmation and applies to unstaged changes.
+  and can skip new files and copies. Hovering over a count badge or focusing a menu item previews
+  the affected files and statuses. Discard requires confirmation and applies to unstaged changes.
 - Name DeepSeek Harness, ZCode and Pi among the per-task Agent choices. The READMEs identify their
   local commands (`dsh`, the `zcode` Agent CLI and `pi`) and the lack of GitGT endpoint overrides.
   Keep Antigravity CLI (`agy acp`) and Gemini CLI distinct in names and icons. Describe the CLI and
