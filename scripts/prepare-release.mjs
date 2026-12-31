@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { compareVersions, validVersion } from './versions.mjs'
-import { prepareReleaseNotes } from './release-notes.mjs'
+import { prepareReleaseNotes, previousReleaseTag, readReleaseHistory } from './release-notes.mjs'
 const root = resolve(import.meta.dirname, '..')
 export function validateReleaseVersion(version, current, tags) {
   if (!validVersion(version) || compareVersions(version, current) < 0)
@@ -31,9 +31,7 @@ if (isMain(import.meta)) {
     throw new Error(
       'Write Chinese release notes in changes/unreleased.zh.md before preparing a release',
     )
-  const previous = tags
-    .filter((tag) => validVersion(tag.slice(1)) && compareVersions(tag, version) < 0)
-    .sort((a, b) => compareVersions(b, a))[0]
+  const previous = previousReleaseTag(version, tags, readReleaseHistory(root))
   const commits = git([
     'log',
     '--no-merges',

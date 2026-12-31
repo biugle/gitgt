@@ -11,6 +11,25 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## 0.1.22 compatibility follow-up
+
+The [0.1.21 tag run](https://github.com/biugle/gitgt/actions/runs/52985887380) stopped before
+packaging. Git 2.55.0 on Intel macOS and 2.56.1.windows.2 on Windows refused eight test setups
+that created overlapping remote names. Seed the existing URL and fetch configuration directly
+to keep testing those older repositories. A Windows submodule setup also confused `module[1]`
+with `module1`. The regression exercises the same pair through add, update, sync and removal.
+
+On Apple Silicon, the 538 default native tests passed with both Git 2.55.0 and 2.56.1.
+These local builds exercised Git behavior on macOS. Windows shell handling requires the
+Windows runner. On the 0.1.22 optimized Dev build, open a 3,000-commit, 5,202-ref fixture.
+Both the abbreviated SHA of its first commit and its full uppercase ID returned only that
+commit. Double-clicking selected the correct row in 2801–3000. Locating the branch restored
+1–200. A raw sort timestamp returned no hits and a message query returned all 30 matches.
+
+Local note preparation and publication use the same recorded release history. With the failed
+tag present, 0.1.22 preparation included the 42 commits since 0.1.20 before the final release
+commit. Reusing a failed tag remains disallowed.
+
 ## 0.1.21 release review
 
 On 2026-12-31, exercised the optimized Dev app in an isolated profile on Apple Silicon.

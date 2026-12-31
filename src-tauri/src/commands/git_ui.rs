@@ -1735,7 +1735,7 @@ mod selection_tests {
         local.write("file", "demo");
         let sha = local.commit("initial");
         for name in ["team", "team/fork"] {
-            local.git(&["remote", "add", name, "unreachable"]);
+            local.configure_legacy_remote(name, "unreachable");
         }
         local.git(&["update-ref", "refs/remotes/team/fork/main", &sha]);
         local.git(&["config", "branch.main.remote", "team"]);
@@ -2892,7 +2892,7 @@ mod selection_tests {
         repo.commit("base");
         repo.git(&["tag", "main"]);
         for remote in ["origin", "team", "team/shared"] {
-            repo.git(&["remote", "add", remote, repo.path()]);
+            repo.configure_legacy_remote(remote, repo.path());
         }
         for (configured, expected) in [
             ("team/shared", "team/shared"),

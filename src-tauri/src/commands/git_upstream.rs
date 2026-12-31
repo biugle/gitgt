@@ -429,7 +429,7 @@ mod tests {
             repo.write("remote", remote);
             repo.commit(remote);
             repo.git(&["branch", "release/v1"]);
-            local.git(&["remote", "add", remote, repo.path()]);
+            local.configure_legacy_remote(remote, repo.path());
         }
         local.git(&[
             "config",

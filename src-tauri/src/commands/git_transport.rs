@@ -1,6 +1,26 @@
-//! Apply the configured application HTTPS default without rewriting any Git configuration.
+//! Prepare Git child processes without rewriting any Git configuration.
 use crate::{error::AppResult, proc};
 use std::{path::Path, process::Command, sync::atomic::AtomicBool};
+
+// Git for Windows starts submodule and subtree through an MSYS shell. Its
+// startup globbing happens before Git can honor --literal-pathspecs.
+#[cfg(any(windows, test))]
+fn protect_nested_arguments(command: &mut Command, name: Option<&str>) {
+    if !matches!(name, Some("submodule" | "subtree")) {
+        return;
+    }
+    let mut options = command
+        .get_envs()
+        .find(|(key, _)| key.eq_ignore_ascii_case("MSYS"))
+        .map(|(_, value)| value.map(ToOwned::to_owned))
+        .unwrap_or_else(|| std::env::var_os("MSYS"))
+        .unwrap_or_default();
+    if !options.is_empty() {
+        options.push(" ");
+    }
+    options.push("noglob");
+    command.env("MSYS", options);
+}
 
 pub(super) fn prepare(
     command: &mut Command,
@@ -23,6 +43,8 @@ pub(super) fn prepare(
         }
     }
     let name = args.get(index).map(String::as_str);
+    #[cfg(windows)]
+    protect_nested_arguments(command, name);
     let network = matches!(
         name,
         Some("fetch" | "pull" | "push" | "clone" | "ls-remote")
@@ -93,6 +115,35 @@ pub(super) fn prepare(
 mod tests {
     use super::super::git_test_repo::TestRepo;
     use super::*;
+    #[test]
+    fn nested_script_arguments_stay_literal_without_changing_other_git_processes() {
+        use std::ffi::OsStr;
+        for name in ["submodule", "subtree", "commit", "push", "add"] {
+            for initial in [None, Some("winsymlinks:native glob")] {
+                let mut command = Command::new("git");
+                if let Some(value) = initial {
+                    command.env("MSYS", value);
+                } else {
+                    command.env_remove("MSYS");
+                }
+                protect_nested_arguments(&mut command, Some(name));
+                let actual = command
+                    .get_envs()
+                    .find(|(key, _)| *key == "MSYS")
+                    .unwrap()
+                    .1;
+                let expected = if matches!(name, "submodule" | "subtree") {
+                    Some(match initial {
+                        Some(_) => "winsymlinks:native glob noglob",
+                        None => "noglob",
+                    })
+                } else {
+                    initial
+                };
+                assert_eq!(actual, expected.map(OsStr::new));
+            }
+        }
+    }
     #[test]
     fn transport_default_is_scoped_to_the_child_and_keeps_explicit_git_rules() {
         let repo = TestRepo::new();

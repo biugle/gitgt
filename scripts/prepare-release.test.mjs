@@ -1,7 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { validateReleaseVersion } from './prepare-release.mjs'
-import { prepareReleaseNotes } from './release-notes.mjs'
+import { prepareReleaseNotes, previousReleaseTag } from './release-notes.mjs'
+
+test('commit ranges start at the newest earlier published tag merged into the source', () => {
+  const releases = ['0.1.9', '0.1.20', '0.1.22', '0.1.23', 'bad'].map((version) => ({ version }))
+  const tags = ['v0.1.21', 'v0.1.20', 'v0.1.9', 'v0.1.22', 'v0.1.23', 'vbad']
+  for (const merged of [tags, tags.toReversed()]) {
+    assert.equal(previousReleaseTag('0.1.22', merged, releases), 'v0.1.20')
+    assert.equal(previousReleaseTag('0.1.24', merged, releases), 'v0.1.23')
+    assert.equal(previousReleaseTag('0.1.20', merged, releases), 'v0.1.9')
+    assert.equal(previousReleaseTag('0.1.22', merged, []), undefined)
+  }
+  assert.equal(previousReleaseTag('0.1.22', ['v0.1.9', 'v0.1.21'], releases), 'v0.1.9')
+})
 
 test('release preparation refuses reused tags and semantic downgrades', () => {
   assert.doesNotThrow(() => validateReleaseVersion('0.2.0', '0.1.0', ['v0.1.0']))

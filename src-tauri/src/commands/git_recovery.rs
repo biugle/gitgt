@@ -715,7 +715,7 @@ mod tests {
         }
         parent.git(&["symbolic-ref", "HEAD", "refs/heads/fork/main"]);
         local.git(&["remote", "add", "team", parent.path()]);
-        local.git(&["remote", "add", "team/fork", local.path()]);
+        local.configure_legacy_remote("team/fork", local.path());
         let protected = [
             "refs/remotes/team/fork/main",
             "refs/remotes/team/fork/other",

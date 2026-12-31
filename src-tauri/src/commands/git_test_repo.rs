@@ -44,6 +44,17 @@ impl TestRepo {
         assert!(ok, "git {args:?}: {text}");
         text
     }
+    // Git 2.51+ rejects creating overlapping remote names with "remote add".
+    // Older repositories still contain the same URL and fetch configuration.
+    pub fn configure_legacy_remote(&self, name: &str, url: &str) {
+        self.git(&["config", "--local", &format!("remote.{name}.url"), url]);
+        self.git(&[
+            "config",
+            "--local",
+            &format!("remote.{name}.fetch"),
+            &format!("+refs/heads/*:refs/remotes/{name}/*"),
+        ]);
+    }
     pub fn write(&self, name: &str, data: &str) {
         std::fs::write(self.root.join(name), data).unwrap();
     }

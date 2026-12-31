@@ -8,7 +8,7 @@ export const catalog: Record<Key, string> = {
     'Sur GitHub, choisissez vos dépôts personnels, partagés ou d’organisation. Chaque compte retrouve sa liste récente. Gérez branches, tags et PR/MR selon vos droits. Lisez les tickets et commentaires du fork ou du dépôt amont. Ouvrez ou copiez le lien en bas à droite.',
   提交历史: 'Historique',
   提交历史说明:
-    'Affichez toutes les branches et, au choix, les tags. Passez entre trois densités sans perdre votre place, verrouillez les filtres, copiez les commits et faites défiler la suite. Suivez les renommages locaux. Recherchez du code par texte sensible à la casse ou expression régulière, par lots de 10, avec annulation.',
+    'Affichez toutes les branches et, au choix, les tags. Changez de densité (trois niveaux) sans perdre votre place, verrouillez les filtres, copiez les commits et faites défiler la suite. En local, recherchez chaque commit par son SHA et suivez les renommages. La recherche de code respecte la casse, accepte les expressions régulières et affiche 10 résultats à la fois. Annulez à tout moment.',
   分支审查: 'Revue de branche',
   分支审查说明:
     'Examinez les changements depuis l’ancêtre commun, comparez deux versions ou votre copie de travail. Blame indique l’auteur de chaque côté. Retrouvez un commit sur une nouvelle branche sans toucher au travail en cours. Un clic droit exporte les sources en ZIP. Annulez en haut à gauche.',

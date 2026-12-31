@@ -10,6 +10,7 @@
 
 ### History, comparison and recovery
 
+- Searching local history by SHA no longer includes a child just because its parent has the requested ID. Results, counts and navigation use the same fields.
 - **Code search** finds commits that changed a string’s occurrence count. Enable `.*` for a regular expression on added or removed lines. Press Enter or click **Search code** to start. Results load ten at a time. Both search modes show progress and keep previous results available. The system no longer capitalizes a typed query on submission. History ranges count commits from 1. Locking remote filters dismisses the branch picker.
 - Copy selected commits in display order with Command+C on macOS or Ctrl+C on Windows. Right-click a local commit to export up to 1 GiB of committed source as a ZIP. Git archive exclusions apply. Submodule content and local edits stay out, and LFS pointers remain pointers.
 - Right-click a branch, local tag or commit to compare tips, review the right side since the latest shared commit or compare with the working tree. Select two commits to compare them directly. Page through unique commits, locate the shared commit and open Blame on either available side. Use tip comparison if a single common ancestor is unavailable. Unique commits load in pages of 50. Switching targets cancels obsolete previews.
@@ -27,6 +28,7 @@
 
 ### Remotes and synchronization
 
+- On Windows, submodule and subtree commands preserve brackets in paths such as `module[1]`, even when `module1` also exists.
 - Manage project remotes in **Configuration → Remotes**. Configure separate fetch and push addresses, test read access and inspect affected tracking branches. **Set upstream…** changes tracking without checkout or push. Hover over ↑ or ↓ to preview outgoing or incoming commits from local refs.
 - Preview branch mappings and destinations before Push or Pull. A remote may have several push addresses and only some may succeed. Without an upstream, commits stay local until you opt in. If the first push target changes, GitGT keeps the commit and reopens Push for review.
 - Push, Pull and history follow remote renames. Nested remote names stay distinct. Tag pushes preserve annotations and reject different objects under the same name. Remote tag deletion requires matching fetch and push addresses and verifies the tag object. After a local branch rename, choose the new name in Push. Refresh also reconciles local status when only some remotes respond.

@@ -94,7 +94,10 @@ and stale descriptions, then verify the website build and locale checks.
 
 Use `pnpm release:prepare <version>` in GitGT's own Git checkout first. It validates semantic version/tag
 reuse, prepares actual notes and synchronizes product/Cargo/lock/Tauri metadata. It does not commit, tag
-or push. It composes the English summary with the actual tag-range commit subjects, filters automatic
+or push. Local preparation and release generation start the commit range at the newest earlier
+semantic tag merged into the source and recorded in `changes/releases.json`. A failed tag alone
+does not truncate the next release. Without a published base, include all reachable commits.
+The script combines the English summary with those commit subjects, filters automatic
 release-archive commits before formatting and validates both languages before changing version files.
 The final note limit is 16,000 characters per language, with a 512-character reserve for the release
 commit. Shorten the summaries before tagging when the preflight reports an overflow. Review

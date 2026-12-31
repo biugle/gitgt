@@ -21,6 +21,8 @@ A Fetch failure stops the remaining remotes and reports the error. Earlier updat
 
 Branch identity uses full ref namespaces, including when a tag shadows a branch. Selected files,
 submodules and subtree paths use literal Git path semantics for edits and conflict resets.
+On Windows, disable MSYS argument globbing for Git's submodule and subtree scripts in the
+child process only. Keep other MSYS options and leave all other commands unchanged.
 Project configuration is drained while Git runs and respects Git boolean spellings. On focus,
 wait for project preferences before scheduling Fetch. Refresh and background requests recheck
 their respective switches immediately before fetching. A closed view ignores late reads and
@@ -423,8 +425,10 @@ the exact local ref through a cancellable read. Navigation leaves the checked-ou
 
 ### History search
 
-Normal search matches commit metadata, messages and ref names case-insensitively after a 250 ms
-typing pause. Clear the normal search to locate HEAD. Both modes show progress in the leading icon
+After a 250 ms typing pause, normal local search matches each commit's own SHA, author name,
+email, subject, body and ref names case-insensitively. Parent IDs and raw timestamps are excluded
+from matching across pages, counts and navigation. Clear the normal search to locate HEAD.
+Both modes show progress in the leading icon
 and keep the previous rows visible while a replacement loads. Use the common-search menu to find,
 add, edit or delete up to 20 unique, single-line saved searches of 512 UTF-8 bytes each. Each mode
 keeps five recent queries. Normal search ignores case when removing duplicates. Recent code queries

@@ -8,7 +8,7 @@ export const catalog: Record<Key, string> = {
     'En GitHub, elige repositorios personales, compartidos o de una organización. Cada cuenta recupera su lista reciente. Gestiona ramas, etiquetas y PR/MR según tus permisos. Lee incidencias y comentarios del fork o del original. Abre o copia el enlace abajo a la derecha.',
   提交历史: 'Historial de commits',
   提交历史说明:
-    'Consulta todas las ramas y, si quieres, las etiquetas. Cambia entre tres densidades sin perder tu posición, fija filtros, copia commits y desplázate para ver más. Sigue los cambios de nombre locales. Busca código respetando mayúsculas o con expresiones regulares en lotes de 10. Puedes cancelar.',
+    'Consulta todas las ramas y, si quieres, las etiquetas. Cambia entre tres densidades sin perder tu posición, fija filtros, copia commits y desplázate para ver más. Busca cada commit local por su SHA y sigue los cambios de nombre. La búsqueda de código distingue mayúsculas y admite expresiones regulares. Carga 10 resultados a la vez o cancela.',
   分支审查: 'Revisión de ramas',
   分支审查说明:
     'Revisa los cambios desde el ancestro común, compara versiones o examina el árbol de trabajo. Consulta la autoría de ambos lados. Recupera un commit en otra rama sin tocar tus cambios. Con el botón derecho, exporta el código en ZIP. Cancela arriba a la izquierda.',

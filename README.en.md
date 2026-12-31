@@ -109,7 +109,7 @@ Reflog entries can expire. This tool cannot recover pruned objects or changes th
 
 ### Find and copy commits
 
-- **Normal search** filters as you type a message, SHA, tag or author. The graph has three densities, stable parent links and a filter lock. File history follows renames across pages. Local and remote history ranges start at 1 and count only commits.
+- **Normal search** filters as you type a message, SHA, tag or author. Searching by SHA in local history excludes matches based solely on parent links. The graph has three densities, stable parent links and a filter lock. File history follows renames across pages. Local and remote history ranges start at 1 and count only commits.
 - **Code search** is available from the icon on the left of the search field. Search preserves case and spaces. Find commits that change the number of occurrences of a literal, or turn on `.*` to match added and removed lines with a regex. Press Enter or click Search to start. The field shows progress. Click Cancel or press Esc in the field to stop. Load ten results at a time using the footer. The last five code queries stay in memory for this view only.
 - **Inspect results** in either mode with a single click. With filters unlocked, double-click a result to clear the field, return to normal history and locate the commit.
 - **Copy** selected rows with Command+C or Ctrl+C. For the subject and body with their original line breaks, right-click and choose **Copy commit message only**.
@@ -142,7 +142,7 @@ In file status, the buttons on the right of a group heading apply to every match
 - **Unstaged files** — Click **+** to stage the group immediately. Click the red icon and confirm to discard the group’s changes. The trash icon deletes additions or copies. The restore icon brings back deleted files.
 - **Staged files** — Click **−** to unstage the group immediately. Click the checklist to expand and select the group for right-click actions. Selecting files leaves the index intact.
 
-A fix and a refactor in the same file? Stage just the lines that fix the bug and save the refactor for a separate commit. GitGT also supports stashes, rebases, cherry-picks, resets, submodules, subtrees, Git-flow and optional Git LFS.
+A fix and a refactor in the same file? Stage just the lines that fix the bug and save the refactor for a separate commit. GitGT also supports stashes, rebases, cherry-picks, resets, submodules, subtrees, Git-flow and optional Git LFS. On Windows, GitGT treats brackets in submodule and subtree paths literally.
 
 - Temporarily ignore whitespace in text previews. File lists and totals stay unfiltered. Restore all changes for line and hunk actions.
 - File icons and change status are separate. Compare text, images and SVGs. Stage hunks or lines in unified or split text diffs and see changed lines in Blame. When a file replaces a directory or vice versa, the tree shows both sides. Right-click actions apply only to selected files matching the filter in the current section.

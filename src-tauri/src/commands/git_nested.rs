@@ -514,6 +514,7 @@ mod tests {
                 "--literal-pathspecs",
                 "submodule",
                 "add",
+                "--",
                 child.path(),
                 name,
             ]);
@@ -530,6 +531,11 @@ mod tests {
             branch: String::new(),
             expected_head: head,
             expected_url: Some(child.path().into()),
+        };
+        mutate(&repo.root, &request).unwrap();
+        let request = NestedRequest {
+            action: "sync".into(),
+            ..request
         };
         mutate(&repo.root, &request).unwrap();
         std::fs::write(repo.root.join("module[1]/new-file"), "preserve").unwrap();

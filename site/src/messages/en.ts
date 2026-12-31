@@ -7,7 +7,7 @@ export const catalog = {
     'Select personal, shared or organization repositories on GitHub. Reopen the list to see recent results for that account. Manage branches, tags and PRs/MRs with permission. Read issues and comments on a fork or its upstream. Open or copy the URL at bottom right.',
   提交历史: 'Commit history',
   提交历史说明:
-    'Show all branches and optional tags. Switch among three densities without losing your place. Lock filters, copy commits and scroll for more. Track local renames across pages. Code search preserves case, supports regex and loads 10 results at a time. Cancel anytime.',
+    'Show all branches and optional tags. Switch among three densities without losing your place. Lock filters, copy commits and scroll for more. Search by each local commit’s own SHA and track renames across pages. Case-sensitive code search supports regex. Load 10 results at a time or cancel.',
   分支审查: 'Branch review',
   分支审查说明:
     'See changes since the common ancestor, compare revisions or inspect the worktree. Check Blame on either side. Recover an old commit on a new branch without disturbing work in progress. Right-click a commit for a source ZIP. Cancel at the top left.',

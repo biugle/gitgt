@@ -1,11 +1,28 @@
 import { isMain } from './is-main.mjs'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { compareVersions, validVersion } from './versions.mjs'
 import { bilingualReleaseBody } from '../src/shared/release-notes.mjs'
 import { writeReleaseHistory } from './release-history.mjs'
 export const RELEASE_NOTES_LIMIT = 16000
 export const RELEASE_NOTES_PREPARATION_RESERVE = 512
+
+export function readReleaseHistory(root = '.') {
+  const path = resolve(root, 'changes/releases.json')
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : []
+}
+
+// A tag can survive a failed verification without ever reaching users.
+export function previousReleaseTag(version, mergedTags, releases) {
+  const published = new Set(releases.map((release) => 'v' + release.version))
+  return mergedTags
+    .filter(
+      (tag) =>
+        published.has(tag) && validVersion(tag.slice(1)) && compareVersions(tag, version) < 0,
+    )
+    .sort((a, b) => compareVersions(b, a))[0]
+}
 
 export function composeNotes(summary, commits) {
   const lines = summary.replace(/^#.*\n/, '').trim()
@@ -55,9 +72,8 @@ export function releaseNotes(version, output = 'release-notes.md') {
   })
     .trim()
     .split('\n')
-  const previous = tags
-    .filter((tag) => validVersion(tag.slice(1)) && compareVersions(tag, version) < 0)
-    .sort((a, b) => compareVersions(b, a))[0]
+  const releases = readReleaseHistory()
+  const previous = previousReleaseTag(version, tags, releases)
   const commits = execFileSync(
     'git',
     ['log', '--no-merges', '--format=%s (%h)', previous ? previous + '..' + sourceSha : sourceSha],
@@ -69,9 +85,6 @@ export function releaseNotes(version, output = 'release-notes.md') {
   const notes = composeNotes(summary, commits)
   if (!notes) throw new Error('Release notes are empty')
   assertReleaseNotesFit(notes, chineseNotes)
-  const releases = existsSync('changes/releases.json')
-    ? JSON.parse(readFileSync('changes/releases.json', 'utf8'))
-    : []
   const records = [
     {
       version,

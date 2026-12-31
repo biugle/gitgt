@@ -1176,15 +1176,19 @@ fn walk(
                 if flag.cancel.load(Ordering::Relaxed) {
                     return Ok((result, false, matched));
                 }
-                if !search.is_empty()
-                    && !fields
+                // The search format adds the full message and decorations. Parent
+                // IDs and the raw sort timestamp describe the graph, not a match.
+                if let [sha, _, author, email, _, subject, message, decorations] = fields.as_slice()
+                {
+                    if ![sha, author, email, subject, message, decorations]
                         .iter()
                         .any(|field| field.to_lowercase().contains(&search))
-                    && !tags
-                        .get(&fields[0])
-                        .is_some_and(|names| names.iter().any(|name| name.contains(&search)))
-                {
-                    continue;
+                        && !tags
+                            .get(sha)
+                            .is_some_and(|names| names.iter().any(|name| name.contains(&search)))
+                    {
+                        continue;
+                    }
                 }
                 matched += 1;
                 if target.as_ref().is_some_and(|sha| sha == &fields[0]) {
@@ -2859,6 +2863,62 @@ mod tests {
         }
     }
     #[test]
+    fn history_search_and_location_only_match_a_commits_own_metadata() {
+        let repo = super::super::git_test_repo::TestRepo::new();
+        repo.write("base", "base");
+        let first = repo.commit("initial\n\nUnique body marker");
+        repo.git(&["tag", "sample-release", &first]);
+        repo.git(&["branch", "topic"]);
+        repo.write("main", "main");
+        let left = repo.commit("left");
+        repo.git(&["switch", "topic"]);
+        repo.write("topic", "topic");
+        let right = repo.commit("right");
+        repo.git(&["switch", "main"]);
+        repo.git(&["merge", "--no-ff", "-m", "joined", "topic"]);
+        let merge = repo.git(&["rev-parse", "HEAD"]).trim().to_owned();
+        let job = Arc::new(GitReadJob {
+            owner: "test".into(),
+            root: repo.path().into(),
+            cancel: AtomicBool::new(false),
+        });
+        for ascending in [false, true] {
+            for (target, child) in [(&first, &left), (&left, &merge), (&right, &merge)] {
+                for term in [target.to_uppercase(), target[..12].to_owned()] {
+                    let mut request = query("all");
+                    request.ascending = ascending;
+                    request.search = term;
+                    request.limit = 1;
+                    let page = read_graph_page(repo.path(), request.clone(), &job).unwrap();
+                    assert_eq!(&page.commits[0].sha, target);
+                    assert!(!page.has_more);
+                    assert!(locate_graph_page(repo.path(), request.clone(), child, &job)
+                        .unwrap()
+                        .is_none());
+                    let found = locate_graph_page(repo.path(), request, target, &job)
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(found.offset, 0);
+                    assert_eq!(&found.commits[0].sha, target);
+                }
+            }
+        }
+        let time = repo.git(&["show", "-s", "--format=%ct", "HEAD"]);
+        for (term, count) in [
+            ("Unique BODY marker", 1),
+            ("sample-RELEASE", 1),
+            ("tests@example.invalid", 4),
+            ("GitGT tests", 4),
+            (time.trim(), 0),
+        ] {
+            let mut request = query("current");
+            request.search = term.to_owned();
+            request.limit = 10;
+            let page = read_graph_page(repo.path(), request, &job).unwrap();
+            assert_eq!(page.commits.len(), count, "query: {term}");
+        }
+    }
+    #[test]
     fn locate_keeps_query_filters_and_order_and_finds_nonresident_commits() {
         let repo = super::super::git_test_repo::TestRepo::new();
         repo.write("a", "first");
@@ -3309,7 +3369,7 @@ mod tests {
         for (name, remote) in [("team", &parent), ("team/fork", &child)] {
             remote.write("file", name);
             tips.push((name, remote.commit(&format!("remote tip {name}"))));
-            local.git(&["remote", "add", name, remote.path()]);
+            local.configure_legacy_remote(name, remote.path());
         }
         // Fetch the parent last. Its overlapping branch must not replace the child's main.
         parent.git(&["branch", "fork/main"]);
@@ -3371,7 +3431,7 @@ mod tests {
         let base = repo.commit("base");
         let mut tips = Vec::new();
         for (source, local) in [("team", "main"), ("team/mirror", "mirror")] {
-            repo.git(&["remote", "add", source, repo.path()]);
+            repo.configure_legacy_remote(source, repo.path());
             if local != "main" {
                 repo.git(&["branch", local, &base]);
             }
@@ -3582,7 +3642,7 @@ mod tests {
         repo.write("a", "baseline");
         let sha = repo.commit("baseline");
         repo.git(&["remote", "add", "origin", repo.path()]);
-        repo.git(&["remote", "add", "origin/mirror", repo.path()]);
+        repo.configure_legacy_remote("origin/mirror", repo.path());
         repo.git(&["branch", "aaa", &sha]);
         repo.git(&["update-ref", "refs/remotes/origin/main", &sha]);
         repo.git(&[

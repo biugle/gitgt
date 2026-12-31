@@ -1368,7 +1368,7 @@ mod tests {
         let parent = TestRepo::new();
         let child = TestRepo::new();
         local.git(&["remote", "add", "team", parent.path()]);
-        local.git(&["remote", "add", "team/fork", child.path()]);
+        local.configure_legacy_remote("team/fork", child.path());
         // Both servers have a tag at the same SHA. The parent tag's spelling collides
         // with the child's cache path, so neither the SHA nor the prefix suffices.
         local.git(&["push", "team", "HEAD:refs/tags/fork/v1"]);
