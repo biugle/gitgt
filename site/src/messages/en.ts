@@ -1,32 +1,42 @@
 export const catalog = {
-  '本地 AI Agent': 'Local AI Agent',
-  本地AI说明:
-    'Pick an Agent per task, like Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi. Codex models and defaults depend on your CLI and account. Tab accepts drafts that favor staged changes. Check risks, compare branches, resolve conflicts, draft Actions. Approve each write.',
-  轻量设计: 'Lightweight',
-  轻量设计说明:
-    'System Git and WebView, lazy views and virtual lists. No text diffs for images. Cancellable code search in batches of 10. Inactive projects free data while writes finish.',
+  远程仓库: 'Remote repositories',
+  仓库分组说明:
+    'Browse GitHub, Gitee and GitLab without cloning. Use saved accounts to group projects. Search and pin them on the group home. Content loads only when you open a project. To edit, open an imported local copy or clone.',
+  远程协作: 'Remote collaboration',
+  远程协作说明:
+    'Select personal, shared or organization repositories on GitHub. Reopen the list to see recent results for that account. Manage branches, tags and PRs/MRs with permission. Read issues and comments on a fork or its upstream. Open or copy the URL at bottom right.',
+  提交历史: 'Commit history',
+  提交历史说明:
+    'Show all branches in one graph and reveal tags on demand. Keep your place across three densities, lock filters, copy commits and scroll for more. Search local code changes by text or regex in cancellable batches of 10. Track renames across pages.',
+  分支审查: 'Branch review',
+  分支审查说明:
+    'See changes since the common ancestor, compare revisions or inspect the worktree. Check Blame on either side. Recover an old commit on a new branch without disturbing work in progress. Right-click a commit for a source ZIP. Cancel at the top left.',
+  暂存与提交: 'Staging and commits',
+  暂存历史说明:
+    'Stage lines or hunks in unified or split view. Batch actions respect filtered selections. Hide whitespace in previews without changing totals. Blame highlights changed lines.',
+  多远端同步: 'Multiple remotes',
+  多远端同步说明:
+    'Hover over ↑↓ to see commits unique to each side. Check push and pull direction and URLs. Set or remove upstreams. A dash in the push checkbox keeps commits local. Refresh or double-click MeiMei to fetch all by default. Disable in Git settings.',
   冲突处理: 'Merge conflicts',
   冲突处理说明:
-    'Predict conflicts in the background. Jump between files with counts. Keep either side or both. Rewrites skip hooks once. New commits run them by default and allow retries.',
+    'Check for conflicts in the background before merging. Jump between files and see how many conflicts remain. Keep either side or both. New commits run hooks by default. Rewrites skip them for that operation.',
+  并行工作区: 'Parallel worktrees',
+  并行工作区说明:
+    'Fix a bug in a separate worktree. Closing its tab keeps the files. Git-flow is supported. Drag tabs or open local groups in separate windows. Reach projects, terminals and folders from the macOS menu bar.',
+  '本地 AI Agent': 'Local AI Agent',
+  本地AI说明:
+    'Opt in and choose Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models and defaults depend on your CLI and account. Tab accepts drafts based on staged changes. Review changes, resolve conflicts or draft Actions scripts. Approve each assistant write.',
+  轻量设计: 'Lightweight',
+  轻量设计说明:
+    'GitGT uses your system’s Git and WebView. Long lists render only the rows near the viewport. Switching projects releases view data while writes finish.',
   个性外观: 'Appearance',
   个性外观说明:
-    '21 palettes, light/dark themes, 8 languages and separate UI and diff fonts. Reduce chat and border motion.',
-  软件用途: 'What is GitGT for?',
-  软件用途说明:
-    'One read-only dialog for revision, branch and worktree comparisons. Pick commits, tags or branches. Chart direction and divergence. Recover to a new branch. Both dialogs have two-sided Blame and top-left notices. Open a sole remote or pick one. Manage and test read access in Configuration. Preview push/pull direction and push URLs. Push under a new name. No undo without a parent in shallow clones.',
+    'Choose from 21 palettes, light and dark themes and 8 languages. Set separate UI and diff fonts or reduce motion.',
+  需要令牌: 'Do I need a token?',
+  平台授权说明:
+    'Local push and pull reuse SSH or HTTPS. Check credential helpers, key paths and ssh-agent in Git settings. For API access, open the token page there, even on self-managed GitLab, then paste the token into GitGT. The eye reveals it briefly. GitHub public read-only access excludes writes and authenticated Blame. Private repos need token access.',
   需要安装Git: 'Do I need Git?',
   需要安装Git说明: 'System Git is required. Git LFS is optional.',
-  文件类型图标: 'File icons',
-  文件类型图标说明: 'Icons for code, config, docs, images, archives and other files.',
-  自动更新: 'Automatic updates',
-  自动更新说明:
-    'By default, check and download on launch. After signature checks, one click installs and restarts.',
-  配置迁移: 'Move settings',
-  配置迁移说明:
-    'Move app/Git settings, name, email, snippets and groups. Scripts need the same OS. Projects, paths, credentials and keys stay local.',
-  自由窗口: 'Multiple windows',
-  自由窗口说明:
-    'Separate windows for projects or groups. Open projects, folders and terminals from the macOS menu bar.',
   导航: 'Navigation',
   查看仓库: 'View source on GitHub',
   仓库收藏数: 'GitHub Stars: {count}',
@@ -36,12 +46,14 @@ export const catalog = {
   暂无更新日志: 'No release notes published yet.',
   支持哪些系统: 'Supported systems?',
   如何迁移设置: 'How do I migrate?',
-  迁移设置说明: 'Transfer JSON in Settings. Git settings are optional. Unknown fields stay.',
+  迁移设置说明:
+    'Transfer preferences, local groups and optional Git settings as JSON. Scripts require the same OS. Projects, credentials and keys stay local.',
   如何更新软件: 'How do I update?',
-  软件更新说明: 'Check in Settings → About. Read the notes, then install.',
+  软件更新说明:
+    'By default, GitGT checks and downloads on launch. Confirm installation and restart after signature verification. Check manually in Settings → About.',
   配置数据保存在哪里: 'Where is data stored?',
   本地配置说明:
-    'Dev and production store settings and chats separately on device. Completed chats default to 3 days per worktree.',
+    'Development and stable builds keep data separate on your device. Chats are kept for 3 days per worktree by default. Remote groups save your selections without storing repository contents.',
   下载: 'Download',
   语言: 'Language',
   开源许可: 'MIT license',
@@ -50,7 +62,7 @@ export const catalog = {
   反馈问题: 'Report a bug',
   官网标题: '{name} — A lightweight cross-platform Git client',
   首页标题: 'Every repository,\nelegantly in its place!',
-  首页介绍: 'Git Turbo — manage everything Git in one window',
+  首页介绍: 'Git Turbo — review remote changes and commit locally in one window.',
   下载平台: 'Download for {platform}',
   浏览界面: 'Explore GitGT',
   本地验收包: 'Local preview build',
@@ -75,7 +87,7 @@ export const catalog = {
   深色: 'Dark',
   选择平台: 'Choose your platform',
   选择下载平台: 'Choose a platform',
-  下载介绍: 'Versions and downloads come from the project’s actual releases.',
+  下载介绍: 'Screenshots may preview upcoming features. See the release notes for what’s included.',
   未提供平台包: 'No package for this platform yet',
   未标注架构: 'Unknown architecture',
   下载加载中: 'Loading release information…',
@@ -86,14 +98,4 @@ export const catalog = {
   复制失败: 'Could not copy. Copy it manually.',
   系统要求: 'macOS 12+ and Windows with WebView2.',
   未配置仓库: 'Configure a repository to load its latest release.',
-  仓库与分组: 'Repositories and groups',
-  仓库分组说明:
-    'Drag tabs in two rows. Refresh or double-click MeiMei to fetch all by default (Git settings). Push refreshes the chosen remote, skipping the picker for a single remote. Set, change or unset upstream without pushing. No upstream? A dash means local commits only.',
-  暂存与历史: 'Changes and history',
-  暂存历史说明:
-    'Hover ↑↓ for unique commits. Find code edits by text or regex (Enter or Search). Double-click to jump. Stage lines or hunks in both views. Ignore whitespace in text previews only, with stats intact. Batch actions honor filtered selections even after file/folder swaps. Blame highlights edits. Track renames across pages, lock filters and copy commit details. Aligned graph with 3 densities. Right-click a commit for a source ZIP. Cancel at top left.',
-  并行工作区: 'Parallel worktrees',
-  并行工作区说明: 'Closing tabs keeps worktrees. Optional Git-flow and external Git LFS.',
-  提交历史: 'Commit history',
-  暂存与提交: 'Staging and commits',
 }

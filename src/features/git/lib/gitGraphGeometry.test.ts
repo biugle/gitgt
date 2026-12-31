@@ -655,6 +655,36 @@ it('keeps separated second joins vertical until the first dot when the shorter r
   }
 })
 
+it('draws one diagonal through two staggered joins without bending at the shared lane', () => {
+  for (const offset of [0, 2, 7]) {
+    const seed = [...arms(offset), 'left', 'right', 'left', 'right'].map((sha, colorLane) => ({
+      sha,
+      colorLane,
+    }))
+    for (const ascending of [false, true]) {
+      const order = <T>(items: T[]) => (ascending ? [...items].reverse() : items)
+      const data = order([commit('left', 'base'), commit('right', 'base')])
+      const { rows } = layoutGitGraphWithState(data, ascending, false, true, seed)
+      const [a, b] = order(rows)
+      expect([a.lane, b.lane]).toEqual([offset, offset + 1])
+      const color = offset + 3
+      const outer = (bucket: GraphLinePath[]) => bucket.find((p) => p.colorLane === color)!
+      for (const height of [22, 28, 36]) {
+        const [first, last] = order(graphRowPathsByRow(rows, ascending, height)).map(outer)
+        expect(first).toMatchObject({ startLane: color, endLane: color - 1 })
+        expect(last).toMatchObject({ startLane: color - 1, endLane: color - 2, toSha: 'right' })
+        compactRoute(first, last)
+        // A window cut or a different route in the same lane is not a continuation.
+        const mismatch = { ...b, incomingEdges: [{ ...b.incomingEdges[0], colorLane: color + 1 }] }
+        for (const slice of [[a], [a, mismatch]]) {
+          const [bucket] = order(graphRowPathsByRow(order(slice), ascending, height))
+          expect(segment(outer(bucket)).endSlope).toBe(0)
+        }
+      }
+    }
+  }
+})
+
 it('paints only the exact shared lower ray last across a one-row viewport cut', () => {
   const { count, first, second } = examples[0]
   const seed = arms(count).map((name, colorLane) => ({

@@ -1,13 +1,33 @@
-import { defineConfig } from 'vite'
+import { defineConfig, normalizePath } from 'vite'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import site from './site.config.json' with { type: 'json' }
 import githubStars from '../api/github-stars'
 import githubRelease from '../api/github-release'
+import { LOCALES } from '../src/shared/locale'
+import { catalogs, loadCatalog, packCatalog } from './src/i18n'
 const root = fileURLToPath(new URL('.', import.meta.url))
+const translations = new Map(
+  LOCALES.filter(({ id }) => id !== 'en').map(({ id }) => [
+    normalizePath(resolve(root, `src/messages/${id}.ts`)),
+    id,
+  ]),
+)
 export default defineConfig(({ command }) => ({
   cacheDir: resolve(root, '../node_modules/.vite/website'),
   plugins: [
+    {
+      name: 'gitgt-website-translations',
+      apply: 'build',
+      async load(id) {
+        const locale = translations.get(id)
+        if (!locale) return
+        await loadCatalog(locale)
+        const values = packCatalog(catalogs[locale]!)
+        return `import { unpackCatalog } from '../i18n'
+          export const catalog = unpackCatalog(${JSON.stringify(values)})`
+      },
+    },
     {
       name: 'gitgt-public-metadata',
       configureServer(server) {

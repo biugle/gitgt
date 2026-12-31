@@ -39,7 +39,7 @@ import { logGitError, reportGitError } from '../lib/gitErrors'
 import defaults from '../lib/gitActionDefaults.json'
 import { Icon } from './Icon'
 import { Picker } from './Picker'
-import { settingsInput, settingsButton, settingsPicker, Toggle } from './SettingsControls'
+import { HelpTip, settingsInput, settingsButton, settingsPicker, Toggle } from './SettingsControls'
 import { MultiPicker, type MultiPickerOption } from './MultiPicker'
 import { blockEscapeDismissal } from './dialogBackdrop'
 import { GitActionEnvironmentDialog } from './GitActionEnvironmentDialog'
@@ -859,16 +859,10 @@ function GitActionAdvancedSettings({
             role="switch"
           />
           <span className="text-xs text-fg">{t('git.actions.trigger.use')}</span>
-          <span
-            role="img"
-            tabIndex={0}
-            className="-ml-1 flex h-5 w-5 shrink-0 cursor-help items-center justify-center rounded text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-            aria-label={t('git.actions.trigger.helpTitle')}
-            data-tip={t('git.actions.trigger.help')}
-            title={t('git.actions.trigger.help')}
-          >
-            <Icon name="help-circle" size={14} />
-          </span>
+          <HelpTip
+            label={t('git.actions.trigger.helpTitle')}
+            text={t('git.actions.trigger.help')}
+          />
         </div>
         {trigger.enabled || showTriggerTargets ? (
           <>

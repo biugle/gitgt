@@ -1062,7 +1062,7 @@ fn redact_url_user_info(value: &str) -> String {
     output
 }
 
-fn strip_ansi(value: &str) -> String {
+pub(super) fn strip_ansi(value: &str) -> String {
     let mut output = String::with_capacity(value.len());
     let mut chars = value.chars().peekable();
     while let Some(ch) = chars.next() {

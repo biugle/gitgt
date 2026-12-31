@@ -99,7 +99,12 @@ let dockRecentListenerReady = false
 let menuFailed = false
 let shellMascot: ReturnType<typeof import('./features/ai/ShellMascot').mountShellMascot> | undefined
 let mascotSlot: HTMLElement | null = null
-const PAGE_LABELS: Record<Page, Key> = { welcome: '欢迎', repository: '项目仓库', settings: '设置' }
+const PAGE_LABELS: Record<Page, Key> = {
+  welcome: '欢迎',
+  repository: '项目仓库',
+  settings: '设置',
+  hosted: '项目仓库',
+}
 const WINDOW_LABELS = {
   minimize: '最小化',
   maximize: '最大化',
@@ -113,6 +118,10 @@ const windowQuery = new URLSearchParams(location.search)
 const secondaryWindow =
   windowQuery.has('repository') || windowQuery.has('group') || windowQuery.has('blank')
 const repositoryShell = new WorkspaceShell({
+  presentation: () => ({
+    fontSize: preferences.fontSize,
+    graphDensity: (preferences as Record<string, unknown>).graphDensity,
+  }),
   locale: () => preferences.locale,
   info: () => info,
   render,
@@ -236,7 +245,7 @@ function applyAppearance() {
 }
 
 function syncNativeMenu(force = false) {
-  const context = `${preferences.locale}:${page === 'repository' ? repositoryShell.activeRoot : ''}`
+  const context = `${preferences.locale}:${page === 'repository' ? repositoryShell.activeRoot : page === 'hosted' ? 'hosted-' + Boolean(repositoryShell.hosted?.project) : ''}`
   if (!native || (!force && menuContext === context)) return
   menuContext = context
   const locale = preferences.locale
@@ -254,7 +263,9 @@ function syncNativeMenu(force = false) {
       await api.syncNativeMenu(
         { ...gitMenuLabels, ...labels.nativeMenuLabels(locale) },
         page === 'repository' && Boolean(repositoryShell.activeRoot),
-        gitMenuEnabled,
+        page === 'hosted'
+          ? { 'shell:close-tab': Boolean(repositoryShell.hosted?.project) }
+          : gitMenuEnabled,
       )
       menuFailed = false
     } catch (error) {
@@ -567,9 +578,11 @@ function render() {
   )
   const repositoryListLabel = repositoryText(preferences.locale, '所有本地项目')
   const pageTitle =
-    page === 'repository' && activeRepository
-      ? `<button class="titlebar-page project-switch" data-all-repositories aria-label="${h(repositoryListLabel)}" title="${h(activeRepository.name)}">${h(activeRepository.name)}</button>`
-      : `<span class="titlebar-page" data-tauri-drag-region>${h(t(PAGE_LABELS[page]))}</span>`
+    page === 'hosted' && repositoryShell.hosted?.title
+      ? repositoryShell.hosted.titleButton()
+      : page === 'repository' && activeRepository
+        ? `<button class="titlebar-page project-switch" data-all-repositories aria-label="${h(repositoryListLabel)}" title="${h(activeRepository.name)}">${h(activeRepository.name)}</button>`
+        : `<span class="titlebar-page" data-tauri-drag-region>${h(t(PAGE_LABELS[page]))}</span>`
   if (page === 'settings' && !settingsRenderer && !settingsLoading) {
     settingsLoading = import('./views/settings')
       .then((module) => {
@@ -598,7 +611,7 @@ function render() {
   root.innerHTML = `<a class="skip-link" href="#main-content">${h(t('跳到内容'))}</a>
     <header class="titlebar ${info.platform === 'macos' ? 'mac' : ''}" data-tauri-drag-region><button class="window-title" data-title title="${h(repositoryText(preferences.locale, '标题操作'))}">${name}</button>${pageTitle}<span class="operation-title" role="status" aria-live="polite"></span><div class="titlebar-actions"><button class="icon-button" data-home aria-label="${h(t('欢迎'))}" title="${h(t('欢迎'))}">${icon('home', 15)}</button><button class="icon-button" data-restart aria-label="${h(restartLabel)}" title="${h(restartTitle)}" ${native ? '' : 'disabled'}>${icon('restart', 15)}</button><button class="icon-button" data-shell-settings aria-label="${h(t('设置'))}" title="${h(t('设置'))}">${icon('settings', 15)}</button></div>${info.platform !== 'macos' ? `<div class="window-controls">${windowButtons()}</div>` : ''}</header>
     ${repositoryShell.chrome(page)}
-    <div class="workspace"><main id="main-content" tabindex="-1" class="${page === 'repository' ? 'repository-main' : ''}">${page === 'welcome' ? repositoryShell.welcome() : page === 'repository' ? '<div id="git-host"></div>' : settingsRenderer ? settingsRenderer({ preferences, info, section: settingsPage, loadFailed, updateState, updateVersion, updateDate, updateNotes: updateNotesForLocale(), updateProgress, transferBusy: transfer?.busy ?? false, configurationUrl: transfer?.url ?? '' }) : `<div class="git-loading" role="status">${h(repositoryText(preferences.locale, '加载中'))}</div>`}</main></div>
+    <div class="workspace"><main id="main-content" tabindex="-1" class="${page === 'repository' || page === 'hosted' ? 'repository-main' : ''}">${page === 'hosted' ? '<div id="hosted-host"></div>' : page === 'welcome' ? repositoryShell.welcome() : page === 'repository' ? '<div id="git-host"></div>' : settingsRenderer ? settingsRenderer({ preferences, info, section: settingsPage, loadFailed, updateState, updateVersion, updateDate, updateNotes: updateNotesForLocale(), updateProgress, transferBusy: transfer?.busy ?? false, configurationUrl: transfer?.url ?? '' }) : `<div class="git-loading" role="status">${h(repositoryText(preferences.locale, '加载中'))}</div>`}</main></div>
     <footer class="statusbar"><div class="statusbar-left"><div id="save-status" role="status" aria-live="polite"></div><span data-ai-mascot-slot></span><button class="button primary" data-install-update ${updateState === 'downloaded' ? '' : 'hidden'}>${h(repositoryText(preferences.locale, '安装更新'))}</button></div><div class="statusbar-right"><span>${info.platform === 'macos' ? 'macOS' : info.platform === 'windows' ? 'Windows' : 'Web'}</span><span data-memory></span></div></footer>${transfer?.dialog() ?? ''}`
   renderedSettingsSection = page === 'settings' ? settingsPage : null
   const restoreScroll = () => {
@@ -700,7 +713,8 @@ function render() {
     const trigger = event.currentTarget
     const title =
       trigger instanceof HTMLElement && trigger.matches('.project-switch')
-        ? (activeRepository?.name ?? info.name)
+        ? ((page === 'hosted' ? repositoryShell.hosted?.title : activeRepository?.name) ??
+          info.name)
         : info.name
     void import('./title-menu').then(({ titleMenu }) =>
       titleMenu({
@@ -937,7 +951,7 @@ window.addEventListener(
     const route = routeFromHash(location.hash)
     const enteringSettings = route.page === 'settings' && page !== 'settings'
     if (route.page !== page || route.section !== settingsPage) {
-      page = route.page
+      page = route.page === 'hosted' && !repositoryShell.hosted?.group ? 'welcome' : route.page
       settingsPage = route.section
       render()
     }
@@ -1072,6 +1086,21 @@ if (native)
     )
     if (lifecycle.signal.aborted) offPreferences()
     else unlistenPreferences = offPreferences
+    const offCredential = await listen<import('./features/hosted/model').Account>(
+      'hosted-credential-changed',
+      ({ payload }) => repositoryShell.hosted?.invalidateCredential(payload),
+    )
+    if (lifecycle.signal.aborted) offCredential()
+    else lifecycle.signal.addEventListener('abort', offCredential, { once: true })
+    const offHosted = await listen<import('./features/hosted/api').HostedState>(
+      'hosted-changed',
+      ({ payload }) => repositoryShell.receiveHosted(payload),
+    )
+    if (lifecycle.signal.aborted) offHosted()
+    else {
+      lifecycle.signal.addEventListener('abort', offHosted, { once: true })
+      repositoryShell.loadHosted()
+    }
     const off = await listen<string | { error: unknown }>('shell-menu', ({ payload }) => {
       if (typeof payload === 'string') handleMenuAction(payload)
       else repositoryShell.error(payload.error)

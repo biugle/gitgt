@@ -196,7 +196,7 @@ fn open_terminal(root: &Path) -> AppResult<()> {
         .spawn()?;
     Ok(())
 }
-pub(super) fn remote_web_url(raw: &str) -> AppResult<Url> {
+pub(crate) fn remote_web_url(raw: &str) -> AppResult<Url> {
     let raw = raw.trim();
     let candidate = if raw.contains("://") {
         raw.to_owned()
@@ -271,6 +271,10 @@ pub fn git_open_remote(
     let root = state.authorize(&root)?;
     let root = root.to_string_lossy();
     let url = selected_remote_web_url(&root, name)?;
+    open_web_url(&url)
+}
+
+pub(crate) fn open_web_url(url: &Url) -> AppResult<()> {
     #[cfg(target_os = "macos")]
     let status = proc::command("open").arg(url.as_str()).status();
     #[cfg(windows)]

@@ -436,8 +436,13 @@ export type GitSshInfo = {
   global: GitSshCommand
   effectiveCommand: string
   environmentOverride: boolean
+  executablePath?: string | null
   configPath: string
+  configExists?: boolean
+  agentSocket?: string | null
+  agentStatus?: 'loaded' | 'empty' | 'unavailable' | 'unknown'
   keys: string[]
+  hostsStatic?: boolean
   hosts: Record<string, string>[]
 }
 export type GitBranchDeleteResult = {
@@ -720,6 +725,8 @@ export const api = {
     requestId: string,
     change: { url: string; username: string; password: string | null; remove: boolean },
   ) => invoke<void>('git_test_credential', { root, requestId, change }),
+  gitSshAccounts: (requestId: string) =>
+    invoke<import('../../hosted/accounts').SshAccount[]>('git_ssh_accounts', { requestId }),
   gitSshInfo: (root: string | null, requestId: string) =>
     invoke<GitSshInfo>('git_ssh_info', { root, requestId }),
   gitSetSshPaths: (paths: GitSshPaths, expectedCommand: string) =>

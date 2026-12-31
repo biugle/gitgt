@@ -6,6 +6,7 @@ import { checkbox } from './views/controls'
 import type { Repository } from './lib/workspace'
 import type { RepositoryKey } from './repository-copy'
 type Host = {
+  remote?: boolean
   list: Repository[]
   t: (key: RepositoryKey) => string
   groupName: (id: string) => string
@@ -115,7 +116,7 @@ export function showRepositories(host: Host) {
             const select = host.deleteRepositories
               ? `<label class="all-repository-select" title="${h(r.name)}">${checkbox('selectedRepositories', r.root, selectedRoots.has(r.root), r.name).replace('<input ', `<input data-select-repository="${i}" `)}</label>`
               : ''
-            return `<div class="all-repository-row ${host.deleteRepositories ? 'has-selection' : ''}" role="listitem">${select}<button type="button" id="repository-option-${i}" data-project="${i}" aria-current="false" title="${h(r.root)}">${icon(r.isWorktree ? 'worktree' : 'folder', 18)}<span><strong title="${h(r.name)}">${h(r.name)}</strong><span title="${h(r.root)}">${h(r.root)}</span></span><small class="repository-group-name" title="${h(groupName(r.groupId))}">${h(groupName(r.groupId))}</small></button></div>`
+            return `<div class="all-repository-row ${host.deleteRepositories ? 'has-selection' : ''}" role="listitem">${select}<button type="button" id="repository-option-${i}" data-project="${i}" aria-current="false" title="${h(r.root)}">${icon(r.pinned ? 'pin' : host.remote ? 'hosted' : r.isWorktree ? 'worktree' : 'folder', 18)}<span><strong title="${h(r.name)}">${h(r.name)}</strong><span title="${h(r.root)}">${h(r.root)}</span></span><small class="repository-group-name" title="${h(groupName(r.groupId))}">${h(groupName(r.groupId))}</small></button></div>`
           })
           .join('')
       : `<p role="status">${h(t('没有匹配仓库'))}</p>`
@@ -136,6 +137,7 @@ export function showRepositories(host: Host) {
       button.addEventListener('mouseenter', () => {
         activate(Number(button.dataset.project))
       })
+      if (!host.context) return
       button.addEventListener('keydown', (event) => {
         if (event.key !== 'ArrowLeft') return
         event.preventDefault()
@@ -175,6 +177,7 @@ export function showRepositories(host: Host) {
       event.preventDefault()
       openActive()
     } else if (
+      host.context &&
       event.key === 'ArrowLeft' &&
       input.selectionStart === 0 &&
       input.selectionEnd === 0 &&

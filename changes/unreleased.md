@@ -1,6 +1,28 @@
 # Unreleased
 
+### Remote groups
+
+- Choose **+ → Add remote group** to select repositories with a GitHub, Gitee or GitLab account. The group home shows the platform, account and searchable project list. Open a project to load its contents. Click the title to switch between visible repositories in the group. Confirm before hiding a tab and restore it from the **Visible repositories** icon next to Home.
+- **Git Configuration → Auth** has separate HTTPS, Platform access token and SSH tabs that retain their drafts. GitGT detects SSH logins on trusted official hosts and combines duplicates. For an SSH account awaiting API access, click **Authorize** to open the platform’s token page. Create a token, paste it into GitGT and save. Your group name and existing push and pull credentials stay unchanged. Click the eye icon to check a platform token saved by GitGT. It hides again when you switch tabs or accounts, leave Auth or the window loses focus.
+- Question marks explain global credential helpers, both SSH file fields, the scope and precedence of SSH settings and ssh-agent. SSH shows the program path, config file, explicitly selected key paths and `SSH_AUTH_SOCK` address when available. The agent status distinguishes a disconnected agent from one with no keys loaded.
+- The picker distinguishes loaded and selected counts, shows a dash for partial selections and keeps choices across pages. When a directory read is slow, the picker header suggests checking for a system authorization prompt. GitHub lists owned, shared and organization repositories for the verified account and automatically loads up to 200 at a time. Filter by owned, shared, organization or selected projects. Choose an organization to load its visible repositories, including public ones. Token scope, organization approval and SSO still apply. Gitee also requests repositories visible to administrators. GitHub and Gitee also support exact path lookup. GitLab can search by name or namespace.
+- Reopen the project picker with recent results for that account or let it reload automatically. Replacing or removing the token clears the account’s recent list and active repository view. Reads of the same keychain entry run one at a time and queued requests can be cancelled. Edit saved projects while waiting. The picker and repository view match imported copies by fetch or push URL, including verified linked worktrees. **Clone locally** stays available. **Open local copy** appears beside it when a copy matches. Choose a path if several match.
+- Remote groups and tabs share local pin icons, list styling and counts. Branch, tag, PR/MR and issue lists keep paging controls at the bottom even when a search has no results on that page.
+- Locate the branch tip even after paging through long histories, jump to the top or lock remote history filters. Changing density keeps your place. Show tags is off by default and loads tags on demand. Switch to All branches, click Date to reverse loaded history and scroll to the edge or choose Load more. Remote history shares local commit details, multi-row copying, context menu copy actions and graph rendering. A single path joining across consecutive rows now follows one diagonal without an extra bend.
+- Choose a file list or tree and a unified or split diff. Load Blame on demand and ignore paired whitespace edits in complete remote hunks.
+- Read Issue comments and switch between a fork and its upstream when available. Filter a complete single page of open GitHub issues by author without a second list request. Denied GitHub Issue reads on a confirmed public upstream can retry once anonymously. Public results are marked read-only. Inaccessible content is cleared.
+- After account verification, GitGT can use GitHub’s public API if a request for the first page of an organization’s repositories, an exact path or repository details returns a 403 unrelated to rate limits. Public browsing is read-only and excludes authenticated Blame. Private repositories require token access.
+- Match self-managed GitLab token pages to the instance’s help. Offer a fallback for older versions, GitHub classic tokens and Gitee token management.
+- Browse history, diffs and read-only Issues without cloning. Create a branch from a commit or right-click the commit to export a ZIP. Click the address at the lower right to open the repository in your browser or the adjacent icon to copy its full web URL. Repository information also offers web, HTTPS and SSH addresses. Manage branches, tags and PRs/MRs where supported. Open matching requests instead of duplicating them and check the source revision before merging.
+- Test connection uses saved credentials by default. A replacement is tested without saving. Sync manually or prefill a clone. Use Gitee’s website for branch or tag deletion, approval and merging.
+
+### Guides and screenshots
+
+- Both READMEs and the website show six workflows in light and dark themes using fictional data. The website explains remote access, local copies and branch review in all eight languages.
+
 ### Reliability fixes
+
+- Returning to the organization filter keeps the last selected organization. If the system denies token removal, the saved account remains available for retry.
 
 - Reset checks paths restored at each step to protect ignored files and retained untracked files. Retry a failed file page in history without losing the preview.
 - Configuration transfer remembers whether to include Git settings. Retry checks the original revisions after a failed environment import.

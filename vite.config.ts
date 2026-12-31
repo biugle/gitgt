@@ -1,12 +1,38 @@
 import { defineConfig } from 'vitest/config'
+import { normalizePath } from 'vite'
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import product from './app.config.json' with { type: 'json' }
+import { LOCALES } from './src/features/git/i18n/types.ts'
+
+const translations = new Map(
+  LOCALES.filter((locale) => locale !== 'en').map((locale) => [
+    normalizePath(
+      fileURLToPath(new URL(`./src/features/git/i18n/messages/${locale}.ts`, import.meta.url)),
+    ),
+    locale,
+  ]),
+)
 
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    {
+      name: 'gitgt-git-translations',
+      apply: 'build',
+      async load(id) {
+        const locale = translations.get(id)
+        if (!locale) return
+        const { catalogLoaders, packCatalog } = await import('./src/features/git/i18n/catalogs.ts')
+        const entries = Object.entries(await catalogLoaders[locale]())
+        if (entries.length !== 1) throw new Error(`Expected one Git catalog in ${id}`)
+        const [name, catalog] = entries[0]
+        return `import { unpackCatalog } from '../catalogs'
+          export const ${name} = unpackCatalog(${JSON.stringify(packCatalog(catalog))})`
+      },
+    },
     {
       name: 'gitgt-development-identity',
       transformIndexHtml: {

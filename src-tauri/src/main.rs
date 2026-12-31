@@ -4,6 +4,7 @@ compile_error!("GitGT desktop supports macOS and Windows.");
 mod commands;
 mod error;
 mod error_log;
+mod hosted;
 mod native_menu;
 mod paths;
 mod preferences;
@@ -255,6 +256,11 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            hosted::hosted_request,
+            hosted::hosted_cancel,
+            preferences::load_hosted,
+            preferences::save_hosted,
+            preferences::hosted_local_links,
             commands::ai::ai_detect,
             commands::ai::ai_models,
             commands::ai::ai_secret_set,
@@ -379,6 +385,7 @@ fn main() {
             commands::git_environment::git_save_credential,
             commands::git_environment::git_test_credential,
             commands::git_environment::git_set_ssh_paths,
+            commands::git_environment::git_ssh_accounts,
             commands::git_environment::git_ssh_info,
             commands::git_graph::git_cancel_read,
             commands::git_archive::git_export_archive,
@@ -519,6 +526,7 @@ fn main() {
                 ..
             } => {
                 update_coordinator::window_destroyed(app, &label);
+                hosted::cancel_owner(Some(&label));
                 commands::ai::cancel_owner(Some(&label));
                 app.state::<state::AppState>()
                     .quick_look
@@ -540,6 +548,7 @@ fn main() {
             }
             tauri::RunEvent::Exit => {
                 commands::git_merge_preview::shutdown(app);
+                hosted::cancel_owner(None);
                 commands::ai::cancel_owner(None);
                 app.state::<state::AppState>().cleanup_external_files();
                 app.state::<state::AppState>().quick_look.close(None);

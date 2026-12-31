@@ -64,7 +64,7 @@ function parseHunk(raw: string) {
     : undefined
 }
 /** Bounded rows; paired replacements make a selected after-line replace the matching before-line. */
-export function patchRows(patch: string, limit: number): PatchRow[] {
+export function patchRows(patch: string, limit: number, ignoreWhitespace = false): PatchRow[] {
   const rows: PatchRow[] = []
   let oldLine = 0,
     newLine = 0,
@@ -122,7 +122,42 @@ export function patchRows(patch: string, limit: number): PatchRow[] {
     }
   }
   flush()
+  if (ignoreWhitespace && rows.length < limit) return filterWhitespaceHunks(rows)
   return rows.slice(0, limit)
+}
+
+/** Remote patches have no git -w. Only compare existing pairs in complete, bounded hunks. */
+function filterWhitespaceHunks(rows: readonly PatchRow[]) {
+  const visible: PatchRow[] = []
+  const strip = (text: string) => text.replace(/[ \t\r\f\v]+/g, '')
+  let start = 0
+  while (start < rows.length) {
+    const { end, complete } = scanHunk(rows, start)
+    const before = visible.length
+    let ignored = false,
+      changed = false
+    for (let i = start; i < end; i++) {
+      const row = rows[i]
+      const { oldText, newText } = row
+      if (
+        complete &&
+        row.changed &&
+        oldText !== null &&
+        newText !== null &&
+        oldText !== newText &&
+        strip(oldText) === strip(newText)
+      ) {
+        ignored = true
+        visible.push({ ...row, changed: false })
+      } else {
+        changed ||= row.changed
+        visible.push(row)
+      }
+    }
+    if (ignored && !changed) visible.length = before
+    start = end
+  }
+  return visible
 }
 
 /** Row selections stay in one hunk, including Ctrl/Command and Shift gestures. */
@@ -131,20 +166,25 @@ export function patchHunkIndex(rows: readonly PatchRow[], index: number) {
   return -1
 }
 
-/** Only complete hunks may be applied through the existing line-selection API. */
-export function hunkSelection(rows: readonly PatchRow[], index: number): GitLineSelection[] {
+function scanHunk(rows: readonly PatchRow[], index: number, changes?: GitLineSelection[]) {
   const hunk = rows[index]?.hunk
-  if (!hunk) return []
-  let oldCount = 0,
+  let end = index + 1,
+    oldCount = 0,
     newCount = 0
-  const lines: GitLineSelection[] = []
-  for (let i = index + 1; i < rows.length && !rows[i].header; i++) {
-    const row = rows[i]
+  for (; end < rows.length && !rows[end].header; end++) {
+    const row = rows[end]
     if (row.oldLine !== null) oldCount++
     if (row.newLine !== null) newCount++
-    if (row.changed) lines.push({ oldLine: row.oldLine, newLine: row.newLine })
+    if (row.changed) changes?.push({ oldLine: row.oldLine, newLine: row.newLine })
   }
-  return oldCount === hunk.oldCount && newCount === hunk.newCount ? lines : []
+  return { end, complete: hunk && oldCount === hunk.oldCount && newCount === hunk.newCount }
+}
+
+/** Only complete hunks may be applied through the existing line-selection API. */
+export function hunkSelection(rows: readonly PatchRow[], index: number): GitLineSelection[] {
+  if (!rows[index]?.hunk) return []
+  const lines: GitLineSelection[] = []
+  return scanHunk(rows, index, lines).complete ? lines : []
 }
 
 /** The selected patch's real line numbers, independent of blame attribution. */

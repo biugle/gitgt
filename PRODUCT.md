@@ -8,6 +8,11 @@ platform shell and an isolated Git rendering domain, with one shared desktop vis
 
 The default window opens a welcome page with the product version and recent repositories. Repository groups occupy the first row; repository tabs occupy the second. Most repositories share one window; an explicit context action opens a separate window. File status is a dedicated staging/diff/commit surface; history uses a commit graph and details.
 
+Remote groups use the GitHub, Gitee or GitLab identity from Git configuration. Open a project
+to load its history, changes and collaboration data on demand. Keep only the group and selected
+project configuration on disk. Platform access is separate from Git push and pull credentials.
+A matching imported repository opens locally, and cloning stays available.
+
 Worktrees are real Git worktrees. Closing a tab only releases its view. Worktrees can be reopened from the original repository, assigned to another group, and deleted with confirmation. Conflict actions use Git's actual status, and ours/theirs wording explains the active operation's sides.
 
 The sidebar previews outgoing and incoming commits from local refs. Refresh fetches all remotes by
@@ -34,7 +39,7 @@ Respect platform chrome and input conventions. Preserve focus, keyboard access, 
 
 The supplied source checkouts and reference captures informed repository creation/grouping, the Git
 toolbar, navigation, history graph, file-state layout and commit identity. They are design evidence;
-published screenshots show only GitGT with a fictitious Demo repository.
+published screenshots show GitGT in an isolated Demo workspace with fictional projects, authors, remote responses and Agent replies.
 
 ## Distribution
 

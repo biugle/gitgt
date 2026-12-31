@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { catalogLoaders } from './catalogs'
 import { en } from './messages/en'
 import type { Messages } from './types'
 import { DEFAULT_LOCALE, isLocale, type Locale, type MessageKey } from './types'
@@ -17,27 +18,17 @@ export type TFunction = (key: MessageKey, params?: TranslateParams) => string
  */
 const CATALOGS: Partial<Record<Locale, Messages>> = { en }
 
-const CATALOG_LOADERS: Record<Exclude<Locale, 'en'>, () => Promise<{ default: Messages }>> = {
-  'zh-CN': () => import('./messages/zh-CN').then((m) => ({ default: m.zhCN })),
-  'zh-TW': () => import('./messages/zh-TW').then((m) => ({ default: m.zhTW })),
-  ja: () => import('./messages/ja').then((m) => ({ default: m.ja })),
-  ko: () => import('./messages/ko').then((m) => ({ default: m.ko })),
-  es: () => import('./messages/es').then((m) => ({ default: m.es })),
-  ru: () => import('./messages/ru').then((m) => ({ default: m.ru })),
-  fr: () => import('./messages/fr').then((m) => ({ default: m.fr })),
-}
-
 const pendingCatalogs = new Map<Locale, Promise<void>>()
 
 function requestCatalog(locale: Locale): Promise<void> {
   if (CATALOGS[locale]) return Promise.resolve()
   const pending = pendingCatalogs.get(locale)
   if (pending) return pending
-  const loader = CATALOG_LOADERS[locale as Exclude<Locale, 'en'>]
+  const loader = catalogLoaders[locale as Exclude<Locale, 'en'>]
   if (!loader) return Promise.resolve()
   const request = loader()
     .then((mod) => {
-      CATALOGS[locale] = mod.default
+      CATALOGS[locale] = Object.values(mod)[0]
       localeStore.setState({ locale: localeStore.getState().locale, version: nextVersion++ })
     })
     .catch((error) => {

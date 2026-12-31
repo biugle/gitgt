@@ -463,6 +463,45 @@ function graphTransfer(
     }
     return { targets, align: true, radius: Math.min(1, graphJoinRadius(row, targets, rowHeight)) }
   }
+  // One outer track can move left by one pitch, then join the adjacent
+  // node by one more. Its logical lane is already the midpoint of a single
+  // diagonal. Pair the pieces only when both arrivals and the vertical
+  // track into the second node are present and unambiguous.
+  if (
+    next?.incoming &&
+    row.incoming &&
+    !row.incomingWorking &&
+    !next.incomingWorking &&
+    !next.nodeOmitted &&
+    row.incomingEdges.length === 1 &&
+    next.incomingEdges.length === 1 &&
+    moved.size === 1 &&
+    !departures.length &&
+    next.edges.every((edge) => edge.from === edge.to)
+  ) {
+    const arrival = next.incomingEdges[0]
+    const through = moved.get(arrival.from)
+    if (
+      through &&
+      arrival.toNode &&
+      arrival.to === next.lane &&
+      through.colorLane === arrival.colorLane &&
+      through.from === arrival.from + 1 &&
+      arrival.from === next.lane + 1 &&
+      row.incomingEdges[0].from === arrival.from &&
+      row.edges.some(
+        (edge) =>
+          !edge.fromNode &&
+          !edge.working &&
+          edge.from === next.lane &&
+          edge.to === next.lane &&
+          edge.colorLane === next.colorLane,
+      )
+    ) {
+      targets.set(through.from, arrival.to)
+      return { targets, origins: new Map([[arrival.from, through.from]]) }
+    }
+  }
   if (row.incomingEdges.length < 2 || departures.length) return
 
   // Straight continuation was already considered above. If its lanes

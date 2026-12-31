@@ -10,6 +10,7 @@ import { fr } from './messages/fr'
 import { es } from './messages/es'
 import { applyLocale, awaitCatalog, t, tp, LOCALES } from './index'
 import { relativeTime } from './format'
+import { catalogLoaders, packCatalog, unpackCatalog } from './catalogs'
 const catalogs = { en, 'zh-CN': zhCN, 'zh-TW': zhTW, ja, ko, ru, fr, es }
 const placeholders = (text: string) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort()
 afterEach(() => {
@@ -27,6 +28,18 @@ it('has one complete independent catalog per language with English key and place
     }
   }
   for (const text of Object.values(en)) expect(text).not.toMatch(/[\u3400-\u9fff]/)
+})
+it('restores every lazy Git catalog exactly even when source keys are reordered', async () => {
+  for (const locale of LOCALES) {
+    if (locale === 'en') continue
+    const definitions = Object.values(await catalogLoaders[locale]())
+    expect(definitions).toHaveLength(1)
+    const reordered = Object.fromEntries(Object.entries(definitions[0]).reverse())
+    expect(unpackCatalog(packCatalog(reordered)), locale).toEqual(catalogs[locale])
+  }
+  expect(() => packCatalog({ ...zhCN, 'git.graph.related': '' })).toThrow()
+  expect(() => packCatalog({ ...fr, extra: 'extra' })).toThrow()
+  expect(() => unpackCatalog(packCatalog(ja).slice(1))).toThrow()
 })
 it('reports Git timeouts without guessing a shared deadline in any language', async () => {
   for (const locale of LOCALES) {

@@ -17,6 +17,9 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager, State, Window};
 
+mod ssh_accounts;
+mod ssh_status;
+
 fn home() -> AppResult<PathBuf> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
@@ -492,10 +495,9 @@ fn stored_account_sources(
             {
                 continue;
             }
-            let username = url.username().to_owned();
-            if username.len() > 1024 {
+            let Some(username) = store_username(url.username()) else {
                 continue;
-            }
+            };
             let _ = url.set_username("");
             let _ = url.set_password(None);
             url.set_query(None);
@@ -510,6 +512,26 @@ fn stored_account_sources(
         }
     }
     Ok(result)
+}
+
+// The store helper uses URL-escaped usernames. Git credential's stdin expects
+// the original value, including literal '+' and '@' in email logins.
+fn store_username(encoded: &str) -> Option<String> {
+    let mut bytes = encoded.bytes();
+    let mut decoded = Vec::new();
+    while let Some(byte) = bytes.next() {
+        let byte = if byte == b'%' {
+            let hex = [bytes.next()?, bytes.next()?];
+            u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?
+        } else {
+            byte
+        };
+        if byte.is_ascii_control() || decoded.len() >= 1024 {
+            return None;
+        }
+        decoded.push(byte);
+    }
+    String::from_utf8(decoded).ok()
 }
 
 fn helper_command(
@@ -531,7 +553,7 @@ fn helper_command(
     let mut args = Vec::new();
     if root.is_none() {
         args.extend(strings(&["-c", "credential.helper="]));
-        for helper in helpers(None)? {
+        for helper in helpers_cancel(None, cancel)? {
             args.extend(["-c".into(), format!("credential.helper={helper}")]);
         }
     }
@@ -562,6 +584,69 @@ fn helper_command(
             }
         }
         error
+    })
+}
+// Git removes the path for host-wide credentials. A path returned by a
+// path-aware helper must match the requested repository exactly.
+fn credential_reply<'a>(input: &str, bytes: &'a [u8]) -> Option<(&'a str, &'a str)> {
+    fn field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+        line.lines().find_map(|line| line.strip_prefix(key))
+    }
+    let reply = std::str::from_utf8(bytes).ok()?;
+    let username = field(reply, "username=")?;
+    let password = field(reply, "password=")?;
+    if ["protocol=", "host="]
+        .iter()
+        .any(|key| field(reply, key) != field(input, key))
+        || field(input, "username=").is_some_and(|requested| username != requested)
+        || field(reply, "path=").is_some_and(|path| Some(path) != field(input, "path="))
+        || username.is_empty()
+        || password.is_empty()
+        || [username, password]
+            .iter()
+            .any(|value| value.contains(['\r', '\0']))
+    {
+        return None;
+    }
+    Some((username, password))
+}
+
+fn credential_password(
+    url: &reqwest::Url,
+    username: &str,
+    entered: Option<&str>,
+    fill: impl FnOnce(&str) -> AppResult<Vec<u8>>,
+) -> AppResult<String> {
+    let entered = entered.filter(|value| !value.is_empty());
+    let input = credential_input(url, Some(username), entered)?;
+    if let Some(password) = entered {
+        return Ok(password.to_owned());
+    }
+    let bytes = fill(&input).map_err(|error| {
+        if error.code == "git.readCancelled" {
+            error
+        } else {
+            AppError::c("git.credentialHelperMissing")
+        }
+    })?;
+    credential_reply(&input, &bytes)
+        .map(|(_, password)| password.to_owned())
+        .ok_or_else(|| AppError::c("git.credentialHelperMissing"))
+}
+
+/// Local lookup only. Preserve the original Git protocol even when the
+/// platform API will authenticate over HTTPS.
+pub(crate) fn hosted_credential(
+    url: &reqwest::Url,
+    username: &str,
+    cancel: &AtomicBool,
+) -> AppResult<String> {
+    let _private = super::git_command_history::suppress();
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(AppError::c("git.invalidRemote"));
+    }
+    credential_password(url, username, None, |input| {
+        helper_command(None, "fill", input, Some(cancel))
     })
 }
 fn credential_input(
@@ -601,6 +686,39 @@ fn credential_input(
     data.push('\n');
     Ok(data)
 }
+
+fn account_key(url: &reqwest::Url, username: &str, use_path: bool) -> (String, String) {
+    let scope = if use_path {
+        url.to_string()
+    } else {
+        url.origin().ascii_serialization()
+    };
+    (scope, username.to_owned())
+}
+
+fn merge_accounts(accounts: Vec<HttpAccount>, use_path: bool) -> Vec<HttpAccount> {
+    let mut result: Vec<HttpAccount> = Vec::new();
+    let mut indices = HashMap::new();
+    for account in accounts {
+        let Ok(url) = http_url(&account.url) else {
+            continue;
+        };
+        let key = account_key(&url, &account.username, use_path);
+        let index = *indices.entry(key).or_insert(result.len());
+        if let Some(previous) = result.get_mut(index) {
+            // An earlier remembered identity may have missed the bounded probe
+            // window. Preserve its configured URL but prefer a positive match.
+            if account.stored && !previous.stored {
+                previous.stored = true;
+                previous.status = account.status;
+            }
+        } else {
+            result.push(account);
+        }
+    }
+    result
+}
+
 #[tauri::command(async)]
 pub fn git_authentication(
     app: AppHandle,
@@ -686,18 +804,7 @@ pub fn git_authentication(
         let mut url = http_url(&record.url)?;
         let _ = url.set_username("");
         let configured = record.username;
-        let key = if use_path {
-            format!("{}|{}", url, configured)
-        } else {
-            format!(
-                "{}://{}:{}|{}",
-                url.scheme(),
-                url.host_str().unwrap_or(""),
-                url.port_or_known_default().unwrap_or(0),
-                configured
-            )
-        };
-        if !seen.insert(key) {
+        if !seen.insert(account_key(&url, &configured, use_path)) && !known_saved {
             continue;
         }
         let mut username = configured;
@@ -711,30 +818,17 @@ pub fn git_authentication(
         };
         if !known_saved && !helpers.is_empty() && probes < 8 && Instant::now() < deadline {
             probes += 1;
-            match helper_command(
+            let input = credential_input(
+                &url,
+                (!username.is_empty()).then_some(username.as_str()),
                 None,
-                "fill",
-                &credential_input(
-                    &url,
-                    if username.is_empty() {
-                        None
-                    } else {
-                        Some(&username)
-                    },
-                    None,
-                )?,
-                Some(&guard.job.cancel),
-            ) {
+            )?;
+            match helper_command(None, "fill", &input, Some(&guard.job.cancel)) {
                 Ok(bytes) => {
-                    stored = String::from_utf8_lossy(&bytes).lines().any(|line| {
-                        line.strip_prefix("password=")
-                            .is_some_and(|value| !value.is_empty())
-                    });
-                    username = String::from_utf8_lossy(&bytes)
-                        .lines()
-                        .find_map(|line| line.strip_prefix("username="))
-                        .unwrap_or(&username)
-                        .to_owned();
+                    if let Some((login, _)) = credential_reply(&input, &bytes) {
+                        stored = true;
+                        username = login.to_owned();
+                    }
                     status = if stored { "saved" } else { "missing" };
                 }
                 Err(error) => {
@@ -761,24 +855,6 @@ pub fn git_authentication(
             status: status.into(),
         });
     }
-    let mut resolved = std::collections::HashSet::new();
-    accounts.retain(|account| {
-        let key = if use_path {
-            account.url.clone()
-        } else {
-            reqwest::Url::parse(&account.url)
-                .map(|url| {
-                    format!(
-                        "{}://{}:{}",
-                        url.scheme(),
-                        url.host_str().unwrap_or(""),
-                        url.port_or_known_default().unwrap_or(0)
-                    )
-                })
-                .unwrap_or_default()
-        };
-        resolved.insert((key, account.username.clone()))
-    });
     if guard.job.cancel.load(Ordering::Relaxed) {
         return Err(AppError::c("git.readCancelled"));
     }
@@ -786,7 +862,7 @@ pub fn git_authentication(
         discovery_limited: helpers.iter().any(|helper| !helper.starts_with("store")),
         helpers,
         global_helpers,
-        accounts,
+        accounts: merge_accounts(accounts, use_path),
     })
 }
 #[derive(Deserialize)]
@@ -838,13 +914,9 @@ pub fn git_save_credential(
             .as_ref()
             .is_none_or(|password| password.is_empty())
     {
-        let bytes = helper_command(None, "fill", &data, None)?;
-        if !String::from_utf8_lossy(&bytes).lines().any(|line| {
-            line.strip_prefix("password=")
-                .is_some_and(|secret| !secret.is_empty())
-        }) {
-            return Err(AppError::c("git.credentialHelperMissing"));
-        }
+        credential_password(&url, &change.username, None, |input| {
+            helper_command(None, "fill", input, None)
+        })?;
     } else {
         helper_command(
             None,
@@ -921,27 +993,46 @@ fn remember_account(path: &std::path::Path, record: AccountRecord, remove: bool)
     Ok(())
 }
 
+#[cfg(test)]
 fn quote_command(path: &std::path::Path) -> String {
     format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
 }
-fn credential_response(prompt: &str, username: &str, password: &str) -> Option<String> {
-    let prompt = prompt.to_ascii_lowercase();
-    if prompt.trim_start().starts_with("username") {
-        Some(username.to_owned())
-    } else if prompt.trim_start().starts_with("password") {
-        Some(password.to_owned())
-    } else {
-        None
+fn credential_response(
+    prompt: &str,
+    expected: &str,
+    username: &str,
+    password: &str,
+) -> Option<String> {
+    let (kind, address) = prompt.trim().split_once(" for ")?;
+    let requested = reqwest::Url::parse(address.trim_end_matches(':').trim_matches('\'')).ok()?;
+    let expected = reqwest::Url::parse(expected).ok()?;
+    // A rewrite or redirect must not retarget the selected account's password.
+    if requested.origin() != expected.origin()
+        || store_username(expected.username())? != username
+        || requested.password().is_some()
+        // Git escapes e.g. '+' in the prompt even when it is literal in the URL.
+        || (!requested.username().is_empty() && store_username(requested.username())? != username)
+        || (requested.path() != "/"
+            && requested.path().trim_end_matches('/') != expected.path().trim_end_matches('/'))
+    {
+        return None;
+    }
+    match kind {
+        "Username" => Some(username.to_owned()),
+        "Password" => Some(password.to_owned()),
+        _ => None,
     }
 }
 /// Git invokes this before the desktop runtime initializes. Its output goes only to Git's askpass pipe.
 pub fn credential_askpass() -> Option<i32> {
-    let args: Vec<_> = std::env::args().collect();
-    if args.get(1).map(String::as_str) != Some("--gitgt-git-credential-askpass") {
-        return None;
-    }
+    let expected = std::env::var("GITGT_GIT_URL").ok()?;
+    let prompt = std::env::args_os().nth(1);
     let response = credential_response(
-        args.get(2).map(String::as_str).unwrap_or(""),
+        prompt
+            .as_deref()
+            .and_then(|p| p.to_str())
+            .unwrap_or_default(),
+        &expected,
         &std::env::var("GITGT_GIT_USERNAME").unwrap_or_default(),
         &std::env::var("GITGT_GIT_PASSWORD").unwrap_or_default(),
     );
@@ -952,6 +1043,120 @@ pub fn credential_askpass() -> Option<i32> {
         Some(1)
     }
 }
+
+fn credential_probe(
+    executable: &std::path::Path,
+    url: &reqwest::Url,
+    username: &str,
+    password: &str,
+) -> std::process::Command {
+    let mut command = proc::command("git");
+    // Git executes this path directly with the prompt as argv[1], without a shell.
+    command
+        .env("GIT_ASKPASS", executable)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "Never")
+        .env("LC_ALL", "C")
+        .env("GIT_ALLOW_PROTOCOL", url.scheme())
+        .env("GITGT_GIT_URL", url.as_str())
+        .env("GITGT_GIT_USERNAME", username)
+        .env("GITGT_GIT_PASSWORD", password);
+    command
+}
+
+// Borrow only the repository path. Keep the host, protocol, port and
+// credential source from the selected Git account, never from the remote.
+fn probe_destination(account: &reqwest::Url, remote: &str) -> Option<reqwest::Url> {
+    if remote.len() > 4096
+        || remote.chars().any(char::is_control)
+        || remote.contains(['\\', '?', '#'])
+    {
+        return None;
+    }
+    let remote = if let Some(scp) = remote.strip_prefix("git@") {
+        let (host, path) = scp.split_once(':')?;
+        if !host.eq_ignore_ascii_case(account.host_str()?) || path.starts_with('/') {
+            return None;
+        }
+        reqwest::Url::parse(&format!("ssh://git@{host}/{path}")).ok()?
+    } else {
+        reqwest::Url::parse(remote).ok()?
+    };
+    if remote.scheme() == "ssh" {
+        if account.port().is_some()
+            || remote.port().is_some_and(|port| port != 22)
+            || !matches!(remote.username(), "git" | "")
+            || remote.password().is_some()
+            || !remote.host_str()?.eq_ignore_ascii_case(account.host_str()?)
+        {
+            return None;
+        }
+    } else if remote.scheme() != account.scheme() || remote.origin() != account.origin() {
+        return None;
+    }
+    let path = remote.path();
+    if path.trim_matches('/').is_empty() || path.starts_with("//") {
+        return None;
+    }
+    let mut url = account.clone();
+    url.set_path(path);
+    Some(url)
+}
+
+fn probe_repository(
+    account: &reqwest::Url,
+    roots: impl Iterator<Item = PathBuf>,
+    cancel: &AtomicBool,
+) -> AppResult<reqwest::Url> {
+    if account.path() != "/" {
+        return Ok(account.clone());
+    }
+    let args = strings(&["remote", "-v"]);
+    let mut seen = std::collections::HashSet::new();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    for root in roots.filter(|path| seen.insert(path.clone())).take(8) {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AppError::c("git.readCancelled"));
+        }
+        if Instant::now() >= deadline {
+            break;
+        }
+        let root = root.to_string_lossy();
+        let mut command = git::git_cmd(&root);
+        command.args(&args);
+        let Ok(bytes) = run_command_timeout(
+            &mut command,
+            &root,
+            &args,
+            128 * 1024,
+            Some(cancel),
+            None,
+            2,
+        ) else {
+            continue;
+        };
+        let Ok(list) = std::str::from_utf8(&bytes) else {
+            continue;
+        };
+        for line in list.lines() {
+            let Some((_, remote)) = line
+                .strip_suffix(" (fetch)")
+                .and_then(|s| s.split_once('\t'))
+            else {
+                continue;
+            };
+            if let Some(url) = probe_destination(account, remote) {
+                return Ok(url);
+            }
+        }
+    }
+    Err(AppError::c(if cancel.load(Ordering::Relaxed) {
+        "git.readCancelled"
+    } else {
+        "git.credentialRepositoryRequired"
+    }))
+}
+
 #[tauri::command(async)]
 pub fn git_test_credential(
     state: State<'_, AppState>,
@@ -960,73 +1165,64 @@ pub fn git_test_credential(
     request_id: String,
     change: CredentialChange,
 ) -> AppResult<()> {
-    if let Some(root) = root {
-        state.authorize_window(window.label(), &root)?;
+    let current = root
+        .map(|root| state.authorize_window(window.label(), &root))
+        .transpose()?;
+    let _private = super::git_command_history::suppress();
+    let guard = read_job(
+        &state,
+        &window,
+        current.as_ref().and_then(|p| p.to_str()).unwrap_or(""),
+        &request_id,
+    )?;
+    let mut account = http_url(&change.url)?;
+    let _ = account.set_username("");
+    let cancel = &guard.job.cancel;
+    let others = state
+        .open_roots()
+        .into_iter()
+        .chain(state.tab_roots())
+        .filter_map(|root| {
+            state
+                .authorize_project_window(window.label(), root.to_str()?)
+                .ok()
+        });
+    let mut url = probe_repository(&account, current.into_iter().chain(others), cancel)?;
+    let password = credential_password(
+        &account,
+        &change.username,
+        change.password.as_deref(),
+        |input| helper_command(None, "fill", input, Some(cancel)),
+    )?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(AppError::c("git.readCancelled"));
     }
-    let root: Option<String> = None;
-    let guard = read_job(&state, &window, root.as_deref().unwrap_or(""), &request_id)?;
-    let mut url = http_url(&change.url)?;
-    let _ = url.set_username("");
-    let _ = credential_input(&url, Some(&change.username), change.password.as_deref())?;
-    let mut args = Vec::new();
-    let mut command = if let Some(root) = &root {
-        git::git_cmd(root)
-    } else {
-        let mut command = proc::command("git");
-        command.env("GIT_TERMINAL_PROMPT", "0").current_dir(home()?);
-        command
-    };
-    command.env("GCM_INTERACTIVE", "Never").env("LC_ALL", "C");
-    let _ = url.set_username(&change.username);
-    if let Some(password) = change
-        .password
-        .as_ref()
-        .filter(|password| !password.is_empty())
-    {
-        args.extend(strings(&["-c", "credential.helper="]));
-        command
-            .env(
-                "GIT_ASKPASS",
-                format!(
-                    "{} --gitgt-git-credential-askpass",
-                    quote_command(&std::env::current_exe()?)
-                ),
-            )
-            .env("GITGT_GIT_USERNAME", &change.username)
-            .env("GITGT_GIT_PASSWORD", password);
-    } else {
-        command.env("GIT_ASKPASS", "true");
-        args.extend(strings(&["-c", "credential.helper="]));
-        for helper in helpers(None)? {
-            args.extend(["-c".into(), format!("credential.helper={helper}")]);
-        }
-        let _ = url.set_username(&change.username);
-    }
-    args.extend(strings(&[
+    url.set_username(&change.username.replace('%', "%25"))
+        .map_err(|_| AppError::c("git.invalidRemote"))?;
+    // A normal ls-remote can tell the user's helper to erase a rejected secret
+    // or store a new one. Use the same isolated probe for both password sources.
+    let mut command =
+        credential_probe(&std::env::current_exe()?, &url, &change.username, &password);
+    command.current_dir(home()?);
+    let args = strings(&[
+        "-c",
+        "credential.helper=",
+        "-c",
+        "http.followRedirects=false",
         "ls-remote",
         "--symref",
         "--exit-code",
         "--",
         url.as_str(),
         "HEAD",
-    ]));
+    ]);
     command.args(&args);
-    match run_command_timeout(
-        &mut command,
-        root.as_deref().unwrap_or(""),
-        &args,
-        16 * 1024,
-        Some(&guard.job.cancel),
-        None,
-        20,
-    ) {
+    match run_command_timeout(&mut command, "", &args, 16 * 1024, Some(cancel), None, 20) {
         Ok(_) => Ok(()),
         Err(error) if error.params.get("exitCode").is_some_and(|code| code == "2") => Ok(()),
         Err(mut error) => {
-            if let Some(secret) = change.password.as_ref().filter(|secret| !secret.is_empty()) {
-                for value in error.params.values_mut() {
-                    *value = value.replace(secret, "[redacted]");
-                }
+            for value in error.params.values_mut() {
+                *value = value.replace(password.as_str(), "[redacted]");
             }
             Err(error)
         }
@@ -1261,12 +1457,28 @@ fn save_ssh_paths(
 #[serde(rename_all = "camelCase")]
 pub struct SshInfo {
     pub config_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    config_exists: Option<bool>,
     pub global: SshCommandInfo,
     pub effective_command: String,
     pub environment_override: bool,
+    executable_path: Option<String>,
+    agent_socket: Option<String>,
+    agent_status: ssh_status::AgentStatus,
     pub keys: Vec<String>,
+    hosts_static: bool,
     pub hosts: Vec<HashMap<String, String>>,
 }
+#[tauri::command(async)]
+pub fn git_ssh_accounts(
+    state: State<'_, AppState>,
+    window: Window,
+    request_id: String,
+) -> AppResult<Vec<ssh_accounts::SshAccount>> {
+    let guard = read_job(&state, &window, "", &request_id)?;
+    ssh_accounts::discover(&guard.job.cancel)
+}
+
 #[tauri::command(async)]
 pub fn git_ssh_info(
     state: State<'_, AppState>,
@@ -1280,34 +1492,71 @@ pub fn git_ssh_info(
         .map(|path| path.to_string_lossy().into_owned());
     let guard = read_job(&state, &window, root.as_deref().unwrap_or(""), &request_id)?;
     let global_command = ssh_scope_value(None, "global", Some(&guard.job.cancel))?;
-    let effective_command = global_command.clone();
-    let effective = ssh_paths(&effective_command).unwrap_or_default();
-    let config_path = if effective.config_path.is_empty() {
-        home()?.join(".ssh/config")
-    } else {
-        PathBuf::from(&effective.config_path)
+    let (environment_override, executable_path) = ssh_status::client(
+        &global_command,
+        std::env::var_os("GIT_SSH_COMMAND").as_deref(),
+        std::env::var_os("GIT_SSH").as_deref(),
+        std::env::var_os("PATH").as_deref(),
+    );
+    let paths = ssh_paths(&global_command);
+    let effective = paths.as_ref().filter(|_| !environment_override);
+    let config_path = match effective {
+        Some(paths) if !paths.config_path.is_empty() => PathBuf::from(&paths.config_path),
+        _ => home()?.join(".ssh/config"),
     };
+    let mut config_exists = None;
+    let mut hosts_static = false;
+    let hosts = if let Some(paths) = effective {
+        let config = ssh_status::config(&config_path);
+        config_exists = config.exists;
+        if config.dynamic || executable_path.is_none() {
+            hosts_static = true;
+            ssh_status::static_hosts(&config.text)
+        } else {
+            ssh_hosts(root.as_deref(), paths, &config.text, &guard.job.cancel)?
+        }
+    } else {
+        Vec::new()
+    };
+    if guard.job.cancel.load(Ordering::Relaxed) {
+        return Err(AppError::c("git.readCancelled"));
+    }
+    let (agent_status, keys) = ssh_status::agent(&guard.job.cancel);
+    if guard.job.cancel.load(Ordering::Relaxed) {
+        return Err(AppError::c("git.readCancelled"));
+    }
+    Ok(SshInfo {
+        config_path: config_path.to_string_lossy().into_owned(),
+        config_exists,
+        effective_command: effective.map(ssh_command).unwrap_or_default(),
+        global: SshCommandInfo {
+            paths,
+            command: global_command,
+        },
+        executable_path,
+        environment_override,
+        agent_status,
+        agent_socket: ssh_status::agent_socket(),
+        keys,
+        hosts_static,
+        hosts,
+    })
+}
+
+fn ssh_hosts(
+    root: Option<&str>,
+    effective: &SshPaths,
+    config: &str,
+    cancel: &AtomicBool,
+) -> AppResult<Vec<HashMap<String, String>>> {
     let mut hosts = Vec::new();
     let mut names = std::collections::BTreeSet::new();
-    if let Ok(meta) = std::fs::metadata(&config_path) {
-        if meta.len() <= 64 * 1024 {
-            for line in std::fs::read_to_string(&config_path)?.lines() {
-                let mut fields = line.split_whitespace();
-                if fields
-                    .next()
-                    .is_some_and(|key| key.eq_ignore_ascii_case("Host"))
-                {
-                    names.extend(
-                        fields
-                            .filter(|name| !name.starts_with('!') && !name.contains(['*', '?']))
-                            .take(32)
-                            .map(String::from),
-                    );
-                }
-            }
+    for line in config.lines() {
+        if let Some(values) = ssh_status::host_names(line) {
+            names.extend(values);
         }
     }
-    if let Some(root) = &root {
+    if let Some(root) = root {
         for remote in super::git_config::remotes(root)?.into_iter().take(16) {
             let host = reqwest::Url::parse(&remote.url)
                 .ok()
@@ -1330,7 +1579,7 @@ pub fn git_ssh_info(
         .take(16)
         .filter(|host| !host.starts_with('-') && !host.contains(['\n', '\r', '\0', ' ']))
     {
-        if guard.job.cancel.load(Ordering::Relaxed) {
+        if cancel.load(Ordering::Relaxed) {
             return Err(AppError::c("git.readCancelled"));
         }
         if Instant::now() >= deadline {
@@ -1351,15 +1600,9 @@ pub fn git_ssh_info(
         }
         args.extend(["--".into(), host.clone()]);
         command.args(&args);
-        if let Ok(bytes) = run_command_timeout(
-            &mut command,
-            "",
-            &args,
-            128 * 1024,
-            Some(&guard.job.cancel),
-            None,
-            5,
-        ) {
+        if let Ok(bytes) =
+            run_command_timeout(&mut command, "", &args, 128 * 1024, Some(cancel), None, 5)
+        {
             let mut entry = HashMap::from([("host".into(), host)]);
             for line in String::from_utf8_lossy(&bytes).lines() {
                 if let Some((key, value)) = line.split_once(' ') {
@@ -1375,41 +1618,7 @@ pub fn git_ssh_info(
             hosts.push(entry);
         }
     }
-    let mut command = proc::command("ssh-add");
-    let args = strings(&["-l"]);
-    command.args(&args);
-    let keys = run_command_timeout(
-        &mut command,
-        "",
-        &args,
-        64 * 1024,
-        Some(&guard.job.cancel),
-        None,
-        5,
-    )
-    .map(|bytes| {
-        String::from_utf8_lossy(&bytes)
-            .lines()
-            .take(64)
-            .map(String::from)
-            .collect()
-    })
-    .unwrap_or_default();
-    if guard.job.cancel.load(Ordering::Relaxed) {
-        return Err(AppError::c("git.readCancelled"));
-    }
-    Ok(SshInfo {
-        config_path: config_path.to_string_lossy().into_owned(),
-        global: SshCommandInfo {
-            paths: ssh_paths(&global_command),
-            command: global_command,
-        },
-        effective_command,
-        environment_override: std::env::var_os("GIT_SSH_COMMAND").is_some()
-            || std::env::var_os("GIT_SSH").is_some(),
-        keys,
-        hosts,
-    })
+    Ok(hosts)
 }
 
 #[cfg(test)]
@@ -1596,20 +1805,276 @@ mod tests {
         .unwrap();
         assert!(account_records(&path).unwrap().is_empty());
     }
+    #[cfg(unix)]
     #[test]
-    fn connection_askpass_handles_only_credential_prompts() {
+    fn git_executes_askpass_paths_with_spaces_and_passes_one_prompt() {
+        use std::os::unix::fs::PermissionsExt;
+        let repo = super::super::git_test_repo::TestRepo::new();
+        let name = "GitGT Dev's Askpass";
+        let path = repo.root.join(name);
+        repo.write(
+            name,
+            r#"#!/bin/sh
+[ "$#" -eq 1 ] || exit 1
+case "$1" in
+  "Password for "*) echo "$GITGT_GIT_PASSWORD" ;;
+  *) exit 1 ;;
+esac
+"#,
+        );
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let url = http_url("https://example.invalid/team/project.git").unwrap();
+        let args = strings(&["-c", "credential.helper=", "credential", "fill"]);
+        for user in ["alice", "a+b@example.invalid"] {
+            let mut command = credential_probe(&path, &url, user, "test-value");
+            command
+                .current_dir(&repo.root)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .args(&args);
+            let input = credential_input(&url, Some(user), None).unwrap();
+            let data = run_command_timeout(
+                &mut command,
+                "",
+                &args,
+                4096,
+                None,
+                Some(input.as_bytes()),
+                5,
+            )
+            .unwrap();
+            assert!(String::from_utf8(data)
+                .unwrap()
+                .lines()
+                .any(|line| line == "password=test-value"));
+        }
+    }
+
+    #[test]
+    fn connection_askpass_handles_only_the_selected_credential() {
+        for (user, url_user, prompt_user) in [
+            (
+                "a+b@example.invalid",
+                "a+b%40example.invalid",
+                "a%2Bb%40example.invalid",
+            ),
+            ("a%2Bb", "a%252Bb", "a%252Bb"),
+        ] {
+            let url = format!("https://{url_user}@host/project");
+            let prompt = format!("Password for 'https://{prompt_user}@host': ");
+            assert_eq!(
+                credential_response(&prompt, &url, user, "secret").as_deref(),
+                Some("secret")
+            );
+            assert_eq!(credential_response(&prompt, &url, "other", "secret"), None);
+        }
+        let target = "https://user@host/username";
         assert_eq!(
-            credential_response("Username for https://host", "user", "secret"),
+            credential_response("Username for https://host", target, "user", "secret"),
             Some("user".into())
         );
         assert_eq!(
-            credential_response("Password for https://host", "user", "secret"),
+            credential_response(
+                "Password for 'https://user@host': ",
+                target,
+                "user",
+                "secret"
+            ),
             Some("secret".into())
         );
         assert_eq!(
-            credential_response("Password for https://host/username", "user", "secret"),
+            credential_response(
+                "Password for https://host/username",
+                target,
+                "user",
+                "secret"
+            ),
             Some("secret".into())
         );
-        assert_eq!(credential_response("Run a command", "user", "secret"), None);
+        for prompt in [
+            "Run a command",
+            "Password for 'http://host': ",
+            "Password for 'https://other@host': ",
+            "Password for 'https://user:other@host': ",
+            "Password for 'https://user%40other@host': ",
+            "Password for 'https://host:8443': ",
+            "Password for 'https://host/other': ",
+            "Password for 'https://host.invalid': ",
+        ] {
+            assert_eq!(credential_response(prompt, target, "user", "secret"), None);
+        }
+    }
+
+    #[test]
+    fn credential_tests_use_only_the_selected_saved_or_explicit_password() {
+        let url = http_url("https://example.invalid:8443/team/project.git").unwrap();
+        for user in ["alice", "x-access-token", "a+b@example.invalid"] {
+            for entered in [None, Some("")] {
+                for path in ["", "path=team/project.git\n"] {
+                    let saved = credential_password(&url, user, entered, |input| {
+                        assert_eq!(input, format!("protocol=https\nhost=example.invalid:8443\npath=team/project.git\nusername={user}\n\n"));
+                        Ok(format!("protocol=https\nhost=example.invalid:8443\n{path}username={user}\npassword=stored=one\n").into_bytes())
+                    }).unwrap();
+                    assert_eq!(saved, "stored=one");
+                }
+            }
+            for entered in ["new", " spaces "] {
+                assert_eq!(
+                    credential_password(&url, user, Some(entered), |_| panic!(
+                        "helper must not run"
+                    ))
+                    .unwrap(),
+                    entered
+                );
+            }
+        }
+        for code in ["git.readCancelled", "git.credentialHelperMissing"] {
+            let failure =
+                credential_password(&url, "alice", None, |_| Err(AppError::c(code))).unwrap_err();
+            assert_eq!(failure.code, code);
+        }
+        let failure = credential_password(&url, "alice", None, |_| {
+            Err(AppError::new("hidden helper output"))
+        })
+        .unwrap_err();
+        assert!(failure.params.is_empty());
+    }
+
+    #[test]
+    fn helper_reply_must_match_the_requested_credential_scope() {
+        let url = http_url("https://example.invalid/team/project.git").unwrap();
+        let input = credential_input(&url, Some("alice"), None).unwrap();
+        let data = credential_input(&url, Some("alice"), Some("stored")).unwrap();
+        for (from, to) in [
+            ("https", "http"),
+            ("example.invalid", "elsewhere.invalid"),
+            ("example.invalid", "example.invalid:8443"),
+            ("team/project.git", "team/other.git"),
+            ("alice", "bob"),
+            ("password=stored", "password="),
+        ] {
+            assert!(credential_reply(&input, data.replace(from, to).as_bytes()).is_none());
+        }
+        for (encoded, login) in [
+            ("alice", Some("alice")),
+            ("a+b%40example.invalid", Some("a+b@example.invalid")),
+            ("a%0Apassword=oops", None),
+            ("%ff", None),
+        ] {
+            assert_eq!(store_username(encoded).as_deref(), login);
+        }
+    }
+
+    #[test]
+    fn saved_accounts_supersede_unknown_metadata_without_collapsing_other_users_or_hosts() {
+        let account = |url: &str, username: &str, stored: bool| HttpAccount {
+            url: url.into(),
+            username: username.into(),
+            stored,
+            status: if stored { "saved" } else { "unavailable" }.into(),
+            host: "example.invalid".into(),
+        };
+        for use_path in [false, true] {
+            let accounts = vec![
+                account("https://example.invalid/a", "alice", false),
+                account("https://example.invalid/a", "alice", true),
+                account("https://example.invalid/b", "alice", true),
+                account("https://example.invalid/a", "bob", true),
+                account("https://example.invalid:8443/a", "alice", true),
+            ];
+            let merged = merge_accounts(accounts, use_path);
+            assert_eq!(merged.len(), if use_path { 4 } else { 3 });
+            assert!(merged.iter().all(|a| a.status == "saved" && a.stored));
+            assert_eq!(merged[0].url, "https://example.invalid/a");
+        }
+    }
+
+    #[test]
+    fn testing_a_host_uses_only_a_matching_fetch_path_and_keeps_the_original_lookup_scope() {
+        let _private = super::super::git_command_history::suppress();
+        let active = super::super::git_test_repo::TestRepo::new();
+        let other = super::super::git_test_repo::TestRepo::new();
+        active.git(&[
+            "remote",
+            "add",
+            "origin",
+            "http://git.example.invalid/work/current.git",
+        ]);
+        other.git(&[
+            "remote",
+            "add",
+            "origin",
+            "http://git.example.invalid/work/other.git",
+        ]);
+        let root = http_url("http://git.example.invalid/").unwrap();
+        let cancel = AtomicBool::new(false);
+        let roots = || [active.root.clone(), other.root.clone()].into_iter();
+        let first = probe_repository(&root, roots(), &cancel).unwrap();
+        assert_eq!(
+            first.as_str(),
+            "http://git.example.invalid/work/current.git"
+        );
+        assert_eq!(root.path(), "/");
+        active.git(&[
+            "remote",
+            "set-url",
+            "origin",
+            "https://git.example.invalid/work/elsewhere.git",
+        ]);
+        active.git(&[
+            "remote",
+            "set-url",
+            "--push",
+            "origin",
+            "http://git.example.invalid/work/write-only.git",
+        ]);
+        let fallback = probe_repository(&root, roots(), &cancel).unwrap();
+        assert_eq!(
+            fallback.as_str(),
+            "http://git.example.invalid/work/other.git"
+        );
+        assert_eq!(probe_repository(&first, roots(), &cancel).unwrap(), first);
+        assert_eq!(
+            probe_repository(&root, roots().take(1), &cancel)
+                .unwrap_err()
+                .code,
+            "git.credentialRepositoryRequired"
+        );
+        cancel.store(true, Ordering::Relaxed);
+        assert_eq!(
+            probe_repository(&root, roots(), &cancel).unwrap_err().code,
+            "git.readCancelled"
+        );
+    }
+
+    #[test]
+    fn host_probes_reject_incompatible_protocols_ports_and_ssh_aliases() {
+        for scheme in ["http", "https"] {
+            let account = http_url(&format!("{scheme}://git.example.invalid/")).unwrap();
+            let expected = format!("{scheme}://git.example.invalid/a/repo.git");
+            for remote in [
+                "git@git.example.invalid:a/repo.git".to_owned(),
+                "ssh://git@git.example.invalid:22/a/repo.git".to_owned(),
+                format!("{scheme}://another:secret@git.example.invalid/a/repo.git"),
+            ] {
+                assert_eq!(
+                    probe_destination(&account, &remote).unwrap().as_str(),
+                    expected
+                );
+            }
+            for remote in [
+                "git@alias:a/repo.git",
+                "ssh://git@git.example.invalid:2222/a/repo.git",
+                "ssh://other@git.example.invalid/a/repo.git",
+                "https://git.example.invalid:8443/a/repo.git",
+                "https://git.example.invalid@other.invalid/a/repo.git",
+                "https://git.example.invalid/",
+                "https://git.example.invalid/work?a=secret",
+                "blob:https://git.example.invalid/work",
+                "file:///tmp/work",
+            ] {
+                assert!(probe_destination(&account, remote).is_none(), "{remote}");
+            }
+        }
     }
 }

@@ -33,6 +33,7 @@ export function GitPatchPreview({
   initialScrollTop = 0,
   onScrollPosition,
   hunkActions: actions,
+  ignoreWhitespace = false,
   onShowWhitespace,
   locateLine,
   onLocated,
@@ -45,6 +46,8 @@ export function GitPatchPreview({
   small?: boolean
   split?: boolean
   onSelection?: (lines: GitLineSelection[]) => void
+  /** Filter already-fetched patches when the source cannot request git -w. */
+  ignoreWhitespace?: boolean
   onShowWhitespace?: () => void
   locateLine?: number
   onLocated?: () => void
@@ -56,8 +59,9 @@ export function GitPatchPreview({
   }
 }) {
   // A whitespace-filtered hunk is a reading aid, never a valid partial patch.
-  const hunkActions = onShowWhitespace ? undefined : actions
-  const onSelection = onShowWhitespace ? undefined : reportSelection
+  const filtered = ignoreWhitespace || !!onShowWhitespace
+  const hunkActions = filtered ? undefined : actions
+  const onSelection = filtered ? undefined : reportSelection
   const hunkButton = `${settingsButton.replace('h-7', 'h-6').replace('px-3', 'px-2').replace('text-sm', 'text-xs')}`
   const fontSize = useSettings((s) => s.fontSize),
     rowHeight = Math.max(22, Math.ceil(fontSize * 1.6)),
@@ -72,8 +76,11 @@ export function GitPatchPreview({
       (small && gitPreviewTooLarge(patch, budget.gitPreviewBytes(), budget.gitPreviewLines())),
     [patch, skipped, small, limitKey],
   )
-  const rows = useMemo(() => (limited ? [] : patchRows(patch, budget.diffRows())), [patch, limited])
-  const filteredEmpty = !!onShowWhitespace && !rows.length
+  const rows = useMemo(
+    () => (limited ? [] : patchRows(patch, budget.diffRows(), ignoreWhitespace)),
+    [patch, limited, ignoreWhitespace, limitKey],
+  )
+  const filteredEmpty = filtered && !rows.length
   const offsets = useMemo(() => {
     const offsets = [0]
     for (const row of rows)
@@ -122,9 +129,10 @@ export function GitPatchPreview({
   const copySide = useRef<'old' | 'new'>('new')
   useEffect(() => {
     setSelected(new Set())
+    setMenu(null)
     anchor.current = null
     onSelection?.([])
-  }, [patch, onSelection])
+  }, [patch, ignoreWhitespace, onSelection])
   useEffect(() => {
     const node = ref.current
     if (!node) return
@@ -416,9 +424,11 @@ export function GitPatchPreview({
         className="m-auto flex flex-wrap items-center justify-center gap-2 p-4 text-xs text-muted"
       >
         {t('忽略空白后没有文本差异')}
-        <button type="button" className="text-accent hover:underline" onClick={onShowWhitespace}>
-          {t('显示全部差异')}
-        </button>
+        {onShowWhitespace && (
+          <button type="button" className="text-accent hover:underline" onClick={onShowWhitespace}>
+            {t('显示全部差异')}
+          </button>
+        )}
       </div>
     )
   return (

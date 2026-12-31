@@ -66,7 +66,9 @@ export function enhanceSelects(root: HTMLElement): () => void {
     trigger.setAttribute('aria-controls', menu.id)
     let options: HTMLElement[] = []
     const multiple = select.multiple
-    function rebuild(): void {
+    function rebuild(records?: MutationRecord[]): void {
+      // Asynchronous choices can arrive while the user is navigating the menu.
+      const refresh = !menu.hidden && records?.some((r) => r.type === 'childList')
       close()
       options = Array.from(select.options, (option, index) => {
         const item = document.createElement('div')
@@ -104,10 +106,17 @@ export function enhanceSelects(root: HTMLElement): () => void {
         menu.replaceChildren(...contents)
       } else menu.replaceChildren(...options)
       sync()
+      if (refresh && options.length) {
+        const index = Array.from(select.options).findIndex(
+          (o) => o.value === activeValue && !disabled(o),
+        )
+        open(index < 0 ? select.selectedIndex : index)
+      }
     }
     ;(select.closest('dialog') ?? document.body).append(menu)
     menus.push(menu)
     let active = select.selectedIndex
+    let activeValue: string | undefined
     let typed = ''
     let typedAt = 0
 
@@ -126,6 +135,7 @@ export function enhanceSelects(root: HTMLElement): () => void {
     function highlight(index: number): void {
       if (options[active]) options[active].dataset.active = 'false'
       active = index
+      activeValue = select.options[index]?.value
       if (options[index]) {
         options[index].dataset.active = 'true'
         trigger.setAttribute('aria-activedescendant', options[index].id)
@@ -140,7 +150,7 @@ export function enhanceSelects(root: HTMLElement): () => void {
       if (openWrapper === wrapper) openWrapper = undefined
       if (openMenu === menu) openMenu = undefined
     }
-    function open(): void {
+    function open(index = select.selectedIndex): void {
       if (select.matches(':disabled')) return
       closeOpen?.()
       // Safari does not focus buttons on pointer/AX activation; keyboard choices need this owner.
@@ -153,7 +163,7 @@ export function enhanceSelects(root: HTMLElement): () => void {
       const bounds = trigger.getBoundingClientRect()
       menu.style.minWidth = `${Math.min(Math.max(190, bounds.width), window.innerWidth - 16)}px`
       positionPopup(menu, { x: bounds.left, y: bounds.bottom + 4 }, bounds, 'end', 300)
-      highlight(select.selectedIndex)
+      highlight(index)
     }
     function choose(index: number): void {
       if (select.matches(':disabled') || !select.options[index] || disabled(select.options[index]))

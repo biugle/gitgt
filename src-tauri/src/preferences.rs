@@ -713,3 +713,41 @@ pub fn reveal_preferences(app: tauri::AppHandle) -> Result<(), String> {
     let folder = app.path().app_config_dir().map_err(|e| e.to_string())?;
     crate::commands::project_tools::open_directory(&folder).map_err(|e| e.to_string())
 }
+
+mod hosted;
+
+#[tauri::command(async)]
+pub fn load_hosted(app: tauri::AppHandle) -> Result<hosted::Groups, String> {
+    let _guard = WRITE_LOCK.lock().map_err(|_| "busy")?;
+    hosted::read(&hosted::path(&app)?)
+}
+
+#[tauri::command(async)]
+pub fn save_hosted(app: tauri::AppHandle, state: hosted::Groups) -> Result<hosted::Groups, String> {
+    change_hosted(&app, || Ok(state))
+}
+
+pub(crate) fn change_hosted(
+    app: &tauri::AppHandle,
+    prepare: impl FnOnce() -> Result<hosted::Groups, String>,
+) -> Result<hosted::Groups, String> {
+    // Reserve only hosted writes while the OS confirms a credential removal.
+    // Reads and unrelated preference saves must stay available during prompts.
+    static HOSTED_WRITE: Mutex<()> = Mutex::new(());
+    let _hosted = HOSTED_WRITE.try_lock().map_err(|_| "busy")?;
+    let state = prepare()?;
+    let _guard = WRITE_LOCK.lock().map_err(|_| "busy")?;
+    let state = hosted::update(&hosted::path(app)?, state)?;
+    app.emit("hosted-changed", &state).map_err(|_| "failed")?;
+    Ok(state)
+}
+
+#[tauri::command(async)]
+pub fn hosted_local_links(
+    app: tauri::AppHandle,
+    host: String,
+    repos: Vec<hosted::Project>,
+) -> Result<std::collections::HashMap<String, Vec<String>>, String> {
+    let preferences = load_preferences(app)?;
+    hosted::local_links(&preferences["workspace"], &host, &repos)
+}

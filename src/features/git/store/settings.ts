@@ -51,6 +51,10 @@ const defaults = {
   sidebarVisible: true,
   graphDensity: 'default' as GraphDensity,
 }
+export function normalizeGraphDensity(value: unknown): GraphDensity {
+  return value === 'compact' || value === 'comfortable' ? value : 'default'
+}
+
 function normalize(raw: Record<string, unknown>) {
   const shared = normalizePreferences(raw)
   return {
@@ -76,9 +80,7 @@ function normalize(raw: Record<string, unknown>) {
     gitSearchTemplates: normalizeSavedSearches(raw.gitSearchTemplates),
     gitRecentSearches: normalizeRecentSearches(raw.gitRecentSearches),
     sidebarVisible: true,
-    graphDensity: ['compact', 'default', 'comfortable'].includes(String(raw.graphDensity))
-      ? (raw.graphDensity as GraphDensity)
-      : ('default' as GraphDensity),
+    graphDensity: normalizeGraphDensity(raw.graphDensity),
   }
 }
 export const useSettings = create<Settings>((set) => ({

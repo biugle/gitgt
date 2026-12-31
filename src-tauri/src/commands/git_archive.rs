@@ -23,7 +23,7 @@ use tauri::{Manager, Window};
 use tauri_plugin_dialog::DialogExt;
 
 // Disk output only. Never buffer an archive in memory or pass its contents through IPC.
-const ZIP_LIMIT: u64 = 1024 * 1024 * 1024;
+pub(crate) const ZIP_LIMIT: u64 = 1024 * 1024 * 1024;
 
 fn check_cancel(cancel: &AtomicBool) -> AppResult<()> {
     if cancel.load(Ordering::Relaxed) {
@@ -78,6 +78,17 @@ fn unsafe_path() -> AppError {
 }
 
 fn destination(root: &Path, path: &Path) -> AppResult<PathBuf> {
+    let target = validated_destination(path)?;
+    if paths::is_inside(
+        &common_git_directory(root)?,
+        target.parent().ok_or_else(unsafe_path)?,
+    ) {
+        return Err(unsafe_path());
+    }
+    Ok(target)
+}
+
+pub(crate) fn validated_destination(path: &Path) -> AppResult<PathBuf> {
     let file = path
         .file_name()
         .and_then(|s| s.to_str())
@@ -97,7 +108,6 @@ fn destination(root: &Path, path: &Path) -> AppResult<PathBuf> {
     if parent
         .components()
         .any(|p| p.as_os_str().eq_ignore_ascii_case(".git"))
-        || paths::is_inside(&common_git_directory(root)?, &parent)
     {
         return Err(unsafe_path());
     }
@@ -133,6 +143,10 @@ fn snapshot(root: &Path, path: &Path, cancel: &AtomicBool) -> AppResult<Option<(
             return Err(unsafe_path());
         }
     }
+    disk_snapshot(path)
+}
+
+pub(crate) fn disk_snapshot(path: &Path) -> AppResult<Option<(u64, SystemTime)>> {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_file() => {
             #[cfg(unix)]
@@ -197,10 +211,36 @@ fn disable_filters(
     Ok(())
 }
 
-struct PendingZip(PathBuf);
+pub(crate) struct PendingZip(PathBuf);
 impl Drop for PendingZip {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
+    }
+}
+
+impl PendingZip {
+    pub(crate) fn create(target: &Path) -> AppResult<(Self, fs::File)> {
+        let tmp = target.with_file_name(format!(".gitgt-{}.tmp", uuid::Uuid::new_v4()));
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let file = options.open(&tmp).map_err(|e| AppError::io(target, e))?;
+        Ok((Self(tmp), file))
+    }
+
+    pub(crate) fn publish(self, target: &Path, replace: bool) -> AppResult<()> {
+        if replace {
+            // The native save panel already confirmed replacing this file.
+            paths::rename_retry(&self.0, target)
+        } else {
+            // Publish without overwriting a file created between the save panel and completion.
+            fs::hard_link(&self.0, target)
+        }
+        .map_err(|e| AppError::io(target, e))
     }
 }
 
@@ -215,16 +255,7 @@ fn export(
     check_cancel(cancel)?;
     let target = destination(root, selected)?;
     let before = snapshot(root, &target, cancel)?;
-    let tmp = target.with_file_name(format!(".gitgt-{}.tmp", uuid::Uuid::new_v4()));
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(&tmp).map_err(|e| AppError::io(&target, e))?;
-    let tmp = PendingZip(tmp);
+    let (tmp, mut file) = PendingZip::create(&target)?;
     let root_text = root.to_string_lossy();
     let args = strings(&[
         "--no-replace-objects",
@@ -275,14 +306,7 @@ fn export(
         return Err(unsafe_path());
     }
     check_cancel(cancel)?;
-    if before.is_some() {
-        // The native save panel already confirmed replacing this file.
-        paths::rename_retry(&tmp.0, &target)
-    } else {
-        // Publish without overwriting a file created between the save panel and completion.
-        fs::hard_link(&tmp.0, &target)
-    }
-    .map_err(|e| AppError::io(&target, e))
+    tmp.publish(&target, before.is_some())
 }
 
 #[tauri::command]

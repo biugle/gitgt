@@ -58,19 +58,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .scan-select-all .checkbox-control:has(input:indeterminate)::after {
-    content: '';
-    position: absolute;
-    width: 8px;
-    height: 2px;
-    background: var(--c-accent-fg);
-    border-radius: 1px;
-    pointer-events: none;
-  }
-  .scan-select-all input:indeterminate {
-    border-color: var(--c-accent);
-    background: var(--c-accent);
-  }
   .scan-results strong {
     font-weight: var(--font-weight-medium);
   }

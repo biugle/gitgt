@@ -1,5 +1,7 @@
 import productIcon from '../../assets/icon.svg'
 const paths = {
+  cloud: '<path d="M6.5 18a4.5 4.5 0 1 1 .7-8.95 6 6 0 0 1 11.72 1.14A4 4 0 0 1 18 18Z"/>',
+  hosted: '<path d="M5 19V5a2 2 0 0 1 2-2h12v14H7a2 2 0 0 0 0 4h12v-4M9 3v8l2-1.5 2 1.5V3"/>',
   warning: '<path d="m12 3 10 18H2Z"/><path d="M12 9v5m0 3h.01"/>',
   pin: '<path d="m9 3 6 0-1 6 4 4v2H6v-2l4-4zM12 15v6"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.3 1.7L12 12.5V14m0 3h.01"/>',

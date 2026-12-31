@@ -9,7 +9,7 @@ import { useT } from '../i18n'
 import { reportGitError } from '../lib/gitErrors'
 import defaults from '../lib/gitActionDefaults.json'
 import { Icon } from './Icon'
-import { settingsButton, settingsInput } from './SettingsControls'
+import { HelpTip, settingsButton, settingsInput } from './SettingsControls'
 
 type DraftVariable = GitActionEnvironmentVariable & { key: string }
 type Drafts = Record<GitActionEnvironmentScopeName, DraftVariable[]>
@@ -204,16 +204,11 @@ export function GitActionEnvironmentDialog({
           >
             {t('git.actions.environmentVariables')}
           </h2>
-          <span
-            role="img"
-            tabIndex={0}
-            className="ml-1 flex h-6 w-6 shrink-0 cursor-help items-center justify-center rounded text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-            aria-label={t('git.actions.environmentHelpTitle')}
-            data-tip={t('git.actions.environmentHelp')}
-            title={t('git.actions.environmentHelp')}
-          >
-            <Icon name="help-circle" size={15} />
-          </span>
+          <HelpTip
+            large
+            label={t('git.actions.environmentHelpTitle')}
+            text={t('git.actions.environmentHelp')}
+          />
           <button
             type="button"
             className="ml-auto cursor-pointer rounded p-1 hover:bg-hover disabled:cursor-not-allowed"

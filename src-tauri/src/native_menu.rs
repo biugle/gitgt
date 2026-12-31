@@ -781,9 +781,11 @@ pub fn sync_native_menu(
     }
     let enabled = enabled.unwrap_or_default();
     if enabled.len() > 32
-        || enabled
-            .keys()
-            .any(|key| (!key.starts_with("git:") && key != "shell:worktree") || key.len() > 64)
+        || enabled.keys().any(|key| {
+            (!key.starts_with("git:")
+                && !matches!(key.as_str(), "shell:worktree" | "shell:close-tab"))
+                || key.len() > 64
+        })
     {
         return Err("Invalid native menu state".into());
     }

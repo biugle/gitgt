@@ -456,6 +456,8 @@ export function renderGroupEditor(
 }
 
 export function renderGroupManager(host: {
+  remoteGroups?: { id: string; name: string }[]
+  manageRemote?: (id: string) => void
   state: () => Workspace
   t: (key: RepositoryKey) => string
   common: (key: Key) => string
@@ -532,6 +534,16 @@ export function renderGroupManager(host: {
   originalHeading.replaceWith(header)
   form.querySelector<HTMLButtonElement>('button[type="submit"]')!.hidden = true
   const list = form.querySelector<HTMLElement>('.group-manager-list')!
+  // Remote entries use their own selection editor. Never include them in local deletion.
+  for (const group of host.remoteGroups ?? []) {
+    const row = document.createElement('button')
+    row.type = 'button'
+    row.className = 'group-manager-row hosted-manager'
+    row.title = group.name
+    row.innerHTML = `<span class="group-manager-choice">${icon('cloud', 15)}<span class="group-manager-name">${h(group.name)}</span></span><span>${h(host.t('展示列表'))}</span>`
+    row.onclick = () => host.manageRemote?.(group.id)
+    list.append(row)
+  }
   const deleteButton = document.createElement('button')
   deleteButton.type = 'button'
   deleteButton.className = 'button danger group-manager-delete'

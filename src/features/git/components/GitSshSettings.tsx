@@ -1,11 +1,89 @@
 import { SettingsSave } from './GitSettingsSave'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { api, type GitSshInfo } from '../lib/ipc'
 import { useT } from '../i18n'
 import { useUi } from '../store/ui'
-import { Card, settingsButton, settingsInput } from './SettingsControls'
+import { Card, HelpTip, settingsButton, settingsInput } from './SettingsControls'
 import { reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
+
+function SshPath({ label, path, note }: { label: string; path?: string | null; note?: string }) {
+  return (
+    <div className="contents">
+      <dt>{label}</dt>
+      <dd className="min-w-0 select-text break-all">
+        {path && (
+          <span className="font-mono text-fg/85" dir="ltr">
+            {path}
+          </span>
+        )}
+        {note && <span className={path ? 'ml-2' : ''}>{note}</span>}
+      </dd>
+    </div>
+  )
+}
+
+function SshFileField({
+  kind,
+  value,
+  placeholder,
+  disabled,
+  onChange,
+  onBrowse,
+}: {
+  kind: 'key' | 'config'
+  value: string
+  placeholder: string
+  disabled: boolean
+  onChange: (path: string) => void
+  onBrowse: () => void
+}) {
+  const t = useT()
+  const id = useId()
+  const key = kind === 'key'
+  const label = t(key ? 'git.ssh.keyFile' : 'git.ssh.configFile')
+  const clear = t(key ? 'git.ssh.clearKey' : 'git.ssh.clearConfig')
+  return (
+    <div className="text-xs text-muted">
+      <div className="flex items-center gap-1">
+        <label htmlFor={id}>{label}</label>
+        <HelpTip label={label} text={t(key ? 'SSH密钥文件说明' : 'SSH配置文件说明')} />
+      </div>
+      <div className="mt-1 flex gap-2">
+        <input
+          id={id}
+          aria-label={label}
+          className={`${settingsInput} min-w-0 flex-1 font-mono`}
+          maxLength={4096}
+          value={value}
+          disabled={disabled}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <button
+          type="button"
+          className={`${settingsButton} shrink-0`}
+          disabled={disabled}
+          onClick={onBrowse}
+        >
+          {t('git.ssh.browse')}
+        </button>
+        {value && (
+          <button
+            type="button"
+            className={`${settingsButton.replace('px-3', 'px-0')} w-7 shrink-0`}
+            disabled={disabled}
+            title={clear}
+            aria-label={clear}
+            onClick={() => onChange('')}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
 
 export function GitSshSettings({
   root,
@@ -24,6 +102,17 @@ export function GitSshSettings({
   const [choosing, setChoosing] = useState(false)
   const unavailable = locked || choosing
   const current = info.global
+  // The editable fields are drafts. Only show resolved paths from the last native read.
+  const paths = !info.environmentOverride ? current.paths : null
+  const config = paths && (paths.configPath || info.configPath)
+  const agentMessage =
+    info.agentStatus === 'empty'
+      ? t('SSH代理无密钥')
+      : info.agentStatus === 'unavailable'
+        ? t('SSH代理未连接')
+        : info.agentStatus === 'unknown'
+          ? t('SSH代理状态未知')
+          : t('git.settings.noKeys')
   useEffect(() => {
     setKeyPath(current.paths?.keyPath ?? '')
     setConfigPath(current.paths?.configPath ?? '')
@@ -64,72 +153,22 @@ export function GitSshSettings({
     <>
       <Card title={t('git.settings.sshConfig')}>
         <div className="space-y-3 px-4 py-3">
-          <label className="block text-xs text-muted">
-            {t('git.ssh.keyFile')}
-            <div className="mt-1 flex gap-2">
-              <input
-                aria-label={t('git.ssh.keyFile')}
-                className={`${settingsInput} min-w-0 flex-1 font-mono`}
-                maxLength={4096}
-                value={keyPath}
-                disabled={unavailable}
-                placeholder={t('git.ssh.defaultKey')}
-                onChange={(event) => setKeyPath(event.target.value)}
-              />
-              <button
-                className={`${settingsButton} shrink-0`}
-                disabled={unavailable}
-                onClick={() => void choose(true)}
-              >
-                {t('git.ssh.browse')}
-              </button>
-              {keyPath ? (
-                <button
-                  type="button"
-                  className={`${settingsButton.replace('px-3', 'px-0')} w-7 shrink-0`}
-                  disabled={unavailable}
-                  title={t('git.ssh.clearKey')}
-                  aria-label={t('git.ssh.clearKey')}
-                  onClick={() => setKeyPath('')}
-                >
-                  <Icon name="close" size={14} />
-                </button>
-              ) : null}
-            </div>
-          </label>
-          <label className="block text-xs text-muted">
-            {t('git.ssh.configFile')}
-            <div className="mt-1 flex gap-2">
-              <input
-                aria-label={t('git.ssh.configFile')}
-                className={`${settingsInput} min-w-0 flex-1 font-mono`}
-                maxLength={4096}
-                value={configPath}
-                disabled={unavailable}
-                placeholder={info.configPath}
-                onChange={(event) => setConfigPath(event.target.value)}
-              />
-              <button
-                className={`${settingsButton} shrink-0`}
-                disabled={unavailable}
-                onClick={() => void choose(false)}
-              >
-                {t('git.ssh.browse')}
-              </button>
-              {configPath ? (
-                <button
-                  type="button"
-                  className={`${settingsButton.replace('px-3', 'px-0')} w-7 shrink-0`}
-                  disabled={unavailable}
-                  title={t('git.ssh.clearConfig')}
-                  aria-label={t('git.ssh.clearConfig')}
-                  onClick={() => setConfigPath('')}
-                >
-                  <Icon name="close" size={14} />
-                </button>
-              ) : null}
-            </div>
-          </label>
+          <SshFileField
+            kind="key"
+            value={keyPath}
+            disabled={unavailable}
+            placeholder={t('git.ssh.defaultKey')}
+            onChange={setKeyPath}
+            onBrowse={() => void choose(true)}
+          />
+          <SshFileField
+            kind="config"
+            value={configPath}
+            disabled={unavailable}
+            placeholder={current.paths?.configPath ? '~/.ssh/config' : info.configPath}
+            onChange={setConfigPath}
+            onBrowse={() => void choose(false)}
+          />
           {current.paths === null ? (
             <p className="text-xs text-warning">{t('git.ssh.replaceCustom')}</p>
           ) : null}
@@ -154,13 +193,30 @@ export function GitSshSettings({
           </div>
         </div>
       </Card>
-      <Card title={t('git.ssh.effective')}>
-        <div className="select-text break-all px-4 py-3 font-mono text-xs text-muted">
-          {info.effectiveCommand || t('git.ssh.defaultKey')}
-        </div>
+      <Card title={t('git.ssh.effective')} help={t('有效SSH说明')}>
+        <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 px-4 py-3 text-xs text-muted">
+          <SshPath
+            label={t('SSH程序')}
+            path={info.executablePath}
+            note={!info.executablePath ? t('无法确认路径') : undefined}
+          />
+          {config && (
+            <SshPath
+              label={t('SSH配置文件路径')}
+              path={config}
+              note={info.configExists === false ? t('未找到配置文件') : undefined}
+            />
+          )}
+          {paths?.keyPath && <SshPath label={t('git.ssh.keyFile')} path={paths.keyPath} />}
+        </dl>
         {info.hosts.map((host) => (
           <div key={host.host} className="border-t border-line-soft px-4 py-3 text-xs">
-            <p className="font-semibold text-fg">{host.host}</p>
+            <p className="font-semibold text-fg">
+              {host.host}
+              {info.hostsStatic && (
+                <span className="ml-2 font-normal text-muted">{t('git.settings.sshConfig')}</span>
+              )}
+            </p>
             <dl className="mt-2 grid grid-cols-[110px_1fr] gap-1 text-muted">
               {Object.entries(host)
                 .filter(([key]) => key !== 'host')
@@ -176,15 +232,20 @@ export function GitSshSettings({
           </div>
         ))}
       </Card>
-      <Card title={t('git.settings.keys')}>
-        <div className="select-text space-y-1 px-4 py-3 text-xs text-muted">
+      <Card title={t('git.settings.keys')} help={t('SSH代理说明')}>
+        <div className="select-text space-y-1.5 px-4 py-3 text-xs text-muted">
+          {info.agentSocket && (
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4">
+              <SshPath label={t('SSH代理地址')} path={info.agentSocket} />
+            </dl>
+          )}
           {info.keys.length
             ? info.keys.map((key) => (
                 <p className="break-all font-mono" key={key}>
                   {key}
                 </p>
               ))
-            : t('git.settings.noKeys')}
+            : agentMessage}
         </div>
       </Card>
     </>

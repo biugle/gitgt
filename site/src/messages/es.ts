@@ -1,34 +1,43 @@
 import type { Key } from '../i18n'
 export const catalog: Record<Key, string> = {
-  '本地 AI Agent': 'AI Agent local',
-  本地AI说明:
-    'Agentes por tarea, como Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode y Pi. CLI y cuenta fijan modelos y ajustes de Codex. Tab acepta borradores basados primero en el índice. Revisa riesgos, compara ramas, resuelve conflictos y crea scripts de Actions. Aprueba cada escritura.',
-  轻量设计: 'Diseño ligero',
-  轻量设计说明:
-    'Git y WebView del sistema, carga bajo demanda, listas virtuales. Imágenes sin diff de texto. Busca código de 10 en 10 y cancela cuando quieras. Los proyectos inactivos liberan datos y terminan de escribir.',
+  远程仓库: 'Repositorios remotos',
+  仓库分组说明:
+    'Explora GitHub, Gitee y GitLab sin clonar. Agrupa proyectos por cuenta, búscalos y fíjalos en la página del grupo. Solo se cargan al abrirlos. Para editar, abre una copia importada o clona el proyecto.',
+  远程协作: 'Colaboración',
+  远程协作说明:
+    'En GitHub, elige repositorios personales, compartidos o de una organización. Cada cuenta recupera su lista reciente. Gestiona ramas, etiquetas y PR/MR según tus permisos. Lee incidencias y comentarios del fork o del original. Abre o copia el enlace abajo a la derecha.',
+  提交历史: 'Historial de commits',
+  提交历史说明:
+    'Todas las ramas y etiquetas opcionales en un gráfico. Cambia entre tres densidades sin perder tu posición, fija filtros, copia commits y desplázate para ver más. En local, sigue los cambios de nombre y busca texto o expresiones regulares en lotes de 10 que puedes cancelar.',
+  分支审查: 'Revisión de ramas',
+  分支审查说明:
+    'Revisa los cambios desde el ancestro común, compara versiones o examina el árbol de trabajo. Consulta la autoría de ambos lados. Recupera un commit en otra rama sin tocar tus cambios. Con el botón derecho, exporta el código en ZIP. Cancela arriba a la izquierda.',
+  暂存与提交: 'Preparación y commits',
+  暂存历史说明:
+    'Prepara líneas o bloques en vista unificada o dividida. Las acciones en lote respetan la selección filtrada. Oculta espacios en la vista previa sin alterar los totales. Blame resalta las líneas modificadas.',
+  多远端同步: 'Varios remotos',
+  多远端同步说明:
+    'Pasa el cursor por ↑↓ para ver los commits exclusivos de cada lado. Comprueba la dirección y las URL de push y pull. Puedes cambiar o quitar la rama de seguimiento. Un guion indica commit solo local. Actualizar o hacer doble clic en MeiMei ejecuta fetch --all por defecto. Puedes cambiarlo en los ajustes de Git.',
   冲突处理: 'Conflictos',
   冲突处理说明:
-    'Prevé conflictos en segundo plano. Salta entre archivos con recuentos y conserva uno o ambos lados. Reescribir omite los hooks una vez. Los commits nuevos los ejecutan por defecto y admiten reintentos.',
+    'Detecta conflictos en segundo plano antes de fusionar. Salta entre archivos y consulta cuántos quedan. Conserva uno o ambos lados. Los commits nuevos ejecutan hooks por defecto. Las reescrituras los omiten solo durante esa operación.',
+  并行工作区: 'Worktrees paralelos',
+  并行工作区说明:
+    'Aísla un arreglo en otro worktree. Cerrar la pestaña conserva los archivos. También admite Git-flow. Arrastra pestañas o abre grupos locales en ventanas independientes. Accede a proyectos, carpetas y terminales desde la barra de menús de macOS.',
+  '本地 AI Agent': 'AI Agent local',
+  本地AI说明:
+    'Activa el asistente y elige Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode o Pi por tarea. Los modelos y ajustes predeterminados de Codex dependen de la CLI y la cuenta. Tab acepta el mensaje basado en el índice. Revisa cambios, resuelve conflictos o redacta scripts de Actions. Autoriza cada escritura del asistente.',
+  轻量设计: 'Diseño ligero',
+  轻量设计说明:
+    'Git y WebView del sistema. Solo se dibujan las filas cercanas a la vista. Cambiar de proyecto libera datos y deja terminar las escrituras.',
   个性外观: 'Apariencia',
   个性外观说明:
-    '21 paletas, temas claro y oscuro, 8 idiomas y fuentes distintas para interfaz y diff. Menos movimiento en chat y bordes.',
-  软件用途: '¿Para qué sirve GitGT?',
-  软件用途说明:
-    'Compara versiones, ramas y árbol de trabajo en modo lectura. Elige commits, etiquetas o ramas. Gráfico de sentido y divergencia. Recupera commits en ramas nuevas. Ambos diálogos ofrecen Blame a cada lado y avisos arriba a la izquierda. Abre el único remoto o elige uno. Gestión y prueba de lectura en Configuración. Revisa dirección de push/pull y URL de push. Publica con otro nombre. Sin padre en un clon superficial no hay deshacer.',
+    '21 paletas, temas claro y oscuro, 8 idiomas, fuentes distintas para interfaz y diferencias y opción de reducir el movimiento.',
+  需要令牌: '¿Necesito un token?',
+  平台授权说明:
+    'Push y pull reutilizan SSH o HTTPS. Consulta asistentes de credenciales, rutas de claves y estado de ssh-agent en los ajustes de Git. Para la API, abre allí la página de tokens, incluso en GitLab autogestionado, y pega el token generado. El ojo lo muestra temporalmente. El modo público de GitHub excluye escrituras y Blame autenticado. Los repositorios privados requieren un token autorizado.',
   需要安装Git: '¿Necesito Git?',
   需要安装Git说明: 'Git del sistema obligatorio, Git LFS opcional.',
-  文件类型图标: 'Iconos por tipo',
-  文件类型图标说明:
-    'Iconos de código, ajustes, documentos, imágenes, archivos comprimidos y otros.',
-  自动更新: 'Actualizaciones automáticas',
-  自动更新说明:
-    'Por defecto se buscan y descargan al inicio. Verificada la firma, instala y reinicia con un clic.',
-  配置迁移: 'Migrar ajustes',
-  配置迁移说明:
-    'Migra ajustes de app/Git, nombre, correo, textos y grupos. Scripts solo en el mismo SO. Proyectos, rutas, credenciales y claves quedan locales.',
-  自由窗口: 'Varias ventanas',
-  自由窗口说明:
-    'Ventanas por proyecto o grupo. Desde el menú de macOS abre proyectos, terminales y carpetas.',
   导航: 'Navegación',
   查看仓库: 'Ver código en GitHub',
   仓库收藏数: 'GitHub Stars: {count}',
@@ -38,12 +47,14 @@ export const catalog: Record<Key, string> = {
   暂无更新日志: 'Aún no hay notas de versión publicadas.',
   支持哪些系统: '¿Sistemas compatibles?',
   如何迁移设置: '¿Cómo migro ajustes?',
-  迁移设置说明: 'Transfiere JSON en Ajustes. Git es opcional. Se conservan campos desconocidos.',
+  迁移设置说明:
+    'Transfiere preferencias, grupos locales y ajustes opcionales de Git en JSON. Los scripts requieren el mismo sistema. Proyectos, credenciales y claves se quedan en el equipo.',
   如何更新软件: '¿Cómo actualizo?',
-  软件更新说明: 'Comprueba en Ajustes → Acerca de. Lee las notas y confirma.',
+  软件更新说明:
+    'Por defecto, GitGT busca y descarga actualizaciones al iniciar. Tras verificar la firma, confirma la instalación y el reinicio. También puedes buscar en Ajustes → Acerca de.',
   配置数据保存在哪里: '¿Dónde están mis ajustes?',
   本地配置说明:
-    'Desarrollo y producción separan ajustes y chats locales. Se guardan chats completos 3 días por árbol por defecto.',
+    'Las versiones de desarrollo y estable guardan sus datos por separado en el equipo. Los chats duran 3 días por worktree por defecto. Los grupos remotos guardan tu selección sin almacenar los repositorios.',
   下载: 'Descargar',
   语言: 'Idioma',
   开源许可: 'Licencia MIT',
@@ -52,7 +63,7 @@ export const catalog: Record<Key, string> = {
   反馈问题: 'Avisar de un fallo',
   官网标题: '{name} — Un cliente Git ligero y multiplataforma',
   首页标题: 'Cada repositorio,\ncon elegancia en su lugar!',
-  首页介绍: 'Git Turbo — todo Git en una sola ventana',
+  首页介绍: 'Git Turbo — revisa cambios remotos y haz commits locales en una ventana.',
   下载平台: 'Descargar para {platform}',
   浏览界面: 'Ver interfaz',
   本地验收包: 'Prueba local',
@@ -77,7 +88,8 @@ export const catalog: Record<Key, string> = {
   深色: 'Oscuro',
   选择平台: 'Elige plataforma',
   选择下载平台: 'Elegir plataforma',
-  下载介绍: 'Las versiones y descargas proceden de las publicaciones del proyecto.',
+  下载介绍:
+    'Las capturas pueden mostrar funciones en desarrollo. Consulta las notas de la versión disponible.',
   未提供平台包: 'Aún no hay paquete para esta plataforma',
   未标注架构: 'Arquitectura sin indicar',
   下载加载中: 'Cargando versiones…',
@@ -88,14 +100,4 @@ export const catalog: Record<Key, string> = {
   复制失败: 'No se pudo copiar. Cópialo manualmente.',
   系统要求: 'macOS 12+ y Windows con WebView2.',
   未配置仓库: 'Configura un repositorio para cargar su última versión.',
-  仓库与分组: 'Repositorios y grupos',
-  仓库分组说明:
-    'Arrastra pestañas en dos filas. Actualizar o doble clic en MeiMei trae todo por defecto (ajustes Git). Push actualiza el remoto elegido, sin selector si es único. Fija, cambia o quita el upstream sin push. Sin él, el guion indica un commit local.',
-  暂存与历史: 'Cambios e historial',
-  暂存历史说明:
-    'Pasa por ↑↓ para ver commits únicos. Busca cambios por texto o regex (Intro o Buscar), doble clic para ir. Prepara bloques o líneas en ambas vistas. Ignorar espacios solo afecta al texto, sin cambiar cifras. Los lotes respetan la selección filtrada al pasar de archivo a carpeta. Blame marca cambios. Sigue renombres entre páginas. Grafo alineado, 3 densidades, filtros fijos y copia de datos del commit. Clic derecho en un commit para exportar el código en ZIP. Cancela arriba a la izquierda.',
-  并行工作区: 'Worktrees paralelos',
-  并行工作区说明: 'Al cerrar pestañas se conserva el árbol. Git-flow y Git LFS externo opcionales.',
-  提交历史: 'Historial de commits',
-  暂存与提交: 'Preparación y commits',
 }

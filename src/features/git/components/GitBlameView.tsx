@@ -11,7 +11,21 @@ import { absoluteTime } from '../lib/format'
 import { logGitError } from '../lib/gitErrors'
 import { changedPatchLines } from '../lib/gitLineSelection'
 
-function blameRangeAt(ranges: GitFileBlame['ranges'], line: number) {
+type DisplayBlame = Pick<GitFileBlame, 'lines' | 'truncated'> & {
+  ranges: Pick<
+    GitFileBlame['ranges'][number],
+    | 'startLine'
+    | 'lineCount'
+    | 'author'
+    | 'sha'
+    | 'authorTime'
+    | 'authorEmail'
+    | 'summary'
+    | 'uncommitted'
+  >[]
+}
+
+function blameRangeAt(ranges: DisplayBlame['ranges'], line: number) {
   let low = 0,
     high = ranges.length
   while (low < high) {
@@ -47,26 +61,12 @@ export function GitBlameView({
   patchTruncated?: boolean
 }) {
   const t = useT()
-  const fontSize = useSettings((s) => s.fontSize),
-    rowHeight = Math.max(24, Math.ceil(fontSize * 1.6))
   const [data, setData] = useState<GitFileBlame | null>(null),
     [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const [viewport, setViewport] = useState({ top: 0, height: 400 })
-  const ref = useRef<HTMLDivElement>(null)
-  const located = useRef(false)
-  const changed = useMemo(
-    () =>
-      patch === undefined
-        ? undefined
-        : changedPatchLines(patch, changedSide, data?.lines.length ?? 0),
-    [patch, changedSide, data],
-  )
   useEffect(() => {
     const id = `blame:${crypto.randomUUID()}`
     let pending = true
-    located.current = false
-    setViewport((current) => ({ ...current, top: 0 }))
     setData(null)
     setError('')
     void api
@@ -87,25 +87,6 @@ export function GitBlameView({
       void api.gitCancelRead(id).catch(() => {})
     }
   }, [root, rel, sha, staged, epoch, attempt])
-  useEffect(() => {
-    const node = ref.current
-    if (!node) return
-    const observer = createLayoutObserver(() =>
-      setViewport((current) =>
-        current.height === node.clientHeight ? current : { ...current, height: node.clientHeight },
-      ),
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [data])
-  useEffect(() => {
-    const node = ref.current
-    if (!node || !data || located.current || !changed?.size) return
-    located.current = true
-    if (node.scrollTop > 0) return
-    node.scrollTop = Math.max(0, Math.min(...changed) - 4) * rowHeight
-    setViewport((current) => ({ ...current, top: node.scrollTop }))
-  }, [changed, data, rowHeight])
   if (error)
     return (
       <div role="alert" className="overflow-auto break-words p-4 text-xs text-danger">
@@ -125,6 +106,67 @@ export function GitBlameView({
         {t('diff.loading')}
       </div>
     )
+  return (
+    <GitBlameLines
+      data={data}
+      patch={patch}
+      changedSide={changedSide}
+      disabled={disabled}
+      patchTruncated={patchTruncated}
+      onJump={(target) => {
+        jumpToGitCommit(root, target)
+        useTabs.getState().openGitGraph(root)
+        onNavigate?.()
+      }}
+    />
+  )
+}
+
+export function GitBlameLines({
+  data,
+  patch,
+  changedSide = 'new',
+  disabled,
+  patchTruncated,
+  onJump,
+}: {
+  data: DisplayBlame
+  patch?: string
+  changedSide?: 'old' | 'new'
+  patchTruncated?: boolean
+  disabled?: boolean
+  onJump: (target: string) => void
+}) {
+  const t = useT()
+  const fontSize = useSettings((s) => s.fontSize),
+    rowHeight = Math.max(24, Math.ceil(fontSize * 1.6))
+  const [viewport, setViewport] = useState({ top: 0, height: 400 })
+  const ref = useRef<HTMLDivElement>(null)
+  const located = useRef(false)
+  const changed = useMemo(
+    () =>
+      patch === undefined ? undefined : changedPatchLines(patch, changedSide, data.lines.length),
+    [patch, changedSide, data],
+  )
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return
+    const observer = createLayoutObserver(() =>
+      setViewport((current) =>
+        current.height === node.clientHeight ? current : { ...current, height: node.clientHeight },
+      ),
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [data])
+  useEffect(() => {
+    const node = ref.current
+    if (!node || located.current || !changed?.size) return
+    located.current = true
+    if (node.scrollTop > 0) return
+    node.scrollTop = Math.max(0, Math.min(...changed) - 4) * rowHeight
+    setViewport((current) => ({ ...current, top: node.scrollTop }))
+  }, [changed, data, rowHeight])
   if (!data.lines.length)
     return (
       <p role="status" className="p-4 text-xs text-muted">
@@ -184,9 +226,7 @@ export function GitBlameView({
                     disabled={!range || disabled}
                     onClick={() => {
                       if (!range || disabled) return
-                      jumpToGitCommit(root, range.uncommitted ? '*' : range.sha)
-                      useTabs.getState().openGitGraph(root)
-                      onNavigate?.()
+                      onJump(range.uncommitted ? '*' : range.sha)
                     }}
                   >
                     <span className="shrink-0 font-mono">

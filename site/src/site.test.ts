@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { catalogs, loadCatalog, type Key } from './i18n'
+import { catalogs, loadCatalog, packCatalog, unpackCatalog, type Catalog, type Key } from './i18n'
 import { LOCALES } from '../../src/shared/locale'
+import site from '../site.config.json'
 let dispose: (() => void) | undefined
 beforeEach(() => {
   vi.resetModules()
@@ -23,7 +24,7 @@ beforeEach(() => {
           },
           {
             id: 'history',
-            label: '暂存与历史',
+            label: '提交历史',
             src: 'screenshots/history.jpg',
             width: 1440,
             height: 900,
@@ -60,6 +61,17 @@ it('shows the product features without a screenshot wall when captures have not 
   await vi.waitFor(() =>
     expect(document.querySelector('#features')?.textContent).toContain('并行 worktree'),
   )
+  const sections = new Map(
+    [...document.querySelectorAll('#features .feature-row')].map((row) => [
+      row.querySelector('h2')?.textContent,
+      row.querySelector('p')?.textContent,
+    ]),
+  )
+  expect(sections.get('远程仓库')).toContain('无需克隆')
+  expect(sections.get('远程协作')).toContain('PR/MR')
+  expect(sections.get('分支审查')).toContain('找回旧提交')
+  expect(sections.get('多远端同步')).toContain('↑↓')
+  expect(document.querySelector('#qa')?.textContent).toContain('SSH')
   expect(document.querySelector('#download')).not.toBeNull()
   for (const [selector, text] of [
     ['#features', 'Powered by AoraBot'],
@@ -172,6 +184,30 @@ it('keeps website Chinese keys and language placeholders aligned', async () => {
       expect(catalogs[locale.id]![key].match(/\{\w+\}/g) ?? []).toEqual(
         catalogs['zh-CN']![key].match(/\{\w+\}/g) ?? [],
       )
+  }
+})
+
+it('packs each lazy translation independently of message order and keeps hosted group guidance', async () => {
+  for (const { id } of LOCALES) {
+    await loadCatalog(id)
+    const catalog = catalogs[id]!
+    const reordered = Object.fromEntries(Object.entries(catalog).reverse()) as Catalog
+    expect(unpackCatalog(packCatalog(reordered))).toEqual(catalog)
+    for (const host of ['GitHub', 'Gitee', 'GitLab']) {
+      expect(catalog.仓库分组说明).toContain(host)
+    }
+  }
+})
+
+it('translates the configured gallery titles and FAQ pairs in every language', async () => {
+  const labels = [
+    ...site.screenshots.map(({ label }) => label),
+    ...site.faq.flatMap(({ question, answer }) => [question, answer]),
+  ]
+  for (const { id } of LOCALES) {
+    await loadCatalog(id)
+    for (const label of labels)
+      expect(catalogs[id]?.[label as Key]?.trim(), id + ' ' + label).toBeTruthy()
   }
 })
 

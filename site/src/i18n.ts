@@ -2,6 +2,18 @@ import { interpolate, type Locale } from '../../src/shared/locale'
 import { catalog as en } from './messages/en'
 export type Key = keyof typeof en
 export type Catalog = Record<Key, string>
+// English is already available on every page. Keep the same key order for
+// each lazily loaded production translation, regardless of its source order.
+const keys = Object.keys(en) as Key[]
+export function packCatalog(catalog: Catalog): string[] {
+  return keys.map((key) => {
+    if (!catalog[key]) throw new Error(`Missing website translation for ${key}`)
+    return catalog[key]
+  })
+}
+export function unpackCatalog(values: string[]): Catalog {
+  return Object.fromEntries(keys.map((key, index) => [key, values[index]])) as Catalog
+}
 export const catalogs: Partial<Record<Locale, Catalog>> = { en }
 const loaders = {
   'zh-CN': () => import('./messages/zh-CN'),

@@ -73,6 +73,32 @@ it('updates async options and disabled state without replacing the focused trigg
   expect(trigger.disabled).toBe(true)
   expect(trigger.textContent).toContain('topic')
 })
+it('keeps keyboard navigation on the same choice when late results refresh an open list', async () => {
+  const root = document.querySelector<HTMLElement>('#controls')!
+  const select = root.querySelector('select')!
+  dispose = enhanceSelects(root)
+  const trigger = root.querySelector<HTMLButtonElement>('.select-trigger')!
+  const press = (key: string) => trigger.dispatchEvent(new KeyboardEvent('keydown', { key }))
+  trigger.click()
+  press('ArrowDown')
+  for (const [value, expected] of [
+    ['mono', 'Mono'],
+    ['late', 'System'],
+  ]) {
+    select.innerHTML = `<option value="${value}">Mono</option><option value="system" selected>System</option>`
+    await Promise.resolve()
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    expect(
+      document.getElementById(trigger.getAttribute('aria-activedescendant')!)?.textContent,
+    ).toBe(expected)
+    expect(document.activeElement).toBe(trigger)
+    expect(select.value).toBe('system')
+  }
+  press('ArrowUp')
+  press('Enter')
+  expect(select.value).toBe('late')
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+})
 it('tracks fieldset availability and retains native programmatic changes', async () => {
   const root = document.querySelector<HTMLElement>('#controls')!
   root.innerHTML =

@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
+import { checkbox } from '../views/controls'
 
 type UiColors = { panel: string; border: string; fg: string; accent: string; accentFg: string }
 const paletteRoot = resolve(process.cwd(), 'src/theme/palettes')
@@ -32,6 +33,28 @@ function contrast(first: number[], second: number[]) {
 function mix(first: string, second: string, amount: number) {
   return rgb(first).map((channel, index) => channel * amount + rgb(second)[index] * (1 - amount))
 }
+
+it('shows only a dash for a partial selection even if the checkbox was previously checked', () => {
+  const fixture = document.createElement('div')
+  fixture.innerHTML = `<style>${checkboxCss}</style>${checkbox('all', '', false, 'All')}`
+  document.body.append(fixture)
+  try {
+    const input = fixture.querySelector('input')!
+    const check = fixture.querySelector('.checkbox-mark')!
+    for (const checked of [true, false]) {
+      input.checked = checked
+      for (const mixed of [false, true, false]) {
+        input.indeterminate = mixed
+        const mark = getComputedStyle(check)
+        expect(mark.display !== 'none').toBe(checked || mixed)
+        expect(mark.width).toBe(mixed ? '10px' : '14px')
+        expect(mark.height).toBe(mixed ? '2px' : '14px')
+      }
+    }
+  } finally {
+    fixture.remove()
+  }
+})
 
 it('keeps unchecked borders and checked marks readable in every registered palette', () => {
   expect(checkboxCss).toContain('var(--c-fg) 88%, var(--c-border)')

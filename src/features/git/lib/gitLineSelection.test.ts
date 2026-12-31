@@ -42,6 +42,37 @@ describe('Git line selection', () => {
     expect(rows.find((row) => row.newText === 'extra')).toMatchObject({ oldLine: null, newLine: 3 })
     expect(patchRows('@@ -0,0 +1,10000 @@\n' + '+x\n'.repeat(10000), 100)).toHaveLength(100)
   })
+  it.each([
+    ['a b', 'ab'],
+    ['\ta b ', 'a\tb'],
+    ['a\r', 'a'],
+    [' ', ''],
+  ])('ignores only paired whitespace edits from %j to %j in a remote patch', (before, after) => {
+    const patch =
+      `@@ -1 +1 @@\n-${before}\n+${after}\n` +
+      `@@ -21,3 +27,3 @@\n keep\n-${before}\n-old\n+${after}\n+new\n`
+    const rows = patchRows(patch, 20, true)
+    expect(rows).toMatchObject([
+      { header: '@@ -21,3 +27,3 @@' },
+      { oldLine: 21, newLine: 27, changed: false },
+      { oldLine: 22, newLine: 28, oldText: before, newText: after, changed: false },
+      { oldLine: 23, newLine: 29, oldText: 'old', newText: 'new', changed: true },
+    ])
+    expect(patchRows(patch, 20).filter((row) => row.changed)).toHaveLength(3)
+  })
+  it.each([
+    '@@ -1 +1,2 @@\n-a\n+ a\n+\n',
+    '@@ -1,2 +1 @@\n-a\n- \n+ a\n',
+    '@@ -1 +1 @@\n-a\u00a0b\n+ab\n',
+    '@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+a\n',
+    '@@ -1,2 +1,2 @@\n- a\n+a\n',
+  ])('retains unpaired lines, non-ASCII differences and incomplete hunks in %j', (patch) => {
+    expect(patchRows(patch, 20, true).some((row) => row.changed)).toBe(true)
+  })
+  it('does not report an empty diff when a row limit cuts off later changes', () => {
+    const patch = '@@ -1 +1 @@\n-a\n+ a\n@@ -10 +10 @@\n-old\n+new\n'
+    expect(patchRows(patch, 2, true)).toEqual(patchRows(patch, 2))
+  })
   it('numbers separate hunks and selects only complete changes with their original coordinates', () => {
     const patch = '@@ -4,2 +4,3 @@\n keep\n-old\n+one\n+two\n@@ -12,2 +13 @@\n-gone\n keep\n'
     const rows = patchRows(patch, 20)

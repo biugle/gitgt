@@ -1,0 +1,210 @@
+.host-work {
+  background: var(--c-bg);
+  overflow: hidden;
+}
+.host-bar,
+.host-link,
+.host-nav button,
+.host-ticket-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+.host-bar {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--c-border);
+}
+.host-work > header {
+  padding-block: 9px;
+  background: var(--c-panel);
+}
+.host-work > header strong {
+  max-width: 42%;
+}
+.host-work > footer {
+  padding-block: 2px;
+  flex-wrap: nowrap;
+  border-bottom: none;
+  border-top: 1px solid var(--c-border);
+}
+.host-link,
+.host-nav button {
+  border-radius: var(--r-control);
+  padding: 5px 7px;
+}
+.host-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.host-link:enabled:hover,
+.host-nav button:hover,
+.host-ticket-row:hover,
+.host-ref:hover,
+button.host-column:hover,
+button.host-column[data-context] {
+  background: var(--c-hover-soft);
+}
+.host-nav {
+  width: clamp(140px, 16%, 206px);
+  padding: 6px;
+  overflow: auto;
+  flex-shrink: 0;
+  border-right: 1px solid var(--c-border);
+  background: var(--c-panel-alt);
+  font-size: calc(var(--ui-fs) - 1px);
+}
+.host-nav button,
+.host-ticket-row {
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  padding: 8px 10px;
+}
+.host-nav button[aria-pressed='true'] {
+  font-weight: var(--font-weight-medium);
+  background: var(--c-row-selected);
+}
+.host-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: var(--r-row);
+  color: var(--c-accent);
+  background: color-mix(in srgb, var(--c-accent) 12%, transparent);
+}
+.host-ref {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 46%);
+  align-items: center;
+  gap: 12px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--c-border-soft);
+}
+.host-ref-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+.host-ref-actions .host-link {
+  padding: 4px 6px;
+}
+.host-history {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.host-table {
+  min-width: calc(var(--host-graph) + 570px);
+}
+.host-column {
+  display: grid;
+  grid-template-columns: var(--host-graph) minmax(134px, 1fr) 90px minmax(110px, 18%) 165px;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  height: var(--host-row);
+  text-align: left;
+}
+div.host-column {
+  position: sticky;
+  top: 0;
+  background: var(--c-panel-alt);
+  color: var(--c-muted);
+  z-index: 1;
+  border-bottom: 1px solid var(--c-border);
+}
+button.host-column[aria-pressed='true'] {
+  background: var(--c-row-selected);
+}
+.host-list {
+  display: flex;
+  flex-direction: column;
+  width: clamp(185px, 31%, 410px);
+  flex-shrink: 0;
+  border-right: 1px solid var(--c-border);
+}
+.host-ticket-row {
+  flex-direction: column;
+  align-items: stretch;
+  border-bottom: 1px solid var(--c-border-soft);
+  gap: 2px;
+  padding: 7px 12px;
+}
+.host-ticket-row[aria-pressed='true'] {
+  background: var(--c-row-selected);
+}
+.host-ticket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  overflow-wrap: anywhere;
+  padding: 12px 15px;
+  flex-shrink: 0;
+}
+.host-commits {
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 4px 12px;
+}
+.host-commits > div {
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  max-height: 110px;
+  padding: 4px;
+}
+.host-target {
+  overflow-wrap: anywhere;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.host-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+}
+.host-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+.host-pair {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+.host-pair > .host-field {
+  flex: 1;
+}
+@media (max-width: 840px) {
+  .host-nav {
+    width: 46px;
+  }
+  .host-nav > div,
+  .host-nav button span {
+    display: none;
+  }
+  .host-work > header strong {
+    max-width: 32%;
+  }
+  .host-ref {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    row-gap: 2px;
+  }
+  .host-ref-actions {
+    grid-column: 1 / -1;
+  }
+}

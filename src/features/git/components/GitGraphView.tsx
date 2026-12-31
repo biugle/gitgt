@@ -1,3 +1,12 @@
+import { GraphLayer } from './GraphLayer'
+import {
+  useGraphRowHeight,
+  GraphDensityPicker,
+  GraphDateColumn,
+  GraphDate,
+  copyGraphRows,
+  graphCopyItems,
+} from './GraphControls'
 import { useOpenRemote } from './useOpenRemote'
 import { useGitComparison } from './useGitComparison'
 import { isCompositionKey } from '../../../shared/keyboard'
@@ -5,8 +14,6 @@ import { createLayoutObserver } from '../../../shared/layout-observer'
 import { gitActionEnabled } from '../lib/gitActionAvailability'
 import { normalizeRecentSearches } from '../../../shared/saved-searches'
 import { useGitCodeSearch } from '../lib/gitCodeSearch'
-import { formatTime } from '../../../shared/date-format'
-import { absoluteTime } from '../lib/format'
 import { useRepositoryView } from '../lib/repositoryView'
 import type { RemoteChange } from '../lib/remoteBranches'
 import { GitRefBadges } from './GitRefBadges'
@@ -66,10 +73,6 @@ import {
 } from '../lib/gitGraphState'
 import { budget, lightMemory } from '../lib/memoryBudget'
 import {
-  graphRowPathsByRow,
-  graphVisiblePaths,
-  graphLaneX,
-  graphNodeCenterY,
   graphColumnWidthForLanes,
   graphHasWorkingRouteForHead,
   layoutGitGraphWithState,
@@ -78,7 +81,7 @@ import {
   type GraphLaneSlots,
   type GraphLayoutRow,
 } from '../lib/gitGraphLayout'
-import { applyGitLanePalette, gitLaneColor, gitLaneKeys } from '../lib/gitGraphColors'
+import { applyGitLanePalette, gitLaneKeys } from '../lib/gitGraphColors'
 import { copyText as copyGitText } from '../lib/clipboard'
 import { logGitError, reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
@@ -96,12 +99,11 @@ import { GitRepositoryDialog } from './GitRepositoryDialog'
 import { GitTagsDialog } from './GitTagsDialog'
 import { GitDialogs, type GitDialog } from './GitDialogs'
 import { GitCommitHistory } from './GitCommitHistory'
-import { GitCommitAttribution, gitAuthorClass } from './GitCommitAttribution'
+import { gitAuthorClass } from './GitCommitAttribution'
 import { GitSettings } from './GitSettings'
 import { isImagePath } from '../lib/gitImages'
 const GitImagePreview = lazy(() => import('./GitImagePreview'))
-import { GitAvatar } from './GitAvatar'
-import { gitCommitDay } from '../lib/gitGraphFiles'
+import { GraphCommitDetails } from './GraphCommitDetails'
 import { Splitter } from './Splitter'
 import { selectListedRows } from '../lib/gitLineSelection'
 import type { AiScope } from '../../ai/api'
@@ -174,100 +176,6 @@ class GraphBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-const GraphLayer = memo(function GraphLayer({
-  rows,
-  width,
-  ascending,
-  head,
-  visibleStart,
-  visibleEnd,
-  showWorkingNode,
-  rowHeight = 28,
-}: {
-  rows: GraphLayoutRow[]
-  width: number
-  ascending: boolean
-  head: string
-  visibleStart: number
-  visibleEnd: number
-  showWorkingNode: boolean
-  rowHeight?: number
-}) {
-  const pathsByRow = useMemo(
-    () => graphRowPathsByRow(rows, ascending, rowHeight),
-    [rows, ascending, rowHeight],
-  )
-  const paths = useMemo(
-    () => graphVisiblePaths(pathsByRow, visibleStart, visibleEnd, rowHeight, true),
-    [pathsByRow, visibleStart, visibleEnd, rowHeight, showWorkingNode],
-  )
-  const visibleNodes = useMemo(() => {
-    const nodes = rows
-      .slice(visibleStart, visibleEnd)
-      .map((row, index) => ({ row, index: visibleStart + index }))
-    if (!ascending && showWorkingNode && visibleStart === 1 && rows[0])
-      nodes.unshift({ row: rows[0], index: 0 })
-    return nodes.filter(({ row }) => !row.nodeOmitted)
-  }, [rows, visibleStart, visibleEnd, showWorkingNode, ascending])
-  if (!rows.length) return null
-  const hiddenFirst = !showWorkingNode && rows[0]?.commit.sha === '*'
-  const height =
-    (rows.length - Number(hiddenFirst || (!showWorkingNode && rows.at(-1)?.commit.sha === '*'))) *
-    rowHeight
-  return (
-    <div
-      data-git-graph-clip
-      data-git-graph-layer
-      aria-hidden="true"
-      className="pointer-events-none absolute left-0 top-0 z-0 min-w-0"
-      style={{ width, height, overflow: 'hidden' }}
-    >
-      <svg
-        data-git-graph
-        viewBox={hiddenFirst ? `0 ${rowHeight} ${width} ${height}` : undefined}
-        width={width}
-        height={height}
-        aria-hidden="true"
-        className="block overflow-hidden"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {paths.map((path) => (
-          <path
-            key={path.id}
-            data-git-graph-path={path.id}
-            d={path.d}
-            fill="none"
-            stroke={path.working ? 'var(--c-muted)' : gitLaneColor(path.colorLane)}
-            strokeWidth="1.5"
-            strokeDasharray={path.dashed ? '3 2' : undefined}
-          />
-        ))}
-        {visibleNodes.map(({ row, index }) => {
-          const working = row.commit.sha === '*'
-          const color = working ? 'var(--c-muted)' : gitLaneColor(row.colorLane)
-          const isHead = !working && row.commit.sha === head
-          return (
-            <g key={`node-${row.commit.sha}`} data-git-graph-row={row.commit.sha}>
-              <circle
-                data-git-lane={row.lane}
-                data-git-color-lane={row.colorLane}
-                data-git-sha={row.commit.sha}
-                cx={graphLaneX(row.lane)}
-                cy={index * rowHeight + graphNodeCenterY(rowHeight)}
-                r={working || isHead ? 4 : 3}
-                fill={working || isHead ? 'var(--c-bg)' : color}
-                stroke={color}
-                strokeWidth="2"
-              />
-            </g>
-          )
-        })}
-      </svg>
-    </div>
-  )
-})
-
 export function GitGraphView({
   root,
   hideToolbar = false,
@@ -290,8 +198,7 @@ export function GitGraphView({
     return () => window.removeEventListener('gitgt:palette', refresh)
   }, [])
   const identityEmail = useGit((s) => s.identities[root]?.effective.email)
-  const density = useSettings((s) => s.graphDensity),
-    ROW_HEIGHT = { compact: 22, default: 28, comfortable: 36 }[density]
+  const ROW_HEIGHT = useGraphRowHeight()
   const t = useT()
   const aiEnabled = useAiAvailable()
   const aiSummary = aiLabel(currentLocale(), 'AI 总结')
@@ -443,7 +350,6 @@ export function GitGraphView({
   const [toolsMenu, setToolsMenu] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(
     null,
   )
-  const [dateSortMenu, setDateSortMenu] = useState<{ x: number; y: number } | null>(null)
   const [extraRefs, setExtraRefs] = useState<{
     x: number
     y: number
@@ -2065,15 +1971,6 @@ export function GitGraphView({
     })
     setMenu(null)
   }
-  const date = (time: number) => absoluteTime(time, currentLocale())
-  const shortDate = (time: number) => {
-    const day = gitCommitDay(time)
-    return day
-      ? t(`git.graph.${day}`, {
-          time: formatTime(new Date(time * 1000), currentLocale()),
-        })
-      : date(time)
-  }
   const remoteBrowser = useOpenRemote(root)
   const projectTool = async (action: 'folder' | 'terminal') => {
     try {
@@ -2143,48 +2040,12 @@ export function GitGraphView({
     codeOffset.current = 0
     moveViewport(0, false)
   }
-  const formatCommitInfo = (items: GitGraphCommit[]) =>
-    items
-      .map((commit) =>
-        [commit.subject, commit.sha, `${commit.author} <${commit.email}>`, date(commit.time)].join(
-          '\n',
-        ),
-      )
-      .join('\n\n')
   const copyText = (text: string, label?: string) => {
     cancelMessageCopy()
     return copyGitText(text, label)
   }
-  const copyCommitInfo = (items: GitGraphCommit[]) =>
-    void copyText(formatCommitInfo(items), t('git.graph.copy'))
-  const copySelectedRows = (event: React.ClipboardEvent | React.KeyboardEvent) => {
-    if (event.defaultPrevented || document.getSelection()?.isCollapsed === false) return
-    const target = event.target as HTMLElement
-    if (
-      target.isContentEditable ||
-      target.closest('input,textarea,select,button,[contenteditable]')
-    )
-      return
-    if ('key' in event) {
-      const mac = navigator.platform.includes('Mac')
-      if (
-        event.key.toLowerCase() !== 'c' ||
-        event.altKey ||
-        event.shiftKey ||
-        event.metaKey !== mac ||
-        event.ctrlKey === mac ||
-        isCompositionKey(event.nativeEvent)
-      )
-        return
-    }
-    const items = rows.filter((row) => selectedIds.has(row.commit.sha)).map((row) => row.commit)
-    if (!items.length) return
-    event.preventDefault()
-    if ('clipboardData' in event && event.clipboardData) {
-      cancelMessageCopy()
-      event.clipboardData.setData('text/plain', formatCommitInfo(items))
-    } else copyCommitInfo(items)
-  }
+  const copySelectedRows = (event: React.ClipboardEvent | React.KeyboardEvent) =>
+    copyGraphRows(event, rows, selectedIds, copyText, cancelMessageCopy)
   const copyMessage = async (commit: GitGraphCommit) => {
     cancelMessageCopy()
     const id = `copy-message:${crypto.randomUUID()}`
@@ -2340,25 +2201,12 @@ export function GitGraphView({
               ]
             : []),
           { type: 'separator' },
-          {
-            label: t('git.graph.copy'),
-            onClick: () => copyCommitInfo([menu.commit]),
-          },
-          {
-            label: t('git.graph.copyShownLabels'),
-            disabled: !menu.shownLabels.length,
-            onClick: () =>
-              void copyText(menu.shownLabels.join(' '), t('git.graph.copyShownLabels')),
-          },
-          { label: t('git.graph.copyMessage'), onClick: () => void copyMessage(menu.commit) },
-          {
-            label: t('git.graph.copySha'),
-            onClick: () => void copyText(menu.commit.sha, t('git.graph.copySha')),
-          },
-          {
-            label: t('git.graph.copyCommitId'),
-            onClick: () => void copyText(menu.commit.sha.slice(0, 8), t('git.graph.copyCommitId')),
-          },
+          ...graphCopyItems(
+            menu.commit,
+            menu.shownLabels,
+            copyText,
+            () => void copyMessage(menu.commit),
+          ),
         ]
     : []
   const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - 12),
@@ -2843,27 +2691,7 @@ export function GitGraphView({
               rememberView({ tagMode: value, tags: value !== 'none' })
             }}
           />
-          <Picker
-            label={t('git.graph.density')}
-            value={density}
-            trigger={
-              <Icon
-                name={
-                  density === 'compact' ? 'list' : density === 'default' ? 'format' : 'line-height'
-                }
-                size={15}
-              />
-            }
-            className={iconButton}
-            onPick={(value) =>
-              useSettings.getState().patch({ graphDensity: value as typeof density })
-            }
-            options={[
-              { id: 'compact', label: t('git.graph.compact') },
-              { id: 'default', label: t('git.graph.default') },
-              { id: 'comfortable', label: t('git.graph.comfortable') },
-            ]}
-          />
+          <GraphDensityPicker />
           {graphTruncated ? (
             <span
               role="status"
@@ -2987,89 +2815,45 @@ export function GitGraphView({
                 t('git.graph.message'),
                 t('git.graph.commitId'),
                 t('git.graph.author'),
-                t('git.graph.date'),
               ].map((label, index) => (
-                <span
-                  key={index}
-                  role="columnheader"
-                  aria-sort={
-                    index === 4 ? (displayedAscending ? 'ascending' : 'descending') : undefined
-                  }
-                  className={`relative min-w-0 ${index === 4 ? 'h-full p-0' : 'px-2'}`}
-                  onContextMenu={
-                    index === 4 && !codeView
-                      ? (event) => {
-                          event.preventDefault()
-                          event.stopPropagation()
-                          setDateSortMenu({ x: event.clientX, y: event.clientY })
-                        }
-                      : undefined
-                  }
-                >
-                  {index === 4 ? (
-                    <button
-                      type="button"
-                      className="absolute inset-0 flex min-w-0 items-center justify-between gap-1 rounded px-2 text-left text-muted hover:bg-hover hover:text-fg focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent"
-                      disabled={codeView}
-                      aria-label={t(displayedAscending ? 'git.graph.oldest' : 'git.graph.newest')}
-                      data-tip={t(displayedAscending ? 'git.graph.oldest' : 'git.graph.newest')}
-                      title={t(displayedAscending ? 'git.graph.oldest' : 'git.graph.newest')}
-                      onClick={() => setHistoryOrder(!ascending)}
-                    >
-                      <span className="min-w-0 truncate" title={label}>
-                        {label}
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1">
-                        <Icon name={displayedAscending ? 'arrow-down' : 'arrow-up'} size={14} />
-                        {orderLoading ? (
-                          <span
-                            role="status"
-                            aria-live="polite"
-                            data-git-graph-sort-loading
-                            data-tip={t('git.graph.loading')}
-                            title={t('git.graph.loading')}
-                            className="flex items-center"
-                          >
-                            <Icon name="spinner" size={12} className="animate-spin" />
-                            <span className="sr-only">{t('git.graph.loading')}</span>
-                          </span>
-                        ) : null}
-                      </span>
-                    </button>
-                  ) : (
-                    <span className="block min-w-0 truncate" title={label}>
-                      {label}
-                    </span>
-                  )}
-                  {index < 4 ? (
-                    <div
-                      role="separator"
-                      aria-orientation="vertical"
-                      aria-label={t('git.graph.resizeColumn', { column: label })}
-                      {...separatorValues[index]}
-                      tabIndex={0}
-                      className="absolute inset-y-0 -right-1 z-20 flex w-2 justify-center outline-none focus-visible:bg-accent/30"
-                      onPointerDownCapture={(event) => event.currentTarget.focus()}
-                      onDoubleClick={() => setColumnWidths(null)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-                          event.preventDefault()
-                          resizeColumn(
-                            index,
-                            (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10),
-                          )
-                        }
-                      }}
-                    >
-                      <Splitter
-                        direction="v"
-                        tone="editor"
-                        onDrag={(delta) => resizeColumn(index, delta)}
-                      />
-                    </div>
-                  ) : null}
+                <span key={index} role="columnheader" className="relative min-w-0 px-2">
+                  <span className="block min-w-0 truncate" title={label}>
+                    {label}
+                  </span>
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label={t('git.graph.resizeColumn', { column: label })}
+                    {...separatorValues[index]}
+                    tabIndex={0}
+                    className="absolute inset-y-0 -right-1 z-20 flex w-2 justify-center outline-none focus-visible:bg-accent/30"
+                    onPointerDownCapture={(event) => event.currentTarget.focus()}
+                    onDoubleClick={() => setColumnWidths(null)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                        event.preventDefault()
+                        resizeColumn(
+                          index,
+                          (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 50 : 10),
+                        )
+                      }
+                    }}
+                  >
+                    <Splitter
+                      direction="v"
+                      tone="editor"
+                      onDrag={(delta) => resizeColumn(index, delta)}
+                    />
+                  </div>
                 </span>
               ))}
+              <GraphDateColumn
+                ascending={ascending}
+                displayed={displayedAscending}
+                loading={orderLoading}
+                disabled={codeView}
+                change={setHistoryOrder}
+              />
             </div>
             <div
               key={resultTransitionRevision}
@@ -3163,12 +2947,7 @@ export function GitGraphView({
                         {row.commit.author}{' '}
                         <span className="text-muted">&lt;{row.commit.email}&gt;</span>
                       </span>
-                      <span
-                        className={`truncate px-2 ${gitCommitDay(row.commit.time) === 'today' ? 'text-fg-emphasis-light' : 'text-muted'}`}
-                        title={date(row.commit.time)}
-                      >
-                        {shortDate(row.commit.time)}
-                      </span>
+                      <GraphDate time={row.commit.time} />
                     </div>
                   ))}
                 </div>
@@ -3411,94 +3190,13 @@ export function GitGraphView({
           </div>
           <div className="min-h-[40px] flex-1 select-text overflow-x-hidden overflow-y-auto p-3 text-xs">
             {selectedDetail ? (
-              <>
-                <div className="mb-3 flex items-start gap-3">
-                  <GitAvatar email={selectedDetail.email} name={selectedDetail.author} />
-                  <p
-                    className="min-w-0 flex-1 cursor-text break-words font-semibold"
-                    onDoubleClick={() =>
-                      void copyText(
-                        [selectedDetail.subject, selectedDetail.body].filter(Boolean).join('\n\n'),
-                      )
-                    }
-                  >
-                    {selectedDetail.subject}
-                  </p>
-                </div>
-                <p
-                  className="cursor-text break-all font-mono text-muted"
-                  onDoubleClick={() => void copyText(selectedDetail.sha)}
-                >
-                  <span className="text-fg">{selectedDetail.sha.slice(0, 8)}</span>
-                  {selectedDetail.sha.slice(8)}
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-1">
-                  <span className="text-muted">{t('git.graph.parent')}:</span>
-                  {selectedDetail.parents.map((sha) => (
-                    <button
-                      key={sha}
-                      className="font-mono text-accent hover:underline"
-                      onClick={() => {
-                        jumpToGitCommit(root, sha)
-                      }}
-                    >
-                      {sha.slice(0, 8)}
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-2">
-                  <GitCommitAttribution root={root} commit={selectedContent ?? selectedDetail} />
-                </div>
-                {selectedFullDetail &&
-                (selectedFullDetail.labels.length > 0 || selectedFullDetail.labelsTruncated) ? (
-                  <div
-                    className="mt-2 flex min-w-0 max-w-full flex-wrap items-center gap-1"
-                    data-graph-labels
-                  >
-                    <span className="shrink-0 text-muted">{t('git.graph.references')}:</span>
-                    {selectedFullDetail.labels.map((label) => (
-                      <span
-                        key={`${label.kind}:${label.name}`}
-                        data-graph-label-kind={label.kind}
-                        title={label.name}
-                        className="inline-flex min-w-0 max-w-full break-all rounded border border-fg/25 bg-fg/5 px-1 py-px text-fg/70"
-                      >
-                        {label.name}
-                      </span>
-                    ))}
-                    {selectedFullDetail.labelsTruncated ? (
-                      <span className="text-warning">{t('git.graph.referencesTruncated')}</span>
-                    ) : null}
-                    <button
-                      type="button"
-                      data-copy-graph-labels
-                      className="ml-0.5 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-fg disabled:cursor-default disabled:opacity-40"
-                      aria-label={t('git.graph.copyReferences')}
-                      title={t('git.graph.copyReferences')}
-                      data-tip={t('git.graph.copyReferences')}
-                      disabled={!selectedFullDetail.labels.length}
-                      onClick={() =>
-                        void copyText(
-                          selectedFullDetail.labels.map((label) => label.name).join(' '),
-                          t('git.graph.copyReferences'),
-                        )
-                      }
-                    >
-                      <Icon name="copy" size={13} />
-                    </button>
-                  </div>
-                ) : null}
-                <pre
-                  className="mt-3 cursor-text whitespace-pre-wrap break-words font-sans"
-                  onDoubleClick={() =>
-                    void copyText(
-                      [selectedDetail.subject, selectedDetail.body].filter(Boolean).join('\n\n'),
-                    )
-                  }
-                >
-                  {selectedDetail.body}
-                </pre>
-              </>
+              <GraphCommitDetails
+                root={root}
+                detail={selectedDetail}
+                references={selectedFullDetail}
+                copyText={copyText}
+                parentAction={(sha) => ({ run: () => jumpToGitCommit(root, sha) })}
+              />
             ) : (
               <p className="text-muted">
                 {selected === '*' ? t('git.graph.working') : t('git.graph.select')}
@@ -3638,28 +3336,6 @@ export function GitGraphView({
             },
           ]}
           onClose={() => setToolsMenu(null)}
-        />
-      ) : null}
-      {dateSortMenu ? (
-        <ContextMenu
-          {...dateSortMenu}
-          items={[
-            {
-              label: t('git.graph.newest'),
-              icon: 'arrow-up',
-              checked: !ascending,
-              checkOnly: true,
-              onClick: () => setHistoryOrder(false),
-            },
-            {
-              label: t('git.graph.oldest'),
-              icon: 'arrow-down',
-              checked: ascending,
-              checkOnly: true,
-              onClick: () => setHistoryOrder(true),
-            },
-          ]}
-          onClose={() => setDateSortMenu(null)}
         />
       ) : null}
       {menu ? (

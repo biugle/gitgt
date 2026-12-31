@@ -168,6 +168,10 @@
   .repository-main {
     overflow: hidden;
   }
+  [data-strips] {
+    display: contents;
+  }
+  #hosted-host,
   #git-host {
     width: 100%;
     height: 100%;

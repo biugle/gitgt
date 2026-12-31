@@ -86,6 +86,40 @@ it('keeps split horizontal positions independent while synchronizing vertical sc
   expect(next.scrollLeft).toBe(0)
 })
 it.each([false, true])(
+  'filters remote whitespace on demand without re-filtering native patches (split=%s)',
+  async (split) => {
+    const whitespace = '@@ -1 +1 @@\n- a b\n+a\tb\n'
+    const showAll = vi.fn()
+    const actions = { staged: false, disabled: false, apply: vi.fn() }
+    const render = (patch: string, ignoreWhitespace: boolean) =>
+      act(async () =>
+        renderer.render(
+          <GitPatchPreview
+            patch={patch}
+            split={split}
+            ignoreWhitespace={ignoreWhitespace}
+            onShowWhitespace={showAll}
+            hunkActions={actions}
+          />,
+        ),
+      )
+    await render(whitespace, false)
+    expect(host.querySelector('[data-diff-header]')).not.toBeNull()
+    await act(async () => row().click())
+    await render(whitespace, true)
+    expect(host.querySelector('[data-diff-pane]')).toBeNull()
+    await act(async () => host.querySelector<HTMLButtonElement>('[role="status"] button')!.click())
+    expect(showAll).toHaveBeenCalledOnce()
+    await render(whitespace, false)
+    expect(row().getAttribute('aria-selected')).toBe('false')
+    await render(whitespace + '@@ -7 +7 @@\n-old\n+new\n', true)
+    expect(host.querySelectorAll('[data-diff-header]')).toHaveLength(split ? 2 : 1)
+    expect(host.querySelector('[data-diff-header] button')).toBeNull()
+    expect(host.querySelector('[data-diff-side="old"]')?.textContent).toBe('old')
+    expect(host.querySelector('[data-diff-side="new"]')?.textContent).toBe('new')
+  },
+)
+it.each([false, true])(
   'uses each hunk action for its own selection in both layouts (split=%s)',
   async (split) => {
     const apply = vi.fn(),

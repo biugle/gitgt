@@ -8,6 +8,8 @@ import { useSettings } from '../store/settings'
 import { useWorkspace } from '../store/workspace'
 import { useUi } from '../store/ui'
 import { applyLocale, t } from '../i18n'
+import * as shell from '../../../lib/api'
+import { repositoryText } from '../../../repository-copy'
 import { api as shellApi } from '../../../lib/api'
 import * as clipboard from '../../../lib/clipboard'
 import * as errorLog from '../../../lib/error-log-api'
@@ -434,3 +436,622 @@ it('reconciles partial remote changes without replaying an already published edi
   await act(async () => save().click())
   expect(api.gitSetRemote).toHaveBeenCalledOnce()
 })
+
+function setInput(input: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+async function authentication(url: string, username = 'alias@example.org') {
+  vi.spyOn(api, 'gitAuthentication').mockResolvedValue({
+    helpers: ['store'],
+    globalHelpers: [],
+    accounts: [{ url, username, host: new URL(url).host, stored: true, status: 'saved' }],
+  })
+  vi.spyOn(api, 'gitSaveCredential').mockResolvedValue(undefined)
+  vi.spyOn(api, 'gitTestCredential').mockResolvedValue(undefined)
+  await act(async () => renderer.render(<GitSettings root={null} onClose={() => {}} />))
+  await select(t('git.config.navAuthentication'))
+  const password = host.querySelector<HTMLInputElement>('#git-credential-password')!
+  const buttons = [...password.closest('section')!.querySelectorAll('button')].filter(
+    (b) => b.textContent === t('git.auth.test'),
+  )
+  expect(buttons).toHaveLength(1)
+  expect(password.closest('section')?.textContent).not.toContain('Remote accounts')
+  expect(password.value).toBe('')
+  return {
+    change: (v: string) => act(async () => setInput(password, v)),
+    test: () => act(async () => buttons[0].click()),
+    notice: () => host.querySelector('h2')!.parentElement!.querySelector('[data-notice-kind]'),
+  }
+}
+const authTabs = () => [...host.querySelectorAll<HTMLButtonElement>('[role=tablist] [role=tab]')]
+const authPassword = () => host.querySelector<HTMLInputElement>('#git-credential-password')!
+
+it('keeps HTTPS, platform tokens and SSH in a single keyboard-accessible tab strip with isolated drafts', async () => {
+  const app = await import('../../hosted/api')
+  const account = { provider: 'github' as const, host: 'github.com', login: 'alice' }
+  const ssh = vi.spyOn(api, 'gitSshInfo').mockResolvedValue({
+    global: { command: '', paths: { keyPath: '', configPath: '' } },
+    effectiveCommand: '',
+    environmentOverride: false,
+    configPath: '',
+    keys: [],
+    hosts: [],
+  })
+  const updateSsh = vi.spyOn(api, 'gitSetSshPaths').mockResolvedValue(undefined)
+  vi.spyOn(api, 'gitSshAccounts').mockResolvedValue([account])
+  const state = { revision: 1, accounts: [], groups: [] }
+  vi.spyOn(app, 'readHosted').mockResolvedValue(state)
+  vi.spyOn(app, 'saveHosted').mockResolvedValue(state)
+  const request = vi.spyOn(app, 'hosted').mockResolvedValue({ ...account, source: 'keychain' })
+  vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+  const git = await authentication('https://github.com', 'alice')
+  const tabs = authTabs()
+  expect(tabs.map((button) => button.textContent)).toEqual([
+    'HTTPS',
+    repositoryText('en', '访问令牌'),
+    'SSH',
+  ])
+  const selected = (n: number) => {
+    expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([tabs[n]])
+    expect(tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true')).toEqual([tabs[n]])
+    const panel = document.getElementById(tabs[n].getAttribute('aria-controls')!)!
+    expect(panel.getAttribute('aria-labelledby')).toBe(tabs[n].id)
+  }
+  const move = async (key: string, next: number) => {
+    await act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key }))
+    })
+    expect(document.activeElement).toBe(tabs[next])
+    selected(next)
+  }
+  selected(0)
+  const help = (label: string, description: string) => {
+    const tip = host.querySelector<HTMLElement>(`[role=img][aria-label="${label}"]`)!
+    expect(tip.tabIndex).toBe(0)
+    expect(tip.dataset.tip).toBe(description)
+    expect(tip.querySelector('svg')).toBeTruthy()
+  }
+  help(t('git.auth.globalHelpers'), t('全局凭据助手说明'))
+  await git.change('https-draft')
+  tabs[0].focus()
+  await move('ArrowRight', 1)
+  expect(authPassword().value).toBe('')
+  expect(ssh).not.toHaveBeenCalled()
+  await act(async () => setInput(authPassword(), 'token-draft'))
+  await move('End', 2)
+  expect(ssh).toHaveBeenCalledOnce()
+  help(t('git.ssh.keyFile'), t('SSH密钥文件说明'))
+  help(t('git.ssh.configFile'), t('SSH配置文件说明'))
+  help(t('git.ssh.effective'), t('有效SSH说明'))
+  help(t('git.settings.keys'), t('SSH代理说明'))
+  const keyInput = host.querySelector<HTMLInputElement>(
+    `input[aria-label="${t('git.ssh.keyFile')}"]`,
+  )!
+  await act(async () => setInput(keyInput, '/fixture/id'))
+  await move('ArrowRight', 0)
+  expect(authPassword().value).toBe('https-draft')
+  await move('ArrowLeft', 2)
+  expect(keyInput.value).toBe('/fixture/id')
+  expect(ssh).toHaveBeenCalledOnce()
+  await move('Home', 0)
+  await move('ArrowRight', 1)
+  expect(authPassword().value).toBe('token-draft')
+  expect(request).not.toHaveBeenCalled()
+  await act(async () => save().click())
+  expect(api.gitSaveCredential).toHaveBeenCalledExactlyOnceWith(null, {
+    url: 'https://github.com',
+    username: 'alice',
+    password: 'https-draft',
+    remove: false,
+  })
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    'connect',
+    { account: { ...account, source: 'keychain' } },
+    expect.any(AbortSignal),
+    'token-draft',
+  )
+  expect(updateSsh).toHaveBeenCalledExactlyOnceWith({ keyPath: '/fixture/id', configPath: '' }, '')
+})
+it('does not recreate a removed HTTPS account when saving another authentication tab', async () => {
+  const app = await import('../../hosted/api')
+  vi.spyOn(app, 'readHosted').mockResolvedValue({ revision: 1, accounts: [], groups: [] })
+  vi.spyOn(api, 'gitSshAccounts').mockResolvedValue([])
+  vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+  await authentication('https://github.com', 'alice')
+  vi.mocked(api.gitAuthentication).mockResolvedValue({
+    helpers: [],
+    globalHelpers: [],
+    accounts: [],
+  })
+  const remove = [...authPassword().closest('section')!.querySelectorAll('button')].find(
+    (button) => button.textContent === t('git.settings.removeCredential'),
+  )!
+  await act(async () => remove.click())
+  await act(async () => authTabs()[1].click())
+  expect(host.textContent).toContain(repositoryText('en', '缺少认证'))
+  await act(async () => save().click())
+  expect(api.gitSaveCredential).toHaveBeenCalledExactlyOnceWith(null, {
+    url: 'https://github.com',
+    username: 'alice',
+    password: null,
+    remove: true,
+  })
+})
+it('keeps an explicit HTTPS selection while SSH discovery finishes and never opens a token page by switching tabs', async () => {
+  const app = await import('../../hosted/api')
+  vi.spyOn(app, 'readHosted').mockResolvedValue({ revision: 1, accounts: [], groups: [] })
+  const request = vi.spyOn(app, 'hosted')
+  vi.spyOn(api, 'gitAuthentication').mockResolvedValue({
+    accounts: [],
+    helpers: [],
+    globalHelpers: [],
+  })
+  let finish!: (items: Awaited<ReturnType<typeof api.gitSshAccounts>>) => void
+  vi.spyOn(api, 'gitSshAccounts').mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve
+    }),
+  )
+  await act(async () => renderer.render(<GitSettings root={null} onClose={() => {}} />))
+  await select(t('git.config.navAuthentication'))
+  const [https, token] = authTabs()
+  await act(async () => https.click())
+  await act(async () => finish([{ provider: 'github', host: 'github.com', login: 'alice' }]))
+  expect(https.getAttribute('aria-selected')).toBe('true')
+  await act(async () => token.click())
+  expect(authPassword().getAttribute('aria-label')).toBe(repositoryText('en', '访问令牌'))
+  expect(host.textContent).toContain('alice')
+  expect(request).not.toHaveBeenCalled()
+})
+it.each(['github.com', 'gitee.com', 'gitlab.com', 'gitlab.example.org:8443'])(
+  'uses the selected %s account without testing a host as a repository',
+  async (hostName) => {
+    const auth = await authentication('https://' + hostName + '/')
+    const invoke = vi.spyOn(shell, 'nativeCall').mockResolvedValue({ login: 'resolved' })
+    for (const draft of ['', 'test-only', '']) {
+      await auth.change(draft)
+      expect(auth.notice()).toBeNull()
+      await auth.test()
+      expect(invoke).toHaveBeenLastCalledWith(
+        'hosted_request',
+        expect.objectContaining({
+          request: expect.objectContaining({
+            operation: 'test',
+            account: expect.objectContaining({
+              source: 'git',
+              host: hostName,
+              gitUsername: 'alias@example.org',
+              login: '',
+            }),
+          }),
+          secret: draft || undefined,
+        }),
+      )
+      expect(auth.notice()?.textContent).toContain('@resolved')
+    }
+    expect(api.gitSaveCredential).not.toHaveBeenCalled()
+    expect(api.gitTestCredential).not.toHaveBeenCalled()
+  },
+)
+it.each(['https://github.com/org/project.git', 'http://git.example.org/'])(
+  'keeps %s on the isolated Git probe and reports a missing credential in the dialog',
+  async (url) => {
+    const auth = await authentication(url)
+    for (const draft of ['', 'trial', '']) {
+      await auth.change(draft)
+      await auth.test()
+      expect(api.gitTestCredential).toHaveBeenLastCalledWith(null, expect.any(String), {
+        url,
+        username: 'alias@example.org',
+        password: draft || null,
+        remove: false,
+      })
+      expect(auth.notice()?.textContent).toBe(t('git.auth.testSuccess'))
+    }
+    vi.mocked(api.gitTestCredential).mockRejectedValueOnce({ code: 'git.credentialHelperMissing' })
+    await auth.test()
+    expect(auth.notice()?.textContent).toBe(repositoryText('en', '已存凭据不可用'))
+    expect(api.gitSaveCredential).not.toHaveBeenCalled()
+  },
+)
+it('cancels the active platform test, leaves the saved credential alone and lets the user retry', async () => {
+  const auth = await authentication('https://github.com')
+  let reject!: (e: string) => void
+  const invoke = vi.spyOn(shell, 'nativeCall').mockImplementation(async (op) => {
+    if (op === 'hosted_cancel') {
+      reject('cancelled')
+      return
+    }
+    return new Promise((_resolve, rejectTest) => {
+      reject = rejectTest
+    })
+  })
+  await auth.test()
+  const requestId = (invoke.mock.calls[0][1] as { request: { requestId: string } }).request
+    .requestId
+  const cancel = [...host.querySelectorAll('button')].find(
+    (b) => b.textContent === t('common.cancel'),
+  )!
+  await act(async () => cancel.click())
+  expect(invoke).toHaveBeenCalledWith('hosted_cancel', { requestId })
+  expect(auth.notice()).toBeNull()
+  invoke.mockRejectedValueOnce('auth')
+  await auth.test()
+  expect(auth.notice()?.getAttribute('data-notice-kind')).toBe('error')
+  expect(api.gitSaveCredential).not.toHaveBeenCalled()
+  expect(useGit.getState().busy).toBeNull()
+})
+
+async function storedTokens() {
+  const app = await import('../../hosted/api')
+  const account = {
+    provider: 'github' as const,
+    host: 'github.com',
+    source: 'keychain' as const,
+    login: 'Alice',
+  }
+  const accounts = [
+    { ...account, id: 'a' },
+    { ...account, id: 'b', login: 'bob' },
+  ]
+  vi.spyOn(api, 'gitAuthentication').mockResolvedValue({
+    helpers: [],
+    globalHelpers: [],
+    accounts: [],
+  })
+  vi.spyOn(api, 'gitSshAccounts').mockResolvedValue([{ ...account, login: 'alice' }])
+  vi.spyOn(app, 'readHosted').mockResolvedValue({ revision: 1, accounts, groups: [] })
+  const persist = vi.spyOn(app, 'saveHosted')
+  const saveGit = vi.spyOn(api, 'gitSaveCredential')
+  const request = vi.spyOn(app, 'hosted').mockResolvedValue('fixture-saved-value')
+  await act(async () => renderer.render(<GitSettings root={null} onClose={() => {}} />))
+  await select(t('git.config.navAuthentication'))
+  const field = host.querySelector<HTMLInputElement>('#git-credential-password')!
+  const eye = field.nextElementSibling as HTMLButtonElement
+  const toggle = () => act(async () => eye.click())
+  expect(request).not.toHaveBeenCalled()
+  expect(field.type).toBe('password')
+  expect(field.value).toBe('')
+  expect(eye.disabled).toBe(false)
+  const changeAccount = async () => {
+    const picker = field.closest('section')!.querySelector<HTMLButtonElement>('.git-picker')!
+    await act(async () => picker.click())
+    const item = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')].find((b) =>
+      b.textContent?.includes('bob'),
+    )!
+    await act(async () => item.click())
+    expect(picker.textContent).toContain('bob')
+  }
+  return { account, field, eye, toggle, request, persist, saveGit, changeAccount }
+}
+it.each(['auth', 'busy'])(
+  'keeps the original platform identity available to retry removal after %s',
+  async (failure) => {
+    const { account, field, request, persist, saveGit } = await storedTokens()
+    vi.spyOn(useUi.getState(), 'confirm').mockResolvedValue(true)
+    const remove = () =>
+      [...field.closest('section')!.querySelectorAll('button')].find(
+        (button) => button.textContent === t('git.settings.removeCredential'),
+      )!
+    request.mockRejectedValueOnce(failure).mockResolvedValueOnce(null)
+    await act(async () => remove().click())
+    expect(host.querySelector('[data-notice-kind=error]')).toBeTruthy()
+    expect(remove().disabled).toBe(false)
+    await act(async () => remove().click())
+    const action = ['disconnect', { account, accountId: 'a' }]
+    expect(request.mock.calls).toEqual([action, action])
+    expect(persist).not.toHaveBeenCalled()
+    expect(saveGit).not.toHaveBeenCalled()
+  },
+)
+it.each(['eye', 'blur', 'leave', 'timeout', 'account', 'method'] as const)(
+  'forgets the read-only preview on %s and never submits a displayed platform token',
+  async (reason) => {
+    const { account, field, eye, toggle, request, persist, saveGit, changeAccount } =
+      await storedTokens()
+    vi.useFakeTimers()
+    try {
+      await toggle()
+      expect(request).toHaveBeenCalledWith(
+        'revealToken',
+        { account, accountId: 'a' },
+        expect.any(AbortSignal),
+      )
+      expect(field.type).toBe('text')
+      expect(field.value).toBe('fixture-saved-value')
+      expect(field.readOnly).toBe(true)
+      expect(eye.getAttribute('aria-pressed')).toBe('true')
+      await act(async () => save().click())
+      expect(persist).not.toHaveBeenCalled()
+      expect(saveGit).not.toHaveBeenCalled()
+      expect(request).toHaveBeenCalledOnce()
+      if (reason === 'eye') await toggle()
+      if (reason === 'leave') await select(t('git.config.navPreview'))
+      if (reason === 'method') {
+        await act(async () => authTabs()[0].click())
+        expect(authPassword().value).toBe('')
+        expect(authPassword().type).toBe('password')
+        await act(async () => authTabs()[1].click())
+      }
+      if (reason === 'blur')
+        await act(async () => {
+          window.dispatchEvent(new Event('blur'))
+        })
+      if (reason === 'timeout')
+        await act(async () => {
+          vi.advanceTimersByTime(30001)
+        })
+      if (reason === 'account') await changeAccount()
+      expect(field.type).toBe('password')
+      expect(field.value).toBe('')
+      expect(field.readOnly).toBe(false)
+      expect(eye.getAttribute('aria-pressed')).toBe('false')
+      expect(request).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)
+it('discards a cancelled late preview, keeps failures local and never reveals a saved token when clearing drafts', async () => {
+  const { field, toggle, request, changeAccount } = await storedTokens()
+  let done!: (value: string) => void
+  request.mockReturnValueOnce(
+    new Promise<string>((resolve) => {
+      done = resolve
+    }),
+  )
+  await toggle()
+  await changeAccount()
+  expect(request.mock.calls[0][2]?.aborted).toBe(true)
+  await act(async () => done('late'))
+  expect(field.value).toBe('')
+  request.mockRejectedValueOnce('credential')
+  await toggle()
+  expect(host.querySelector('[data-notice-kind=error]')).toBeTruthy()
+  expect(field.value).toBe('')
+  expect(field.type).toBe('password')
+  await act(async () => setInput(field, 'draft'))
+  await toggle()
+  expect(field.value).toBe('draft')
+  expect(field.type).toBe('text')
+  await act(async () => setInput(field, ''))
+  expect(request).toHaveBeenCalledTimes(2)
+  expect(field.type).toBe('password')
+})
+it('aligns both authentication menus with the control and opens the browser only on request', async () => {
+  const app = await import('../../hosted/api')
+  const request = vi.spyOn(app, 'hosted').mockResolvedValue(null)
+  vi.spyOn(app, 'readHosted').mockResolvedValue({ revision: 1, accounts: [], groups: [] })
+  vi.spyOn(api, 'gitSshAccounts').mockResolvedValue([
+    { host: 'github.com', provider: 'github', login: 'alice' },
+  ])
+  await authentication('https://github.com', 'alice')
+  expect(
+    (host.querySelector('#git-credential-password')!.nextElementSibling as HTMLButtonElement)
+      .disabled,
+  ).toBe(true)
+  for (const name of ['git.settings.authentication', 'git.settings.helpers'] as const) {
+    const trigger = host.querySelector<HTMLButtonElement>(`.git-picker[aria-label="${t(name)}"]`)!
+    for (const width of [174, 572, 701]) {
+      vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(4, 2, width, 28))
+      await act(async () => trigger.click())
+      expect(document.querySelector<HTMLElement>('[data-context-menu]')?.style.width).toBe(
+        width + 'px',
+      )
+      await act(async () => trigger.click())
+    }
+  }
+  const button = (name: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!
+  await act(async () => button(repositoryText('en', '访问令牌')).click())
+  expect(request).not.toHaveBeenCalled()
+  const input = host.querySelector<HTMLInputElement>('#git-credential-password')!
+  await act(async () => setInput(input, 'test-draft'))
+  request.mockRejectedValueOnce('failed')
+  await act(async () => button(repositoryText('en', '获取令牌')).click())
+  expect(host.querySelector('[data-notice-kind=error]')).toBeTruthy()
+  expect(request).toHaveBeenCalledWith(
+    'tokenPage',
+    {
+      account: { provider: 'github', host: 'github.com', source: 'keychain', login: 'alice' },
+    },
+    expect.any(AbortSignal),
+  )
+  request.mockResolvedValueOnce('classic')
+  await act(async () => button(repositoryText('en', '获取令牌')).click())
+  await act(async () => button(repositoryText('en', '经典令牌')).click())
+  expect(request).toHaveBeenLastCalledWith(
+    'tokenPage',
+    {
+      account: { provider: 'github', host: 'github.com', source: 'keychain', login: 'alice' },
+      tokenEntry: 'classic',
+    },
+    expect.any(AbortSignal),
+  )
+  expect(input.value).toBe('test-draft')
+  expect(api.gitSaveCredential).not.toHaveBeenCalled()
+})
+it('keeps both manual GitLab routes reachable after opening an instance-specific path', async () => {
+  const app = await import('../../hosted/api')
+  const request = vi
+    .spyOn(app, 'hosted')
+    .mockResolvedValueOnce('modern')
+    .mockResolvedValueOnce('legacy')
+    .mockResolvedValueOnce('modern')
+  vi.spyOn(app, 'readHosted').mockResolvedValue({ revision: 1, accounts: [], groups: [] })
+  vi.spyOn(api, 'gitSshAccounts').mockResolvedValue([])
+  await authentication('https://git.example.org:8443/', 'alice')
+  for (const key of ['访问令牌', '获取令牌', '新版入口', '旧版入口'] as const) {
+    const button = [...host.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === repositoryText('en', key),
+    )
+    expect(button, key).toBeDefined()
+    await act(async () => button!.click())
+  }
+  expect(request.mock.calls.map(([, params]) => params.tokenEntry)).toEqual([
+    undefined,
+    'modern',
+    'legacy',
+  ])
+  expect(host.textContent).toContain(repositoryText('en', '新版入口'))
+})
+it('keeps failed Git credentials scoped and binds only the real platform login when saving a token', async () => {
+  const account = {
+    provider: 'github' as const,
+    host: 'github.com',
+    gitUsername: 'alice',
+    path: '/team/test.git',
+    login: '',
+    source: 'git' as const,
+  }
+  const base = {
+    host: account.host,
+    status: 'saved' as const,
+    stored: true,
+    username: 'alice',
+    url: 'https://github.com/',
+  }
+  const scoped = { ...base, url: 'https://github.com' + account.path }
+  vi.spyOn(api, 'gitAuthentication').mockResolvedValue({
+    accounts: [base, { ...scoped, username: 'other' }, scoped],
+    helpers: [],
+    globalHelpers: [],
+  })
+  vi.spyOn(api, 'gitSshAccounts').mockResolvedValue([])
+  const saveGit = vi.spyOn(api, 'gitSaveCredential').mockResolvedValue(undefined)
+  const app = await import('../../hosted/api')
+  const prior = {
+    id: 'other',
+    provider: account.provider,
+    host: account.host,
+    source: 'keychain' as const,
+    login: 'alice',
+  }
+  const state = { revision: 1, accounts: [prior], groups: [] }
+  const onLinked = vi.fn()
+  vi.spyOn(app, 'readHosted').mockResolvedValue(state)
+  const persist = vi.spyOn(app, 'saveHosted').mockResolvedValue(state)
+  const request = vi.spyOn(app, 'hosted').mockResolvedValueOnce(null).mockResolvedValue({
+    provider: account.provider,
+    host: account.host,
+    source: 'keychain',
+    login: 'actual',
+  })
+  await act(async () =>
+    renderer.render(
+      <GitSettings root={null} authentication={{ account, onLinked }} onClose={() => {}} />,
+    ),
+  )
+  const picker = host.querySelector(
+    `.git-picker[aria-label="${t('git.settings.authentication')}"]`,
+  )!
+  expect(picker.textContent).toContain('alice/team/test.git')
+  expect(picker.textContent).not.toContain('other')
+  const password = host.querySelector<HTMLInputElement>('#git-credential-password')!
+  expect(password.getAttribute('aria-label')).toBe(repositoryText('en', '访问令牌'))
+  await act(async () => setInput(password, 'api-only'))
+  await act(async () => save().click())
+  expect(request).toHaveBeenLastCalledWith(
+    'connect',
+    { account: { provider: account.provider, host: account.host, login: '', source: 'keychain' } },
+    expect.any(AbortSignal),
+    'api-only',
+  )
+  expect(saveGit).not.toHaveBeenCalled()
+  expect(onLinked).toHaveBeenCalledWith(expect.not.stringMatching(/^other$/))
+  expect(persist.mock.calls[0][0].accounts).toEqual([
+    prior,
+    { ...prior, id: onLinked.mock.calls[0][0], login: 'actual' },
+  ])
+})
+it.each(['github', 'gitlab', 'gitee'] as const)(
+  'uses the SSH login for %s API checks and saves only a verified token in Git settings',
+  async (provider) => {
+    const identity = { host: provider + '.com', provider, login: 'alice' }
+    const onClose = vi.fn()
+    const onLinked = vi.fn()
+    vi.spyOn(api, 'gitAuthentication').mockResolvedValue({
+      helpers: ['store'],
+      globalHelpers: [],
+      accounts: [],
+    })
+    let finish!: (accounts: (typeof identity)[]) => void
+    vi.spyOn(api, 'gitSshAccounts').mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const saveGit = vi.spyOn(api, 'gitSaveCredential').mockResolvedValue(undefined)
+    const app = await import('../../hosted/api')
+    const state = { revision: 1, accounts: [], groups: [] }
+    vi.spyOn(app, 'readHosted').mockResolvedValue(state)
+    const persist = vi.spyOn(app, 'saveHosted').mockResolvedValue(state)
+    const request = vi
+      .spyOn(app, 'hosted')
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce('auth')
+      .mockResolvedValue({ ...identity, source: 'keychain' })
+    await act(async () =>
+      renderer.render(
+        <GitSettings
+          root={null}
+          authentication={{ account: identity, onLinked }}
+          onClose={onClose}
+        />,
+      ),
+    )
+    expect(host.textContent).toContain('SSH · ' + repositoryText('en', '加载中'))
+    expect(authTabs()[1].getAttribute('aria-selected')).toBe('true')
+    expect(host.textContent).not.toContain(t('diff.loading'))
+    await act(async () => finish([identity, { ...identity, login: 'Alice' }]))
+    const password = host.querySelector<HTMLInputElement>('#git-credential-password')!
+    expect(
+      password.closest('section')?.querySelector('.git-picker')?.getAttribute('aria-label'),
+    ).toBe(t('git.settings.authentication'))
+    expect(password.type).toBe('password')
+    expect(password.value).toBe('')
+    expect(host.textContent).toContain('alice')
+    expect(host.textContent).toContain('SSH')
+    expect(request).toHaveBeenCalledOnce()
+    expect(request).toHaveBeenCalledWith(
+      'tokenPage',
+      {
+        account: { ...identity, source: 'keychain' },
+      },
+      expect.any(AbortSignal),
+    )
+    await act(async () => setInput(password, 'wrong-login'))
+    await act(async () => save().click())
+    expect(request).toHaveBeenCalledWith(
+      'connect',
+      { account: { ...identity, source: 'keychain' } },
+      expect.any(AbortSignal),
+      'wrong-login',
+    )
+    expect(host.querySelector('[data-notice-kind=error]')).toBeTruthy()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(persist).not.toHaveBeenCalled()
+    await act(async () => setInput(password, '  correct-token  '))
+    const test = [...host.querySelectorAll('button')].find(
+      (b) => b.textContent === t('git.auth.test'),
+    )!
+    await act(async () => test.click())
+    expect(request).toHaveBeenLastCalledWith(
+      'test',
+      { account: { ...identity, source: 'keychain' } },
+      expect.any(AbortSignal),
+      'correct-token',
+    )
+    expect(persist).not.toHaveBeenCalled()
+    await act(async () => save().click())
+    expect(onLinked).toHaveBeenCalledWith(expect.any(String))
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(persist.mock.calls[0][0].accounts).toEqual([
+      { ...identity, source: 'keychain', id: onLinked.mock.calls[0][0] },
+    ])
+    expect(JSON.stringify(persist.mock.calls)).not.toContain('correct-token')
+    expect(password.value).toBe('')
+    expect(saveGit).not.toHaveBeenCalled()
+  },
+)

@@ -1,7 +1,10 @@
 {
   "url": "",
   "port": 1432,
-  "relatedProject": { "name": "Tide", "url": "https://github.com/ilemon18/tide" },
+  "relatedProject": {
+    "name": "Tide",
+    "url": "https://github.com/ilemon18/tide"
+  },
   "presentation": {
     "detailWidth": 1440,
     "wallRows": 2,
@@ -17,6 +20,22 @@
       "label": "提交历史",
       "src": "screenshots/history-light.webp",
       "darkSrc": "screenshots/history-dark.webp",
+      "width": 1918,
+      "height": 1200
+    },
+    {
+      "id": "remote",
+      "label": "远程仓库",
+      "src": "screenshots/remote-light.webp",
+      "darkSrc": "screenshots/remote-dark.webp",
+      "width": 1918,
+      "height": 1200
+    },
+    {
+      "id": "review",
+      "label": "分支审查",
+      "src": "screenshots/review-light.webp",
+      "darkSrc": "screenshots/review-dark.webp",
       "width": 1918,
       "height": 1200
     },
@@ -50,8 +69,8 @@
   },
   "faq": [
     {
-      "question": "软件用途",
-      "answer": "软件用途说明"
+      "question": "需要令牌",
+      "answer": "平台授权说明"
     },
     {
       "question": "需要安装Git",

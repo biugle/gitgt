@@ -159,17 +159,17 @@ function wallItems(): Screenshot[] {
 }
 function featureOverview(): string {
   const features: readonly [Key, Key][] = [
-    ['轻量设计', '轻量设计说明'],
-    ['仓库与分组', '仓库分组说明'],
-    ['暂存与历史', '暂存历史说明'],
-    ['并行工作区', '并行工作区说明'],
+    ['远程仓库', '仓库分组说明'],
+    ['远程协作', '远程协作说明'],
+    ['提交历史', '提交历史说明'],
+    ['分支审查', '分支审查说明'],
+    ['暂存与提交', '暂存历史说明'],
+    ['多远端同步', '多远端同步说明'],
     ['冲突处理', '冲突处理说明'],
+    ['并行工作区', '并行工作区说明'],
     ['本地 AI Agent', '本地AI说明'],
-    ['文件类型图标', '文件类型图标说明'],
+    ['轻量设计', '轻量设计说明'],
     ['个性外观', '个性外观说明'],
-    ['自动更新', '自动更新说明'],
-    ['配置迁移', '配置迁移说明'],
-    ['自由窗口', '自由窗口说明'],
   ]
   const credit = ` (${aoraLink('Powered by AoraBot')})`
   return `<section id="features" class="feature-overview">${features.map(([title, description]) => `<div class="feature-row"><h2>${h(t(title))}</h2><p>${h(t(description))}${description === '本地AI说明' ? credit : ''}</p></div>`).join('')}</section>`

@@ -5,7 +5,8 @@ import { api, type GitIdentity, type GitPreferences } from '../lib/ipc'
 import { useGit, waitForIndexQueue } from '../store/git'
 import { useUi } from '../store/ui'
 import { useTabs } from '../store/tabs'
-import { useT, type MessageKey } from '../i18n'
+import { currentLocale, useT, type MessageKey } from '../i18n'
+import { repositoryText } from '../../../repository-copy'
 import {
   Card,
   Row,
@@ -15,7 +16,7 @@ import {
   settingsInput as inputStyle,
 } from './SettingsControls'
 import { Icon } from './Icon'
-import { GitEnvironmentSettings } from './GitEnvironmentSettings'
+import { GitEnvironmentSettings, type AuthenticationTarget } from './GitEnvironmentSettings'
 import { GitPreviewSettings } from './GitPreviewSettings'
 import { GitSigningSettings } from './GitSigningSettings'
 import { GitApplicationSettings } from './GitApplicationSettings'
@@ -37,7 +38,15 @@ function GitSettingLabel({ messageKey }: { messageKey: MessageKey }) {
   return <span title={t(messageKey)}>{t(messageKey)}</span>
 }
 
-export function GitSettings({ root, onClose }: { root: string | null; onClose: () => void }) {
+export function GitSettings({
+  root,
+  onClose,
+  authentication,
+}: {
+  root: string | null
+  onClose: () => void
+  authentication?: AuthenticationTarget
+}) {
   const t = useT()
   const { notice, showNotice, dismissNotice } = useDialogNotice(root)
   const [savingSection, setSavingSection] = useState(false)
@@ -56,8 +65,8 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
   const gitBusy = useGit((s) => s.busy) !== null
   const info = useGit((s) => (root ? s.identities[root] : undefined))
   const [section, setSection] = useState<
-    'general' | 'global' | 'preview' | 'identity' | 'remotes' | 'authentication' | 'ssh' | 'signing'
-  >('general')
+    'general' | 'global' | 'preview' | 'identity' | 'remotes' | 'authentication' | 'signing'
+  >(authentication ? 'authentication' : 'general')
   const [globalIdentity, setGlobalIdentity] = useState<GitIdentity | null>(null)
   const [scope, setScope] = useState<'global' | 'local'>(root ? 'local' : 'global')
   const [useGlobal, setUseGlobal] = useState(true)
@@ -206,6 +215,7 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
         if (root) await useGit.getState().loadIdentity(root, true)
         else setGlobalIdentity(await api.gitGlobalIdentity())
       }
+      if (authentication && section === 'authentication') return onClose()
       showNotice(t('git.settings.saved'), 'success')
     } catch (error) {
       reportGitError(error, root ?? '', t('git.settings.title'))
@@ -298,7 +308,6 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                   label: t('git.config.navAuthentication'),
                   tooltip: t('git.settings.authentication'),
                 },
-                { value: 'ssh', label: t('git.config.navSsh'), tooltip: t('git.settings.ssh') },
               ]}
             />
           </div>
@@ -321,12 +330,18 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
                 <GitGlobalSettings root={root} />
               </div>
             ) : null}
-            {(['authentication', 'ssh'] as const).map((value) =>
-              visited.has(value) ? (
-                <div key={value} hidden={section !== value}>
-                  <GitEnvironmentSettings root={root} section={value} onClose={onClose} />
-                </div>
-              ) : null,
+            {visited.has('authentication') && (
+              <div hidden={section !== 'authentication'}>
+                <GitEnvironmentSettings
+                  key={root}
+                  root={root}
+                  active={section === 'authentication'}
+                  authentication={authentication}
+                  onClose={onClose}
+                  showNotice={showNotice}
+                  dismissNotice={dismissNotice}
+                />
+              </div>
             )}
             <div hidden={section !== 'general'}>
               <GitApplicationSettings />
@@ -538,7 +553,13 @@ export function GitSettings({ root, onClose }: { root: string | null; onClose: (
             {visited.has('remotes') && (
               <div hidden={section !== 'remotes'}>
                 {root ? (
-                  <Suspense fallback={<p className="text-xs text-muted">{t('diff.loading')}</p>}>
+                  <Suspense
+                    fallback={
+                      <p className="text-xs text-muted">
+                        {repositoryText(currentLocale(), '加载中')}
+                      </p>
+                    }
+                  >
                     <GitRemoteSettings
                       showNotice={showNotice}
                       key={root}

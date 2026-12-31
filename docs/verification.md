@@ -11,6 +11,344 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## Remote group regression and website gallery
+
+On macOS Apple Silicon, `pnpm verify:local` passed with 1,260 frontend, 58 script
+and 522 native tests. All six opt-in native tests then passed separately using
+an isolated history copy with 5,608 refs, 1,983 tags, a local bare remote and
+a disposable signing environment. Desktop JS and CSS gzip measured 52,109 bytes
+initially and 1,094,108 bytes in total.
+
+- Regression tests cover revisiting the GitHub organization filter, repeated clicks,
+  account changes and recovery when the system refuses to remove a saved token.
+  Native checks also reject a stale account or a credential in use by a group.
+- Captured the packaged macOS Demo window in light and dark modes. A synthetic
+  project includes 19 commits, five remote branches and two tags. Branch review
+  shows two left-only and three right-only commits with Blame. Other captures
+  exercise local history, staging, commit suggestions, AI review and a merge
+  conflict. The GitHub replies and Agent output are fixtures. No real account
+  or repository contents appear in the gallery.
+- Checked all 12 WebP files against the configured 1918 × 1200 dimensions and
+  both READMEs. Verified each guide's six section jumps and 26 local references.
+  In a browser, stepped through all 12 previews including wraparound, changed
+  themes and opened the authentication FAQ.
+- After refining the download copy, the website type and locale checks, 46 website
+  tests, 58 script tests and production build passed again. The final website
+  measured 46,819 bytes of gzipped JS and CSS and 1,002,136 bytes of screenshots.
+  On local production preview, each of the eight languages loaded all 12 distinct
+  captures without horizontal page overflow at the tested desktop width.
+- This pass did not exercise live provider writes, Windows, Intel Mac, installer
+  or signed upgrade flows. Website preview used the local build.
+
+## GitHub public directories, navigation and the remote address
+
+On macOS 15.7.9 Apple Silicon, `pnpm verify:local` passed with 1,254 frontend,
+58 script and 520 native tests. All six optional tests passed separately with
+a disposable history copy (5,610 refs, 1,983 tags), a local bare remote and an
+isolated GnuPG home. Desktop JS and CSS gzip measured 52,105 bytes
+initially and 1,093,943 in total. Website JS and CSS gzip measured 48,920 bytes.
+
+- In the signed-in Dev session, the account index returned 56 owned repositories
+  and two collaborations. The organization was discovered but the organization
+  and exact repository reads reported a permission denial. Independent public REST
+  reads of both directory endpoints agreed on 19 public projects. The target
+  repository was public and its history returned 50 commits on page one.
+- Pinning from the home context menu moved the project to the front of both lists.
+  Unpinning from the tab restored its original position. In all-branches history,
+  successive loads showed 140, 254 and 256 commits across six branches. Checked
+  the graph endpoints and filter lock. On a tagged repository the tag appeared
+  on the correct SHA and in details, then disappeared in both places when disabled.
+- Automated checks cover the public visibility and owner filters, paging after a
+  denial, read-only controls and credential changes. They also cover copy actions
+  and failures, delayed clipboard results, graph density changes, reloading the
+  branch tip after eviction and cancellation of queued credential reads.
+- Replayed the 19 public results through the catalog merge and classification
+  functions. A separate synthetic run of 2,000 pages of 50 repositories retained
+  at most 200 rows in the directory window. This measures data handling only.
+- After rebuilding optimized Dev, verified immediate restoration of the 57 saved
+  entries and the imported-copy indicator. Once authorized again, the signed-in
+  account listed 58 projects. Copying from the footer showed the app-level
+  success notice. Pasting into local search reproduced the full HTTPS address.
+  The graph showed the expected tag. After the public rate limit reset, the
+  organization picker returned 19 distinct public projects in read-only mode.
+  Verified search and selection, cancelled and confirmed the original 57 remained.
+  Rechecked all six branches through the end of history at 256 commits.
+- The signed-in fork view selected the public upstream. All open showed six
+  issues, including the latest description and one comment. Switching to
+  Created by me then encountered a rate limit and cleared the prior content.
+  The follow-up change reuses a complete open page. Component tests verified
+  that switching repeatedly sends no additional list request, incomplete
+  pages still query the provider and sync rechecks access.
+  No account or external repository was modified. Windows and Intel Mac were not run.
+
+## Remote organization discovery and history controls
+
+On macOS 15.7.9 Apple Silicon, `pnpm verify:local` passed with 1,231 frontend,
+58 script and 515 native tests. Five optional isolated history tests and one
+isolated signing test were skipped. Desktop JS and CSS gzip measured 52,039 bytes
+initially and 1,092,587 in total. Website JS and CSS gzip measured 48,624 bytes.
+
+- Provider fixtures covered GitHub active memberships, public membership fallback,
+  organization repository pagination, owner checks and request validation. Picker
+  tests covered scope counts, local search within an organization, retained picks,
+  restoration of hidden repositories, cancellation and token replacement.
+- History fixtures exercised navigation and filter locking, on-demand tag loading,
+  incremental requests and cancellation. List tests covered filtered references,
+  issue and review selection and paging. No changes were made to live repositories.
+- On optimized Dev, the saved group restored 57 projects. Filtering for a single
+  project changed the count to 1 / 57. Clearing restored 57. The home context
+  menu offered pinning. The picker recognized an imported copy, showed a mixed
+  checkbox at 56 and returned to checked at 57. The dialog was dismissed without
+  saving. The fresh account request waited inside macOS Keychain. Live organization
+  access and the authenticated history view could not be verified in this run.
+- After adding a delayed authorization reminder, repeated `pnpm check` with
+  1,234 frontend and 58 script tests. Covered completion, a slow response and
+  cancellation. The desktop build measured 52,065 bytes initially and 1,092,939
+  in total. This follow-up changed no native or website code. After rebuilding
+  optimized Dev, verified the group switcher and the delayed reminder in the
+  picker header while the 57 saved entries and local-copy marker remained available.
+
+## SSH file selection help and precedence
+
+On macOS Apple Silicon, `pnpm check` passed with 1,218 frontend and 58 script tests.
+Desktop initial/total JS and CSS gzip measured 51,917/1,089,207 bytes. Website JS and
+CSS gzip measured 49,057 bytes. The native implementation was unchanged.
+
+- Verified independent help focus and labels for both fields and the default placeholder
+  after clearing a custom config, with the saved path still visible until Save.
+- In a disposable repository, local probe executables confirmed precedence across both
+  environment variables, per-command, repository, global and system Git settings and PATH.
+  OpenSSH `-G` with fixtures confirmed the selected identity alongside a configured identity,
+  replacement of config rules with `-F` and reuse through `Include`. No live SSH connection,
+  real private key or change to user Git settings was needed for these checks.
+- Rebuilt Dev and verified both question marks in the SSH tab on macOS. Each took
+  focus independently of the input and the config explanation fit inside the dialog.
+  No user settings were saved.
+
+## Credential help, SSH diagnostics and imported local copies
+
+On macOS Apple Silicon, `pnpm verify:local` passed with 1,218 frontend, 58 script and
+511 native tests. Five optional isolated history tests and one isolated signing test
+were skipped. Desktop initial/total JS and CSS gzip measured 51,913/1,086,988 bytes.
+Website JS and CSS gzip measured 49,051 bytes. All three sizes were within budget.
+
+- Covered keyboard-accessible help, resolved versus draft paths, custom commands, agent
+  states, multi-remote and worktree matches, changed URLs, stale responses, multiple copies
+  and clone prefill with and without a local match. No clone or credential write was made.
+- A separate read-only native check against both installed workspace inventories matched
+  a known project once in the importing installation and zero times in Dev. Other projects
+  with no matching imported remote produced no links in either inventory.
+- Rebuilt and opened optimized Dev on Apple Silicon. Checked all three help labels in
+  the authentication tabs, inspected the rendered SSH tooltip, and confirmed the program
+  path, config file, agent socket and connected agent with no keys. The paired local and
+  clone buttons were checked in component tests. No Windows or Intel Mac UI run.
+
+## Hosted tabs, history parity and access checks
+
+On macOS Apple Silicon, `pnpm verify:local` passed with 1,215 frontend, 58 script and
+506 native tests. The five optional isolated history checks and one isolated signing
+check were skipped. Initial and total desktop JS/CSS gzip measured 51,894 and 1,082,195
+bytes. Website JS/CSS gzip measured 48,476 bytes, all within the existing limits.
+
+- Covered remote-only title switching, hidden projects, group isolation, catalog reuse,
+  delayed local links, worktrees and multiple push URLs. Authentication tab tests cover
+  independent drafts, saved credentials and clearing a deleted identity.
+- Exercised shared graph geometry in both directions, retained selection through reorder
+  and paging, commit copy actions, attribution, old paths for deleted files, whitespace
+  filtering and cancellation. Native fixtures cover three providers, bounded ranges,
+  denial, throttling, and public GitHub Issue retries without an authorization header.
+- Before rebuilding, a signed-in Dev session reproduced the permission error on a fork's
+  upstream Issues and reached 256 commits from six branches. A separate public API read
+  confirmed six open Issues, one comment on #14 and two on #13 with no body.
+- Replayed fresh public GitHub responses through the native provider and React UI.
+  Checked #14's full description and one comment, #13's empty description and two
+  comments, and six branches across 140, 254 and 256 unique commits. Checked parent
+  ordering, graph paths in both directions at all three densities, and the two distinct
+  commits with identical subjects and author timestamps. The permission response itself
+  was simulated in this replay.
+- On the rebuilt Dev app, the group home showed 57 tabs with the visibility picker
+  following Home. Checked mixed selection, cancellation, title search and Enter to
+  select a remote tab, then the three Git authentication tabs and arrow navigation.
+  A read-only native check using the two separate workspace inventories matched the
+  imported local project only in the installation that had imported it. The rebuilt
+  app's authenticated data refresh awaited a new macOS Keychain confirmation.
+- No live remote writes, Windows or Intel Mac UI checks, installer or signed upgrade tests.
+
+## Remote history, Issue sources and token page compatibility
+
+On macOS Apple Silicon, `pnpm verify:local` passed with 1,180 frontend,
+58 script and 498 native tests. Six optional native tests were excluded.
+After adding two cold-load editing cases, `pnpm check` passed with 1,182
+frontend and 58 script tests. The final `pnpm build:assets` measured
+51,738 bytes of JS/CSS gzip initially and 1,078,630 in total.
+Website JS/CSS gzip measured 48,073 bytes.
+
+- Covered picker account changes, directory reuse and expiry, failed loads, pinned
+  pagination and retry, visibility bounds, returning to evicted history, all-branch
+  shared ancestors, file views and diff controls. Covered empty Issue descriptions,
+  delayed comments, identical issue numbers in both trackers, and PR isolation.
+- Verified token paths, ambiguous examples, instance-specific account routes,
+  manual fallbacks and scope limits with synthetic accounts.
+  An anonymous native check reached the sign-in redirects for GitHub, Gitee,
+  GitLab.com and a self-managed GitLab using the older profile route. An initial
+  public GitHub request returned six open issues. After an anonymous rate limit
+  cleared, replayed fresh public GitHub responses through the Rust provider and
+  React workspace. Verified the upstream selector, body and one comment on #14,
+  both comments on #13 with no body, and 50 + 7 commits with both history cursors.
+  No new token was created and no remote write was made.
+- Restarted optimized GitGT Dev on macOS and opened a saved 57-project group.
+  While credential access was pending, unchecked one project, verified the
+  mixed state and 56 selections, reselected it, filtered to a single match and
+  cancelled. The group still showed 57 projects. Live authenticated directory,
+  history and Issue reads remained unverified in the desktop app.
+- Live Gitee and GitLab account access, Windows, Intel Mac, installers and signed
+  upgrades were not exercised.
+
+## Platform token setup and preview
+
+On macOS Apple Silicon, `pnpm verify:local` passed with 1,160 frontend tests,
+58 script tests and 490 native tests. The six optional native tests passed
+separately with a disposable Git history and isolated signing keyring.
+Production JS/CSS gzip measured 51,677 bytes initially, 1,125,869 in total
+and 47,364 for the website. TypeScript and the 35 settings tests also passed
+after strengthening the delayed-result case to switch accounts mid-request.
+
+- Native tests covered fixed provider destinations, rejecting extra parameters,
+  requiring an exact saved GitGT account and excluding Git transport credentials.
+  UI tests covered trigger and menu widths, browser launch and failure, credential
+  reuse, alias resolution, read-only preview, cancellation and hiding after
+  switching accounts, navigating away, window blur and 30 seconds.
+- Token reads, tests and saves used synthetic identities and simulated credentials.
+  No live secret was displayed or created and no real remote write was attempted.
+  The system keychain prompt, Gitee and GitLab token creation, Windows, Intel Mac,
+  installation and upgrades were not exercised.
+- On the restarted optimized macOS build, Git Configuration showed the pending
+  token field and Get token action. The GitHub token creation page reached
+  the Confirm access step.
+
+## Git authentication and remote repository controls
+
+On macOS Apple Silicon the source checks passed in stages, including formatting, eight-locale
+checks, TypeScript, 1,150 frontend tests, 58 script tests and runtime contracts.
+An initial native failure revealed a missing default branch in mutation preflight.
+After restoring the shared field, Rust format and check passed, all 487 native tests
+passed, and both remaining production builds passed. The six optional native tests
+also passed in isolated Git and signing fixtures. Desktop JS/CSS gzip measured
+51,651 bytes initially and 1,125,882 in total. Website JS/CSS gzip measured 46,601 bytes.
+
+- Exercised provider-specific SSH greetings, key selection, rejection of deploy keys
+  and malformed responses, identity deduplication and returning to a group draft.
+  Mocked account tests covered rejected and accepted platform tokens, separation
+  from Git credential writes, and retaining only identity metadata.
+- Repository fixtures verified safe address construction, bounded descriptions,
+  access indicators and preflight for protected, changed and ordinary branches.
+  UI tests covered details without another provider read, copying with dialog-local
+  feedback, right-click ZIP target selection without fetching a different diff,
+  cancellation and navigating from references to history.
+- After the full frontend run, three more cases covered recovery for a failed
+  Git credential with or without a matching SSH login and correct path selection.
+  All 87 tests in the five affected suites, formatting, catalog, type and
+  desktop budget checks passed again. Late choices keep keyboard focus and
+  the highlighted identity when the account list changes.
+- In optimized Dev, Auth discovered GitHub and Gitee SSH logins alongside the
+  saved GitHub account. The group picker opened Auth with the chosen SSH login.
+  Closing without saving restored the group name and selected account.
+  In an existing GitHub repository, checked the information dialog with Web,
+  HTTPS and SSH copy controls. Right-clicking the second commit opened a system
+  save dialog named for that commit. Cancelling left the first commit selected
+  and showed the cancellation in the main notice area.
+- No real token was added or replaced, no remote repository was changed and the
+  live archive was cancelled before saving. This run did not verify the new
+  login's API inventory, live GitLab, Gitee API operations, Windows, Intel Mac,
+  installers or upgrades.
+
+## GitHub repository discovery
+
+On macOS Apple Silicon, `pnpm verify:local` passed with 1,138 frontend, 58 script
+and 482 native tests. The six optional tests passed separately with an isolated
+Git fixture and keyring. Desktop JS/CSS gzip measured 51,636 bytes initially and
+1,120,609 bytes in total. Website JS/CSS gzip measured 46,320 bytes.
+
+- Covered short pages with a next link, a full last page without one, partial
+  organization SSO, mixed owners, duplicate IDs and renamed projects. Picker
+  tests exercised automatic continuation, bounded windows, retained selections,
+  retry after a network error and cancellation while loading a second page.
+- Read-only GitHub REST and GraphQL queries agreed on two owned repositories
+  and no collaborator or organization repositories for the selected account.
+  REST pages of size one and fifty returned the same IDs in the same order.
+  The project SSH identity differed from the group API identity.
+- On the restarted optimized Dev build the saved group opened on its home.
+  Synchronizing its picker showed the verified login, two owned projects, zero
+  shared and zero organization projects. One selection remained and Select all
+  was mixed. No account changes or remote writes were performed. The second
+  identity's private inventory was not tested. This run did not exercise a live
+  Gitee or GitLab account, Windows, Intel Mac, installation or upgrades.
+
+## Remote group home and repository picker
+
+On Apple Silicon with macOS 15.7.9, `pnpm verify:local` passed with 1,132 frontend tests,
+58 script tests and 480 native tests. All six optional native tests passed separately using
+an isolated keyring and a disposable Git history. After correcting focus tooltips on the home
+heading, 40 targeted tests, type checks and the asset build passed. The final desktop
+JS/CSS gzip measured 51,543 bytes initially and 1,119,523 bytes in total. Website JS/CSS gzip measured 46,048 bytes.
+The existing Vite chunk size and future config-loader warnings remain.
+
+- Covered metadata-only navigation, account selection and removal from another window,
+  retention of checked projects across pages and searches, mixed checkbox presentation
+  and bounded page merging across 50 synthetic pages.
+- Provider fixtures covered the repository listing scope, exact lookup, namespace search,
+  identity validation, permission hints and deduplication.
+- On macOS, confirmed the group home, centralized account list and simplified creation
+  form. The same saved GitHub account returned two list entries before and after the change.
+  The picker showed one selected entry and a dash after selecting all and unchecking one.
+  A read-only exact lookup found both a listed project and this project's repository,
+  which was absent from the default list. Both could be selected together. Cancelling
+  restored the original group without saving. The final Dev build reopened the group
+  home without a tooltip covering the account. This check does not establish the complete
+  repository inventory or the token's scope.
+- Gitee and GitLab were tested with fixtures. No live remote writes, Windows, Intel Mac,
+  installer or signed upgrade checks were performed.
+
+## Saved Git account reuse
+
+On Apple Silicon with macOS 15.7.9, `pnpm verify:local` passed with 1,122 frontend,
+58 script and 474 native tests. Six additional tests passed in isolated Git and GPG
+fixtures. Desktop JS/CSS gzip measured 51,384 bytes initially and 1,117,144 bytes in total.
+Website JS/CSS gzip measured 45,591 bytes. All stayed within existing budgets.
+
+The first packaged check exposed a Git askpass launch failure and an escaped email
+mismatch. After the native fix, `pnpm check:rust` and `pnpm test:rust` passed with
+475 native tests, including a real Git invocation using a path containing spaces.
+
+- Exercised the rebuilt Dev executable as Git's askpass program against a loopback HTTP
+  server using an isolated credential store. For a plain username, an email with a plus
+  sign and a username containing a literal percent escape, the saved credential worked,
+  the temporary replacement was rejected and clearing it restored access. The store
+  was byte-for-byte unchanged after every attempt.
+- Verified one Test connection action in Git configuration and selection of the existing
+  GitHub and self-managed GitLab identities in Add remote group on the restarted Dev app.
+- No live provider sign-in or remote write was exercised. This pass does not establish
+  Windows or Intel Mac behavior.
+
+## Hosted workspace verification
+
+On Apple Silicon with macOS 15.7.9, the working tree based on `8d9a9e5` passed
+`pnpm verify:local` with 1,107 frontend, 58 script and 463 native tests. All six additional
+native tests passed separately with an isolated keyring and an offline repository containing
+824 commits, 5,161 refs and 2,040 tags. Desktop JS/CSS gzip measured 51,295 bytes initially
+and 1,114,434 bytes in total. Website JS/CSS gzip measured 45,450 bytes. All stayed within
+existing budgets. Vite still warns about chunk size and future native config loading.
+
+- The restarted optimized GitGT Dev on macOS reopened the disposable local project. Verified
+  the final item in the tab add menu, disabled creation without an account, the authentication
+  link and return to the group name field in the native window.
+- Browser checks used mock IPC. Exercised the account link, group draft, selection, history,
+  PR changes, clone prefill, close confirmation and reopening from Visible repositories.
+- Tests cover lazy loading, disposal, account isolation, stale window saves, permission loss,
+  duplicate requests, changed review heads, protected refs, read-only Issues and ZIP cleanup.
+  Provider tests use fixtures. No authenticated live API or real remote mutations were exercised.
+- This pass does not establish Intel Mac or Windows behavior, installer or signed upgrade results.
+
 ## Remote navigation and reliability review
 
 On Apple Silicon with macOS 15.7.9 and Apple Git 2.50.1, the working tree based on

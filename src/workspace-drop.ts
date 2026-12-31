@@ -1,4 +1,4 @@
-import type { Repository, Workspace } from './lib/workspace'
+import type { Repository } from './lib/workspace'
 
 type Bounds = Pick<DOMRect, 'left' | 'width'>
 function afterTarget(
@@ -13,8 +13,8 @@ function afterTarget(
     : items.findIndex((item) => item.id === id) < items.findIndex((item) => item.id === target)
 }
 
-export function droppedGroups(
-  groups: Workspace['groups'],
+export function droppedGroups<T extends { id: string }>(
+  groups: T[],
   id: string,
   target: string,
   clientX: number,

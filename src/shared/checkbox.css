@@ -23,11 +23,7 @@
     border-radius: 3px;
     background: var(--c-panel);
   }
-  .checkbox-control input:checked {
-    border-color: var(--c-accent);
-    background: var(--c-accent);
-  }
-  .checkbox-control input:indeterminate {
+  .checkbox-control input:is(:checked, :indeterminate) {
     border-color: var(--c-accent);
     background: var(--c-accent);
   }
@@ -45,11 +41,15 @@
     filter: drop-shadow(0 0 0.35px currentColor);
     pointer-events: none;
   }
-  .checkbox-control input:checked + .checkbox-mark {
+  .checkbox-control input:is(:checked, :indeterminate) + .checkbox-mark {
     display: block;
   }
   .checkbox-control input:indeterminate + .checkbox-mark {
-    display: block;
+    width: 10px;
+    height: 2px;
+    stroke: none;
+    background: currentColor;
+    border-radius: 1px;
   }
   .checkbox-control input:disabled,
   .checkbox-control input:disabled + .checkbox-mark {

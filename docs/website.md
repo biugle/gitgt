@@ -11,8 +11,8 @@ download snapshots retain both note variants. Selecting a website language does 
 
 The GitGT website lives in `site/` and uses the existing Vite/TypeScript toolchain. It has no native bridge or desktop runtime dependency. `pnpm site:dev` serves port 1432; `pnpm site:build` produces `site-dist/`. Desktop and website caches and outputs are separate.
 
-The page introduces repository tabs, groups, history, worktrees and optional local Agents, followed
-by downloads, release notes and FAQs. Each feature change updates all eight website catalogs,
+The page follows a project from remote review through local staging, commits, sync and conflict
+resolution. It covers parallel worktrees and optional local Agents before downloads, release notes and FAQs. Each feature change updates all eight website catalogs,
 both READMEs and the owning documents. Compare their defaults and limitations with the implementation
 during release preflight. Language and theme follow the system until the visitor chooses otherwise.
 The shared selector supports keyboard selection, Escape and focus restoration.
@@ -57,10 +57,12 @@ window capture as WebP without changing its contents. `src` is light, `darkSrc` 
 wall displays separate theme rows. Native settings and workspace used for capture are restored afterward.
 The image budget is 1 MiB across all configured screenshots. Original captures and acceptance artifacts
 remain outside the desktop/source distribution; only reviewed Demo WebP images belong in `site/public`.
-The v0.1.20 set shows history, commit suggestions, AI pre-commit review with a follow-up question,
-and conflict resolution in both themes. The eight 1918 × 1200 WebP files total 754,792 bytes.
-The packaged macOS app used isolated demo repositories, invented authors with `example.invalid`
-addresses, and a local mock Agent. Both READMEs use images from the same gallery.
+Six paired scenes show local history, remote history with tags, branch review with Blame,
+staging and commit suggestions, an AI review with a follow-up question, and conflict resolution.
+The twelve 1918 × 1200 WebP files total 1,002,136 bytes. The packaged macOS Demo build uses
+the desktop renderer with isolated Git repositories, invented authors at `example.invalid`,
+simulated GitHub responses and a local mock Agent. Keep fixtures and capture tools out of the app.
+The gallery illustrates the main branch. Download metadata follows the latest published release.
 Screenshot-wall resize notifications coalesce into one cancellable layout frame outside observer
 delivery, avoiding recursive resize warnings. This is event-driven work, not a continuous frame loop.
 The enlarged preview provides previous/next buttons and an image counter. Navigation cycles through
@@ -69,12 +71,17 @@ the new image's scroll position. Closing restores the original wall target. A si
 navigation. Only the current preview image is mounted; no slideshow timer or preload service is added.
 
 Website locale catalogs are independent modules under `site/src/messages/`. English plus the selected
-locale load on demand; placeholder parity is checked for every language. Website imports only public
+locale load on demand. Production translations store values in the order of the English keys to avoid
+shipping those keys eight times. Tests cover reordered catalogs, gallery labels, FAQ pairs and placeholders. Website imports only public
 product fields and the small HTML escaping helper, excluding native settings/update keys and palettes.
 
-The hero introduces elegant repository organization and the GitGT · Git Turbo slogan. Website and desktop update notes share a bounded Markdown presentation subset (headings, lists with wrapped continuation, emphasis, code and HTTP(S) links). Internal language markers are hidden; external HTML and images cannot execute or load.
+The hero connects remote review and local commits in one GitGT window. Website and desktop update notes share a bounded Markdown presentation subset (headings, lists with wrapped continuation, emphasis, code and HTTP(S) links). Internal language markers are hidden; external HTML and images cannot execute or load.
 
-The eleven feature groups and six FAQs cover the same workflows in every language.
+The eleven feature groups and six FAQs cover the same workflows in all eight languages.
+
+- Lead with remote groups and collaboration. Explain when a remote project loads, how to open
+  an imported copy, and which actions require platform permissions. Distinguish SSH and HTTPS
+  transport from API access and identify the limits of GitHub public read-only access.
 
 - Keep Refresh with repository controls. Refresh and double-clicking MeiMei fetch all remotes by
   default, independently of AI. The switch lives in Git settings.
@@ -92,7 +99,7 @@ The eleven feature groups and six FAQs cover the same workflows in every languag
 - Keep system Git requirements, optional Git LFS, macOS menu bar access, appearance, reduced motion,
   preference transfer and updates consistent with the desktop app.
 
-Both READMEs show light history, light commit suggestions and dark AI review from the demo gallery.
+Both READMEs use the same six pairs with theme-aware `picture` elements and localized alt text.
 They link to the [development guide](development.md), [release process](releases.md) and this deployment guide.
 Only published releases or explicit local acceptance builds supply download metadata.
 
@@ -134,3 +141,11 @@ Android, iOS and unknown systems start without an automatic desktop selection. T
 remains available for manual macOS/Windows choice. Without a verified package, the main download
 control is a disabled button with an explanatory tooltip and no fallback URL; choosing a platform
 with an available asset restores its real download link. Selecting platforms does not refetch metadata.
+
+## Hosted workspaces
+
+All eight catalogs describe the searchable group home, saved Git and SSH identities and on-demand project loading without cloning. Explain that Git configuration opens the platform’s token page and the user pastes the token back into GitGT. The eye icon can temporarily show a saved platform token. Local push and pull need no extra platform token. Show that users can select GitHub personal, collaborator and organization repositories from the list without entering individual paths. Public GitHub browsing is read-only. Private repositories require token access. Mention opening and copying the web address in the footer, retaining the graph position when changing density and exporting ZIPs from the commit menu.
+
+Production builds pack the lazy translations in English catalog key order. The website reconstitutes their keyed form on demand. The round-trip test compares each reconstructed catalog with its source.
+
+The group description covers reuse of recent results for the same account, loading history at the bottom, the all-branches graph, fork issue sources and read-only discussions. Distinguish token page selection from signing in.

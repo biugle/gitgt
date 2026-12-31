@@ -46,7 +46,7 @@ function deferred<T>() {
 }
 let host: HTMLDivElement, shell: WorkspaceShell, locale: Locale
 let saves: Workspace[],
-  navigate: ReturnType<typeof vi.fn<(page: 'welcome' | 'repository' | 'settings') => void>>
+  navigate: ReturnType<typeof vi.fn<(page: import('./lib/navigation').Page) => void>>
 const render = () => {
   host.innerHTML = shell.chrome('welcome') + shell.welcome()
   shell.attach(host, 'welcome')
