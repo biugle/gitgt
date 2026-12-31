@@ -85,11 +85,36 @@ that notice.
 
 ## Staging and commits
 
-Stage and Unstage act on selected rows, including both paths of a staged rename. If a file
+Stage and Unstage in a file’s context menu act on selected rows, including both paths of a staged rename. If a file
 becomes a directory, selecting only the deletion leaves its new children untracked. When Git
 cannot represent a file and its descendants in the same index, select the affected deletion
 alongside the new path. An incomplete selection fails before writing. Unstage resets only selected paths. Before
 the first commit, non-recursive cached removal retains Git’s protection for staged-only content.
+
+The menus beside **Stage all** and **Unstage all** count all changes matching the file filter
+in their own section, including matches in collapsed folders, regardless of row selection.
+Both skip unresolved conflicts. Use Git’s status for that side to group additions, deletions,
+modifications, renames, copies and file type changes. Unstaged additions include untracked
+and intent-to-add files. A move reported as a deletion and an untracked file stays in those
+two categories. Stage or unstage one type directly. When additions or copies appear alongside
+other changes, also offer to stage or unstage everything except new files and copies.
+These index operations leave files on disk intact and require no confirmation. Before any
+menu action writes, recheck the requested paths and change types against fresh Git status.
+Reject a changed category or rename source before processing any file.
+
+Only the menu beside **Stage all** offers discard. Review the file count and paths before
+confirming. Discard one type or choose **Discard all except new files** to keep untracked
+files, intent-to-add additions and copies. The red **Discard all changes** action at the bottom
+also deletes those files from disk. Discarding deletions or modifications restores the indexed
+version, preserving staged edits. Undoing an unstaged rename restores the original path and
+removes the destination. Discarding a copy leaves the source alone. Ordinary file context-menu
+discard uses the same confirmation and restore rules for its selected paths. Conflicted files
+keep their separate resolution actions.
+
+Confirmation fixes the list of paths, their status and any rename source. It does not snapshot
+file contents. A later edit with the same status at a confirmed path will also be discarded.
+For long batches, send NUL-delimited pathspecs on standard input to keep each index update in
+one Git command. Reject directory and nested-repository collisions before restoring files.
 
 Undo last commit reads the message and first parent from the same commit and rechecks the
 branch and tip before writing. A missing parent at a shallow boundary stops the operation.
@@ -523,8 +548,8 @@ The source filter uses foreground emphasis for All sources and lighter emphasis 
 The branch, ref and context menus fully reveal focused rows within their own scroll area and draw
 the focus outline inside the row, including the first and last options.
 
-Delete, discard, stage/unstage and ignore use the complete selected file set, preserving staged vs
-worktree selection. The unified Reset All action removes untracked new files with Git's `clean -fd`, aborts unfinished
+Context menu actions to delete, discard, stage, unstage or ignore use the complete selection
+in the current section and filter. The unified Reset All action removes untracked new files with Git's `clean -fd`, aborts unfinished
 operations and keeps the current attached branch or returns to the recent branch when detached.
 Confirmation and a fresh fingerprint protect destructive writes; ignored files and nested repositories
 remain protected. Legacy IPC defaults stay compatible.

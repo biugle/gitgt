@@ -90,6 +90,9 @@ beforeEach(() => {
     activeRootId: repository,
   })
   useGit.setState({
+    // A state update can copy a spy onto a newer Zustand snapshot. Restore the
+    // real actions before each case, even when a previous test mocked a drag.
+    ...useGit.getInitialState(),
     statuses: {},
     busy: null,
     indexPending: {},
@@ -1254,6 +1257,201 @@ describe('Git file status workflow', () => {
     expect(resolve).not.toHaveBeenCalled()
     await act(async () => useUi.getState().answerConfirm(true))
     expect(resolve).toHaveBeenCalledWith(repository, 'conflict.txt', 'ours', undefined)
+  })
+})
+
+describe('file section batch menus', () => {
+  const trigger = (staged: boolean) =>
+    host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t(staged ? '更多已暂存操作' : '更多未暂存操作')}"]`,
+    )!
+  const options = () =>
+    Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menu"] button'))
+  const option = (key: string) => options().find((button) => button.title === t(key))!
+  const allTypes = [
+    { path: 'draft.txt', status: 'A' },
+    { path: 'edit.txt', status: 'M' },
+    { path: 'src/edit.txt', status: 'M' },
+    { path: 'remove.txt', status: 'D' },
+    { path: 'move.txt', originalPath: 'old.txt', status: 'R' },
+    { path: 'copy.txt', originalPath: 'source.txt', status: 'C' },
+    { path: 'link.txt', status: 'T' },
+  ]
+  const untracked = [{ path: 'new.txt', status: '?' }]
+  const existing = allTypes.filter((file) => !['A', 'C'].includes(file.status))
+  const groups = [
+    ['新增', [allTypes[0]]],
+    ['修改', [allTypes[1], allTypes[2]]],
+    ['删除', [allTypes[3]]],
+    ['重命名', [allTypes[4]]],
+    ['复制', [allTypes[5]]],
+    ['类型变更', [allTypes[6]]],
+    ['除新增外的改动', existing],
+  ] as const
+
+  async function filteredTree() {
+    status = {
+      ...blank(),
+      staged: [...allTypes, { path: 'staged-only.md', status: 'M' }],
+      changes: [...allTypes, { path: 'hidden.md', status: 'M' }],
+      untracked: [...untracked, { path: 'hidden-new.md', status: '?' }],
+      conflicts: [{ path: 'conflict.txt', status: 'DD' }],
+    }
+    gitFilesNavigation.set(repository, {
+      message: '',
+      amend: false,
+      skipHooks: false,
+      signOff: false,
+      push: false,
+      tree: true,
+      search: '.TXT',
+      width: 0.42,
+      upper: 0.48,
+    })
+    await render()
+    for (const tree of host.querySelectorAll('[role="tree"]')) {
+      await click(tree.querySelector('[role="treeitem"][title="src"]'))
+      expect(tree.querySelector('[title="src/edit.txt"]')).toBeNull()
+    }
+  }
+
+  it.each([true, false])('directly updates only the filtered type (staged %s)', async (staged) => {
+    const unstage = vi.spyOn(api, 'gitUnstage').mockResolvedValue(undefined)
+    await filteredTree()
+    const action = staged ? unstage : vi.mocked(api.gitStage)
+    const button = trigger(staged)
+    expect(button.previousElementSibling?.textContent).toBe(
+      t(staged ? 'git.unstageAll' : 'git.stageAll'),
+    )
+    expect(button.dataset.tip).toBe(button.getAttribute('aria-label'))
+    for (const [kind, files] of groups) {
+      const rows = !staged && kind === '新增' ? [...files, ...untracked] : files
+      const key =
+        (staged ? '取消暂存' : '暂存') + (kind === '除新增外的改动' ? kind : '所有' + kind)
+      await click(button)
+      expect(document.activeElement).toBe(options()[0])
+      expect(option('git.discardAllChanges') == null).toBe(staged)
+      expect(option(key).textContent).toBe(t(key) + rows.length)
+      await click(option(key))
+      expect(useUi.getState().confirmReq).toBeNull()
+      expect(action).toHaveBeenLastCalledWith(
+        repository,
+        rows.map((row) => row.path),
+        rows,
+      )
+      expect(options()).toHaveLength(0)
+    }
+    expect(action).toHaveBeenCalledTimes(groups.length)
+    expect(staged ? api.gitStage : unstage).not.toHaveBeenCalled()
+  })
+
+  it('requires a path-specific confirmation for every discard and keeps Discard all last and red', async () => {
+    const discard = vi
+      .spyOn(api, 'gitDiscardChanges')
+      .mockResolvedValue({ restored: [], deleted: [], error: null })
+    await filteredTree()
+    const button = trigger(false)
+    for (const [kind, tracked] of [...groups, ['全部', allTypes] as const]) {
+      const newFiles = kind === '新增' || kind === '全部' ? untracked : []
+      const rows = [...tracked, ...newFiles]
+      const key =
+        kind === '全部'
+          ? 'git.discardAllChanges'
+          : kind === '除新增外的改动'
+            ? '丢弃除新增外的改动'
+            : '丢弃所有' + kind
+      await click(button)
+      expect(options().at(-1)).toBe(option('git.discardAllChanges'))
+      expect(options().at(-1)?.dataset.menuTone).toBe('danger')
+      expect(option(key).textContent).toBe(t(key) + rows.length)
+      await click(option(key))
+      const req = useUi.getState().confirmReq!
+      expect(req).toMatchObject({ title: t(key), danger: true })
+      expect(req.details).toEqual(
+        rows.map((file) =>
+          expect.objectContaining({
+            label: file.status === 'R' ? 'move.txt → old.txt' : file.path,
+          }),
+        ),
+      )
+      expect(req.message).toContain(String(rows.length))
+      if (kind === '全部') expect(req.message).toBe(t('确认丢弃全部改动', { count: 8, removed: 3 }))
+      if (kind === '新增' || kind === '复制')
+        expect(req.message).toBe(t('确认删除新增文件', { count: rows.length }))
+      await act(async () => useUi.getState().answerConfirm(false))
+      expect(discard).not.toHaveBeenCalled()
+      await click(button)
+      await click(option(key))
+      expect(discard).not.toHaveBeenCalled()
+      await act(async () => useUi.getState().answerConfirm(true))
+      expect(discard).toHaveBeenCalledExactlyOnceWith(
+        repository,
+        tracked.map((file) => file.path),
+        newFiles.map((file) => file.path),
+        tracked,
+      )
+      discard.mockClear()
+    }
+  })
+
+  it('discards a selected worktree edit against its index version and refreshes after a partial write', async () => {
+    const file = { path: 'partial.txt', status: 'M' }
+    status = { ...blank(), staged: [file], changes: [file] }
+    const discard = vi.spyOn(api, 'gitDiscardChanges').mockImplementation(async () => {
+      status = { ...status, changes: [] }
+      return {
+        restored: [file.path],
+        deleted: [],
+        error: { code: 'git.discardStatusChanged', params: { path: file.path } },
+      }
+    })
+    await render()
+    const row = host.querySelectorAll('[role="option"]')[1]
+    await act(async () => row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+    await click(option('git.discardChanges'))
+    expect(useUi.getState().confirmReq?.message).toBe(t('确认丢弃未暂存改动', { count: 1 }))
+    await act(async () => useUi.getState().answerConfirm(true))
+    expect(discard).toHaveBeenCalledExactlyOnceWith(repository, [file.path], [], [file])
+    expect(useGit.getState().statuses[repository]).toMatchObject({ staged: [file], changes: [] })
+    expect(trigger(false).disabled).toBe(true)
+    expect(useUi.getState().gitFailure?.message).toContain(file.path)
+  })
+
+  it('closes on Escape, busy or empty state and never picks a conflict or a late addition', async () => {
+    status = { ...blank(), untracked, conflicts: [{ path: 'conflict.txt', status: 'AA' }] }
+    const discard = vi
+      .spyOn(api, 'gitDiscardChanges')
+      .mockResolvedValue({ restored: [], deleted: ['new.txt'], error: null })
+    await render()
+    const button = trigger(false)
+    expect(trigger(true).disabled).toBe(true)
+    await click(button)
+    expect(options().map((row) => row.title)).toEqual(
+      ['暂存所有新增', '丢弃所有新增', 'git.discardAllChanges'].map((key) => t(key)),
+    )
+    await act(async () =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    )
+    expect(document.activeElement).toBe(button)
+    for (const lock of [{ busy: 'commit' }, { indexPending: { [repository]: 1 } }]) {
+      await click(button)
+      await act(async () => useGit.setState(lock))
+      expect(button.disabled).toBe(true)
+      expect(options()).toHaveLength(0)
+      await act(async () => useGit.setState({ busy: null, indexPending: {} }))
+    }
+    await click(button)
+    await click(option('git.discardAllChanges'))
+    status = { ...status, untracked: [{ path: 'late.txt', status: '?' }] }
+    await act(async () => useGit.setState({ statuses: { [repository]: status } }))
+    await act(async () => useUi.getState().answerConfirm(true))
+    expect(discard).toHaveBeenCalledExactlyOnceWith(repository, [], ['new.txt'], [])
+    await click(button)
+    await act(async () =>
+      useGit.setState({ statuses: { [repository]: { ...status, untracked: [] } } }),
+    )
+    expect(button.disabled).toBe(true)
+    expect(options()).toHaveLength(0)
   })
 })
 

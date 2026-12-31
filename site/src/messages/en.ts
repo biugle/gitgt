@@ -13,7 +13,7 @@ export const catalog = {
     'See changes since the common ancestor, compare revisions or inspect the worktree. Check Blame on either side. Recover an old commit on a new branch without disturbing work in progress. Right-click a commit for a source ZIP. Cancel at the top left.',
   暂存与提交: 'Staging and commits',
   暂存历史说明:
-    'Stage lines or hunks in unified or split view. Batch actions respect filtered selections. Hide whitespace in previews without changing totals. Blame highlights changed lines.',
+    'Stage lines or hunks in either view. Right-click a selection or use … beside Stage all or Unstage all to work by type on filtered files. Check counts and confirm to discard one type of unstaged change or all matches. You can skip new files and copies in both menus. Hiding whitespace preserves totals. Blame highlights changed lines.',
   多远端同步: 'Multiple remotes',
   多远端同步说明:
     'Hover over ↑↓ to see commits unique to each side. Check push and pull direction and URLs. Set or remove upstreams. A dash in the push checkbox keeps commits local. Refresh or double-click MeiMei to fetch all by default. Disable in Git settings.',

@@ -14,7 +14,7 @@ export const catalog: Record<Key, string> = {
     'Examinez les changements depuis l’ancêtre commun, comparez deux versions ou votre copie de travail. Blame indique l’auteur de chaque côté. Retrouvez un commit sur une nouvelle branche sans toucher au travail en cours. Un clic droit exporte les sources en ZIP. Annulez en haut à gauche.',
   暂存与提交: 'Indexation et commits',
   暂存历史说明:
-    'Indexez des lignes ou des blocs dans les deux vues. Les actions groupées respectent la sélection filtrée. Masquez les espaces dans l’aperçu sans changer les totaux. Blame signale les lignes modifiées.',
+    'Indexez des lignes ou des blocs dans les deux vues. Faites un clic droit sur la sélection ou utilisez … pour indexer ou désindexer par type après filtrage. Vérifiez le nombre de fichiers et confirmez pour annuler les changements non indexés d’un seul type ou de toute la liste. Les deux menus permettent d’exclure les nouveaux fichiers et les copies. Masquer les espaces conserve les totaux. Blame signale les lignes modifiées.',
   多远端同步: 'Dépôts multiples',
   多远端同步说明:
     'Survolez ↑↓ pour voir les commits propres à chaque côté. Vérifiez le sens et les URL avant l’envoi ou la récupération. Modifiez ou retirez la branche suivie. Un tiret garde le commit en local. Actualiser ou un double-clic sur MeiMei lance par défaut fetch --all, configurable dans Git.',

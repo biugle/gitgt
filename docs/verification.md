@@ -11,6 +11,26 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## File status batch menus
+
+On Apple Silicon with macOS 15.7.9 and Apple Git 2.50.1, an isolated checkout of the
+changes based on `52ff58d` passed `pnpm verify:local`. The run passed 1,265 frontend,
+58 script and 529 native tests. Five opt-in history tests and one OpenPGP test were
+skipped. Desktop JS and CSS gzip measured 52,113 bytes initially and 1,097,455 bytes
+in total. The website measured 47,484 bytes of gzipped JS and CSS.
+
+- Filtered trees covered collapsed matches, all six change types, mixed selections,
+  conflict exclusion, skipping new files and copies, cancellation, partial failure
+  and keeping files added after the confirmation opened out of the request.
+- Disposable Git repositories covered staged and unstaged edits at the same path,
+  intent-to-add entries, renames, copies, reclassified files, parent symlinks,
+  nested repositories and 320 long literal names. A separate Git CLI check verified
+  type changes, deletion after staging an edit and edits to staged additions.
+- A Chromium fixture of the file status page exercised both menus and the discard
+  confirmation in all eight languages at the 240 px minimum file pane width.
+  Checked pointer activation, keyboard focus, End, Escape and focus restoration.
+  This used test data. Native window, installer and signed upgrade checks were not run.
+
 ## Remote group regression and website gallery
 
 On macOS Apple Silicon, `pnpm verify:local` passed with 1,260 frontend, 58 script

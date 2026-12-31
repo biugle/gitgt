@@ -325,6 +325,12 @@ Blame-row hover details put the commit's local date/time on the first line in th
 by SHA, author and summary. Shared hover tooltips preserve this emphasized leading line without rendering
 repository-provided text as markup.
 
+File status places a shared More icon immediately after Stage all and Unstage all. Keep the
+one-click actions in place. Both menus show counts for matching types. In the unstaged menu,
+separate discard actions from staging and place Discard all changes last in danger text.
+Confirm discards with the affected count and file list, marking files to be deleted in red.
+Use the list or tree icon for the view picker in narrow file panels.
+
 Control feedback remains brief. Both OS and application reduced-motion settings remove unnecessary
 transitions without changing state. Date-order replacements show a loading status immediately, then
 fade in the new history rows and graph together without moving lanes. Page disposal removes listeners

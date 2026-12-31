@@ -14,7 +14,7 @@ export const catalog: Record<Key, string> = {
     'Revisa los cambios desde el ancestro común, compara versiones o examina el árbol de trabajo. Consulta la autoría de ambos lados. Recupera un commit en otra rama sin tocar tus cambios. Con el botón derecho, exporta el código en ZIP. Cancela arriba a la izquierda.',
   暂存与提交: 'Preparación y commits',
   暂存历史说明:
-    'Prepara líneas o bloques en vista unificada o dividida. Las acciones en lote respetan la selección filtrada. Oculta espacios en la vista previa sin alterar los totales. Blame resalta las líneas modificadas.',
+    'Prepara líneas o bloques en ambas vistas. Haz clic derecho en la selección o usa … en cada lista para preparar o retirar cambios por tipo tras filtrar. Revisa las cifras y confirma para descartar un tipo de cambio sin preparar o todos los resultados. Ambos menús permiten omitir archivos nuevos y copias. Ocultar espacios conserva los totales. Blame resalta las líneas modificadas.',
   多远端同步: 'Varios remotos',
   多远端同步说明:
     'Pasa el cursor por ↑↓ para ver los commits exclusivos de cada lado. Comprueba la dirección y las URL de push y pull. Puedes cambiar o quitar la rama de seguimiento. Un guion indica commit solo local. Actualizar o hacer doble clic en MeiMei ejecuta fetch --all por defecto. Puedes cambiarlo en los ajustes de Git.',

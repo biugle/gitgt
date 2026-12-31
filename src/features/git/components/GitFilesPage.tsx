@@ -51,6 +51,7 @@ import {
 import { useCommitSuggestion } from '../../ai/commit-suggestion'
 import { reportGitError } from '../lib/gitErrors'
 import type { GitLineSelection } from '../lib/gitLineSelection'
+import { GitFileBatchMenu } from './GitFileBatchMenu'
 import { GitStatusFiles } from './GitStatusFiles'
 import { GitPatchPreview } from './GitPatchPreview'
 import { useGitWhitespace } from './useGitWhitespace'
@@ -632,11 +633,13 @@ export function GitFilesPage({ root }: { root: string }) {
         }
         return next
       })
-    const normal = files.filter((file) => !conflictPaths.has(file.path)).map((file) => file.path)
-    if (normal.length)
-      void (isStaged
-        ? useGit.getState().unstage(root, normal)
-        : useGit.getState().stage(root, normal))
+    const normal = files.filter((file) => !conflictPaths.has(file.path))
+    const paths = normal.map((file) => file.path)
+    if (!paths.length) return
+    if (isStaged) void useGit.getState().unstage(root, paths)
+    else if (normal.some((file) => file.status === 'R'))
+      void useGit.getState().stage(root, paths, normal)
+    else void useGit.getState().stage(root, paths)
   }
   const dropFiles = (targetStaged: boolean, sourceStaged: boolean, paths: string[]) => {
     if (locked || sourceStaged === targetStaged) return
@@ -861,7 +864,7 @@ export function GitFilesPage({ root }: { root: string }) {
               {
                 label: t('git.discardChanges'),
                 danger: true,
-                disabled: locked || menu.staged,
+                disabled: locked || pendingIndex || menu.staged,
                 onClick: () => void useGit.getState().discardFiles(root, actionPaths),
               },
               {
@@ -1133,22 +1136,29 @@ export function GitFilesPage({ root }: { root: string }) {
           </div>
           <div className="flex min-h-0 flex-1">
             <div
-              className="flex min-h-0 min-w-[240px] flex-col border-r border-line-soft"
+              className="git-file-sections flex min-h-0 min-w-[240px] flex-col border-r border-line-soft"
               ref={filesPanel}
               style={{ width: `${width * 100}%` }}
             >
               <section className="flex min-h-[60px] flex-col" style={{ height: `${upper * 100}%` }}>
-                <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-3">
+                <div className="git-file-section-header flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-3">
                   <Checkbox
                     checked
                     label={t('git.unstageAll')}
                     disabled={locked || !staged.length}
                     onChange={() => toggle(staged, true)}
                   />
-                  <span className="text-xs font-semibold">{t('git.section.staged')}</span>
+                  <span
+                    className="min-w-0 truncate text-xs font-semibold"
+                    title={t('git.section.staged')}
+                  >
+                    {t('git.section.staged')}
+                  </span>
                   <Picker
                     label={t('git.graph.fileView') + ' · ' + t('git.section.staged')}
                     hideLabel
+                    icon={<Icon name={stagedTree ? 'folder-tree' : 'list-view'} size={14} />}
+                    valueClassName="git-file-view-label text-fg"
                     value={stagedTree ? 'tree' : 'list'}
                     onPick={(value) => {
                       setStagedTree(value === 'tree')
@@ -1181,14 +1191,21 @@ export function GitFilesPage({ root }: { root: string }) {
                       )}
                     </button>
                   )}
-                  <div className="ml-auto flex items-center gap-2">
+                  <div className="ml-auto flex min-w-16 items-center gap-1">
                     <button
-                      className="text-xs text-fg-emphasis hover:text-accent disabled:text-muted"
+                      className="min-w-0 truncate text-xs text-fg-emphasis hover:text-accent disabled:text-muted"
+                      title={t('git.unstageAll')}
                       disabled={locked || !staged.length}
                       onClick={() => toggle(staged, true)}
                     >
                       {t('git.unstageAll')}
                     </button>
+                    <GitFileBatchMenu
+                      root={root}
+                      files={staged}
+                      staged
+                      disabled={locked || pendingIndex}
+                    />
                   </div>
                 </div>
                 <GitStatusFiles
@@ -1224,17 +1241,24 @@ export function GitFilesPage({ root }: { root: string }) {
                 }
               />
               <section className="flex min-h-0 flex-1 flex-col">
-                <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-3">
+                <div className="git-file-section-header flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-3">
                   <Checkbox
                     checked={false}
                     label={t('git.stageAll')}
                     disabled={locked || !changes.length}
                     onChange={() => toggle(changes, false)}
                   />
-                  <span className="text-xs font-semibold">{t('git.section.changes')}</span>
+                  <span
+                    className="min-w-0 truncate text-xs font-semibold"
+                    title={t('git.section.changes')}
+                  >
+                    {t('git.section.changes')}
+                  </span>
                   <Picker
                     label={t('git.graph.fileView') + ' · ' + t('git.section.changes')}
                     hideLabel
+                    icon={<Icon name={changesTree ? 'folder-tree' : 'list-view'} size={14} />}
+                    valueClassName="git-file-view-label text-fg"
                     value={changesTree ? 'tree' : 'list'}
                     onPick={(value) => {
                       setChangesTree(value === 'tree')
@@ -1265,7 +1289,7 @@ export function GitFilesPage({ root }: { root: string }) {
                       )}
                     </button>
                   )}
-                  <div className="ml-auto flex items-center gap-2">
+                  <div className="ml-auto flex min-w-16 items-center gap-1">
                     {aiEnabled && Boolean(status?.conflicts.length) && (
                       <button
                         className="ai-accent ai-icon-control"
@@ -1283,12 +1307,19 @@ export function GitFilesPage({ root }: { root: string }) {
                       </button>
                     )}
                     <button
-                      className="text-xs text-fg-emphasis hover:text-accent disabled:text-muted"
+                      className="min-w-0 truncate text-xs text-fg-emphasis hover:text-accent disabled:text-muted"
+                      title={t('git.stageAll')}
                       disabled={locked || !changes.length}
                       onClick={() => toggle(changes, false)}
                     >
                       {t('git.stageAll')}
                     </button>
+                    <GitFileBatchMenu
+                      root={root}
+                      files={changes}
+                      staged={false}
+                      disabled={locked || pendingIndex}
+                    />
                   </div>
                 </div>
                 <GitStatusFiles

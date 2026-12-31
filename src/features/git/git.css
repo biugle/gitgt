@@ -371,6 +371,29 @@
   box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--c-accent) 9%, transparent);
 }
 
+.git-file-sections {
+  container-type: inline-size;
+}
+@container (width > 340px) {
+  .git-file-section-header .git-picker > span:first-child {
+    display: none;
+  }
+}
+@container (max-width: 340px) {
+  .git-file-section-header {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .git-file-section-header .git-picker {
+    flex-shrink: 0;
+    gap: 2px;
+    padding-inline: 2px;
+  }
+  .git-file-section-header .git-file-view-label,
+  .git-file-section-header .git-picker > svg {
+    display: none;
+  }
+}
 .git-file-row {
   align-items: center;
   gap: 4px;

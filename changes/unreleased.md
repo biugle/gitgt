@@ -70,7 +70,9 @@
 - File history follows renames across pages. Retry failed text previews in file history and Stash. File status, commit history, file history and Stash load image comparisons directly, skipping redundant text diffs.
 - The Merge dialog estimates conflicts between committed revisions in the background. Expand the count to see up to 20 paths, or merge immediately. Temporary objects are cleaned up even on cancellation.
 - See the unresolved block count for the current text file. Jump to the previous or next conflict across filtered files without editing or staging anything.
-- Batch actions affect only selected files matching the current section and filter. When a file replaces a folder or vice versa, status and history show both changes. File previews exclude changes inside the folder. Stage and Unstage identify any additional paths you must select before changing the index.
+- Open **…** beside **Stage all** or **Unstage all** to see counts and stage or unstage one type of change directly. When new files and other changes appear together, you can also skip new files and copies. Both menus respect the current section and filter and skip conflicts.
+- The **Stage all** menu also lets you discard one type of unstaged change or keep new files and copies while discarding the rest. The red **Discard all changes** action at the bottom deletes matching new files from disk, including untracked files. Review the files before confirming. Discarding unstaged edits from either the menu or a file’s context menu restores the staged version.
+- Right-click batch actions affect only selected files matching the current section and filter. When a file replaces a folder or vice versa, status and history show both changes. File previews exclude changes inside the folder. Stage and Unstage identify any additional paths you must select before changing the index.
 - Switching to a missing branch leaves same-name files untouched. Undo stops if a shallow clone lacks the parent commit, keeping the branch and local changes intact. Fixed operations involving same-name branches and tags or special characters in conflict and nested repository paths.
 
 ### Local AI Agents

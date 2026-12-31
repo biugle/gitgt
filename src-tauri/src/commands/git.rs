@@ -18,7 +18,7 @@ pub(super) const NET_TIMEOUT: Duration = Duration::from_secs(180);
 const READ_TIMEOUT: Duration = Duration::from_secs(20);
 pub(super) static STASH_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, serde::Deserialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GitFile {
     pub path: String,
@@ -1012,11 +1012,19 @@ pub(super) fn read_status_cancel(
             }
             it.next(); // rename/copy similarity score
             if let Some(path) = it.next() {
-                let before = status.staged.len();
+                let before = (status.staged.len(), status.changes.len());
                 push_pair(&mut status.staged, &mut status.changes, &xy, path, &prefix);
-                if status.staged.len() > before && xy.starts_with('R') {
-                    status.staged.last_mut().unwrap().original_path = original
-                        .and_then(|raw| to_workspace_rel(&String::from_utf8_lossy(raw), &prefix));
+                let original = original
+                    .and_then(|raw| to_workspace_rel(&String::from_utf8_lossy(raw), &prefix));
+                if let Some(file) = status.staged.get_mut(before.0).filter(|f| f.status == "R") {
+                    file.original_path = original.clone();
+                }
+                if let Some(file) = status
+                    .changes
+                    .get_mut(before.1)
+                    .filter(|f| matches!(f.status.as_str(), "R" | "C"))
+                {
+                    file.original_path = original;
                 }
             }
             // The original path has already been consumed as its own NUL record.
@@ -1726,16 +1734,149 @@ pub(super) fn read_untracked_patch(
 }
 
 #[tauri::command(async)]
-pub fn git_stage(state: State<'_, AppState>, root: String, paths: Vec<String>) -> AppResult<()> {
+pub fn git_stage(
+    state: State<'_, AppState>,
+    root: String,
+    paths: Vec<String>,
+    expected_changes: Option<Vec<GitFile>>,
+) -> AppResult<()> {
     let _write = crate::state::begin_git_write()?;
     let root_path = state.authorize(&root)?;
-    stage_paths(&root_path, &paths)
+    if let Some(expected) = expected_changes {
+        stage_changes(&root_path, paths, &expected)
+    } else {
+        stage_paths(&root_path, &paths)
+    }
+}
+
+// read_status sorts each collection by path. A typed batch must match both the
+// category and any rename/copy source, even if the destination has not changed.
+fn status_file<'a>(files: &'a [GitFile], path: &str) -> Option<&'a GitFile> {
+    files
+        .binary_search_by(|f| f.path.as_str().cmp(path))
+        .ok()
+        .map(|i| &files[i])
+}
+
+fn check_file_selection(
+    status: &GitStatus,
+    paths: &[String],
+    expected: &[GitFile],
+    staged: bool,
+    error: &'static str,
+) -> AppResult<()> {
+    if let Some(message) = &status.error {
+        return Err(AppError::new(message.clone()));
+    }
+    if paths.len() != expected.len() {
+        let path = paths
+            .get(expected.len())
+            .or_else(|| expected.get(paths.len()).map(|f| &f.path));
+        return Err(AppError::p(
+            error,
+            [("path", path.cloned().unwrap_or_default())],
+        ));
+    }
+    for (path, file) in paths.iter().zip(expected) {
+        let rows = if staged {
+            &status.staged
+        } else if file.status == "?" {
+            &status.untracked
+        } else {
+            &status.changes
+        };
+        if file.path != *path
+            || status_file(rows, path) != Some(file)
+            || ((file.status == "R" || (!staged && file.status == "C"))
+                && file.original_path.is_none())
+        {
+            return Err(AppError::p(error, [("path", path.clone())]));
+        }
+    }
+    Ok(())
+}
+
+fn stage_changes(root: &Path, mut paths: Vec<String>, expected: &[GitFile]) -> AppResult<()> {
+    check_file_selection(
+        &read_status(root)?,
+        &paths,
+        expected,
+        false,
+        "git.fileActionStatusChanged",
+    )?;
+    paths.extend(
+        expected
+            .iter()
+            .filter(|f| f.status == "R")
+            .filter_map(|f| f.original_path.clone()),
+    );
+    stage_paths(root, &paths)
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum IndexAction {
     Stage,
     Unstage { unborn: bool },
+}
+
+// Leave room for Git's executable, root and options on Windows (32K command
+// line). Count UTF-8 bytes plus quotes and a separator as an upper bound.
+fn path_argument_count(paths: &[impl AsRef<str>]) -> usize {
+    let mut bytes = 0;
+    for (i, path) in paths.iter().enumerate() {
+        bytes += path.as_ref().len() + 3;
+        if bytes > 24 * 1024 {
+            return i;
+        }
+    }
+    paths.len()
+}
+
+// Never split a single index write. Long selections use the same literal
+// pathspecs as the argv form, including subtree exclusions and newlines.
+fn mutate_selected_paths<'a>(
+    root: &str,
+    mut args: Vec<&'a str>,
+    paths: &'a [impl AsRef<str>],
+) -> AppResult<()> {
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let (ok, error) = if path_argument_count(paths) == paths.len() {
+        args.push("--");
+        args.extend(paths.iter().map(AsRef::as_ref));
+        mutation_text(root, &args)?
+    } else {
+        let mut input = Vec::new();
+        for path in paths {
+            let path = path.as_ref();
+            if path.contains('\0') {
+                return Err(AppError::p("path.invalid", [("path", path.to_owned())]));
+            }
+            if input.len() + path.len() + 1 > super::git_graph::limits().structured_bytes {
+                return Err(AppError::c("git.outputLimit"));
+            }
+            input.extend_from_slice(path.as_bytes());
+            input.push(0);
+        }
+        args.extend(["--pathspec-from-file=-", "--pathspec-file-nul"]);
+        let (ok, _, error, _) = run_command_with_deadline_inner(
+            &mut git_cmd(root),
+            root,
+            &args,
+            Duration::from_secs(120),
+            "git.readTimeout",
+            Some(super::git_graph::limits().mutation_log_bytes),
+            None,
+            false,
+            Some(input),
+        )?;
+        (ok, error)
+    };
+    if !ok {
+        return Err(AppError::new(error.trim().to_owned()));
+    }
+    Ok(())
 }
 
 // Git's index cannot hold both a file and its descendants. Inserting either
@@ -1795,22 +1936,17 @@ fn update_index_selection(
             specs.push(format!(":(literal){rel}"));
         }
     }
-    let mut args = match action {
-        IndexAction::Stage => vec!["--no-literal-pathspecs", "add", "-A", "--"],
+    let args = match action {
+        IndexAction::Stage => vec!["--no-literal-pathspecs", "add", "-A"],
         IndexAction::Unstage { unborn: false } => {
-            vec!["--no-literal-pathspecs", "reset", "-q", "--"]
+            vec!["--no-literal-pathspecs", "reset", "-q"]
         }
         // Preserve Git's protection for staged-only content before the first commit.
         IndexAction::Unstage { unborn: true } => {
-            vec!["--no-literal-pathspecs", "rm", "--cached", "-q", "--"]
+            vec!["--no-literal-pathspecs", "rm", "--cached", "-q"]
         }
     };
-    args.extend(specs.iter().map(String::as_str));
-    let (ok, text) = mutation_text(&root.to_string_lossy(), &args)?;
-    if !ok {
-        return Err(AppError::new(text.trim().to_owned()));
-    }
-    Ok(())
+    mutate_selected_paths(&root.to_string_lossy(), args, &specs)
 }
 
 pub(super) fn stage_paths(root: &Path, paths: &[String]) -> AppResult<()> {
@@ -1843,17 +1979,36 @@ pub(super) fn stage_paths(root: &Path, paths: &[String]) -> AppResult<()> {
 }
 
 #[tauri::command(async)]
-pub fn git_unstage(state: State<'_, AppState>, root: String, paths: Vec<String>) -> AppResult<()> {
+pub fn git_unstage(
+    state: State<'_, AppState>,
+    root: String,
+    paths: Vec<String>,
+    expected_changes: Option<Vec<GitFile>>,
+) -> AppResult<()> {
     let _write = crate::state::begin_git_write()?;
     let root_path = state.authorize(&root)?;
-    unstage_paths(&root_path, &paths)
+    unstage_changes(&root_path, &paths, expected_changes.as_deref())
 }
 
+#[cfg(test)]
 pub(super) fn unstage_paths(root: &Path, paths: &[String]) -> AppResult<()> {
+    unstage_changes(root, paths, None)
+}
+
+fn unstage_changes(root: &Path, paths: &[String], expected: Option<&[GitFile]>) -> AppResult<()> {
     if paths.is_empty() {
         return Ok(());
     }
     let status = read_status(root)?;
+    if let Some(expected) = expected {
+        check_file_selection(
+            &status,
+            paths,
+            expected,
+            true,
+            "git.fileActionStatusChanged",
+        )?;
+    }
     let mut selected: std::collections::BTreeSet<_> = paths.iter().map(String::as_str).collect();
     let mut removals = std::collections::HashSet::new();
     let mut staged = std::collections::HashSet::new();
@@ -1896,6 +2051,31 @@ pub fn git_discard(
     discard_paths(&root_path, &paths, from_index.unwrap_or(false))
 }
 
+// ls-files has no --pathspec-from-file. Bound its read-only argument lists
+// while retaining the same total output cap across the entire selection.
+fn discard_index_entries(root: &str, mut paths: &[String], unmerged: bool) -> AppResult<Vec<u8>> {
+    let mut entries = Vec::new();
+    while !paths.is_empty() {
+        let (batch, remaining) = paths.split_at(path_argument_count(paths).max(1));
+        paths = remaining;
+        let mut args = vec!["--literal-pathspecs", "ls-files", "-z"];
+        if unmerged {
+            args.push("-u");
+        }
+        args.push("--");
+        args.extend(batch.iter().map(String::as_str));
+        let (ok, listed, error) = run_bytes(root, &args)?;
+        if !ok {
+            return Err(AppError::new(error));
+        }
+        if entries.len() + listed.len() > super::git_graph::limits().structured_bytes {
+            return Err(AppError::c("git.outputLimit"));
+        }
+        entries.extend(listed);
+    }
+    Ok(entries)
+}
+
 fn discard_paths(root_path: &Path, paths: &[String], from_index: bool) -> AppResult<()> {
     let root_str = root_path.to_string_lossy().to_string();
     if paths.is_empty() {
@@ -1907,24 +2087,13 @@ fn discard_paths(root_path: &Path, paths: &[String], from_index: bool) -> AppRes
         crate::state::assert_inside(root_path, &abs)?;
     }
 
-    let mut check: Vec<&str> = vec!["--literal-pathspecs", "ls-files", "-u", "-z", "--"];
-    check.extend(paths.iter().map(|path| path.as_str()));
-    let (ok, unmerged, error) = run_bytes(&root_str, &check)?;
-    if !ok {
-        return Err(AppError::new(error));
-    }
-    if !unmerged.is_empty() {
+    if !discard_index_entries(&root_str, paths, true)?.is_empty() {
         return Err(AppError::c("git.conflictCannotDiscard"));
     }
 
     let mut tracked = Vec::new();
     let mut untracked = Vec::new();
-    let mut list = vec!["--literal-pathspecs", "ls-files", "-z", "--"];
-    list.extend(paths.iter().map(|path| path.as_str()));
-    let (ok, listed, error) = run_bytes(&root_str, &list)?;
-    if !ok {
-        return Err(AppError::new(error));
-    }
+    let listed = discard_index_entries(&root_str, paths, false)?;
     let indexed: std::collections::HashSet<&[u8]> = listed
         .split(|byte| *byte == 0)
         .filter(|path| !path.is_empty())
@@ -1956,12 +2125,7 @@ fn discard_paths(root_path: &Path, paths: &[String], from_index: bool) -> AppRes
         if !from_index {
             args.push("--source=HEAD");
         }
-        args.push("--");
-        args.extend(tracked);
-        let (ok, text) = mutation_text(&root_str, &args)?;
-        if !ok {
-            return Err(AppError::new(text));
-        }
+        mutate_selected_paths(&root_str, args, &tracked)?;
     }
 
     for rel in untracked {
@@ -2172,15 +2336,36 @@ pub fn git_discard_changes(
     root: String,
     tracked_paths: Vec<String>,
     untracked_paths: Vec<String>,
+    expected_changes: Option<Vec<GitFile>>,
 ) -> AppResult<GitDiscardResult> {
     let _write = crate::state::begin_git_write()?;
     let root_path = state.authorize(&root)?;
-    discard_changes(&root_path, &tracked_paths, &untracked_paths)
+    discard_selection(
+        &root_path,
+        &tracked_paths,
+        &untracked_paths,
+        expected_changes.as_deref(),
+    )
 }
 
 fn validate_discard_file(root: &Path, rel: &str) -> AppResult<std::path::PathBuf> {
     let abs = crate::state::resolve_in_root(root, rel)?;
     crate::state::assert_inside(root, &abs)?;
+    // Restoring a missing child can replace a parent symlink even if its target
+    // is inside this workspace. Never change that unselected path or a nested repo.
+    for parent in abs.ancestors().skip(1).take_while(|path| *path != root) {
+        match std::fs::symlink_metadata(parent) {
+            Ok(meta) if meta.is_symlink() => return Err(AppError::c("fs.symlinkUnsupported")),
+            Ok(meta) if !meta.is_dir() || parent.join(".git").exists() => {
+                return Err(AppError::p(
+                    "git.fileActionDirectory",
+                    [("path", parent.display().to_string())],
+                ));
+            }
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
+    }
     match std::fs::symlink_metadata(&abs) {
         Ok(meta) if meta.is_dir() => {
             return Err(AppError::p(
@@ -2200,12 +2385,49 @@ fn validate_discard_file(root: &Path, rel: &str) -> AppResult<std::path::PathBuf
     Ok(abs)
 }
 
+#[cfg(test)]
 fn discard_changes(
     root: &Path,
     tracked: &[String],
     untracked: &[String],
 ) -> AppResult<GitDiscardResult> {
-    preflight_discard(root, tracked, untracked)?;
+    discard_selection(root, tracked, untracked, None)
+}
+
+fn discard_selection(
+    root: &Path,
+    tracked: &[String],
+    untracked: &[String],
+    expected: Option<&[GitFile]>,
+) -> AppResult<GitDiscardResult> {
+    preflight_discard(root, tracked, untracked, expected)?;
+
+    let mut restore = Vec::new();
+    let mut intents = Vec::new();
+    if let Some(files) = expected {
+        for file in files {
+            match file.status.as_str() {
+                "R" => {
+                    let original = file.original_path.as_ref().ok_or_else(|| {
+                        AppError::p("git.discardStatusChanged", [("path", file.path.clone())])
+                    })?;
+                    let abs = validate_discard_file(root, original)?;
+                    if std::fs::symlink_metadata(abs).is_ok() {
+                        return Err(AppError::p(
+                            "git.discardStatusChanged",
+                            [("path", original.clone())],
+                        ));
+                    }
+                    restore.push(original.clone());
+                    intents.push(file.path.clone());
+                }
+                "A" | "C" => intents.push(file.path.clone()),
+                _ => restore.push(file.path.clone()),
+            }
+        }
+    } else {
+        restore.extend_from_slice(tracked);
+    }
 
     let mut result = GitDiscardResult {
         restored: Vec::new(),
@@ -2215,30 +2437,38 @@ fn discard_changes(
 
     // Restore every tracked file in one `git restore` process. The previous per-file loop spawned
     // several Git processes for every row, which made a large discard-all feel like it had hung.
-    if !tracked.is_empty() {
-        if let Err(error) = discard_paths(root, tracked, true) {
+    if !restore.is_empty() {
+        if let Err(error) = discard_paths(root, &restore, true) {
             result.error = Some(error);
             return Ok(result);
         }
-        result.restored.extend(tracked.iter().cloned());
+        result.restored = restore;
     }
 
-    if !untracked.is_empty() {
-        // One index probe protects all untracked files. Doing `git ls-files` once per file was the
-        // other half of the large-list slowdown; removal itself is a cheap filesystem operation.
-        let root_str = root.to_string_lossy().to_string();
-        let mut check: Vec<&str> = vec!["--literal-pathspecs", "ls-files", "-z", "--"];
-        check.extend(untracked.iter().map(|path| path.as_str()));
-        let (ok, indexed, error) = run_bytes(&root_str, &check)?;
-        if !ok {
-            result.error = Some(AppError::new(error));
+    // Git reports intent-to-add destinations as worktree A/R/C. Restoring them
+    // would leave an empty file. Remove only the placeholder, then use the
+    // normal untracked safety checks before unlinking the confirmed name.
+    if !intents.is_empty() {
+        if let Err(error) = remove_intent_entries(root, &intents) {
+            result.error = Some(error);
             return Ok(result);
         }
+    }
+    if !untracked.is_empty() || !intents.is_empty() {
+        let mut deletions = intents;
+        deletions.extend_from_slice(untracked);
+        let indexed = match discard_index_entries(&root.to_string_lossy(), &deletions, false) {
+            Ok(indexed) => indexed,
+            Err(error) => {
+                result.error = Some(error);
+                return Ok(result);
+            }
+        };
         let indexed: std::collections::HashSet<&[u8]> = indexed
             .split(|byte| *byte == 0)
             .filter(|path| !path.is_empty())
             .collect();
-        if let Some(rel) = untracked
+        if let Some(rel) = deletions
             .iter()
             .find(|rel| indexed.contains(rel.as_bytes()))
         {
@@ -2249,8 +2479,8 @@ fn discard_changes(
             return Ok(result);
         }
 
-        for rel in untracked {
-            let abs = match validate_discard_file(root, rel) {
+        for rel in deletions {
+            let abs = match validate_discard_file(root, &rel) {
                 Ok(abs) => abs,
                 Err(error) => {
                     result.error = Some(error);
@@ -2261,11 +2491,44 @@ fn discard_changes(
                 result.error = Some(error.into());
                 return Ok(result);
             }
-            result.deleted.push(rel.clone());
+            result.deleted.push(rel);
         }
     }
 
     Ok(result)
+}
+
+fn remove_intent_entries(root: &Path, paths: &[String]) -> AppResult<()> {
+    let root = root.to_string_lossy();
+    // A previous restore may have taken time. Recheck that every destination
+    // is still an intent-to-add, even after an R/C pair has become an A.
+    let (ok, added, error) = run_bytes(
+        &root,
+        &[
+            "diff-files",
+            "--relative",
+            "--no-renames",
+            "--diff-filter=A",
+            "--name-only",
+            "-z",
+            "--",
+        ],
+    )?;
+    if !ok {
+        return Err(AppError::new(error));
+    }
+    let intents: std::collections::HashSet<_> = added.split(|byte| *byte == 0).collect();
+    if let Some(path) = paths.iter().find(|path| !intents.contains(path.as_bytes())) {
+        return Err(AppError::p(
+            "git.discardStatusChanged",
+            [("path", path.clone())],
+        ));
+    }
+    mutate_selected_paths(
+        &root,
+        vec!["--literal-pathspecs", "rm", "--cached", "-q"],
+        paths,
+    )
 }
 
 #[cfg(test)]
@@ -2301,7 +2564,7 @@ fn discard_changes_with(
     untracked: &[String],
     mut apply: impl FnMut(&str, bool) -> AppResult<()>,
 ) -> AppResult<GitDiscardResult> {
-    preflight_discard(root, tracked, untracked)?;
+    preflight_discard(root, tracked, untracked, None)?;
     let mut result = GitDiscardResult {
         restored: Vec::new(),
         deleted: Vec::new(),
@@ -2325,7 +2588,12 @@ fn discard_changes_with(
 
 /// Validate the complete confirmation snapshot before any mutation. In particular, never silently
 /// filter paths that were staged, ignored, conflicted or otherwise reclassified.
-fn preflight_discard(root: &Path, tracked: &[String], untracked: &[String]) -> AppResult<()> {
+fn preflight_discard(
+    root: &Path,
+    tracked: &[String],
+    untracked: &[String],
+    expected_changes: Option<&[GitFile]>,
+) -> AppResult<()> {
     for rel in tracked.iter().chain(untracked) {
         validate_discard_file(root, rel)?;
     }
@@ -2336,16 +2604,25 @@ fn preflight_discard(root: &Path, tracked: &[String], untracked: &[String]) -> A
     let mut seen = std::collections::HashSet::new();
     for (paths, expected) in [(tracked, &status.changes), (untracked, &status.untracked)] {
         for rel in paths {
-            if status.conflicts.iter().any(|file| &file.path == rel) {
+            if status_file(&status.conflicts, rel).is_some() {
                 return Err(AppError::c("git.conflictCannotDiscard"));
             }
-            if !seen.insert(rel) || !expected.iter().any(|file| &file.path == rel) {
+            if !seen.insert(rel) || status_file(expected, rel).is_none() {
                 return Err(AppError::p(
                     "git.discardStatusChanged",
                     [("path", rel.clone())],
                 ));
             }
         }
+    }
+    if let Some(expected) = expected_changes {
+        check_file_selection(
+            &status,
+            tracked,
+            expected,
+            false,
+            "git.discardStatusChanged",
+        )?;
     }
     Ok(())
 }
@@ -6337,6 +6614,190 @@ mod tests {
     }
 
     #[test]
+    fn long_path_lists_preserve_literal_selection_across_index_and_worktree_writes() {
+        let repo = TestRepo::new();
+        let names = (0..320)
+            .map(|i| format!("[ab] {i:03} {}", "x".repeat(80)))
+            .collect::<Vec<_>>();
+        let other = names[0].replace("[ab]", "a");
+        for path in &names {
+            repo.write(path, "base");
+        }
+        repo.commit();
+        repo.write(&other, "unselected");
+        for path in &names {
+            repo.write(path, "changed");
+        }
+        let status = read_status(&repo.root).unwrap();
+        super::stage_changes(&repo.root, names.clone(), &status.changes).unwrap();
+        let staged = read_status(&repo.root).unwrap().staged;
+        assert_eq!(staged.len(), names.len());
+        super::unstage_changes(&repo.root, &names, Some(&staged)).unwrap();
+        let result =
+            super::discard_selection(&repo.root, &names, &[], Some(&status.changes)).unwrap();
+        assert!(result.error.is_none());
+        let status = read_status(&repo.root).unwrap();
+        assert!(status.staged.is_empty() && status.changes.is_empty());
+        assert_eq!(repo.read(&other), "unselected");
+        assert_eq!(status.untracked.len(), 1);
+    }
+
+    #[test]
+    fn typed_untracked_staging_refuses_newly_tracked_replacements() {
+        let repo = TestRepo::new();
+        repo.write("first", "first");
+        repo.write("other", "other");
+        let untracked = read_status(&repo.root).unwrap().untracked;
+        super::stage_changes(&repo.root, names(&["first"]), &untracked[..1]).unwrap();
+        repo.write("first", "changed after staging");
+        assert!(super::stage_changes(&repo.root, names(&["first", "other"]), &untracked).is_err());
+        assert_eq!(repo.git(&["show", ":first"]), "first");
+        assert_eq!(repo.git(&["ls-files"]).trim(), "first");
+    }
+
+    #[test]
+    fn typed_batches_reject_reclassified_rows_before_mutating_any_file() {
+        let repo = TestRepo::new();
+        for file in ["one", "two"] {
+            repo.write(file, "base");
+        }
+        repo.commit();
+        repo.write("one", "keep");
+        repo.write("two", "edit");
+        repo.write("new", "keep");
+        let paths = names(&["one", "two"]);
+        let changes = read_status(&repo.root).unwrap().changes;
+        std::fs::remove_file(repo.root.join("two")).unwrap();
+        let index = repo.git(&["ls-files", "--stage", "-z"]);
+        for invalid in [&changes[..], &changes[..1], &[]] {
+            assert!(super::stage_changes(&repo.root, paths.clone(), invalid).is_err());
+            let error =
+                super::discard_selection(&repo.root, &paths, &names(&["new"]), Some(invalid))
+                    .unwrap_err();
+            assert_eq!(error.code, "git.discardStatusChanged");
+            assert_eq!(repo.git(&["ls-files", "--stage", "-z"]), index);
+            assert_eq!(repo.read("one"), "keep");
+            assert_eq!(repo.read("new"), "keep");
+            assert!(!repo.root.join("two").exists());
+        }
+        let current = read_status(&repo.root).unwrap();
+        super::stage_changes(&repo.root, paths.clone(), &current.changes).unwrap();
+        let staged = read_status(&repo.root).unwrap().staged;
+        repo.write("two", "new staged content");
+        repo.git(&["add", "two"]);
+        let index = repo.git(&["ls-files", "--stage", "-z"]);
+        assert!(super::unstage_changes(&repo.root, &paths, Some(&staged)).is_err());
+        assert_eq!(repo.git(&["ls-files", "--stage", "-z"]), index);
+    }
+
+    #[test]
+    fn typed_discard_restores_staged_content_and_removes_only_confirmed_additions() {
+        let repo = TestRepo::new();
+        repo.write("edited", "base");
+        repo.write("deleted", "base");
+        repo.commit();
+        repo.write("edited", "staged");
+        repo.write("added", "staged addition");
+        repo.git(&["add", "edited", "added"]);
+        let staged = repo.git(&["ls-files", "--stage", "-z"]);
+        repo.write("edited", "edited again");
+        std::fs::remove_file(repo.root.join("deleted")).unwrap();
+        repo.write("intent", "intent to add");
+        repo.git(&["add", "-N", "intent"]);
+        repo.write("[literal]", "new");
+        repo.write("other", "unselected");
+        let files = read_status(&repo.root).unwrap().changes;
+        let result = super::discard_selection(
+            &repo.root,
+            &names(&["deleted", "edited", "intent"]),
+            &names(&["[literal]"]),
+            Some(&files),
+        )
+        .unwrap();
+        assert!(result.error.is_none());
+        assert_eq!(repo.read("deleted"), "base");
+        assert_eq!(repo.read("edited"), "staged");
+        assert_eq!(repo.read("added"), "staged addition");
+        assert_eq!(repo.read("other"), "unselected");
+        assert!(!repo.root.join("[literal]").exists());
+        assert!(!repo.root.join("intent").exists());
+        assert_eq!(repo.git(&["ls-files", "--stage", "-z"]), staged);
+    }
+
+    #[test]
+    fn typed_rename_checks_both_paths_and_preserves_unrelated_work() {
+        for discard in [true, false] {
+            let repo = TestRepo::new();
+            repo.git(&["config", "status.renames", "true"]);
+            repo.write("source", "original\n");
+            repo.commit();
+            std::fs::rename(repo.root.join("source"), repo.root.join("target")).unwrap();
+            repo.git(&["add", "-N", "target"]);
+            repo.write("other", "unselected");
+            let paths = names(&["target"]);
+            let changes = read_status(&repo.root).unwrap().changes;
+            assert_eq!(changes[0].status, "R");
+            assert_eq!(changes[0].original_path.as_deref(), Some("source"));
+            let mut stale = changes.clone();
+            stale[0].original_path = Some("other".into());
+            assert!(super::stage_changes(&repo.root, paths.clone(), &stale).is_err());
+            assert!(super::discard_selection(&repo.root, &paths, &[], Some(&stale)).is_err());
+            if discard {
+                repo.write("source", "replacement");
+                assert!(super::discard_selection(&repo.root, &paths, &[], Some(&changes)).is_err());
+                assert_eq!(repo.read("source"), "replacement");
+                assert_eq!(repo.read("target"), "original\n");
+                std::fs::remove_file(repo.root.join("source")).unwrap();
+                let result =
+                    super::discard_selection(&repo.root, &paths, &[], Some(&changes)).unwrap();
+                assert!(result.error.is_none());
+                assert_eq!(repo.read("source"), "original\n");
+                assert!(!repo.root.join("target").exists());
+                assert!(read_status(&repo.root).unwrap().changes.is_empty());
+            } else {
+                super::stage_changes(&repo.root, paths.clone(), &changes).unwrap();
+                let staged = read_status(&repo.root).unwrap().staged;
+                assert_eq!(staged.len(), 1);
+                assert_eq!(staged[0].status, "R");
+                assert!(super::unstage_changes(&repo.root, &paths, Some(&stale)).is_err());
+                super::unstage_changes(&repo.root, &paths, Some(&staged)).unwrap();
+                assert_eq!(repo.read("target"), "original\n");
+                assert!(!repo.root.join("source").exists());
+            }
+            assert_eq!(repo.read("other"), "unselected");
+            assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "");
+        }
+    }
+
+    #[test]
+    fn typed_copy_never_restores_or_stages_the_modified_source() {
+        for discard in [true, false] {
+            let repo = TestRepo::new();
+            repo.git(&["config", "status.renames", "copies"]);
+            repo.write("source", "original\n");
+            repo.commit();
+            repo.write("source", "independent edit\n");
+            repo.write("copy", "original\n");
+            repo.git(&["add", "-N", "copy"]);
+            let changes = read_status(&repo.root).unwrap().changes;
+            let copy = &changes[..1];
+            assert_eq!(copy[0].status, "C");
+            assert_eq!(copy[0].original_path.as_deref(), Some("source"));
+            let paths = names(&["copy"]);
+            if discard {
+                let result = super::discard_selection(&repo.root, &paths, &[], Some(copy)).unwrap();
+                assert!(result.error.is_none());
+                assert!(!repo.root.join("copy").exists());
+            } else {
+                super::stage_changes(&repo.root, paths, copy).unwrap();
+                assert_eq!(repo.git(&["show", ":copy"]), "original\n");
+            }
+            assert_eq!(repo.read("source"), "independent edit\n");
+            assert_eq!(repo.git(&["show", ":source"]), "original\n");
+        }
+    }
+
+    #[test]
     fn bulk_discard_restores_index_and_deletes_only_listed_untracked_files() {
         let repo = TestRepo::new();
         repo.write("tracked", "head");
@@ -6414,6 +6875,28 @@ mod tests {
             assert_eq!(repo.read("tracked"), "keep");
             assert_eq!(repo.read("placeholder/child"), "keep");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn restoring_a_child_does_not_replace_a_symlink_or_enter_a_nested_repo() {
+        let repo = TestRepo::new();
+        std::fs::create_dir(repo.root.join("parent")).unwrap();
+        repo.write("parent/child", "base");
+        repo.commit();
+        std::fs::remove_dir_all(repo.root.join("parent")).unwrap();
+        let changes = read_status(&repo.root).unwrap().changes;
+        let restore =
+            || super::discard_selection(&repo.root, &names(&["parent/child"]), &[], Some(&changes));
+        std::fs::create_dir(repo.root.join("other")).unwrap();
+        std::os::unix::fs::symlink("other", repo.root.join("parent")).unwrap();
+        assert!(restore().is_err());
+        assert!(repo.root.join("parent").is_symlink());
+        std::fs::remove_file(repo.root.join("parent")).unwrap();
+        repo.git(&["init", "-q", "parent"]);
+        assert!(restore().is_err());
+        assert!(!repo.root.join("parent/child").exists());
+        assert!(repo.root.join("parent/.git").exists());
     }
 
     #[test]

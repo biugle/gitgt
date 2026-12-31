@@ -988,10 +988,22 @@ export const api = {
       requestId,
       ignoreWhitespace,
     }),
-  gitStage: (root: string, paths: string[]) => invoke<void>('git_stage', { root, paths }),
-  gitUnstage: (root: string, paths: string[]) => invoke<void>('git_unstage', { root, paths }),
-  gitDiscardChanges: (root: string, trackedPaths: string[], untrackedPaths: string[]) =>
-    invoke<GitDiscardResult>('git_discard_changes', { root, trackedPaths, untrackedPaths }),
+  gitStage: (root: string, paths: string[], expectedChanges?: GitFile[]) =>
+    invoke<void>('git_stage', { root, paths, expectedChanges }),
+  gitUnstage: (root: string, paths: string[], expectedChanges?: GitFile[]) =>
+    invoke<void>('git_unstage', { root, paths, expectedChanges }),
+  gitDiscardChanges: (
+    root: string,
+    trackedPaths: string[],
+    untrackedPaths: string[],
+    expectedChanges?: GitFile[],
+  ) =>
+    invoke<GitDiscardResult>('git_discard_changes', {
+      root,
+      trackedPaths,
+      untrackedPaths,
+      expectedChanges,
+    }),
   gitDiscard: (root: string, paths: string[], fromIndex = false) =>
     invoke<void>('git_discard', { root, paths, fromIndex }),
   gitRemoveFiles: (root: string, paths: string[]) =>

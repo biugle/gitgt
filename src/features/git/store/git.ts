@@ -1,3 +1,4 @@
+import { canBatchFile, discardConfirmation } from '../lib/gitFileBatches'
 import { sameGitStatus } from '../lib/gitStatusEqual'
 import { sameGitBranches } from '../lib/gitBranchesEqual'
 import { gitOperationLabel } from '../lib/gitOperationLabel'
@@ -6,6 +7,7 @@ import {
   api,
   errorText,
   errorCode,
+  type GitFile,
   type GitStatus,
   type GitBranches,
   type GitIdentity,
@@ -273,11 +275,11 @@ type State = {
   forget: (root: string, preserveHandoff?: boolean) => void
   isIndexPending: (root: string) => boolean
   scheduleRefresh: (root?: string) => void
-  stage: (root: string, paths: string[]) => Promise<boolean>
-  unstage: (root: string, paths: string[]) => Promise<boolean>
+  stage: (root: string, paths: string[], expectedChanges?: GitFile[]) => Promise<boolean>
+  unstage: (root: string, paths: string[], expectedChanges?: GitFile[]) => Promise<boolean>
   discard: (root: string, paths: string[]) => Promise<void>
   discardFiles: (root: string, paths: string[]) => Promise<void>
-  discardAllChanges: (root: string, selectedPaths?: string[]) => Promise<void>
+  discardAllChanges: (root: string, files: GitFile[], title: string) => Promise<void>
   removeFiles: (root: string, paths: string[]) => Promise<void>
   ignoreFiles: (root: string, paths: string[]) => Promise<void>
   applyLines: (
@@ -601,11 +603,11 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       }
     })
   },
-  stage: async (root, paths) => {
+  stage: async (root, paths, expectedChanges) => {
     return indexMutation(
       root,
       'stage',
-      () => api.gitStage(root, paths),
+      () => api.gitStage(root, paths, expectedChanges),
       (status) => {
         const chosen = new Set(paths)
         const moved = [...status.changes, ...status.untracked]
@@ -622,11 +624,11 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
       },
     )
   },
-  unstage: async (root, paths) => {
+  unstage: async (root, paths, expectedChanges) => {
     return indexMutation(
       root,
       'unstage',
-      () => api.gitUnstage(root, paths),
+      () => api.gitUnstage(root, paths, expectedChanges),
       (status) => {
         const chosen = new Set(paths),
           moved = status.staged.filter((file) => chosen.has(file.path))
@@ -657,39 +659,29 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   },
   discard: async (root, paths) => get().discardFiles(root, paths),
   discardFiles: async (root, paths) => {
-    if (
-      !paths.length ||
-      !(await useUi
-        .getState()
-        .confirm({ title: t('git.discardChanges'), message: paths.join('\n'), danger: true }))
-    )
-      return
-    await indexMutation(root, 'discard', () => api.gitDiscard(root, paths))
-  },
-  discardAllChanges: async (root, selectedPaths) => {
     const status = get().statuses[root]
-    if (!status) return
-    const selected = selectedPaths ? new Set(selectedPaths) : null
-    const tracked = status.changes
-        .filter((file) => !selected || selected.has(file.path))
-        .map((file) => file.path),
-      untracked = status.untracked
-        .filter((file) => !selected || selected.has(file.path))
-        .map((file) => file.path)
-    if (!tracked.length && !untracked.length) return
-    if (
-      !(await useUi.getState().confirm({
-        title: t('git.discardChanges'),
-        message: [...tracked, ...untracked].join('\n'),
-        danger: true,
-      }))
-    )
+    if (!status || !paths.length) return
+    const selected = new Set(paths)
+    const files = [...status.changes, ...status.untracked].filter((file) => selected.has(file.path))
+    if (files.length !== selected.size) return
+    await get().discardAllChanges(root, files, t('git.discardChanges'))
+  },
+  discardAllChanges: async (root, files, title) => {
+    if (get().busy || get().isIndexPending(root) || !files.length || !files.every(canBatchFile))
       return
+    if (!(await useUi.getState().confirm(discardConfirmation(files, title, t)))) return
+    const tracked = files.filter((file) => file.status !== '?')
+    const untracked = files.filter((file) => file.status === '?')
     await branchMutation(
       root,
       'discard',
       async () => {
-        const result = await api.gitDiscardChanges(root, tracked, untracked)
+        const result = await api.gitDiscardChanges(
+          root,
+          tracked.map((file) => file.path),
+          untracked.map((file) => file.path),
+          tracked,
+        )
         if (result.error) throw result.error
       },
       true,
