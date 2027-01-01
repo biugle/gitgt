@@ -1,3 +1,4 @@
+import { usePreviewSyntax } from './usePreviewSyntax'
 import { useEffect, useRef, useState } from 'react'
 import { api, errorCode, type GitFileHistoryEntry, type GitGraphDetail } from '../lib/ipc'
 import { reportGitError } from '../lib/gitErrors'
@@ -6,6 +7,7 @@ import { GitToolDialog } from './GitToolDialog'
 import { VirtualList } from './VirtualList'
 import { GitRevisionPreview } from './GitRevisionPreview'
 import { isImagePath } from '../lib/gitImages'
+import { GitDiffPicker, useDiffLayout, type DiffView } from './GitDiffPicker'
 import { useGitWhitespace } from './useGitWhitespace'
 import { GitFilePreviewTitle } from './GitFilePreviewTitle'
 import { GitCommitAttribution } from './GitCommitAttribution'
@@ -39,7 +41,15 @@ export default function GitFileHistoryDialog({
     null,
   )
   const exists = useGitFilePresence(root, menu?.entry.path ?? null)
-  const whitespace = useGitWhitespace(!!selected && !isImagePath(selected.path))
+  const [mode, setMode] = useState<DiffView>('unified')
+  const diffLayout = useDiffLayout(mode)
+  const syntax = usePreviewSyntax(
+    selected && !isImagePath(selected.path) ? selected.path : undefined,
+    root,
+    selected?.sha,
+    mode,
+  )
+  const whitespace = useGitWhitespace(!!selected && !isImagePath(selected.path) && mode !== 'blame')
   const load = async (next: boolean) => {
     if (request.current) return
     const id = `file-history:${crypto.randomUUID()}`
@@ -160,7 +170,11 @@ export default function GitFileHistoryDialog({
           }
         >
           <GitFilePreviewTitle file={selected} previousPath={selected.previousPath} />
+          {syntax.control}
           {whitespace.control}
+          {!isImagePath(selected.path) && (
+            <GitDiffPicker direction={diffLayout.direction} value={mode} onPick={setMode} />
+          )}
         </div>
       ) : null}
       {detail?.root === root && detail.commit.sha === selected?.sha ? (
@@ -171,8 +185,13 @@ export default function GitFileHistoryDialog({
       <div className="flex min-h-0 flex-1 overflow-hidden rounded border border-line">
         {selected ? (
           <GitRevisionPreview
+            layout={diffLayout.patch}
+            highlightPath={syntax.path}
+            mode={mode}
             whitespace={whitespace}
             root={root}
+            deleted={selected.status === 'D'}
+            onNavigate={onClose}
             rel={selected.path}
             sha={selected.sha}
             parent={selected.parents[0] ?? null}

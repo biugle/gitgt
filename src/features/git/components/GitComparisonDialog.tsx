@@ -1,3 +1,5 @@
+import { usePreviewSyntax } from './usePreviewSyntax'
+import { type DiffView as FileView, GitDiffPicker, useDiffLayout } from './GitDiffPicker'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useT } from '../i18n'
 import { useComparisonHistory } from './useComparisonHistory'
@@ -40,7 +42,6 @@ const nameOf = (ref: GitCompareTarget) =>
 const includesWorktree = (pair: GitComparison) =>
   pair.from.kind === 'worktree' || pair.to.kind === 'worktree'
 
-type FileView = 'unified' | 'split' | 'blame'
 export function useComparisonView() {
   const [view, setView] = useState<FileView>('unified')
   const whitespace = useGitWhitespace(view !== 'blame')
@@ -473,6 +474,8 @@ export function ComparisonResult({
   )
   const result = useGitRead(path && !image ? load : null)
   const diff = result?.data
+  const diffLayout = useDiffLayout(view)
+  const syntax = usePreviewSyntax(image || diff?.binary ? undefined : path, root, preview, view)
   const tracked = page.files.filter((file) => file.status !== '??')
   const untracked = page.files.filter((file) => file.status === '??')
   const files = (items: typeof tracked) => (
@@ -515,19 +518,10 @@ export function ComparisonResult({
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex min-h-10 shrink-0 items-center gap-1 border-b border-line px-2 py-1">
               <GitFilePreviewTitle file={file} />
+              {syntax.control}
               {!image && !diff?.binary && whitespace.control}
               {!image && !diff?.binary && (
-                <SettingsChoices<FileView>
-                  label={t('diff.view')}
-                  className="max-w-[70%] min-w-0 items-center"
-                  value={view}
-                  onChange={setView}
-                  options={[
-                    { value: 'unified', label: t('diff.unified') },
-                    { value: 'split', label: t('diff.split') },
-                    { value: 'blame', label: t('diff.blame') },
-                  ]}
-                />
+                <GitDiffPicker direction={diffLayout.direction} value={view} onPick={setView} />
               )}
             </div>
             {image ? (
@@ -538,6 +532,8 @@ export function ComparisonResult({
               </div>
             ) : view === 'blame' ? (
               <ComparisonBlame
+                highlight={!!syntax.path}
+                onSideChange={syntax.reset}
                 key={path}
                 root={root}
                 file={file}
@@ -559,7 +555,8 @@ export function ComparisonResult({
                 patch={diff.patch}
                 skipped={diff.truncated}
                 onShowWhitespace={whitespace.showAll}
-                split={view === 'split'}
+                highlightPath={syntax.path}
+                {...diffLayout.patch}
               />
             )}
           </div>
@@ -571,6 +568,8 @@ export function ComparisonResult({
 
 // Blame is a single snapshot. Never read both files to paint the side selector.
 function ComparisonBlame({
+  highlight,
+  onSideChange,
   root,
   file,
   preview,
@@ -582,6 +581,8 @@ function ComparisonBlame({
 }: {
   root: string
   file: GitFile
+  highlight: boolean
+  onSideChange: () => void
   preview: GitComparison
   labels: Record<Side, string>
   patch: string
@@ -627,11 +628,15 @@ function ComparisonBlame({
             className="min-w-0 items-center [&_span]:truncate"
             value={side}
             options={[option('from'), option('to')]}
-            onChange={setPreferred}
+            onChange={(value) => {
+              if (value !== side) onSideChange()
+              setPreferred(value)
+            }}
           />
         )}
       </div>
       <GitBlameView
+        highlight={highlight}
         key={side}
         root={root}
         rel={side === 'from' ? file.originalPath || file.path : file.path}

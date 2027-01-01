@@ -6,6 +6,9 @@ import {
   sameLogin,
   uniqueAccounts,
   hosts,
+  platforms,
+  newGitea,
+  helperSuffix,
   type SshAccount,
 } from './features/hosted/accounts'
 import {
@@ -17,7 +20,7 @@ import {
   type Catalog,
 } from './features/hosted/catalog'
 import type { Account, Query, Results } from './features/hosted/model'
-import { HostedShell, platforms } from './hosted-shell'
+import type { HostedShell } from './hosted-shell'
 import { translate } from './i18n'
 import { escapeHtml as h } from './lib/settings'
 import { WORKSPACE_LIMITS } from './lib/workspace'
@@ -36,7 +39,7 @@ function label(a: Account) {
     name +
     credential +
     (host || (a.path ? ' · ' + a.host : '')) +
-    (a.path ?? '')
+    helperSuffix(a)
   )
 }
 function option(value: string, text: string, selected = false) {
@@ -95,7 +98,7 @@ export function manage(controller: HostedShell, id?: string, draft?: Draft) {
     `
   <label>${h(t('分组名称'))}<input class="text-input" name="group" autofocus maxlength="100" required value="${h(current?.name ?? '')}"></label>
   <div class="hosted-account">
-    <div class="hosted-row"><span>${h(t('平台账号'))}</span>${group ? '' : `<small role="status" data-probing>SSH · ${h(t('加载中'))}</small>`}</div>
+    <div class="hosted-row"><span>${h(t('平台账号'))}</span>${group ? '' : `<small role="status" data-probing>SSH · ${h(t('加载中'))}</small><button type="button" class="text-button" data-gitea>${h(t('添加Gitea账号'))}</button>`}</div>
     <div class="hosted-row" data-choices>
       <select name="account" aria-label="${h(t('平台账号'))}" ${!available.length || group ? 'disabled' : ''}>${choices(current?.account) || option('', t('读取认证'))}</select>
       <button type="button" class="button secondary" data-load ${available.length ? '' : 'hidden'}>${icon('refresh', 14)}${h(group ? t('同步仓库') : t('检测仓库'))}</button>
@@ -178,11 +181,11 @@ export function manage(controller: HostedShell, id?: string, draft?: Draft) {
   const rows = form.querySelector<HTMLElement>('.hosted-projects')!
   const catalog = form.querySelector<HTMLElement>('[data-catalog]')!
   const identity = () => available.find((a) => a.id === account.value)
-  const openSettings = () => {
+  const openSettings = (createGitea = false) => {
     const name = field(form, 'group').value
     const chosen = identity()
     const target = chosen && !chosen.login ? (sshMatch(chosen) ?? chosen) : chosen
-    void controller.settings(target, (saved) => {
+    void controller.settings(createGitea ? newGitea : target, (saved) => {
       if (group) return manage(controller, group.id, { name, account: group.account })
       manage(controller, undefined, {
         name,
@@ -191,6 +194,7 @@ export function manage(controller: HostedShell, id?: string, draft?: Draft) {
       })
     })
   }
+  if (!group) button('gitea').onclick = () => openSettings(true)
   const currentRevision = () => {
     if (controller.state.revision === state.revision) return true
     // Never carry project IDs over to another user's account after a window edit.
@@ -238,6 +242,7 @@ export function manage(controller: HostedShell, id?: string, draft?: Draft) {
   const isChosen = (p: Project) => selected.has(p.id) && !selected.get(p.id)?.hidden
   const count = () => {
     const busy = !!reading
+    if (!group) button('gitea').disabled = busy
     const blockEdits = locked()
     const n = visible.filter(isChosen).length
     all.checked = n > 0 && n === visible.length
@@ -348,7 +353,7 @@ export function manage(controller: HostedShell, id?: string, draft?: Draft) {
     const seq = ++localRequest
     localMatches.clear()
     if (!item || !projects?.length) return
-    const result = await controller.localCopies(item.host, projects)
+    const result = await controller.localCopies(item, projects)
     if (seq !== localRequest || !form.isConnected) return
     localMatches = new Set(result.keys())
     // Do not replace focused checkboxes when an asynchronous badge arrives.
@@ -397,7 +402,7 @@ export function manage(controller: HostedShell, id?: string, draft?: Draft) {
       setup.dataset.auth = ''
       setup.textContent = t('点击配置认证')
       form.querySelector('.hosted-account .hosted-row')!.append(setup)
-      setup.onclick = openSettings
+      setup.onclick = () => openSettings()
     }
     count()
   }

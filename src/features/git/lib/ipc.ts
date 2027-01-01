@@ -182,6 +182,12 @@ export type GitTrackingPage = {
   commits: Pick<GitGraphCommit, 'sha' | 'author' | 'time' | 'subject'>[]
   hasMore: boolean
 }
+export type GitConflictStages = {
+  base: string | null
+  ours: string | null
+  theirs: string | null
+  truncated: boolean
+}
 export type GitConflictSelection = { id: string; fingerprint: string }
 export type GitConflictPreview = {
   fingerprint: string
@@ -1157,6 +1163,8 @@ export const api = {
   taskRun: (root: string, id: string, command: string, cwd = '', gitAction = false) =>
     invoke<void>('task_run', { root, id, command, cwd, gitAction }),
   taskStop: (id: string) => invoke<void>('task_stop', { id }),
+  gitConflictStages: (root: string, rel: string, requestId: string) =>
+    invoke<GitConflictStages>('git_conflict_stages', { root, rel, requestId }),
   gitConflictPreview: (root: string, rel: string, requestId: string) =>
     invoke<GitConflictPreview>('git_conflict_preview', { root, rel, requestId }),
   gitResolveConflict: (

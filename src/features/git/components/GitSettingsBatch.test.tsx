@@ -71,6 +71,11 @@ it('saves edited sections together after navigation and does not rewrite unchang
   const initialEnabled = toggle().getAttribute('aria-checked') === 'true'
   await act(async () => toggle().click())
   await select(t('git.config.navPreview'))
+  const highlight = host.querySelector<HTMLButtonElement>(
+    `[role="switch"][aria-label="${t('显示语法高亮按钮')}"]`,
+  )!
+  expect(highlight.getAttribute('aria-checked')).toBe('false')
+  await act(async () => highlight.click())
   const input = host.querySelector<HTMLInputElement>(`[aria-label="${t('git.preview.size')}"]`)!
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '144')
@@ -86,9 +91,12 @@ it('saves edited sections together after navigation and does not rewrite unchang
   expect(patch).toHaveBeenCalledWith(expect.objectContaining({ gitAutoRefresh: !initialEnabled }), {
     notifyOnError: false,
   })
-  expect(patch).toHaveBeenCalledWith(expect.objectContaining({ gitDiffPreviewBytes: 144 * 1024 }), {
-    notifyOnError: false,
-  })
+  expect(patch).toHaveBeenCalledWith(
+    expect.objectContaining({ gitDiffPreviewBytes: 144 * 1024, gitSyntaxHighlight: true }),
+    {
+      notifyOnError: false,
+    },
+  )
   expectSaveNotice(true)
   await act(async () => save().click())
   expect(patch).toHaveBeenCalledTimes(2)
@@ -1055,3 +1063,102 @@ it.each(['github', 'gitlab', 'gitee'] as const)(
     expect(saveGit).not.toHaveBeenCalled()
   },
 )
+
+it('adds a Gitea instance without a saved identity and binds the verified login only after Save', async () => {
+  const app = await import('../../hosted/api')
+  const state = { revision: 0, accounts: [], groups: [] }
+  const account = {
+    provider: 'gitea' as const,
+    host: 'git.lab:8443/Team',
+    source: 'keychain' as const,
+    login: '',
+  }
+  const resolved = { ...account, login: 'alice' }
+  const request = vi.spyOn(app, 'hosted').mockResolvedValueOnce(null).mockResolvedValue(resolved)
+  vi.spyOn(app, 'readHosted').mockResolvedValue(state)
+  const write = vi.spyOn(app, 'saveHosted').mockResolvedValue(state)
+  vi.spyOn(api, 'gitAuthentication').mockResolvedValue({
+    accounts: [],
+    globalHelpers: [],
+    helpers: [],
+  })
+  vi.spyOn(api, 'gitSshAccounts').mockResolvedValue([])
+  const saveGit = vi.spyOn(api, 'gitSaveCredential').mockResolvedValue(undefined)
+  const onLinked = vi.fn()
+  await act(async () =>
+    renderer.render(
+      <GitSettings
+        root={null}
+        authentication={{ account: { ...account, host: '' }, onLinked }}
+        onClose={() => {}}
+      />,
+    ),
+  )
+  const server = host.querySelector<HTMLInputElement>(
+    `[aria-label="${repositoryText('en', 'Gitea服务地址')}"]`,
+  )!
+  const button = (text: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!
+  const get = button(repositoryText('en', '获取令牌'))
+  expect(get.disabled).toBe(true)
+  await act(async () => setInput(server, 'http://git.lab:8443/Team'))
+  expect(get.disabled).toBe(true)
+  expect(request).not.toHaveBeenCalled()
+  await act(async () => setInput(server, 'https://Git.Lab:8443/Team/'))
+  await act(async () => get.click())
+  expect(request).toHaveBeenCalledExactlyOnceWith('tokenPage', { account }, expect.any(AbortSignal))
+  await act(async () => setInput(authPassword(), 'first-secret'))
+  await act(async () => setInput(server, 'https://git.lab:8443/Team2'))
+  expect(authPassword().value).toBe('')
+  await act(async () => setInput(server, account.host))
+  await act(async () => setInput(authPassword(), 'test-secret'))
+  await act(async () => button(t('git.auth.test')).click())
+  expect(request).toHaveBeenLastCalledWith(
+    'test',
+    { account },
+    expect.any(AbortSignal),
+    'test-secret',
+  )
+  expect(write).not.toHaveBeenCalled()
+  await act(async () => save().click())
+  expect(request).toHaveBeenLastCalledWith(
+    'connect',
+    { account },
+    expect.any(AbortSignal),
+    'test-secret',
+  )
+  expect(onLinked).toHaveBeenCalledWith(expect.any(String))
+  expect(write.mock.calls[0][0].accounts).toEqual([{ ...resolved, id: onLinked.mock.calls[0][0] }])
+  expect(saveGit).not.toHaveBeenCalled()
+})
+
+it('lets the user resolve an ambiguous git.* credential as Gitea across HTTPS and platform authentication', async () => {
+  const app = await import('../../hosted/api')
+  vi.spyOn(app, 'readHosted').mockResolvedValue({ revision: 0, accounts: [], groups: [] })
+  vi.spyOn(api, 'gitSshAccounts').mockResolvedValue([])
+  const request = vi
+    .spyOn(app, 'hosted')
+    .mockResolvedValue({ provider: 'gitea', host: 'git.lab', login: 'alice' })
+  const auth = await authentication('https://git.lab/', 'alias')
+  const gitea = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Gitea')!
+  await act(async () => gitea.click())
+  expect(request).not.toHaveBeenCalled()
+  await auth.test()
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    'test',
+    {
+      account: expect.objectContaining({
+        provider: 'gitea',
+        host: 'git.lab',
+        source: 'git',
+        gitUsername: 'alias',
+      }),
+    },
+    expect.any(AbortSignal),
+    undefined,
+  )
+  await act(async () => authTabs()[1].click())
+  expect(authPassword().closest('section')!.querySelector('.git-picker')!.textContent).toContain(
+    'Gitea',
+  )
+})

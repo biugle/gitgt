@@ -35,6 +35,7 @@ export type Preferences = {
   gitSearchTemplates: string[]
   gitRecentSearches: string[]
   gitRepositoryViews: Record<string, RepositoryView>
+  gitSyntaxHighlight: boolean
   gitAutoRefresh: boolean
   gitRefreshIntervalSeconds: number
   gitImagePreviewBytes: number
@@ -73,6 +74,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   ligatures: false,
   density: 'comfortable',
   gitRepositoryViews: {},
+  gitSyntaxHighlight: false,
   gitAutoRefresh: true,
   gitRefreshIntervalSeconds: 180,
   gitImagePreviewBytes: 2 * 1024 * 1024,
@@ -124,6 +126,10 @@ export function normalizePreferences(value: unknown): Preferences {
         ? raw.configBackupLastAt
         : 0,
     gitRepositoryViews: normalizeRepositoryViews(raw.gitRepositoryViews),
+    gitSyntaxHighlight:
+      typeof raw.gitSyntaxHighlight === 'boolean'
+        ? raw.gitSyntaxHighlight
+        : DEFAULT_PREFERENCES.gitSyntaxHighlight,
     gitAutoRefresh:
       typeof raw.gitAutoRefresh === 'boolean'
         ? raw.gitAutoRefresh

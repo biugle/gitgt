@@ -1,3 +1,5 @@
+import { usePreviewSyntax } from './usePreviewSyntax'
+import { GitDiffPicker, useDiffLayout, type DiffView } from './GitDiffPicker'
 import { GraphLayer } from './GraphLayer'
 import {
   useGraphRowHeight,
@@ -333,7 +335,7 @@ export function GitGraphView({
     [diffKey, setDiffKey] = useState('')
   const parent = parentSelection.sha === selected ? parentSelection.parent : null
   const setParent = (value: string | null) => setParentSelection({ sha: selected, parent: value })
-  const [view, setView] = useState<'unified' | 'split' | 'blame'>('unified'),
+  const [view, setView] = useState<DiffView>('unified'),
     [height, setHeight] = useState(gitGraphPaneSize('history', saved?.history)),
     [width, setWidth] = useState(gitGraphPaneSize('detailsWidth', saved?.detailsWidth)),
     [filesHeight, setFilesHeight] = useState(gitGraphPaneSize('filesHeight', saved?.filesHeight))
@@ -471,6 +473,13 @@ export function GitGraphView({
   const visibleFile = visibleFileEntry?.path ?? ''
   const image = isImagePath(visibleFile)
   const whitespace = useGitWhitespace(!!visibleFile && !image && view !== 'blame')
+  const diffLayout = useDiffLayout(view)
+  const syntax = usePreviewSyntax(
+    image || suspended ? undefined : visibleFile,
+    root,
+    selectedFilesKey,
+    view,
+  )
   const filesLoading = Boolean(
     selected && selected !== '*' && (!selectedDetail || filesKey !== selectedFilesKey),
   )
@@ -3229,19 +3238,10 @@ export function GitGraphView({
                 }))}
               />
             ) : null}
+            {syntax.control}
             {whitespace.control}
             {!image ? (
-              <Picker
-                label={t('diff.view')}
-                hideLabel
-                value={view}
-                onPick={(value) => setView(value as typeof view)}
-                options={[
-                  { id: 'unified', label: t('diff.unified') },
-                  { id: 'split', label: t('diff.split') },
-                  { id: 'blame', label: t('diff.blame') },
-                ]}
-              />
+              <GitDiffPicker direction={diffLayout.direction} value={view} onPick={setView} />
             ) : null}
           </div>
           {!suspended && image ? (
@@ -3256,6 +3256,7 @@ export function GitGraphView({
             </Suspense>
           ) : !suspended && visibleFile && view === 'blame' ? (
             <GitBlameView
+              highlight={!!syntax.path}
               root={root}
               rel={visibleFile}
               sha={
@@ -3298,7 +3299,8 @@ export function GitGraphView({
               }
               patch={diffKey === selectedDiffKey ? patch : ''}
               onShowWhitespace={whitespace.showAll}
-              split={view === 'split'}
+              highlightPath={syntax.path}
+              {...diffLayout.patch}
             />
           )}
         </div>

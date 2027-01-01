@@ -631,11 +631,15 @@ export function GitHistoryDialogs({
                   <p className="mt-2 break-all font-mono text-muted">{entry?.sha}</p>
                 </div>
                 <div className="min-h-0 flex-1 overflow-auto py-1">
-                  <GitGraphFiles
-                    files={files}
-                    selected={file?.path ?? ''}
-                    onSelect={(path) => setFile(files.find((item) => item.path === path))}
-                  />
+                  {preview && filesKey === previewKey && (
+                    <GitGraphFiles
+                      files={files}
+                      revision={preview.sha}
+                      parent={preview.parents[0] ?? ''}
+                      selected={file?.path ?? ''}
+                      onSelect={(path) => setFile(files.find((item) => item.path === path))}
+                    />
+                  )}
                   {moreFiles ? (
                     <button
                       className="px-3 py-1 text-xs text-muted hover:text-fg"

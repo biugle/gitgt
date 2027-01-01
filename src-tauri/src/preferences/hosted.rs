@@ -353,13 +353,22 @@ pub(super) fn local_links(
         || !host
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b".:-".contains(&b))
-        || repos.len() > 256
-        || !repos.iter().all(project_valid)
     {
         return Err("invalid".into());
     }
     let origin = Url::parse(&format!("https://{host}/")).map_err(|_| "invalid")?;
     if origin.host_str().is_none() || origin.port() == Some(0) {
+        return Err("invalid".into());
+    }
+    instance_links(workspace, &origin, repos)
+}
+
+pub(super) fn instance_links(
+    workspace: &Value,
+    origin: &Url,
+    repos: &[Project],
+) -> Result<HashMap<String, Vec<String>>, String> {
+    if repos.len() > 256 || !repos.iter().all(project_valid) {
         return Err("invalid".into());
     }
     let normalize = |mut path: String| {
@@ -370,13 +379,17 @@ pub(super) fn local_links(
     };
     let mut keys = HashMap::new();
     for repo in repos {
-        keys.entry(normalize(repo.path.clone()))
-            .and_modify(|id| {
-                if *id != Some(&repo.id) {
-                    *id = None;
-                }
-            })
-            .or_insert(Some(&repo.id));
+        keys.entry(normalize(format!(
+            "{}{}",
+            origin.path().trim_start_matches('/'),
+            repo.path
+        )))
+        .and_modify(|id| {
+            if *id != Some(&repo.id) {
+                *id = None;
+            }
+        })
+        .or_insert(Some(&repo.id));
     }
     if keys.is_empty() {
         return Ok(HashMap::new());
@@ -412,7 +425,7 @@ pub(super) fn local_links(
             continue;
         };
         for remote in remotes(&data)
-            .filter_map(|raw| remote_path(raw, &origin))
+            .filter_map(|raw| remote_path(raw, origin))
             .take(64)
         {
             if let Some(Some(id)) = keys.get(&normalize(remote)) {
@@ -643,6 +656,13 @@ mod tests {
             result["5"],
             [first.to_string_lossy(), second.to_string_lossy()]
         );
+        let nested: Vec<Project> =
+            serde_json::from_value(json!([{"id":"6","path":"项目/repo"}])).unwrap();
+        for (prefix, count) in [("team", 2), ("Team", 0), ("other", 0)] {
+            let instance = Url::parse(&format!("https://example.org:8443/{prefix}/")).unwrap();
+            let matches = instance_links(&workspace, &instance, &nested).unwrap();
+            assert_eq!(matches.get("6").map_or(0, Vec::len), count);
+        }
         for host in ["example.org", "example.org:9443", "other.org:8443"] {
             assert!(local_links(&workspace, host, &repos).unwrap().is_empty());
         }

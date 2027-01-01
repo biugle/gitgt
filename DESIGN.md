@@ -314,7 +314,7 @@ preserves native values, keyboard choice/cancel, disabled state and focus restor
 worktree operations describe their consequences and require a separate confirmation. Still-open,
 locked and stale worktrees refuse deletion with recovery information.
 
-Unified and side-by-side previews use compact, aligned hunk headers with an ordinal and line
+All four text diff modes use compact, aligned hunk headers with an ordinal and line
 range. Side-by-side headers share the same row height and worktree actions remain in the target
 pane. Stage and unstage actions use the main foreground text color. Selecting changed rows within
 a hunk replaces its whole-hunk controls with selected-line controls; crossing a hunk starts a new
@@ -791,3 +791,25 @@ Reopen Visible repositories with the current selection and recent directory. The
 In the lower right, clicking the address opens the browser. Keep the adjacent copy icon separate and copy the full web address even when the link is truncated. Show copy feedback in the workspace title bar.
 
 Only history offers All branches. Place locate, top and filter lock controls beside search. Show tags is off by default, next to the reference selector. Use the shared date heading to reverse the loaded window and preserve selection. Keep the visible commit in place when density changes. Allow tip location even after paging past the first window. Reuse local commit details, row copying and context menu copy actions. Place Ignore whitespace changes beside the diff selector and offer line attribution when the revision is known. For forks, identify the current or upstream repository directly in the Issues view. Mark public GitHub browsing as read-only. Keep writes and authenticated line attribution unavailable in this mode. Remove inaccessible content on denial. Display an empty description explicitly and show the discussion independently. Keep token page alternatives secondary until the first page opens.
+
+## Text comparisons and code color
+
+Use one dropdown across workspace, comparison dialogs and hosted previews. Order the options
+as Unified, Word Diff, Side by side, Flow Diff and Blame when available. Keep word marks
+visible behind syntax tokens. Only Side by side shows an arrow button beside the menu.
+Start with columns. The arrows depict the current layout, horizontal in columns and
+vertical when stacked. The button toggles layouts and the tooltip and accessible name
+describe the next action. Keep the two panes and row selection intact.
+
+Offer Flow Diff immediately after Side by side. Keep the two original line number columns
+near the center ribbon. Use theme-aware green for additions, red for deletions and blue
+for modifications. Preserve in-line edit emphasis and row selection with syntax colors.
+For every addition-only or deletion-only block, draw one horizontal dashed guide on the
+empty side in both Side by side layouts and Flow Diff. In Flow Diff start it at the ribbon
+tip and continue into that pane. Use theme colors and keep guides noninteractive.
+
+Git settings → Preview can reveal a code icon just before Ignore whitespace changes.
+Keep the icon hidden by default and unpressed for each new preview. Show it alone in Blame.
+Preserve image controls. Right-align the optional Three-way comparison switch in the
+conflict toolbar. Keep it off by default. Show synchronized read-only Base, Ours and
+Theirs columns with change navigation above the existing resolver.

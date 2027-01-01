@@ -1,5 +1,5 @@
 import type { Locale } from '../../shared/locale'
-type Provider = 'github' | 'gitlab' | 'gitee'
+type Provider = 'github' | 'gitlab' | 'gitee' | 'gitea'
 export type Account = {
   provider: Provider
   host: string
@@ -147,7 +147,7 @@ export type Results = {
   mergeBranch: null
 }
 export type HostedOptions = {
-  presentation?: { fontSize: number; graphDensity: unknown }
+  presentation?: { fontSize: number; graphDensity: unknown; gitSyntaxHighlight?: boolean }
   account: Account
   repo: Repo
   locale: Locale

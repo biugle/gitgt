@@ -50,6 +50,7 @@ fn run(site: Site, operation: &str, params: Value, replies: Vec<Value>) -> (Outp
         GitHub => ("github", "github.com"),
         GitLab => ("gitlab", "gitlab.com"),
         Gitee => ("gitee", "gitee.com"),
+        Gitea => ("gitea", "code.test:8443/team-git"),
     };
     let mut request: Request = serde_json::from_value(json!({
         "requestId":"test","operation":operation,"account":{"provider":provider,"host":host,"login":"me"},
@@ -377,7 +378,7 @@ fn direct_merges_require_both_live_heads_and_send_the_selected_source_sha() {
 fn creating_refs_never_rewrites_an_existing_name_or_adds_annotation_data() {
     let sha = "a".repeat(40);
     let name = "release/v1";
-    for site in [GitHub, GitLab, Gitee] {
+    for site in [GitHub, GitLab, Gitee, Gitea] {
         for (operation, tag) in [("createTag", true), ("createBranch", false)] {
             let (result, calls) = run(
                 site,
@@ -393,6 +394,8 @@ fn creating_refs_never_rewrites_an_existing_name_or_adds_annotation_data() {
                 }
                 GitLab if tag => json!({"tag_name":name,"ref":sha}),
                 GitLab => json!({"branch":name,"ref":sha}),
+                Gitea if tag => json!({"tag_name":name,"target":sha}),
+                Gitea => json!({"new_branch_name":name,"old_ref_name":sha}),
                 Gitee if tag => json!({"tag_name":name,"refs":sha}),
                 Gitee => json!({"branch_name":name,"refs":sha}),
             };
@@ -454,7 +457,7 @@ fn delete_checks_the_live_default_and_allows_only_a_verified_other_branch() {
 #[test]
 fn writes_require_live_repository_identity_and_never_unprotect_a_ref() {
     let sha = "a".repeat(40);
-    for site in [GitHub, GitLab, Gitee] {
+    for site in [GitHub, GitLab, Gitee, Gitea] {
         let mut changed = project();
         changed["id"] = 12.into();
         let args = json!({"name":"topic","sha":sha});
@@ -503,7 +506,7 @@ fn writes_require_live_repository_identity_and_never_unprotect_a_ref() {
 
 #[test]
 fn duplicate_requests_reuse_the_existing_same_project_pull_only() {
-    for site in [GitHub, GitLab, Gitee] {
+    for site in [GitHub, GitLab, Gitee, Gitea] {
         let args = json!({"source":"topic","target":"main","title":"changes"});
         let pull = |repo: i32, number: i32| {
             json!({"state":"open","number":number,"iid":number,
@@ -1220,9 +1223,9 @@ fn ref_validation_rejects_revision_syntax_and_unsafe_path_components() {
 
 #[test]
 fn membership_is_derived_from_access_to_this_project_and_archived_is_read_only() {
-    for site in [GitHub, GitLab, Gitee] {
+    for site in [GitHub, GitLab, Gitee, Gitea] {
         let mut entry = match site {
-            GitHub => json!({"permissions":{"push": true}}),
+            GitHub | Gitea => json!({"permissions":{"push": true}}),
             GitLab => json!({"permissions":{"group_access":{"access_level":30}}}),
             Gitee => json!({"permission":{"admin":true}}),
         };
@@ -1288,4 +1291,183 @@ fn public_org_catalog_filters_visibility_and_preserves_project_identity() {
     assert_eq!(read(&req).unwrap_err(), "denied");
     assert_eq!(read(&req).unwrap()["writable"], false);
     assert_eq!(read(&req).unwrap_err(), "stale");
+}
+
+#[test]
+fn gitea_directory_and_metadata_keep_the_instance_prefix_and_ssh_port_separate() {
+    let (result, calls) = run(
+        Gitea,
+        "repositories",
+        json!({"page":3}),
+        vec![json!([project(), project()])],
+    );
+    let data = result.unwrap();
+    assert_eq!(data["items"], json!([{"id":"11","path":"team/app"}]));
+    assert_eq!(
+        calls[0],
+        json!(["GET", "user/repos", [["page", "3"], ["limit", "50"]], null])
+    );
+    let mut info = project();
+    info["ssh_url"] = "ssh://git@code.test:2222/team/app.git".into();
+    let (result, calls) = run(Gitea, "repo", json!({}), vec![info]);
+    let data = result.unwrap();
+    assert_eq!(calls[0][1], "repositories/11");
+    assert_eq!(data["web"], "https://code.test:8443/team-git/team/app");
+    assert_eq!(
+        data["https"],
+        "https://code.test:8443/team-git/team/app.git"
+    );
+    assert_eq!(data["ssh"], "ssh://git@code.test:2222/team/app.git");
+    let sha = "1".repeat(40);
+    let (_, calls) = run(
+        Gitea,
+        "zip",
+        json!({"sha":sha}),
+        vec![project(), Value::Null],
+    );
+    assert_eq!(calls[1][1], format!("repos/team/app/archive/{sha}.zip"));
+    let (result, calls) = run(Gitea, "blame", json!({"sha":sha,"path":"file"}), vec![]);
+    assert_eq!(result, Err("unsupported".into()));
+    assert!(calls.is_empty());
+}
+
+#[test]
+fn gitea_raw_commit_compare_and_pull_patches_share_the_same_bounded_diff() {
+    let sha = "f".repeat(40);
+    let diff = concat!(
+        "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-abc\n+abc!\n",
+        "diff --git a/old b/new name\nsimilarity index 100%\nrename from old\nrename to new name\n",
+        "diff --git a/new b/new\nnew file mode 100644\n--- /dev/null\n+++ b/new\n@@ -0,0 +1 @@\n+new\n",
+        "diff --git a/bin b/bin\ndeleted file mode 100644\nBinary files a/bin and /dev/null differ\n",
+        "diff --git \"a/\\344\\270\\255\" \"b/\\344\\270\\255\"\n--- \"a/\\344\\270\\255\"\n+++ \"b/\\344\\270\\255\"\n@@ -1 +1 @@\n-x\n+y\n",
+    );
+    for (kind, route, replies) in [
+        (
+            "commit",
+            format!("git/commits/{sha}.diff"),
+            vec![json!(diff)],
+        ),
+        (
+            "compare",
+            "compare/main...dev".into(),
+            vec![json!(diff), json!({"commits":[]})],
+        ),
+        (
+            "changes",
+            "pulls/3.diff".into(),
+            vec![
+                json!(diff),
+                json!([]),
+                json!({
+                    "number":3, "head":{"ref":"dev","sha":sha},"base":{"ref":"main"}
+                }),
+            ],
+        ),
+    ] {
+        let (result, calls) = run(
+            Gitea,
+            kind,
+            json!({"sha":sha,"source":"dev","target":"main","number":"3"}),
+            replies,
+        );
+        let data = result.unwrap();
+        assert_eq!(calls[0][1], format!("repos/team/app/{route}"));
+        let files = &data["files"];
+        assert_eq!(files[0]["patch"], "@@ -1 +1 @@\n-abc\n+abc!\n");
+        assert_eq!(files[0]["additions"], 1);
+        assert_eq!(files[1]["oldPath"], "old");
+        assert_eq!(files[1]["path"], "new name");
+        assert_eq!(files[1]["status"], "R");
+        assert_eq!(files[2]["status"], "A");
+        assert_eq!(files[3]["status"], "D");
+        assert_eq!(files[4]["path"], "中");
+        assert_eq!(data["truncated"], true);
+    }
+    let huge = format!(
+        "diff --git a/file b/file\n--- a/file\n+++ b/file\n@@ -1 +1 @@\n-1\n+{}\n",
+        "a".repeat(256 * 1024)
+    );
+    for patch in [huge, diff.repeat(25)] {
+        let data = gitea::changes(&Value::String(patch), &Value::Null, false).unwrap();
+        assert!(array(&data["files"]).len() <= 100);
+        assert_eq!(data["truncated"], true);
+        if array(&data["files"]).len() == 1 {
+            assert!(data["files"][0]["patch"].is_null());
+        }
+    }
+    let metadata = json!({"commits":[{"sha":sha,"commit":{"message":"commit goal"}}]});
+    let (older, calls) = run(
+        Gitea,
+        "compare",
+        json!({"source":"dev","target":"main"}),
+        vec![metadata],
+    );
+    let older = older.unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(older["commits"][0]["sha"], sha);
+    assert_eq!(older["truncated"], true);
+}
+
+#[test]
+fn gitea_review_merge_and_delete_revalidate_before_writing() {
+    let sha = "1".repeat(40);
+    let params =
+        json!({"sha":sha, "source":"dev","target":"main","number":"3","strategy":"squash"});
+    let pr =
+        json!({"number":3,"state":"open","head":{"ref":"dev","sha":sha},"base":{"ref":"main"}});
+    for action in ["approve", "merge", "reopen", "close"] {
+        for key in ["source", "target", "sha"] {
+            let mut changed = params.clone();
+            changed[key] = "a".repeat(40).into();
+            let (result, calls) = run(Gitea, action, changed, vec![project(), pr.clone()]);
+            assert_eq!(result, Err("stale".into()));
+            assert!(calls.iter().all(|call| call[0] == "GET"));
+        }
+    }
+    let (result, calls) = run(
+        Gitea,
+        "approve",
+        params.clone(),
+        vec![project(), pr.clone(), Value::Null],
+    );
+    assert!(result.is_ok());
+    assert_eq!(
+        calls[2],
+        json!(["POST","repos/team/app/pulls/3/reviews",[],{"event":"APPROVED","commit_id":sha}])
+    );
+    for merged in [true, false] {
+        let (result, calls) = run(
+            Gitea,
+            "merge",
+            params.clone(),
+            vec![
+                project(),
+                pr.clone(),
+                Value::Null,
+                json!({"number":3,"merged":merged}),
+            ],
+        );
+        assert_eq!(result.is_ok(), merged);
+        assert_eq!(
+            calls[2],
+            json!(["POST","repos/team/app/pulls/3/merge",[],{"do":"squash","head_commit_id":sha,"delete_branch_after_merge":false}])
+        );
+        assert_eq!(calls.iter().filter(|call| call[0] == "POST").count(), 1);
+    }
+    for protected in [true, false] {
+        let (result, calls) = run(
+            Gitea,
+            "deleteBranch",
+            json!({"name":"dev","sha":sha}),
+            vec![
+                project(),
+                json!([{"head":{"ref":"other"}}]),
+                json!([]),
+                json!({"name":"dev","commit":{"id":sha},"protected":protected}),
+                Value::Null,
+            ],
+        );
+        assert_eq!(result.is_ok(), !protected);
+        assert_eq!(calls.iter().any(|call| call[0] == "DELETE"), !protected);
+    }
 }

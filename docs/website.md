@@ -181,3 +181,7 @@ All eight catalogs describe the searchable group home, saved Git and SSH identit
 Production builds pack the lazy translations in English catalog key order. The website reconstitutes their keyed form on demand. The round-trip test compares each reconstructed catalog with its source.
 
 The group description covers reuse of recent results for the same account, loading history at the bottom, the all-branches graph, fork issue sources and read-only discussions. Distinguish token page selection from signing in.
+
+Describe Gitea alongside GitHub, Gitee and GitLab, including the local-only Blame limitation.
+All eight guides cover word marks, stacked panes, Flow Diff, optional conflict comparison and the optional, initially hidden highlighting button.
+Each preview requires manual activation.

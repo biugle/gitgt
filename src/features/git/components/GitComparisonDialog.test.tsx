@@ -1,3 +1,4 @@
+import { useSettings } from '../store/settings'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -48,6 +49,20 @@ const button = (label: string) =>
       node.textContent === label,
   )!
 const click = (node: HTMLElement) => act(async () => node.click())
+async function chooseDiff(label: string) {
+  await click(button(t('diff.view')))
+  const items = [
+    ...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] [data-menu-index]'),
+  ]
+  expect(items.map((node) => node.textContent)).toEqual([
+    t('diff.unified'),
+    t('词级差异'),
+    t('diff.split'),
+    t('流式对比'),
+    t('diff.blame'),
+  ])
+  await click(items.find((node) => node.textContent === label)!)
+}
 const mount = (initial = pair) =>
   act(async () =>
     renderer.render(<GitComparisonDialog root={root} initial={initial} onClose={close} />),
@@ -756,6 +771,65 @@ const blameSides = () => [
   ),
 ]
 
+it.each(['branches', 'commits', 'review', 'worktree'])(
+  'offers the same text controls in %s comparison, without extra reads',
+  async (kind) => {
+    const previous = useSettings.getState().gitSyntaxHighlight
+    const target: GitComparison =
+      kind === 'worktree'
+        ? { from: resolved.from, to: { kind: 'worktree' } }
+        : kind === 'commits'
+          ? resolved
+          : pair
+    vi.spyOn(api, 'gitGraphBlame').mockResolvedValue(blamePage)
+    try {
+      await mount(target)
+      if (kind === 'review') await click(button(t('git.compare.reviewTitle')))
+      expect(button(t('语法高亮'))).toBeUndefined()
+      const reads = vi.mocked(comparisonApi.diff).mock.calls.length
+      await act(async () => useSettings.setState({ gitSyntaxHighlight: true }))
+      const syntax = () => button(t('语法高亮'))
+      expect(syntax().nextElementSibling).toBe(button(t('忽略空白差异')))
+      await chooseDiff(t('词级差异'))
+      expect(host.querySelector('[data-diff-pane="word"] .diff-edited-new')?.textContent).toBe(
+        'new',
+      )
+      expect(button(t('切换为上下排列'))).toBeUndefined()
+      await chooseDiff(t('diff.split'))
+      const old = host.querySelector('[data-diff-pane="old"]')!
+      const assertOrientation = (stacked: boolean) => {
+        const label = t(stacked ? '切换为左右排列' : '切换为上下排列')
+        const toggle = button(label)
+        expect(toggle.getAttribute('data-tip')).toBe(label)
+        expect(old.parentElement?.classList.contains('flex-col')).toBe(stacked)
+        expect(toggle.querySelector('svg')?.classList.contains('rotate-90')).toBe(!stacked)
+      }
+      assertOrientation(false)
+      await click(button(t('切换为上下排列')))
+      expect(host.querySelector('[data-diff-pane="old"]')).toBe(old)
+      assertOrientation(true)
+      await click(button(t('切换为左右排列')))
+      assertOrientation(false)
+      await chooseDiff(t('流式对比'))
+      expect(button(t('切换为上下排列'))).toBeUndefined()
+      expect(host.querySelector('.git-flow-ribbons path')).not.toBeNull()
+      expect(syntax().getAttribute('aria-pressed')).toBe('false')
+      await click(syntax())
+      expect(syntax().getAttribute('aria-pressed')).toBe('true')
+      await chooseDiff(t('diff.blame'))
+      expect(syntax().getAttribute('aria-pressed')).toBe('false')
+      await click(syntax())
+      await click(blameSides()[0])
+      expect(syntax().getAttribute('aria-pressed')).toBe('false')
+      expect(comparisonApi.diff).toHaveBeenCalledTimes(reads)
+      await click(button('logo.png'))
+      expect(syntax()).toBeUndefined()
+    } finally {
+      await act(async () => useSettings.setState({ gitSyntaxHighlight: previous }))
+    }
+  },
+)
+
 it('loads only the chosen side, keeps changed line numbers exact and restores the whitespace choice', async () => {
   const blame = vi.spyOn(api, 'gitGraphBlame').mockResolvedValue(blamePage)
   vi.mocked(comparisonApi.diff).mockResolvedValue({
@@ -766,7 +840,7 @@ it('loads only the chosen side, keeps changed line numbers exact and restores th
   await mount()
   expect(blame).not.toHaveBeenCalled()
   await click(button(t('忽略空白差异')))
-  await click(button(t('diff.blame')))
+  await chooseDiff(t('diff.blame'))
   expect(blame).toHaveBeenCalledExactlyOnceWith(
     root,
     expect.any(String),
@@ -792,7 +866,7 @@ it('loads only the chosen side, keeps changed line numbers exact and restores th
     false,
   )
   expect(host.querySelector('[data-blame-changed] .diff-selectable')?.textContent).toBe('first')
-  await click(button(t('diff.split')))
+  await chooseDiff(t('diff.split'))
   expect(button(t('忽略空白差异')).getAttribute('aria-pressed')).toBe('true')
   expect(blame).toHaveBeenCalledTimes(2)
   expect(comparisonApi.files).toHaveBeenCalledTimes(1)
@@ -810,14 +884,14 @@ it('uses the merge base rather than the left tip for review and cancels each aba
   await mount()
   vi.mocked(comparisonApi.files).mockResolvedValueOnce({ ...page, mergeBase: base })
   await click(button(t('git.compare.reviewTitle')))
-  await click(button(t('diff.blame')))
+  await chooseDiff(t('diff.blame'))
   expect(blameSides()[0].textContent).toContain(t('git.compare.common'))
   await click(blameSides()[0])
   expect(blame.mock.calls.map((args) => args[2])).toEqual([second, base])
   expect(api.gitCancelRead).toHaveBeenCalledWith(blame.mock.calls[0][1])
   await click(button('logo.png'))
   expect(api.gitCancelRead).toHaveBeenCalledWith(blame.mock.calls[1][1])
-  expect(button(t('diff.blame'))).toBeUndefined()
+  expect(button(t('diff.view'))).toBeUndefined()
   expect(blame).toHaveBeenCalledTimes(2)
 })
 
@@ -849,7 +923,7 @@ it.each([
   })
   const blame = vi.spyOn(api, 'gitGraphBlame').mockResolvedValue(blamePage)
   await mount(endpoints)
-  await click(button(t('diff.blame')))
+  await chooseDiff(t('diff.blame'))
   expect(blameSides()).toHaveLength(0)
   expect(blame).toHaveBeenCalledExactlyOnceWith(
     root,
@@ -876,7 +950,7 @@ it.each([true, false])(
     })
     const blame = vi.spyOn(api, 'gitGraphBlame').mockResolvedValue(blamePage)
     await mount(endpoints)
-    await click(button(t('diff.blame')))
+    await chooseDiff(t('diff.blame'))
     await click(blameSides()[0])
     expect(blame.mock.calls.map((args) => args[2])).toEqual(reverse ? [first, null] : [null, first])
     expect(comparisonApi.diff).toHaveBeenCalledOnce()
@@ -891,10 +965,10 @@ it('skips binaries, retries cancelled attribution, virtualizes long files and re
     .mockImplementationOnce(() => new Promise(() => {}))
   vi.mocked(comparisonApi.diff).mockResolvedValueOnce({ patch: '', binary: true, truncated: false })
   await mount()
-  expect(button(t('diff.blame'))).toBeUndefined()
+  expect(button(t('diff.view'))).toBeUndefined()
   expect(blame).not.toHaveBeenCalled()
   await click(button(t('git.refreshTip')))
-  await click(button(t('diff.blame')))
+  await chooseDiff(t('diff.blame'))
   expect(host.textContent).toContain(t('error.git.readCancelled'))
   await click(button(t('common.retry')))
   expect(host.querySelectorAll('.diff-selectable').length).toBeGreaterThan(0)

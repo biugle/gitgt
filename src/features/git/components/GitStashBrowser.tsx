@@ -290,6 +290,7 @@ export function GitStashBrowser({
           </div>
           {chosen && (
             <GitRevisionFilePreview
+              onNavigate={onClose}
               root={root}
               file={chosen.file}
               sha={chosen.source.sha}

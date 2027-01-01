@@ -39,6 +39,7 @@ impl<T: Transport> Project<'_, T> {
             3000
         };
         match self.site {
+            Gitea => Err("unsupported".into()),
             GitHub => {
                 let (owner, repo) = self.path.split_once('/').ok_or("invalid")?;
                 let body = json!({"query":GITHUB_BLAME,"variables":{"owner":owner,"repo":repo,"oid":sha,"path":path}});

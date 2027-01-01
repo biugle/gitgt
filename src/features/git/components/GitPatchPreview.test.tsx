@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { GitPatchPreview } from './GitPatchPreview'
 import { GitRefBadges, fitGitBranchLabels } from './GitRefBadges'
 import { copyText } from '../lib/clipboard'
+import { useSettings } from '../store/settings'
+import type { SyntaxResult } from '../lib/syntax'
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }))
 let host: HTMLDivElement, renderer: Root
 const patch = '@@ -1,2 +1,2 @@\n-before value\n+after value\n context\n'
@@ -86,6 +88,132 @@ it('keeps split horizontal positions independent while synchronizing vertical sc
   expect(next.scrollLeft).toBe(0)
 })
 it.each([false, true])(
+  'draws one missing-side guide per added or deleted run (stacked %s)',
+  async (stacked) => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+    // Changed blank lines are real content. Separate adjacent hunks and leave paired replacements alone.
+    const source = [
+      '@@ -1,5 +1,6 @@',
+      '+',
+      '+inserted',
+      ' keep',
+      '-before',
+      '+after',
+      '-removed',
+      '-',
+      '+replacement',
+      ' trailing',
+      '@@ -12,0 +12,1 @@',
+      '+new hunk',
+      '@@ -20,1 +20,0 @@',
+      '-old hunk',
+    ].join('\n')
+    const pane = (side: string) => host.querySelector<HTMLElement>(`[data-diff-pane="${side}"]`)!
+    const changes = (side: string) =>
+      [...pane(side).querySelectorAll<HTMLElement>('.git-diff-guide')].map(
+        (line) => line.dataset.change,
+      )
+    await act(async () =>
+      renderer.render(<GitPatchPreview patch={source} split stacked={stacked} />),
+    )
+    expect(changes('old')).toEqual(['add', 'add'])
+    expect(changes('new')).toEqual(['delete', 'delete'])
+    const realText = [...host.querySelectorAll('[data-diff-text]')].map((node) => node.textContent)
+    for (const guide of host.querySelectorAll('.git-diff-guide')) {
+      expect(guide.textContent).toBe('')
+      expect(guide.closest('[aria-hidden="true"]')).not.toBeNull()
+      expect(guide.closest('[role="row"]')).toBeNull()
+    }
+    for (const word of [false, true]) {
+      await act(async () => renderer.render(<GitPatchPreview patch={source} word={word} />))
+      expect(host.querySelector('.git-diff-guide')).toBeNull()
+    }
+    await act(async () =>
+      renderer.render(<GitPatchPreview patch={source} split stacked={!stacked} />),
+    )
+    expect([...host.querySelectorAll('[data-diff-text]')].map((node) => node.textContent)).toEqual(
+      realText,
+    )
+  },
+)
+
+it.each(['add', 'delete'] as const)(
+  'keeps a single guide visible deep inside a pure %s block',
+  async (change) => {
+    const height = 180
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height)
+    const adding = change === 'add'
+    const source =
+      (adding ? '@@ -0,0 +1,500 @@' : '@@ -1,500 +0,0 @@') +
+      '\n' +
+      (adding ? '+line\n' : '-line\n').repeat(500)
+    await act(async () => renderer.render(<GitPatchPreview patch={source} split small={false} />))
+    const side = adding ? 'old' : 'new'
+    const emptyPane = host.querySelector<HTMLElement>(`[data-diff-pane="${side}"]`)!
+    for (const top of [0, 2024, 2027, 6000]) {
+      emptyPane.scrollTop = top
+      await act(async () => emptyPane.dispatchEvent(new Event('scroll', { bubbles: true })))
+      const guides = emptyPane.querySelectorAll<HTMLElement>('.git-diff-guide')
+      expect(guides).toHaveLength(1)
+      expect(guides[0].dataset.change).toBe(change)
+      const y = parseFloat(guides[0].style.top) - top
+      expect(y).toBeGreaterThanOrEqual(height / 2)
+      expect(y).toBeLessThan(height)
+      expect(host.querySelectorAll('[role="row"]').length).toBeLessThan(100)
+    }
+  },
+)
+
+it('remeasures sticky headers and visible rows after rotating a split without losing selection or scroll', async () => {
+  const selected = vi.fn()
+  const source = patch + ' more\n'.repeat(120)
+  const render = (stacked: boolean) =>
+    act(async () =>
+      renderer.render(
+        <GitPatchPreview patch={source} split stacked={stacked} onSelection={selected} />,
+      ),
+    )
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    if (!this.dataset.diffPane || this.parentElement?.classList.contains('flex-col')) return 900
+    return this.dataset.diffPane === 'old' ? 449 : 450
+  })
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const height = this.parentElement?.classList.contains('flex-col') ? 300 : 600
+    return this.dataset.diffPane === 'new' ? height - 12 : height
+  })
+  await render(false)
+  const [before, after] = host.querySelectorAll<HTMLDivElement>('[data-diff-pane]')
+  const width = (pane: HTMLDivElement) =>
+    pane.querySelector<HTMLElement>('[data-diff-header]')!.style.width
+  const visible = () => after.querySelectorAll('[data-diff-text]').length
+  const initialRows = visible()
+  expect([before.dataset.diffPane, after.dataset.diffPane]).toEqual(['old', 'new'])
+  expect([width(before), width(after)]).toEqual(['449px', '450px'])
+  await act(async () => row().click())
+  before.scrollTop = 30
+  before.scrollLeft = 54
+  await act(async () => before.dispatchEvent(new Event('scroll')))
+  await render(true)
+  expect(before.parentElement?.classList.contains('flex-col')).toBe(true)
+  expect([width(before), width(after)]).toEqual(['900px', '900px'])
+  expect(visible()).toBeLessThan(initialRows)
+  expect(row().getAttribute('aria-selected')).toBe('true')
+  expect(after.scrollTop).toBe(30)
+  after.scrollTop = 87
+  after.scrollLeft = 21
+  await act(async () => after.dispatchEvent(new Event('scroll')))
+  expect(before.scrollTop).toBe(87)
+  expect(before.scrollLeft).toBe(54)
+  await render(false)
+  expect([width(before), width(after)]).toEqual(['449px', '450px'])
+  expect(row().getAttribute('aria-selected')).toBe('true')
+  expect(selected).toHaveBeenLastCalledWith([{ oldLine: 1, newLine: 1 }])
+})
+it.each([false, true])(
   'filters remote whitespace on demand without re-filtering native patches (split=%s)',
   async (split) => {
     const whitespace = '@@ -1 +1 @@\n- a b\n+a\tb\n'
@@ -119,9 +247,10 @@ it.each([false, true])(
     expect(host.querySelector('[data-diff-side="new"]')?.textContent).toBe('new')
   },
 )
-it.each([false, true])(
-  'uses each hunk action for its own selection in both layouts (split=%s)',
-  async (split) => {
+it.each(['unified', 'word', 'split', 'stacked', 'flow'])(
+  'uses each hunk action for its own selection in %s',
+  async (layout) => {
+    const split = layout === 'split' || layout === 'stacked' || layout === 'flow'
     const apply = vi.fn(),
       selected = vi.fn()
     const completePatch = patch + '@@ -9 +9 @@\n-old nine\n+new nine\n'
@@ -132,12 +261,21 @@ it.each([false, true])(
             key={String(staged)}
             patch={completePatch}
             split={split}
+            flow={layout === 'flow'}
+            stacked={layout === 'stacked'}
+            word={layout === 'word'}
             onSelection={selected}
             hunkActions={{ staged, disabled: false, apply }}
           />,
         ),
       )
-      const pane = host.querySelector(split ? '[data-diff-pane="new"]' : '[data-diff-pane]')!
+      const pane = host.querySelector(
+        layout === 'flow'
+          ? '[data-flow-side="new"]'
+          : split
+            ? '[data-diff-pane="new"]'
+            : '[data-diff-pane]',
+      )!
       const headers = pane.querySelectorAll<HTMLElement>('[data-diff-header]')
       const changed = [...pane.querySelectorAll<HTMLElement>('[data-diff-side="new"]')]
         .filter((node) => ['after value', 'new nine'].includes(node.textContent ?? ''))
@@ -175,6 +313,156 @@ it.each([false, true])(
     }
   },
 )
+it('marks only changed words and keeps original source text and row actions across layout changes', async () => {
+  const selected = vi.fn()
+  const before = 'const primaryColor = light.red + 1;'
+  const after = 'const secondaryColor = light.blue + 2;'
+  const patch = `@@ -1,2 +1,2 @@\n-${before}\n+${after}\n context\n`
+  const render = (word: boolean) =>
+    act(async () =>
+      renderer.render(<GitPatchPreview patch={patch} word={word} onSelection={selected} />),
+    )
+  await render(true)
+  const marks = (side: string) => [...host.querySelectorAll(`.diff-edited-${side}`)]
+  expect(host.querySelectorAll('[data-diff-pane="word"]')).toHaveLength(1)
+  expect(marks('old').map((n) => n.textContent)).toEqual(['primaryColor', 'red', '1'])
+  expect(marks('new').map((n) => n.textContent)).toEqual(['secondaryColor', 'blue', '2'])
+  for (const side of ['new', 'old']) {
+    await act(async () => (marks(side)[1] as HTMLElement).click())
+    expect(selected).toHaveBeenLastCalledWith([{ oldLine: 1, newLine: 1 }])
+    const write = vi.fn()
+    const event = new Event('copy', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: { setData: write } })
+    marks(side)[1].dispatchEvent(event)
+    expect(write).toHaveBeenCalledWith('text/plain', side === 'old' ? before : after)
+  }
+  await render(false)
+  expect(marks('new')).toHaveLength(0)
+  expect(marks('old')).toHaveLength(0)
+  expect(row().getAttribute('aria-selected')).toBe('true')
+  expect(host.querySelector('[data-diff-side="new"]')?.textContent).toBe(after)
+})
+
+it('preserves source when one Prism token spans several word edits and one edit crosses several tokens', async () => {
+  const before = '"red and fast" +1'
+  const after = '"blue and slow" -2'
+  const patch = `@@ -1 +1 @@\n-${before}\n+${after}\n`
+  class WordWorker {
+    onmessage?: (event: { data: SyntaxResult }) => void
+    terminate = vi.fn()
+    postMessage() {
+      this.onmessage?.({
+        data: {
+          old: [
+            [],
+            [
+              [0, 14, 'string'],
+              [15, 16, 'operator'],
+              [16, 17, 'number'],
+            ],
+          ],
+          new: [
+            [],
+            [
+              [0, 15, 'string'],
+              [16, 17, 'operator'],
+              [17, 18, 'number'],
+            ],
+          ],
+        },
+      })
+    }
+  }
+  vi.useFakeTimers()
+  vi.stubGlobal('Worker', WordWorker)
+  const previous = useSettings.getState().gitSyntaxHighlight
+  try {
+    useSettings.setState({ gitSyntaxHighlight: true })
+    await act(async () =>
+      renderer.render(<GitPatchPreview patch={patch} word highlightPath="a.ts" />),
+    )
+    await act(async () => {
+      vi.advanceTimersByTime(100)
+    })
+    for (const side of ['old', 'new']) {
+      const cell = host.querySelector(`[data-diff-side="${side}"]`)!
+      const expected = side === 'old' ? before : after
+      expect(cell.textContent).toBe(expected)
+      expect(
+        [...cell.querySelectorAll('.syntax-string')].map((node) => node.textContent).join(''),
+      ).toBe(expected.slice(0, -3))
+      expect(
+        [...cell.querySelectorAll(`.diff-edited-${side}`)].map((node) => node.textContent),
+      ).toEqual(side === 'old' ? ['red', 'fast', '+', '1'] : ['blue', 'slow', '-', '2'])
+      expect(cell.querySelector(`.syntax-number.diff-edited-${side}`)?.textContent).toBe(
+        expected.at(-1),
+      )
+    }
+  } finally {
+    await act(async () => useSettings.setState({ gitSyntaxHighlight: previous }))
+    vi.useRealTimers()
+  }
+})
+
+it('draws compact change ribbons, copying source text and selecting only edits in the chosen column', async () => {
+  const selected = vi.fn()
+  const patch = '@@ -1,5 +1,6 @@\n begin\n-abc\n+axc\n+extra\n+extra2\n next\n-old\n end\n'
+  await act(async () =>
+    renderer.render(<GitPatchPreview patch={patch} flow onSelection={selected} />),
+  )
+  const cells = (side: string) => [
+    ...host.querySelectorAll<HTMLElement>(`[data-diff-side="${side}"]`),
+  ]
+  expect(cells('old').map((node) => node.textContent)).toEqual([
+    'begin',
+    'abc',
+    'next',
+    'old',
+    'end',
+  ])
+  expect(cells('new').map((node) => node.textContent)).toEqual([
+    'begin',
+    'axc',
+    'extra',
+    'extra2',
+    'next',
+    'end',
+  ])
+  const ribbons = [...host.querySelectorAll<SVGPathElement>('svg path[data-change]')]
+  expect(ribbons.map((path) => path.dataset.change)).toEqual(['edit', 'add', 'delete'])
+  expect(ribbons.every((path) => path.getAttribute('d')?.includes('C'))).toBe(true)
+  expect(host.querySelector('.diff-edited-old')?.textContent).toBe('b')
+  expect(host.querySelector('.diff-edited-new')?.textContent).toBe('x')
+  await act(async () => cells('old')[1].click())
+  await act(async () =>
+    cells('old')[3].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })),
+  )
+  expect(selected).toHaveBeenLastCalledWith([
+    { oldLine: 2, newLine: 2 },
+    { oldLine: 4, newLine: null },
+  ])
+  const write = vi.fn()
+  const event = new Event('copy', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', { value: { setData: write } })
+  cells('old')[3].dispatchEvent(event)
+  expect(write).toHaveBeenCalledWith('text/plain', 'abc\nnext\nold')
+})
+
+it('bounds rendered flow rows and ribbons while keeping one-sided content reachable', async () => {
+  const patch = '@@ -1,501 +1,1001 @@\n' + ' keep\n+added\n'.repeat(500) + ' finish\n'
+  await act(async () => renderer.render(<GitPatchPreview patch={patch} flow />))
+  const track = host.querySelector<HTMLElement>('[data-diff-pane="flow"]')!
+  expect(track.textContent).not.toContain('finish')
+  track.scrollTop = 100000
+  await act(async () => track.dispatchEvent(new Event('scroll')))
+  for (const side of ['old', 'new']) {
+    const column = track.querySelector(`[data-flow-side="${side}"]`)!
+    expect(column.textContent).toContain('finish')
+    expect(column.querySelectorAll('[role="row"]').length).toBeLessThan(45)
+  }
+  expect(track.querySelectorAll('path').length).toBeLessThan(40)
+})
+
 it('adds a highlighted HEAD only when detached without changing local branch order', async () => {
   const refs = [{ sha: 'a', kind: 'local' as const, name: 'main', ahead: 0, behind: 1 }]
   await act(async () =>

@@ -1,9 +1,9 @@
 use super::*;
 
-const MAX_FILES: usize = 100;
+pub(super) const MAX_FILES: usize = 100;
 const MAX_COMMITS: usize = 100;
-const MAX_PATCH_BYTES: usize = 256 * 1024;
-const MAX_TOTAL_BYTES: usize = 1024 * 1024;
+pub(super) const MAX_PATCH_BYTES: usize = 256 * 1024;
+pub(super) const MAX_TOTAL_BYTES: usize = 1024 * 1024;
 
 fn commit(entry: &Value) -> Option<Value> {
     let nested = entry["commit"].is_object();
@@ -198,6 +198,13 @@ impl<T: Transport> Project<'_, T> {
                 ref_param(request, "ref")?,
             ));
         }
+        if self.site == Gitea && kind == "commits" {
+            query.extend([
+                ("stat", "false"),
+                ("verification", "false"),
+                ("files", "false"),
+            ]);
+        }
         let route: &[&str] = if self.site == GitLab {
             &["repository", kind]
         } else {
@@ -213,6 +220,9 @@ impl<T: Transport> Project<'_, T> {
     }
 
     pub(super) async fn diff(&self, request: &Request) -> Output {
+        if self.site == Gitea {
+            return self.gitea_diff(request).await;
+        }
         let lab = self.site == GitLab;
         let data = if request.operation == "compare" {
             let head = ref_param(request, "source")?;
@@ -280,6 +290,14 @@ impl<T: Transport> Project<'_, T> {
                 )
                 .await?
             }
+            Gitea => {
+                let body = if tag {
+                    json!({"tag_name":name, "target":sha})
+                } else {
+                    json!({"new_branch_name":name, "old_ref_name":sha})
+                };
+                self.write("POST", &[kind], body).await?
+            }
             Gitee => {
                 let field = if tag { "tag_name" } else { "branch_name" };
                 self.write("POST", &[kind], json!({(field):name,"refs":sha}))
@@ -305,7 +323,19 @@ impl<T: Transport> Project<'_, T> {
                 return Err("denied".into());
             }
         }
-        if self.site == GitLab {
+        if self.site == Gitea {
+            let path = [if tag { "tags" } else { "branches" }, name];
+            if tag {
+                let data = self.read(&path, &[]).await?;
+                if data["name"] != name || data["commit"]["sha"] != sha {
+                    return Err("stale".into());
+                }
+                if data["id"] != sha {
+                    return Err("unsupported".into());
+                }
+            }
+            self.write("DELETE", &path, Value::Null).await?;
+        } else if self.site == GitLab {
             let path = ["repository", if tag { "tags" } else { "branches" }, name];
             if tag {
                 let data = self.read(&path, &[]).await?;

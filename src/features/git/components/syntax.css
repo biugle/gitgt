@@ -1,0 +1,42 @@
+/* Keep code weight, line geometry and diff backgrounds owned by the preview. */
+.syntax-line {
+  color: var(--c-fg);
+  --syntax-keyword: #8836a3;
+  --syntax-string: #116836;
+  --syntax-number: #975100;
+  --syntax-function: #174ea6;
+  --syntax-type: #08686f;
+  --syntax-property: #9c324e;
+}
+:root[data-scheme='dark'] .syntax-line {
+  --syntax-keyword: #d8a2fb;
+  --syntax-string: #9ed89d;
+  --syntax-number: #f5bc84;
+  --syntax-function: #8dcbff;
+  --syntax-type: #76dbd1;
+  --syntax-property: #ffabb9;
+}
+.syntax-comment {
+  color: color-mix(in srgb, var(--c-muted) 65%, var(--c-fg));
+}
+.syntax-keyword {
+  color: color-mix(in srgb, var(--syntax-keyword) 86%, var(--c-fg));
+}
+.syntax-string {
+  color: color-mix(in srgb, var(--syntax-string) 86%, var(--c-fg));
+}
+.syntax-number {
+  color: color-mix(in srgb, var(--syntax-number) 86%, var(--c-fg));
+}
+.syntax-function {
+  color: color-mix(in srgb, var(--syntax-function) 86%, var(--c-fg));
+}
+.syntax-type {
+  color: color-mix(in srgb, var(--syntax-type) 86%, var(--c-fg));
+}
+.syntax-property {
+  color: color-mix(in srgb, var(--syntax-property) 86%, var(--c-fg));
+}
+.syntax-operator {
+  color: color-mix(in srgb, var(--c-accent) 54%, var(--c-fg));
+}

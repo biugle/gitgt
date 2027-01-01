@@ -30,6 +30,8 @@ export const catalog: RepositoryCatalog = {
   组织单点登录: 'Certaines organisations manquent. Autorisez le jeton pour le SSO.',
   仓库授权范围: 'Certains dépôts sont masqués. Vérifiez les droits d’accès du jeton aux dépôts.',
   访问令牌: 'Jeton d’accès',
+  添加Gitea账号: 'Ajouter un compte Gitea',
+  Gitea服务地址: 'Adresse du serveur Gitea',
   平台账号: 'Compte',
   经典令牌: 'Jeton classique',
   管理令牌: 'Gérer les jetons',

@@ -2,7 +2,7 @@ import type { Key } from '../i18n'
 export const catalog: Record<Key, string> = {
   远程仓库: 'Repositorios remotos',
   仓库分组说明:
-    'Revisa GitHub, Gitee y GitLab sin clonar. Agrupa, busca y fija repositorios por cuenta. Solo se cargan al abrirlos. Para editar, abre la copia local o clona el proyecto.',
+    'Agrupa, busca y fija repos de GitHub, Gitee, GitLab y Gitea propio. Se cargan al abrirlos sin clonar. Para editar o usar Blame en Gitea, abre una copia local o clona.',
   远程协作: 'Colaboración',
   远程协作说明:
     'Elige repositorios de GitHub personales, compartidos o de organizaciones. GitGT recuerda la lista por cuenta. Gestiona ramas, etiquetas y PR/MR según tus permisos. Lee incidencias y comentarios del fork o del original. Abre o copia la URL abajo a la derecha.',
@@ -11,16 +11,16 @@ export const catalog: Record<Key, string> = {
     'Un gráfico con todas las ramas, etiquetas opcionales y tres densidades sin perder tu posición. Fija filtros, copia commits y desplázate para ver más. Sigue archivos renombrados. Busca por SHA o en código (distingue mayúsculas, admite regex y cancelación). Resultados de 10 en 10.',
   分支审查: 'Revisión de ramas',
   分支审查说明:
-    '¿También cambió la rama principal? Revisa los cambios desde el ancestro común. Compara versiones o el árbol de trabajo y consulta la autoría en ambos lados. Recupera commits en otra rama. Clic derecho para exportar a ZIP. Cancela arriba a la izquierda.',
+    'Compara ramas, versiones o cambios locales. Cinco vistas (unificada, por palabra, lado a lado, fluida y Blame si está disponible). Las flechas indican la disposición. Pulsa para cambiarla. Los guiones marcan huecos y enlazan con la cinta en vista fluida. Muestra el botón de resaltado en Git → Vista previa y pulsa por archivo. Recupera en otra rama. Clic derecho para ZIP, cancela arriba a la izquierda.',
   暂存与提交: 'Preparación y commits',
   暂存历史说明:
-    'Para excluir los registros de depuración, prepara líneas o bloques en ambas vistas. Lista, árbol o grupos por tipo y nombre. La cabecera del grupo filtrado permite seleccionar, preparar, retirar o descartar con confirmación. En … puedes omitir archivos nuevos y copias. Pasa el cursor por la cifra o enfoca la opción para ver los archivos. Blame marca cambios. Retirar una copia conserva el original. El commit incluye todo el índice.',
+    'Prepara líneas o bloques. Lista, árbol o grupos por tipo y nombre. Desde la cabecera selecciona, prepara, retira o confirma el descarte del grupo filtrado. En … puedes omitir archivos nuevos y copias. Vista previa al señalar la cifra o enfocar la opción. Retirar una copia conserva el original. El commit incluye todo el índice.',
   多远端同步: 'Varios remotos',
   多远端同步说明:
     'Pasa el cursor por ↑↓ para comparar commits. Comprueba las URL de push y pull. Cambia o quita el seguimiento. Un guion indica commit local. Actualizar o hacer doble clic en MeiMei ejecuta fetch --all por defecto (ajustes de Git).',
   冲突处理: 'Conflictos',
   冲突处理说明:
-    'Detecta conflictos antes de fusionar. Recorre los archivos y conserva uno o ambos lados. Un commit nuevo comprueba submódulos y ejecuta hooks por defecto. Al reescribir, se omiten solo esa vez.',
+    'Detecta conflictos antes de fusionar. Recorre los archivos y conserva uno o ambos lados. Activa las columnas Base/Ours/Theirs en la barra de herramientas. Un commit nuevo comprueba submódulos y ejecuta hooks por defecto. Al reescribir, se omiten solo esa vez.',
   并行工作区: 'Worktrees paralelos',
   并行工作区说明:
     'Grupos arriba y repositorios abajo. ¿Un fallo urgente? Abre otro worktree sin tocar tus cambios. Cerrar pestañas conserva archivos. El borrado normal protege los ignorados. Usa Git-flow, arrastra pestañas o abre ventanas por grupo. Minimizar conserva el borrador. Proyectos, terminales y carpetas en el menú de macOS.',

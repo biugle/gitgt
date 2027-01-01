@@ -5,6 +5,7 @@ use reqwest::header::{HeaderMap, LINK};
 use serde_json::{json, Value};
 
 mod blame;
+mod gitea;
 mod history;
 mod pulls;
 #[cfg(test)]
@@ -61,6 +62,7 @@ enum Site {
     GitHub,
     GitLab,
     Gitee,
+    Gitea,
 }
 
 use Site::*;
@@ -140,6 +142,7 @@ fn site(session: &impl Transport) -> Result<Site, String> {
         "github" => Ok(GitHub),
         "gitlab" => Ok(GitLab),
         "gitee" => Ok(Gitee),
+        "gitea" => Ok(Gitea),
         _ => Err("unsupported".into()),
     }
 }
@@ -178,6 +181,16 @@ async fn list_repositories(
     per_page: &str,
     search: &str,
 ) -> ApiResponse {
+    if site == Gitea {
+        return session
+            .send(
+                "GET",
+                &["user", "repos"],
+                &[("page", number), ("limit", per_page)],
+                Value::Null,
+            )
+            .await;
+    }
     let mut query = vec![("page", number), ("per_page", per_page)];
     if site == GitLab {
         query.push(("order_by", "id"));
@@ -236,7 +249,7 @@ async fn exact_repository(session: &impl Transport, site: Site, search: &str) ->
 
 // Only the relation is relevant. The next request always uses our own route
 // and validated page number, never a URL or query taken from the server.
-fn github_has_next(headers: &HeaderMap) -> bool {
+fn has_next(headers: &HeaderMap) -> bool {
     headers
         .get_all(LINK)
         .iter()
@@ -284,7 +297,7 @@ async fn organizations(session: &impl Transport, request: &Request, number: &str
             Ok((items, headers))
                 if number == "1"
                     && items.as_array().is_some_and(Vec::is_empty)
-                    && !github_has_next(&headers) =>
+                    && !has_next(&headers) =>
             {
                 ()
             }
@@ -315,7 +328,7 @@ fn organization_page((rows, headers): (Value, HeaderMap), public: bool) -> Outpu
         };
         (valid_organization(name) && seen.insert(name.to_ascii_lowercase())).then(|| name.into())
     })?;
-    list["more"] = github_has_next(&headers).into();
+    list["more"] = has_next(&headers).into();
     if public {
         list["publicOnly"] = true.into();
     }
@@ -397,8 +410,11 @@ async fn repositories(
         }
         Some(json!({"id":id,"path":path}))
     })?;
+    if site == Gitea && headers.contains_key(LINK) {
+        catalog["more"] = has_next(&headers).into();
+    }
     if github {
-        let more = github_has_next(&headers);
+        let more = has_next(&headers);
         catalog["more"] = more.into();
         let mut scope = json!({"organizations":organizations});
         if let Some(total) = session.github_owned().filter(|_| organization.is_none()) {
@@ -450,8 +466,11 @@ fn can_push(site: Site, data: &Value) -> bool {
 // Use the account's host and validated repository path even when the service
 // advertises a different origin, credential-bearing URL or insecure clone scheme.
 fn ssh_address(host: &str, path: &str, data: &Value) -> String {
-    let hostname = host.split(':').next().unwrap_or_default();
-    if let Ok(url) = reqwest::Url::parse(text(&data["ssh_url_to_repo"])) {
+    let hostname = host.split([':', '/']).next().unwrap_or_default();
+    let address = data["ssh_url_to_repo"]
+        .as_str()
+        .unwrap_or_else(|| text(&data["ssh_url"]));
+    if let Ok(url) = reqwest::Url::parse(address) {
         if url.scheme() == "ssh"
             && url.username() == "git"
             && url.host_str() == Some(hostname)
@@ -496,7 +515,14 @@ impl<T: Transport> Project<'_, T> {
         let size_param = size.to_string();
         let mut query = vec![
             ("page", self.page.as_str()),
-            ("per_page", size_param.as_str()),
+            (
+                if self.site == Gitea {
+                    "limit"
+                } else {
+                    "per_page"
+                },
+                size_param.as_str(),
+            ),
         ];
         query.extend_from_slice(filters);
         let (data, headers) = self
@@ -504,8 +530,8 @@ impl<T: Transport> Project<'_, T> {
             .send("GET", &self.api(path), &query, Value::Null)
             .await?;
         let mut result = bounded_page(&data, size, map)?;
-        if self.site == GitHub {
-            result["more"] = github_has_next(&headers).into();
+        if self.site == GitHub || (self.site == Gitea && headers.contains_key(LINK)) {
+            result["more"] = has_next(&headers).into();
         } else if let Some(next) = headers.get("x-next-page") {
             result["more"] = (!next.is_empty()).into();
         }
@@ -526,7 +552,7 @@ impl<T: Transport> Project<'_, T> {
     // Refresh follows renames by numeric ID when supported. For a mutation we
     // instead verify the exact destination, including its current namespace.
     async fn info(&self, refresh: bool) -> Output {
-        let data = if refresh && self.site == GitHub {
+        let data = if refresh && matches!(self.site, GitHub | Gitea) {
             self.session.get(&["repositories", self.id], &[]).await?
         } else {
             self.read(&[], &[]).await?
@@ -600,7 +626,12 @@ impl<T: Transport> Project<'_, T> {
             self.path.rsplit('/').next().ok_or("invalid")?,
             &sha[..12]
         );
+        let archive;
         let (path, query) = match self.site {
+            Gitea => {
+                archive = format!("{sha}.zip");
+                (self.api(&["archive", &archive]), vec![])
+            }
             GitLab => (self.api(&["repository", "archive.zip"]), vec![("sha", sha)]),
             GitHub => (self.api(&["zipball", sha]), vec![]),
             Gitee => (self.api(&["zipball"]), vec![("ref", sha)]),

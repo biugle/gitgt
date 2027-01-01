@@ -133,10 +133,29 @@ pub(crate) fn account_origin(
     {
         return Err("invalid".into());
     }
+    // A Gitea installation may live under a reverse-proxy prefix. Keep it in the
+    // account identity and require an exact, canonical path before loading secrets.
+    let authority = if provider == "gitea" {
+        let mut segments = host.split('/');
+        let authority = segments.next().ok_or("invalid")?;
+        if authority.is_empty()
+            || segments.any(|part| {
+                matches!(part, "" | "." | "..")
+                    || !part
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"._~-".contains(&c))
+            })
+        {
+            return Err("invalid".into());
+        }
+        authority
+    } else {
+        host
+    };
     let expected = format!("https://{host}/");
     let url = Url::parse(&expected).map_err(|_| "invalid")?;
     if expected != url.as_str()
-        || !host
+        || !authority
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b".:-".contains(&c))
         || url.host_str().is_none()
@@ -144,20 +163,30 @@ pub(crate) fn account_origin(
     {
         return Err("invalid".into());
     }
-    if git_http {
-        let domain = format!(".{}.", url.host_str().ok_or("invalid")?);
-        if source != Source::Git
-            || provider != "gitlab"
-            || [".github.com.", ".gitlab.com.", ".gitee.com."]
-                .iter()
-                .any(|reserved| domain.contains(*reserved))
-        {
-            return Err("invalid".into());
-        }
+    let domain = format!(
+        ".{}.",
+        url.host_str().ok_or("invalid")?.trim_end_matches('.')
+    );
+    let official = [".github.com.", ".gitlab.com.", ".gitee.com."]
+        .iter()
+        .any(|reserved| domain.contains(*reserved));
+    if git_http && (source != Source::Git || !matches!(provider, "gitlab" | "gitea") || official) {
+        return Err("invalid".into());
     }
     match provider {
         "github" if host == "github.com" => (),
         "gitee" if host == "gitee.com" => (),
+        "gitea" if !official => {
+            if let Some(scope) = path {
+                let mut helper = url.clone();
+                helper.set_path(scope);
+                if !helper.path().starts_with(url.path())
+                    && helper.path() != url.path().trim_end_matches('/')
+                {
+                    return Err("invalid".into());
+                }
+            }
+        }
         "gitlab"
             if !matches!(
                 url.host_str(),
@@ -181,7 +210,8 @@ fn web_link(origin: &Url, web: &str) -> Result<Url, String> {
         || url.password().is_some()
         || url.query().is_some()
         || url.fragment().is_some()
-        || url.path() == "/"
+        || !url.path().starts_with(origin.path())
+        || url.path() == origin.path()
     {
         return Err("invalid".into());
     }
@@ -571,6 +601,11 @@ mod tests {
             ),
             ("gitee", "gitee.com", "/profile/personal_access_tokens/new"),
             (
+                "gitea",
+                "git.test:8443/Tea",
+                "/Tea/user/settings/applications",
+            ),
+            (
                 "gitlab",
                 "gitlab.com",
                 "/-/user_settings/personal_access_tokens",
@@ -609,6 +644,51 @@ mod tests {
             assert!(browser_target(&request, &origin, None).is_err());
             request.account.login = "user".into();
             assert!(browser_target(&request, &origin, None).is_err());
+        }
+    }
+
+    #[test]
+    fn gitea_credentials_and_links_cannot_escape_the_configured_installation() {
+        for bad in [
+            "github.com",
+            "sub.gitlab.com",
+            "gitee.com/tea",
+            "git.test/",
+            "git.test/../x",
+            "git.test/./x",
+            "git.test:0",
+            "git.test/a%2fb",
+            "https://git.test",
+            "git.test/a?b",
+            "name@git.test/a",
+            "git.test/a#b",
+            "git.test/a//b",
+        ] {
+            assert!(account("gitea", bad).origin().is_err(), "{bad}");
+        }
+        let mut identity = account("gitea", "git.test:8443/sub/Tea");
+        identity.path = Some("/sub/Tea/owner/repo.git".into());
+        identity.git_http = true;
+        assert_eq!(
+            identity.helper_url().unwrap().as_str(),
+            "http://git.test:8443/sub/Tea/owner/repo.git"
+        );
+        let origin = identity.origin().unwrap();
+        assert_eq!(
+            origin.join("api/v1/user").unwrap().as_str(),
+            "https://git.test:8443/sub/Tea/api/v1/user"
+        );
+        assert!(web_link(&origin, "https://git.test:8443/sub/Tea/owner/repo").is_ok());
+        for scope in [
+            "/sub/Tea2",
+            "/sub/Tea/../ops",
+            "/sub/tea/repo",
+            "/user/repo",
+            "/sub/Tea/%2e%2e/ops",
+        ] {
+            identity.path = Some(scope.into());
+            assert!(identity.origin().is_err());
+            assert!(web_link(&origin, &format!("https://git.test:8443{scope}")).is_err());
         }
     }
 

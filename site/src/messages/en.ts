@@ -1,7 +1,7 @@
 export const catalog = {
   远程仓库: 'Remote repositories',
   仓库分组说明:
-    'Review GitHub, Gitee and GitLab projects without cloning. Group, search and pin them by account. Content loads on open. To edit, open an imported copy or clone.',
+    'Group, search and pin GitHub, Gitee, GitLab and self-hosted Gitea repos. Open to load without cloning. For edits or Gitea Blame, open a local copy or clone.',
   远程协作: 'Remote collaboration',
   远程协作说明:
     'Select personal, shared or organization repos on GitHub. Recent results are per account. Manage branches, tags and PRs/MRs with permission. Read issues and comments on forks or upstream. Open or copy the URL at bottom right.',
@@ -10,16 +10,16 @@ export const catalog = {
     'All branches, optional tags and three densities that keep your place. Lock filters, copy commits and scroll for more. Find a SHA or follow renames. Case-sensitive code search supports regex, cancellation and batches of 10.',
   分支审查: 'Branch review',
   分支审查说明:
-    'Did main change too? Review just the feature since the common ancestor. Compare versions or your working tree, with Blame on either side. Recover a commit on a new branch. Right-click to export a ZIP. Cancel at top left.',
+    'Compare branches, revisions or local edits in five views (Unified, Word Diff, Side by side, Flow Diff, Blame where available). Arrows show the layout. Click to switch. Dashes mark gaps, meeting the Flow Diff ribbon. Show the highlight button in Git → Preview and click per file. Recover to a new branch. Right-click for ZIP, cancel at top left.',
   暂存与提交: 'Staging and commits',
   暂存历史说明:
-    'Leave debug logs out by staging lines or hunks in either diff view. Choose List, Tree or Group by type and name. Group headers select, stage, unstage or discard filtered files with confirmation for discards. Use … to skip additions or copies. Hover over counts or focus options to preview. Blame marks edits. Unstaging a copy preserves the original. Commits include the whole index.',
+    'Stage lines or hunks in all four diffs. List, Tree or Group by type and name. Group headers select, stage, unstage or confirm discarding filtered files. Use … to skip additions or copies. Hover counts or focus options to preview. Unstaging a copy keeps the original. Commits include the whole index.',
   多远端同步: 'Multiple remotes',
   多远端同步说明:
     'Hover over ↑↓ to see commits unique to each side. Check push and pull direction and URLs. Set or remove upstreams. A dash in the push checkbox keeps commits local. Refresh or double-click MeiMei to fetch all by default. Disable in Git settings.',
   冲突处理: 'Merge conflicts',
   冲突处理说明:
-    'Check conflicts in the background before merging. Track counts, jump between files and keep one side or both. New commits check submodules and run hooks by default. Rewrites skip hooks for that operation.',
+    'Predict conflicts before merging. Track counts, jump between files and keep one side or both. Toggle Base/Ours/Theirs on the toolbar. New commits check submodules and run hooks by default. Rewrites skip hooks once.',
   并行工作区: 'Parallel worktrees',
   并行工作区说明:
     'Groups on top, repositories below. Urgent fix? Open a worktree and leave your edits in place. Closing a tab keeps files. Normal removal protects ignored files. Use Git-flow, drag tabs or open groups in separate windows. Minimize without losing drafts. Open projects, terminals and folders from the macOS menu bar.',

@@ -49,6 +49,10 @@ export default defineConfig({
       },
     },
   ],
+  worker: { format: 'es' },
+  // Discover the worker's dynamic grammars in the initial dev scan. Late discovery
+  // invalidates the worker's dependency URLs on a cold first preview.
+  optimizeDeps: { entries: ['index.html', 'src/features/git/lib/syntax.worker.ts'] },
   cacheDir: 'node_modules/.vite/desktop',
   clearScreen: false,
   server: {

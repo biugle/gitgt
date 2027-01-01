@@ -296,7 +296,9 @@ export function ActionDialog({ form, close }: { form: Form; close: () => void })
                   options={[
                     { id: 'merge', label: 'Merge' },
                     { id: 'squash', label: 'Squash' },
-                    ...(account.provider === 'github' ? [{ id: 'rebase', label: 'Rebase' }] : []),
+                    ...(account.provider === 'github' || account.provider === 'gitea'
+                      ? [{ id: 'rebase', label: 'Rebase' }]
+                      : []),
                   ]}
                   onPick={(value) => {
                     if (value === 'merge' || value === 'squash' || value === 'rebase') choose(value)

@@ -432,3 +432,14 @@ For GitHub, start with the fine-grained form and read-only defaults. The classic
 Validate the API login against the selected identity before storing a platform token in the system credential store under the app identifier, provider, host and login. Keep it separate from Git transport credentials. Persist only the chosen identity reference with the group. Never combine repositories from different accounts or persist access summaries. Before removing a token, recheck the saved identity and whether any group uses it. If the credential store denies removal, keep the identity available for retry. Replacing or removing a token invalidates the same account’s recent directory and active repository view across windows. Allow only one concurrent read per keychain entry. Cancel queued reads when their owner closes. If a directory read takes six seconds, the picker header suggests checking for a system authorization prompt. The reminder is cancelled on completion or dismissal. GitHub organization discovery starts only when opening that filter. Show accessible repositories for the organization chosen by the user. Public GitHub browsing is read-only. Private projects still require token access and may require organization approval or SSO.
 
 `hosted.json` is local to the app profile and excluded from settings transfers. It holds up to 32 accounts, 32 groups, 64 visible tabs and 256 selected or hidden project records. Writes validate fields, check the previous revision and notify other windows after atomic save. Never store secrets, commit data, patches or API responses there.
+
+## Preview controls and Gitea
+
+Git settings → Preview stores `gitSyntaxHighlight` as a boolean, default false. It controls
+button visibility only. Each preview starts with syntax coloring off. Hiding the button also
+cancels active highlighting. Enabling the preference never starts a worker by itself.
+
+Add a Gitea account from the remote group dialog or platform token tab. Scope credentials
+to the installation, including port and case-sensitive subpath. Use the installation’s own
+token page. For ambiguous git.* hosts let the user choose GitLab or Gitea before probing.
+Git transport and API credentials remain independent.

@@ -96,6 +96,7 @@ fn load(window: &Window, account: &Account, job: &Job) -> Result<String, String>
         Source::Git => crate::commands::git_environment::hosted_credential(
             &account.helper_url()?,
             account.helper_username(),
+            account.provider == "gitea" && account.host.contains('/'),
             &job.cancelled,
         )
         .map_err(helper_error),
@@ -162,7 +163,7 @@ pub(super) async fn reveal(
 
 fn authorization(provider: &str, token: &str) -> Result<HeaderValue, String> {
     check_token(token)?;
-    let scheme = if provider == "gitee" {
+    let scheme = if matches!(provider, "gitee" | "gitea") {
         "token"
     } else {
         "Bearer"
@@ -288,6 +289,7 @@ pub(super) async fn session(
     let base = match account.provider.as_str() {
         "github" => Url::parse("https://api.github.com/"),
         "gitee" => origin.join("/api/v5/"),
+        "gitea" => origin.join("api/v1/"),
         "gitlab" => origin.join("/api/v4/"),
         _ => return Err("invalid".into()),
     }
@@ -351,8 +353,21 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn gitea_authorization_and_accounts_remain_instance_scoped() {
+        let token = authorization("gitea", "secret").unwrap();
+        assert!(token.is_sensitive());
+        assert_eq!(token.to_str().unwrap(), "token secret");
+        for other in ["git.test", "git.test/B", "git.test:8443/A"] {
+            let first = account("gitea", "git.test/A");
+            let second = account("gitea", other);
+            assert_ne!(entry_name(&first), entry_name(&second));
+            assert_ne!(fingerprint(&first, "token"), fingerprint(&second, "token"));
+        }
+    }
+
+    #[test]
     fn catalog_invalidation_excludes_transport_and_credential_details() {
-        for provider in ["github", "gitlab", "gitee"] {
+        for provider in ["github", "gitlab", "gitee", "gitea"] {
             let mut identity = account(provider, "example.org");
             identity.git_username = Some("other-name".into());
             identity.git_http = true;
@@ -452,6 +467,7 @@ mod tests {
         for (provider, host) in [
             ("github", "github.com"),
             ("gitlab", "lab.local:8443"),
+            ("gitea", "tea.local:8443/Instance"),
             ("gitee", "gitee.com"),
         ] {
             for alias in ["oauth2", "x-access-token", "alice@example.org"] {
@@ -512,7 +528,7 @@ mod tests {
         ] {
             assert_ne!(baseline, different);
         }
-        for provider in ["github", "gitlab", "gitee"] {
+        for provider in ["github", "gitlab", "gitee", "gitea"] {
             let header = authorization(provider, "opaque").unwrap();
             assert!(header.is_sensitive());
             for malformed in ["", "a b", "a\rb", "a\nb", "x\0y"] {

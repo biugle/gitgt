@@ -274,6 +274,118 @@
   left: 0;
   cursor: default;
 }
+/* Track the visible pane width independently of long lines and horizontal scroll. */
+.git-split-guides {
+  position: sticky;
+  left: 0;
+  height: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.git-diff-guide {
+  position: absolute;
+  inset-inline: 0;
+  height: 0;
+  z-index: 2;
+  border-top: 1px dashed color-mix(in srgb, var(--guide-color) 64%, var(--c-bg));
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.git-diff-guide[data-change='add'] {
+  --guide-color: var(--c-success);
+}
+.git-diff-guide[data-change='delete'] {
+  --guide-color: var(--c-danger);
+}
+/* The two code columns share a vertical track. Keep both number gutters fixed
+   beside the ribbons even when a long line is scrolled horizontally. */
+.git-flow-diff {
+  overflow-anchor: none;
+  background: var(--c-bg);
+}
+.git-flow-diff .git-diff-hunk {
+  padding-inline: 6px;
+  gap: 4px;
+}
+.git-flow-diff .git-diff-hunk > span {
+  min-width: min(4ch, 16%);
+}
+.git-flow-diff .git-diff-hunk button {
+  padding-inline: 5px;
+}
+.git-flow-diff [data-change='add'] {
+  --change: var(--c-success);
+}
+.git-flow-diff [data-change='delete'] {
+  --change: var(--c-danger);
+}
+.git-flow-diff [data-change='edit'] {
+  --change: var(--color-info, #60a5fa);
+}
+.git-flow-ribbons {
+  min-width: 20px;
+  max-width: 64px;
+  background: color-mix(in srgb, var(--c-panel-alt) 40%, var(--c-bg));
+}
+.git-flow-ribbons path {
+  fill: color-mix(in srgb, var(--change) 24%, var(--c-bg));
+}
+.git-flow-diff .diff-cell {
+  padding-left: 8px;
+  background: color-mix(in srgb, var(--change, var(--c-bg)) 13%, var(--c-bg));
+}
+.git-flow-diff [data-flow-side='new'] .diff-cell {
+  padding-left: 0;
+}
+.git-flow-diff .diff-line-no {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 7ch;
+  padding-inline: 1ch;
+  margin-right: 8px;
+  background: color-mix(in srgb, var(--change, var(--c-panel-alt)) 24%, var(--c-bg));
+}
+.git-flow-diff .diff-line-no[data-side='old'] {
+  order: 1;
+  left: auto;
+  right: 0;
+  margin: 0 0 0 auto;
+}
+.git-flow-diff .diff-line-no::after {
+  display: inline-block;
+  content: '';
+  width: 1ch;
+  margin-left: 0.75ch;
+  color: var(--c-fg);
+}
+.git-flow-diff [data-change='add'] .diff-line-no::after {
+  content: '+';
+}
+.git-flow-diff [data-change='delete'] .diff-line-no::after {
+  content: '−';
+}
+.git-flow-diff [data-change='edit'] .diff-line-no::after {
+  content: '~';
+}
+.diff-edited-old {
+  background: color-mix(in srgb, var(--c-danger) 23%, var(--c-bg));
+}
+.diff-edited-new {
+  background: color-mix(in srgb, var(--c-success) 23%, var(--c-bg));
+}
+[data-diff-pane='word'] [data-diff-text] {
+  color: var(--c-fg);
+}
+[data-diff-pane='word'] .diff-edited-old {
+  background: color-mix(in srgb, var(--c-danger) 29%, var(--c-bg));
+  border-radius: 2px;
+}
+[data-diff-pane='word'] .diff-edited-new {
+  background: color-mix(in srgb, var(--c-success) 29%, var(--c-bg));
+  border-radius: 2px;
+}
 .git-blame-changed {
   background: color-mix(in srgb, var(--c-accent) 9%, transparent);
   box-shadow: inset 2px 0 var(--c-accent);

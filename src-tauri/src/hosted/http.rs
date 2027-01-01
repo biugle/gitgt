@@ -169,13 +169,27 @@ impl Session {
                 && path == ["graphql"]
                 && self.account.provider == "github"
                 && self.job.is_read());
+        // Gitea serves commit and PR patches as raw unified diffs. Some older
+        // compare endpoints ignore output=diff and return metadata as JSON.
+        let diff = self.account.provider == "gitea"
+            && method == "GET"
+            && (matches!(path, ["repos", _, _, "git", "commits", name] | ["repos", _, _, "pulls", name] if name.ends_with(".diff"))
+                || (matches!(path, ["repos", _, _, "compare", _])
+                    && query.contains(&("output", "diff"))));
         let mut request = self
             .request(
                 Method::from_bytes(method.as_bytes()).map_err(|_| "invalid")?,
                 path,
                 query,
             )?
-            .header(header::ACCEPT, "application/json");
+            .header(
+                header::ACCEPT,
+                if diff {
+                    "text/plain, application/json"
+                } else {
+                    "application/json"
+                },
+            );
         if !body.is_null() {
             let data = serde_json::to_vec(&body).map_err(|_| "invalid")?;
             if data.len() > 256 * 1024 {
@@ -205,7 +219,9 @@ impl Session {
             }
             bytes.extend_from_slice(&chunk);
         }
-        let value = if bytes.is_empty() {
+        let value = if diff && !bytes.starts_with(b"{") {
+            Value::String(String::from_utf8(bytes).map_err(|_| "unsupported")?)
+        } else if bytes.is_empty() {
             Value::Null
         } else {
             serde_json::from_slice(&bytes).map_err(|_| if write { "unknown" } else { "failed" })?

@@ -639,6 +639,7 @@ fn credential_password(
 pub(crate) fn hosted_credential(
     url: &reqwest::Url,
     username: &str,
+    require_path: bool,
     cancel: &AtomicBool,
 ) -> AppResult<String> {
     let _private = super::git_command_history::suppress();
@@ -646,8 +647,22 @@ pub(crate) fn hosted_credential(
         return Err(AppError::c("git.invalidRemote"));
     }
     credential_password(url, username, None, |input| {
-        helper_command(None, "fill", input, Some(cancel))
+        let reply = helper_command(None, "fill", input, Some(cancel))?;
+        // Git drops the path for host-wide records. A reverse-proxied
+        // installation must not authenticate with another app's credential.
+        if require_path && !has_credential_path(url, &reply) {
+            return Err(AppError::c("git.credentialHelperMissing"));
+        }
+        Ok(reply)
     })
+}
+
+fn has_credential_path(url: &reqwest::Url, reply: &[u8]) -> bool {
+    let expected = url.path().trim_start_matches('/');
+    !expected.is_empty()
+        && std::str::from_utf8(reply).is_ok_and(|data| {
+            data.lines().find_map(|line| line.strip_prefix("path=")) == Some(expected)
+        })
 }
 fn credential_input(
     url: &reqwest::Url,
@@ -1624,6 +1639,22 @@ fn ssh_hosts(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scoped_hosted_credentials_reject_host_only_or_sibling_helper_replies() {
+        let url = reqwest::Url::parse("https://code.test/Git/team/repo").unwrap();
+        for reply in [
+            "username=alice",
+            "path=",
+            "path=Git2/team/repo",
+            "path=git/team/repo",
+        ] {
+            assert!(!super::has_credential_path(&url, reply.as_bytes()));
+        }
+        assert!(super::has_credential_path(
+            &url,
+            b"username=alice\npath=Git/team/repo\n"
+        ));
+    }
     #[test]
     fn credential_store_inventory_reads_all_hosts_without_exposing_secrets() {
         let repo = super::super::git_test_repo::TestRepo::new();

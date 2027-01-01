@@ -75,7 +75,7 @@ fn ticket(site: Site, item: &Value, pull: bool, detail: bool, web: &str) -> Opti
         (GitLab, true) => "-/merge_requests",
         (GitLab, false) => "-/issues",
         (GitHub, true) => "pull",
-        (Gitee, true) => "pulls",
+        (Gitee | Gitea, true) => "pulls",
         _ => "issues",
     };
     let user = if lab { "username" } else { "login" };
@@ -100,7 +100,7 @@ fn ticket(site: Site, item: &Value, pull: bool, detail: bool, web: &str) -> Opti
             )
         };
         let reviewers = &item[match site {
-            GitHub => "requested_reviewers",
+            GitHub | Gitea => "requested_reviewers",
             GitLab => "reviewers",
             Gitee => "assignees",
         }];
@@ -205,8 +205,12 @@ impl<T: Transport> Project<'_, T> {
             (GitLab, "review") if pull => query.push(("reviewer_username", login)),
             (Gitee, "mine") => query.push((if pull { "author" } else { "creator" }, login)),
             (Gitee, "review") if pull => query.push(("assignee", login)),
+            (Gitea, "mine") if !pull => query.push(("created_by", login)),
             (GitHub, "mine") if !pull => query.push(("creator", login)),
             _ => (),
+        }
+        if !pull && self.site == Gitea {
+            query.push(("type", "issues"));
         }
         let web = self.web();
         let mut remaining = INLINE_ISSUE_BYTES;
@@ -225,9 +229,9 @@ impl<T: Transport> Project<'_, T> {
                     _ => (),
                 }
             }
-            // The GitHub pulls endpoint has no author / reviewer filter. Keep its
+            // Some pulls endpoints have no author / reviewer filter. Keep their
             // original pagination and avoid a second, separately indexed search.
-            if pull && self.site == GitHub {
+            if pull && matches!(self.site, GitHub | Gitea) {
                 let matches = match filter {
                     "mine" => text(&value["author"]).eq_ignore_ascii_case(login),
                     "review" => array(&value["reviewers"])
@@ -256,6 +260,31 @@ impl<T: Transport> Project<'_, T> {
             return ticket(self.site, &data, pull, true, &self.web())
                 .filter(|item| item["number"] == number)
                 .ok_or_else(|| "stale".into());
+        }
+        if self.site == Gitea {
+            let diff = self.read(&[kind, &format!("{number}.diff")], &[]).await?;
+            let (commits, headers) = self
+                .session
+                .send(
+                    "GET",
+                    &self.api(&[kind, number, "commits"]),
+                    &[("limit", "100")],
+                    Value::Null,
+                )
+                .await?;
+            if request.params.contains_key("sha") {
+                let data = self.read(&[kind, number], &[]).await?;
+                let current = ticket(self.site, &data, true, false, &self.web()).ok_or("stale")?;
+                if current["number"] != number {
+                    return Err("stale".into());
+                }
+                check_head(request, &current)?;
+            }
+            return gitea::changes(
+                &diff,
+                &commits,
+                has_next(&headers) || array(&commits).len() >= 100,
+            );
         }
         let files_path = if self.site == GitLab {
             "diffs"
@@ -295,7 +324,8 @@ impl<T: Transport> Project<'_, T> {
                 "head",
                 format!("{}:{name}", self.path.split('/').next().unwrap_or_default()),
             ),
-            (Gitee, true) => ("head", name.into()),
+            (Gitee | Gitea, true) => ("head", name.into()),
+            (Gitea, false) => ("base_branch", name.into()),
             (_, false) => ("base", name.into()),
         }
     }
@@ -303,17 +333,34 @@ impl<T: Transport> Project<'_, T> {
     pub(super) async fn ensure_no_open_pull(&self, name: &str) -> Result<(), String> {
         for source in [true, false] {
             let (key, value) = self.branch_filter(source, name);
-            let existing = self
-                .read(
-                    &[self.ticket_kind(true)],
-                    &[
-                        ("state", self.open_state()),
-                        (key, &value),
-                        ("per_page", "1"),
-                    ],
+            let size = if self.site == Gitea {
+                ("limit", "50")
+            } else {
+                ("per_page", "1")
+            };
+            let (existing, headers) = self
+                .session
+                .send(
+                    "GET",
+                    &self.api(&[self.ticket_kind(true)]),
+                    &[("state", self.open_state()), (key, &value), size],
+                    Value::Null,
                 )
                 .await?;
-            if !existing.as_array().is_some_and(Vec::is_empty) {
+            let pulls = existing.as_array().ok_or("denied")?;
+            if self.site == Gitea {
+                // Older instances ignore the head filter. Only a complete,
+                // unrelated page can prove the branch is safe to remove.
+                let side = if source { "head" } else { "base" };
+                if pulls.len() >= PAGE_SIZE
+                    || has_next(&headers)
+                    || pulls
+                        .iter()
+                        .any(|p| p[side]["ref"].as_str().is_none_or(|r| r == name))
+                {
+                    return Err("denied".into());
+                }
+            } else if !pulls.is_empty() {
                 return Err("denied".into());
             }
         }
@@ -341,7 +388,9 @@ impl<T: Transport> Project<'_, T> {
         let web = self.web();
         for data in existing.as_array().ok_or("failed")? {
             // Identically named branches in a fork are not the same request.
-            let project = if self.site == GitLab {
+            let project = if self.site == Gitea && !data["head"]["repo_id"].is_null() {
+                &data["head"]["repo_id"]
+            } else if self.site == GitLab {
                 &data["source_project_id"]
             } else {
                 &data["head"]["repo"]["id"]
@@ -409,6 +458,28 @@ impl<T: Transport> Project<'_, T> {
                     "rebase" if !lab => "rebase",
                     _ => return Err("invalid".into()),
                 };
+                if self.site == Gitea {
+                    self.write(
+                        "POST",
+                        &[kind, number, "merge"],
+                        json!({
+                            "do":strategy, "head_commit_id":sha, "delete_branch_after_merge":false
+                        }),
+                    )
+                    .await?;
+                    // A queued merge is not a completed merge. Never resubmit it.
+                    let merged =
+                        self.read(&[kind, number], &[]).await.map_err(|error| {
+                            match error.as_str() {
+                                "auth" | "denied" | "missing" => error,
+                                _ => "unknown".into(),
+                            }
+                        })?;
+                    if identifier(&merged["number"]) != number || merged["merged"] != true {
+                        return Err("unknown".into());
+                    }
+                    return Ok(Value::Null);
+                }
                 let body = if lab {
                     json!({"sha":sha, "squash":strategy=="squash", "should_remove_source_branch":false})
                 } else {
@@ -423,7 +494,10 @@ impl<T: Transport> Project<'_, T> {
                 let (route, body) = if lab {
                     ("approve", json!({"sha":sha}))
                 } else {
-                    ("reviews", json!({"commit_id":sha,"event":"APPROVE"}))
+                    (
+                        "reviews",
+                        json!({"commit_id":sha,"event":if self.site == Gitea {"APPROVED"} else {"APPROVE"}}),
+                    )
                 };
                 self.write("POST", &[kind, number, route], body).await?;
             }
@@ -442,7 +516,7 @@ impl<T: Transport> Project<'_, T> {
                 let body = text_field(request, "body", 65536, true)?;
                 let route = match self.site {
                     GitLab => [kind, number, "notes"],
-                    GitHub => ["issues", number, "comments"],
+                    GitHub | Gitea => ["issues", number, "comments"],
                     Gitee => [kind, number, "comments"],
                 };
                 self.write("POST", &route, json!({"body":body})).await?;
@@ -479,7 +553,7 @@ mod tests {
     #[test]
     fn pull_mapping_preserves_reviewed_head_and_distinguishes_merged_from_closed() {
         let web = "https://example.org/org/repo";
-        for site in [GitHub, GitLab, Gitee] {
+        for site in [GitHub, GitLab, Gitee, Gitea] {
             let mut data = json!({"iid":1,"number":1, "state":"closed","merged_at":"today",
                 "head":{"ref":"feature","sha":"abc"},"base":{"ref":"main"},
                 "sha":"abc","source_branch":"feature","target_branch":"main",

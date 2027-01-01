@@ -4,7 +4,7 @@ import { useT } from '../i18n'
 import { useEffect, useState } from 'react'
 import { useSettings } from '../store/settings'
 import limits from '../lib/gitPreviewLimits.json'
-import { Card, Row, settingsInput } from './SettingsControls'
+import { Card, Row, Toggle, settingsInput } from './SettingsControls'
 
 function PreviewNumber({
   value,
@@ -52,6 +52,7 @@ function PreviewNumber({
 export function GitPreviewSettings() {
   const t = useT(),
     settings = useSettings()
+  const [highlight, setHighlight] = useState(settings.gitSyntaxHighlight)
   const [bytes, setBytes] = useState(settings.gitDiffPreviewBytes),
     [lines, setLines] = useState(settings.gitDiffPreviewLines),
     [images, setImages] = useState(settings.gitImagePreviewBytes)
@@ -91,14 +92,23 @@ export function GitPreviewSettings() {
           KB
         </label>
       </Row>
+      <Row label={t('显示语法高亮按钮')}>
+        <Toggle
+          role="switch"
+          ariaLabel={t('显示语法高亮按钮')}
+          value={highlight}
+          onChange={setHighlight}
+        />
+      </Row>
       <SettingsSave
-        draft={JSON.stringify([bytes, lines, images])}
+        draft={JSON.stringify([bytes, lines, images, highlight])}
         action={() =>
           settings.patch(
             {
               gitDiffPreviewBytes: bytes,
               gitDiffPreviewLines: lines,
               gitImagePreviewBytes: images,
+              gitSyntaxHighlight: highlight,
             },
             { notifyOnError: false },
           )

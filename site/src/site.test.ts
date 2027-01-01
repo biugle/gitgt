@@ -205,7 +205,7 @@ it('packs each lazy translation independently of message order and keeps hosted 
     expect(catalog.轻量设计说明).toContain('Rust')
     const reordered = Object.fromEntries(Object.entries(catalog).reverse()) as Catalog
     expect(unpackCatalog(packCatalog(reordered))).toEqual(catalog)
-    for (const host of ['GitHub', 'Gitee', 'GitLab']) {
+    for (const host of ['GitHub', 'Gitee', 'GitLab', 'Gitea']) {
       expect(catalog.仓库分组说明).toContain(host)
     }
   }

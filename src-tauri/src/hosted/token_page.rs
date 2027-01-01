@@ -117,6 +117,7 @@ pub(super) fn target(request: &Request, origin: &Url) -> Result<Url, String> {
     let path = match (request.account.provider.as_str(), alternate) {
         ("github", None) => GITHUB,
         ("github", Some("classic")) => "/settings/tokens/new",
+        ("gitea", None) => "user/settings/applications",
         ("gitee", None) => "/profile/personal_access_tokens/new",
         ("gitee", Some("manage")) => "/profile/personal_access_tokens",
         ("gitlab", None) => SETTINGS,

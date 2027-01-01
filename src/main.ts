@@ -122,6 +122,7 @@ const secondaryWindow =
 const repositoryShell = new WorkspaceShell({
   presentation: () => ({
     fontSize: preferences.fontSize,
+    gitSyntaxHighlight: preferences.gitSyntaxHighlight,
     graphDensity: (preferences as Record<string, unknown>).graphDensity,
   }),
   locale: () => preferences.locale,

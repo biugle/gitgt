@@ -6,12 +6,14 @@ import type { FileChange } from './model'
 import { Button, Empty, fullSha, useRead, useRemote } from './shared'
 
 export function HostedBlame({
+  highlight,
   sha,
   file,
   onJump,
   dialog,
   truncated,
 }: {
+  highlight?: boolean
   sha: string
   file: FileChange
   onJump?: (sha: string) => void
@@ -58,6 +60,7 @@ export function HostedBlame({
     )
   return (
     <GitBlameLines
+      path={highlight ? path : undefined}
       data={display}
       patch={file.patch}
       patchTruncated={truncated}

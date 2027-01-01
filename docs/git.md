@@ -491,7 +491,7 @@ Click a nonzero count to inspect that side’s unique commits in pages of up to 
 keep the direction, range, total and first, previous, next and last page controls above the list.
 Disable jumps beyond the native offset limit of 10,000,000. A failed page retries at its own offset.
 
-The file list shows up to 100 paths per page. Review unified or split text and supported images.
+The file list shows up to 100 paths per page. Review text in the shared diff modes and compare supported images.
 Renames appear as a deletion and an addition. Working-tree previews read
 the live file, including the combined effect of staged and unstaged edits. Nonignored untracked paths
 appear separately. An untracked replacement appears once and contributes no tracked deletion to
@@ -564,7 +564,7 @@ SHA, commit subject/body and repository paths support double-click copying; path
 Blame-row hover details start with the commit's local date/time in the accent color, followed by SHA,
 author and summary. Working-tree lines retain their working-tree label without a fabricated timestamp.
 
-Unified and side-by-side previews render actual patch hunks with sequential numbers and line ranges.
+Unified, Word Diff, Side by side and Flow Diff previews render actual patch hunks with sequential numbers and line ranges.
 Group headers are excluded from row selection and copying. Row selection stays within one hunk;
 selecting a different hunk starts a new selection even with Ctrl/Command/Shift. File-status headers
 expose stage, unstage or discard for complete hunks, switching in place to selected-line actions
@@ -1113,6 +1113,7 @@ Added/deleted/renamed file-name text uses the existing status palette; modified 
 conflicts keep their warning indicator. Push-after-commit target text is semibold/accent, or danger
 for one-shot force push. The commit message editor has fixed dimensions and no resize handle.
 
+In the interactive rebase preview, file menu actions use the same selected commit as the diff.
 Shared file menus include Open with in working/index/history/stash/file-history views. The OS chooser
 opens the selected version: real working paths, or read-only owned temporary index/historical copies
 capped at 8 MiB. At most eight copies remain on disk per application session. Cancel/failure removes
@@ -1489,7 +1490,42 @@ commit picker keeps the query and page when retrying a failed read.
   or cancellation there. If the cancellation request fails, re-enable Cancel for the active export.
   Clean up temporary output on cancellation, timeout, overflow or failure.
 
+## Text comparison modes and syntax highlighting
+
+Use the same dropdown for workspace, branch comparisons, revision dialogs and hosted
+patches. Offer Unified, Word Diff, Side by side, Flow Diff and, when supported, Blame.
+Word Diff compares tokens of paired changed lines in the unified view. The orientation
+button in Side by side depicts the current layout. Click horizontal arrows to stack the old
+pane above the new one. Click vertical arrows to restore columns. The tooltip describes
+the next action. Changing orientation preserves row identities,
+selection, synchronized vertical scrolling and separate horizontal scroll positions within
+each pane's available range, without a new Git or API request.
+
+For text conflicts, the optional Three-way comparison switch requests the unmerged index
+entries for this exact path. Read the original Base, Ours and Theirs blobs by object ID
+and recheck the entries. During rebase, Ours is the rebased target and Theirs the replayed
+commit. Distinguish missing stages from empty files and decline unsafe or oversized content.
+Keep these panes read-only. Resolution always uses the validated worktree block and fingerprint.
+The switch defaults off and clears when the repository changes or all conflicts are resolved.
+
+Flow Diff uses original hunk and row identities, with one shared vertical track and separate
+horizontal scrolling. Each side omits missing lines. Ribbons link the corresponding ranges.
+In Side by side (columns or stacked) and Flow Diff, mark the empty side of each contiguous
+addition-only or deletion-only block with one horizontal dashed guide. In Flow Diff the guide
+extends from the ribbon tip into that pane. Guides follow the theme and have no patch identity.
+Stage, unstage, discard, selection, AI excerpts and copy still use the original patch.
+The syntax button precedes the whitespace button or appears alone in Blame when enabled
+under Git settings → Preview. Activation is local to one preview. Syntax tokens style slices of
+the original lines. Missing context between hunks resets tokenization on both sides.
+
 ## Hosted workspaces
+
+Gitea uses the verified HTTPS installation URL and its API v1. List accessible repositories
+by account, allow exact owner/repository lookup and check identity before writes. Use the
+numeric project ID during refresh. Commit and PR previews parse bounded unified patches.
+Branch comparison requests a diff and retains a partial commit list when an older server
+only supports JSON. Review and merge via PR, rechecking the head. Gitea remote Blame is
+unavailable. Never clone automatically or fetch history per line to emulate it.
 
 Git configuration tests a recognized HTTPS service root using its profile and repository list API. A Git repository URL uses an isolated Git probe. When testing an internal HTTP host root, use an associated repository path on that host or ask for the complete URL. Test credentials come from the explicit draft or the matching helper record. Keep the test independent of credential approval or removal. For self-managed GitLab an existing HTTP credential scope can identify the saved Git entry. Platform requests still require HTTPS on the same host. A successful Git probe alone does not establish API permissions.
 
@@ -1507,7 +1543,7 @@ History opens on the default branch and pins later pages to its first commit. Al
 
 Use the remote graph toolbar to locate the tip, return to the top or lock the search, reference and tag filters. Show tags starts off. When enabled, match loaded tags by full commit SHA and allow additional pages on demand. The date heading reverses the loaded window in memory, retaining the selected SHA. Changing density preserves the first visible commit and its offset within the row. If the tip has left the window, locate it by rereading its recorded page. Only apply a result containing the exact SHA and respect locked filters. Scrolling to the older edge and choosing Load more share a request. Both orders use the local graph geometry, commit details and copy actions. Copy selected rows in display order. The context menu targets the clicked commit and offers its information, visible labels, message or subject, full SHA and short ID. Locking filters closes an open reference menu and cancels its pending read. Unlocking does not reopen the menu.
 
-Keep List, Tree and Group file views and unified or split diffs local to the hosted history pane. Request line attribution only for the selected file and a known revision. Use the parent and original path for deletions. When provider attribution fails, offer the corresponding web view. Ignore whitespace in fetched patches only within complete hunks under the row limit. Compare existing replacement pairs after removing ASCII whitespace, preserve their coordinates and omit hunks containing only such edits. Leave unmatched insertions, deletions and incomplete hunks visible. This is display-only. Local diffs continue to use Git’s `-w`.
+Keep List, Tree and Group file views and diff selection local to the hosted history pane. Request line attribution only for the selected file and a known revision. Use the parent and original path for deletions. When provider attribution fails, offer the corresponding web view. Ignore whitespace in fetched patches only within complete hunks under the row limit. Compare existing replacement pairs after removing ASCII whitespace, preserve their coordinates and omit hunks containing only such edits. Leave unmatched insertions, deletions and incomplete hunks visible. This is display-only. Local diffs continue to use Git’s `-w`.
 
 Branch, tag, pull request and Issue lists filter the current page locally. Keep paging available at the foot of the list even when nothing matches on that page. Switching pages retains the search. Changing a ticket status filter resets the page and selection. For GitHub Issues, switching from All open to Created by me can use the current complete, successful first page and match the verified login case-insensitively. Incomplete pages, a changed source, a failed read or a new sync must use the provider query.
 
@@ -1515,6 +1551,6 @@ For forks, only provider-supplied parent metadata may enable an Issue source pic
 
 After verifying the GitHub login, a 403 unrelated to rate limits on the first page of the selected organization’s repositories, an exact repository lookup or repository metadata may trigger a public request to GitHub’s official API. Accept only public projects matching the requested identity. Keep one source for the entire directory window. A denial on a later page clears the affected results. Mark public browsing as read-only and disable writes and authenticated line attribution. Private repositories require token access. A denied Issue list, detail or comment request for a confirmed public upstream can also retry once without credentials. Invalid credentials, rate limits, missing resources, writes and other providers never trigger a public retry. Clear inaccessible content at the affected scope. Clear the whole repository view if the credentials expire or the repository remains inaccessible. Expired credentials during merge, post-rejection review or ZIP export clear the repository view. Cancel an in-progress export when the project becomes unavailable or switches to public access. Ignore stale completion notices. After a rejected merge, the user can close the review while it rereads the current tip. Closing cancels that read and never repeats the write.
 
-Remote groups operate independently of local remotes, fetch schedules, push destinations and upstream selection. GitHub, GitLab and Gitee support browsing, comparison, exporting a revision, creating branches and tags, PR/MR workflows and read-only Issues. Open repository information from the toolbar using already loaded metadata. Expose the web URL and HTTPS and SSH clone addresses for copying. The footer link opens the repository in the browser. Its adjacent copy button copies the full web URL. Export ZIP from the commit context menu using the clicked commit’s SHA even if another commit is selected. Reuse a matching open request when possible. Approval and merge check the current head against the reviewed SHA. On change, refresh and inspect the updated diff. A submitted write with an uncertain outcome requires a refresh before retrying.
+Remote groups operate independently of local remotes, fetch schedules, push destinations and upstream selection. GitHub, GitLab, Gitee and Gitea support browsing, comparison, exporting a revision, creating branches and tags, PR/MR workflows and read-only Issues. Open repository information from the toolbar using already loaded metadata. Expose the web URL and HTTPS and SSH clone addresses for copying. The footer link opens the repository in the browser. Its adjacent copy button copies the full web URL. Export ZIP from the commit context menu using the clicked commit’s SHA even if another commit is selected. Reuse a matching open request when possible. Approval and merge check the current head against the reviewed SHA. On change, refresh and inspect the updated diff. A submitted write with an uncertain outcome requires a refresh before retrying.
 
 GitHub supports direct branch merges. GitLab uses merge requests. Gitee delegates approval, merge and ref deletion to the website. Before deleting a branch, check its current revision, protection, default branch and open requests. The providers do not offer atomic compare-and-delete. Leave annotated tag deletion to the platform. The group picker and active repository share local-copy matching. Compare the host and full namespace path against every supported remote fetch URL and explicit push URL in imported tabs and recent projects. GitHub.com paths use ASCII case-insensitive comparison. Never infer a match from a folder name or fork relationship. A linked worktree can inherit a match only when its main worktree is also imported and the Git directory, reverse pointer and common directory agree. SSH aliases, nonstandard SSH ports and configuration includes are outside this lookup. Decode URL components once without merging namespace segments. Recheck known roots and remote addresses when opening a specific path. If a link disappeared, do not substitute another copy. Always offer Clone locally to prefill the existing clone dialog. Only when an imported copy matches, show Open local copy next to Clone locally. Offer a path choice if several copies match.

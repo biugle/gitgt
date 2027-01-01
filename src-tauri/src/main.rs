@@ -432,6 +432,7 @@ fn main() {
             commands::git_repositories::git_worktree_remove,
             commands::git_repositories::git_resolve_conflict,
             commands::git_conflicts::git_conflict_preview,
+            commands::git_conflicts::stages::git_conflict_stages,
             commands::git_tags::git_tag_page,
             commands::git_tags::git_create_tag,
             commands::git_tags::git_delete_tags,

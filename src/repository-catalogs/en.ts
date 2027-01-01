@@ -31,6 +31,8 @@ export const catalog: RepositoryCatalog = {
   组织单点登录: 'Some organizations are missing. Authorize the token for SSO.',
   仓库授权范围: 'Some repositories are hidden. Check which repositories your token can access.',
   访问令牌: 'Platform access token',
+  添加Gitea账号: 'Add Gitea account',
+  Gitea服务地址: 'Gitea server URL',
   平台账号: 'Account',
   经典令牌: 'Classic token',
   管理令牌: 'Manage tokens',

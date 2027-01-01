@@ -747,7 +747,21 @@ pub fn hosted_local_links(
     app: tauri::AppHandle,
     host: String,
     repos: Vec<hosted::Project>,
+    provider: Option<String>,
 ) -> Result<std::collections::HashMap<String, Vec<String>>, String> {
     let preferences = load_preferences(app)?;
-    hosted::local_links(&preferences["workspace"], &host, &repos)
+    if provider.as_deref() == Some("gitea") {
+        let instance = crate::hosted::account_origin(
+            "gitea",
+            &host,
+            "",
+            crate::hosted::Source::Git,
+            None,
+            false,
+            None,
+        )?;
+        hosted::instance_links(&preferences["workspace"], &instance, &repos)
+    } else {
+        hosted::local_links(&preferences["workspace"], &host, &repos)
+    }
 }

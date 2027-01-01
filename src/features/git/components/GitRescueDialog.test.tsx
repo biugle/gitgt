@@ -44,6 +44,20 @@ const button = (label: string) =>
     (b) => b.textContent === label || b.getAttribute('aria-label') === label,
   )!
 const click = (element: HTMLElement) => act(async () => element.click())
+async function chooseDiff(label: string) {
+  await click(button(t('diff.view')))
+  const items = [
+    ...document.querySelectorAll<HTMLButtonElement>('[data-context-menu] [data-menu-index]'),
+  ]
+  expect(items.map((node) => node.textContent)).toEqual([
+    t('diff.unified'),
+    t('词级差异'),
+    t('diff.split'),
+    t('流式对比'),
+    t('diff.blame'),
+  ])
+  await click(items.find((node) => node.textContent === label)!)
+}
 const mount = (value = status, onClose = vi.fn()) =>
   act(async () =>
     renderer.render(
@@ -255,13 +269,16 @@ it('filters only the selected rescue patch and never changes the recovery target
     .mockResolvedValue({ patch: '@@ -1 +1 @@\n-old\n+new\n', binary: false, truncated: false })
   await mount()
   await preview()
+  await chooseDiff(t('流式对比'))
+  expect(host.querySelector('.git-flow-ribbons path')).not.toBeNull()
+  expect(diff).toHaveBeenCalledOnce()
   await click(button(t('忽略空白差异')))
   expect(diff).toHaveBeenLastCalledWith(root, expect.any(String), resolved, 'notes.txt', true)
   expect(comparisonApi.files).toHaveBeenCalledOnce()
   const blame = vi
     .spyOn(api, 'gitGraphBlame')
     .mockResolvedValue({ lines: ['new'], ranges: [], truncated: false })
-  await click(button(t('diff.blame')))
+  await chooseDiff(t('diff.blame'))
   expect(blame).toHaveBeenCalledExactlyOnceWith(
     root,
     expect.any(String),

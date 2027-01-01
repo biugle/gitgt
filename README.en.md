@@ -45,7 +45,7 @@ Prefer voice input? In an open office, **Blame** saves you from asking “Who wr
 
 ## Hosted repositories
 
-Want to check a couple of commits in a teammate’s repository? Choose **+ → Add remote group…** in the tab bar and select a GitHub, Gitee or GitLab account. GitGT loads the graph, diffs and issues on demand. Browsing leaves no clone, history or diffs on disk.
+Want to check a couple of commits in a teammate’s repository? Choose **+ → Add remote group…** in the tab bar and select a GitHub, Gitee, GitLab or Gitea account. GitGT loads the graph, diffs and issues on demand. Browsing leaves no clone, history or diffs on disk.
 
 Ready to edit? Choose **Open local copy** for a repository you’ve already imported or **Clone locally** to get a copy.
 
@@ -69,7 +69,8 @@ Ready to edit? Choose **Open local copy** for a repository you’ve already impo
 
 - **Commit graph** — History opens on the default branch. **All branches** loads histories in batches and shows shared commits once. Tags load only when you enable **Show tags**. Click **Date** to reverse the loaded history while keeping your selection. Scroll toward older commits or click **Load more** at the lower right. Switch to a single branch if you reach the graph limit.
 - **Navigation and copying** — Local and hosted history share graph rendering, commit details and copy actions. Changing density keeps your place. Locate the branch tip even after paging through history, return to the top or lock filters. Press ⌘C or Ctrl+C to copy selected commits in display order. Right-click a commit to copy its message, labels or ID, export a ZIP or create a branch at that revision.
-- **File changes** — Use unified or split diffs or select **Blame** to load line attribution on demand. In hosted repositories, **Ignore whitespace changes** hides paired whitespace edits in complete hunks and keeps standalone additions and deletions visible.
+- **Gitea** — Add an account in **Add remote group** or in the platform tokens tab under Git authentication. Enter the HTTPS address including any port and installation path. Create a token on that instance and save it in GitGT. Browse repositories, history, branches, tags, PRs and issues, or export a ZIP. Older servers may return only commits when comparing branches. Use a local copy for Blame.
+- **File changes** — Choose Unified, Word Diff, Side by side or Flow Diff from the same menu as local comparisons. Select **Blame** to load line attribution where available. In hosted repositories, **Ignore whitespace changes** hides paired whitespace edits in complete hunks and keeps standalone additions and deletions visible.
 - **Issues** — Read issues and load comments on demand. If the platform identifies a fork’s parent, you can switch the issue source. The upstream opens first when the fork has disabled Issues or reports no open issues. Other actions still target the fork. When all open GitHub issues fit on one page, **Created by me** filters that list locally.
 - **Branches, tags and PRs/MRs** — Actions respect platform permissions and branch protection. Merge branches directly on GitHub or through a merge request on GitLab. On Gitee, use the website to delete branches or tags, approve changes or merge. Branch, tag, PR/MR and issue lists keep paging controls at the bottom even when the current page has no matches.
 - **Sync and share** — **Sync** refreshes the current view. Click the address at the lower right to open the project in your browser or use the adjacent icon to copy the full URL. **Repository info** shows the description, default branch, permissions and HTTPS and SSH clone URLs.
@@ -135,7 +136,12 @@ In file status, the buttons on the right of a group heading apply to every match
 **Diff previews and file filters**
 
 - Temporarily ignore whitespace in text previews. File lists and totals stay unfiltered. Restore all changes for line and hunk actions.
-- File icons and change status are separate. Compare text, images and SVGs. Stage hunks or lines in unified or split text diffs and see changed lines in Blame. When a file replaces a directory or vice versa, the tree shows both sides. Right-click actions apply only to selected files matching the filter in the current section.
+- **Word Diff** highlights changed words and punctuation within paired lines. Long or complex lines keep their whole-line marks.
+- **Side by side** shows arrows for the current layout next to the menu. Click the horizontal arrows to stack the old version above the new one for long lines. Click the vertical arrows to restore columns. The tooltip describes the next action.
+- **Flow Diff** follows Side by side. Each column keeps its own lines together. Ribbons connect edits in blue, additions in green and deletions in red.
+- **One-sided changes** — In columns or stacked panes, a horizontal dashed line marks the empty side of each added or deleted block. In Flow Diff, it extends from the ribbon tip into that pane. Its color follows the theme.
+- **Syntax highlighting** — Under **Git settings → Preview**, enable **Show syntax highlighting button** and save. The button is hidden by default. Click `</>` before Ignore whitespace changes to color the current preview, including Blame. Click again after changing file, revision or view. Highlighting runs locally and falls back to plain text for large files and unsupported languages.
+- File icons and change status are separate. Compare text, images and SVGs. Stage hunks or lines in any of the four text diff modes and see changed lines in Blame. When a file replaces a directory or vice versa, the tree shows both sides. Right-click actions apply only to selected files matching the filter in the current section.
 - Filtering limits diff previews and hunk actions. A commit includes all staged files. When a filter hides staged files, the button shows the total. Hover to see how many are hidden.
 
 **Batch actions**
@@ -161,6 +167,7 @@ New commits run project hooks by default. Rewriting or integrating existing comm
 <summary>Preview and resolve conflicts across files (screenshot)</summary>
 
 - Open Merge from a branch or history to estimate conflicts between committed revisions in the background. Expand the count to see up to 20 paths. The estimate excludes uncommitted changes. You can merge while it runs.
+- Enable **Three-way comparison** on the right of the conflict toolbar to browse the original Base, Ours and Theirs versions in sync. Jump between changes and resolve conflicts below. The switch starts off.
 - The text conflict preview counts unresolved blocks in the current file. Jump to the previous or next conflict across files matching the filter. Resolve one block or all remaining blocks in the current file.
 
 <picture>

@@ -13,13 +13,12 @@ import {
   type Identity,
   type Project,
 } from './features/hosted/api'
-import { sameLogin } from './features/hosted/accounts'
+import { platforms, sameLogin } from './features/hosted/accounts'
 import type { Catalog } from './features/hosted/catalog'
 import type { Account, Repo, RepositoryInfo } from './features/hosted/model'
 import { notify } from './shared/notice'
 import './hosted-shell.css'
 
-export const platforms = { github: 'GitHub', gitee: 'Gitee', gitlab: 'GitLab' }
 type View = ReturnType<typeof import('./features/hosted').mountHosted>
 const catalogKey = (a: Identity) =>
   JSON.stringify([a.id, a.provider, a.host, a.login, a.source, a.gitUsername, !!a.gitHttp, a.path])
@@ -380,7 +379,7 @@ export class HostedShell {
     if (this.view?.key === key) {
       host.replaceWith(this.view.host)
       const link = this.view.link
-      if (link && link.workspace !== this.shell.state) void this.findLocal(link.repo, account.host)
+      if (link && link.workspace !== this.shell.state) void this.findLocal(link.repo, account)
       return
     }
     this.release()
@@ -412,7 +411,7 @@ export class HostedShell {
                 p.id === repo.id ? { ...p, path: info.path } : p,
               ),
             })
-          void this.findLocal(info, account.host)
+          void this.findLocal(info, account)
         },
       })
       this.view = { key, host, ui }
@@ -422,10 +421,10 @@ export class HostedShell {
   }
   // A path can disappear from the current workspace while the native read
   // is in flight. Apply the same check to badges and the open action.
-  async localCopies(host: string, projects: Repo[]) {
+  async localCopies(account: Account, projects: Repo[]) {
     const copies = new Map<string, string[]>()
     if (!projects.length || !knownRepositories(this.shell.state).length) return copies
-    const links = await localLinks(host, projects).catch(() => null)
+    const links = await localLinks(account, projects).catch(() => null)
     if (!links) return copies
     const known = new Set(knownRepositories(this.shell.state).map((r) => r.root))
     for (const [id, roots] of Object.entries(links)) {
@@ -434,14 +433,14 @@ export class HostedShell {
     }
     return copies
   }
-  private async findLocal({ id, path }: Repo, host: string) {
+  private async findLocal({ id, path }: Repo, account: Account) {
     const view = this.view
     if (!view) return
     const link = { workspace: this.shell.state, repo: { id, path } }
     view.link = link
     const active = () => this.view === view && view.link === link
     const matches = async () => {
-      const roots = (await this.localCopies(host, [link.repo])).get(id)
+      const roots = (await this.localCopies(account, [link.repo])).get(id)
       return roots ? knownRepositories(this.shell.state).filter((r) => roots.includes(r.root)) : []
     }
     let pending = false

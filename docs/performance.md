@@ -1,6 +1,6 @@
 # Performance contract
 
-All production budgets live in `app.config.json`; the limits are 60 KiB for initial JS/CSS, 1,100 KiB for total runtime JS/CSS including the lazy MeiMei engine and seasonal packs and five direct runtime dependencies. Isolated development packages may use up to twice the startup JS/CSS budget; this exception is selected only by the development build profile and does not affect production checks. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
+All production budgets live in `app.config.json`; the limits are 60 KiB for initial JS/CSS, 1,200 KiB for total runtime JS/CSS including the lazy MeiMei engine and seasonal packs and six direct runtime dependencies. Isolated development packages may use up to twice the startup JS/CSS budget; this exception is selected only by the development build profile and does not affect production checks. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
 
 ## Startup and view lifetime
 
@@ -552,3 +552,19 @@ Visible repositories reuses at most two account directories per window for five 
 Remote history retains up to 600 commits in normal mode or 300 in lightweight mode. Render the visible rows and overscan only. All branches reads up to one branch page and three distinct tips per step, then walks one unresolved parent per step. Retain bounded SHA bookmarks to revisit evicted pages and indicate when the traversal reaches the reference budget. Locating a tip outside the window reads just its bookmarked page. Changing density keeps the current position without a read. Single-branch paging is independent. Reversing the loaded window and filtering whitespace in fetched patches require no additional history or diff request. Remote tag display defaults to off. Load up to two tag pages per step within the graph reference budget. Do not advance that cursor on history scrolling or branch changes. Cancel abandoned reads and release the tag map when disabled.
 
 Request line attribution for one selected revision and path on demand. Use a single provider snapshot, capped at 1 MiB of text and 3,000 displayed lines (1,500 in lightweight mode). Cancel abandoned reads and discard stale results. Reuse at most 64 KiB of inline GitHub issue descriptions per page. When all open GitHub issues fit on page one, filter that snapshot by the verified login without retaining another list. Load discussions for the selected issue in pages of ten. A denied GitHub Issue read for a confirmed public upstream may retry once anonymously.
+
+## Text preview rendering
+
+Word Diff runs only on rendered pairs of changed lines. Fall back to line marks beyond
+4096 combined UTF-16 units, 192 tokens per side or 16384 alignment cells. Switching split
+orientation measures the existing panes. The three-way comparison requests bounded stage
+blobs only while active, cancels abandoned reads and virtualizes all three lists. It skips
+anchor candidates repeated more than eight times in a side to bound alignment work.
+
+Flow Diff virtualizes both code columns and draws visible ribbons only. The syntax button
+is hidden by default. Manual activation schedules a one-shot module worker after 65 ms.
+Only the worker loads Prism and the selected local grammar dependencies. Skip inputs over
+200 Ki UTF-16 code units across both sides (100 Ki in light mode), lines over 4096 units,
+or token output over 160 spans per line or 24000 total (12000 in light mode). Terminate
+the worker on completion, error, cancellation or a two-second timeout. Only the active
+preview retains offsets. Render visible rows as text, with no additional Git or HTTP reads.

@@ -11,6 +11,46 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## Gitea, text comparison modes and conflict stages
+
+On Apple Silicon, the complete local gate passed with the orientation icon and the
+one-sided change guides in the shared preview. 1,432 frontend tests, 61 script tests
+and 553 Rust tests passed. The six
+opt-in Rust tests also passed separately. Desktop JS/CSS gzip measured 52,898 bytes at
+startup and 1,161,101 in total. Website JS/CSS gzip measured 49,122 bytes. Startup and
+website limits are unchanged. The desktop total allowance is 1,200 KiB with six direct
+runtime dependencies, including Prism.
+
+An isolated synthetic repository with 1,000 commits, 5,152 references and 2,050 tags
+exercised paging, staging individual lines, stashes, branch and tag operations against
+a disposable local origin, conflict resolution, rebase sides, reset recovery and worktrees.
+OpenPGP used an isolated keyring. Additional real Git merge fixtures checked unmerged
+index stages, including missing, empty and binary content and manual worktree edits.
+
+A Chrome fixture exercised the orientation button and dashed guides in 36 scenarios.
+Six patches in split, stacked and flow layouts were rendered in both themes, including
+entire files added or deleted, mixed changes and 320-line blocks. It checked the on-screen
+arrow orientation, guide positions, ribbon tips and clipping over 300 viewport inspections.
+
+An isolated Chrome fixture exercised the shared hosted diff dropdown in light English
+and dark Chinese. Checks covered word marks and copying, stacked and side-by-side
+scrolling with retained selections, flow ribbons, Blame and per-preview syntax activation.
+A separate conflict fixture rendered 60 rows across three 3,200-line columns, kept vertical
+scrolling in sync, retained independent horizontal offsets and exercised navigation,
+cancellation, resolution and staging. A cold source Dev check exposed Vite invalidating
+a worker import during dependency discovery. Including the worker in the initial Vite
+scan fixed first-click highlighting. Separate cold caches in light and dark mode passed
+all 177 browser assertions and released all 12 workers. The same 177 checks passed with
+production-built fixture assets.
+
+A standalone macOS WKWebView using a local custom scheme loaded the production worker
+and returned TSX token offsets. These checks do not measure frame latency or establish
+Windows or Intel Mac acceptance.
+
+Read-only requests to a public Gitea repository checked response shapes including raw
+commit, comparison and PR diffs. Account and write operations used fixtures without live
+credentials. Focused reruns passed 12 native and 196 frontend tests.
+
 ## Website demo and README navigation
 
 In a local production preview in Chrome on Apple Silicon, opening the page and focusing the

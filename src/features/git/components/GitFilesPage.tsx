@@ -1,3 +1,5 @@
+import { usePreviewSyntax } from './usePreviewSyntax'
+import { GitDiffPicker, useDiffLayout, type DiffView } from './GitDiffPicker'
 import { isCompositionKey } from '../../../shared/keyboard'
 import { useGitConflictPreview } from '../lib/useGitConflictPreview'
 import { useRepositoryView } from '../lib/repositoryView'
@@ -66,8 +68,9 @@ import { VirtualList } from './VirtualList'
 import { Checkbox } from './Checkbox'
 import { Icon } from './Icon'
 import { Splitter } from './Splitter'
-import { settingsInput, settingsButton, compactInput } from './SettingsControls'
+import { settingsInput, settingsButton, compactInput, Toggle } from './SettingsControls'
 import { isImagePath } from '../lib/gitImages'
+const GitConflictStages = lazy(() => import('./GitConflictStages'))
 const GitConflictPreview = lazy(() => import('./GitConflictPreview'))
 const GitImagePreview = lazy(() => import('./GitImagePreview'))
 const operationLabel: Record<GitOperationKind, string> = {
@@ -138,7 +141,7 @@ export function GitFilesPage({ root }: { root: string }) {
     [skipped, setSkipped] = useState(false),
     [loading, setLoading] = useState(false)
   const [lines, setLines] = useState<GitLineSelection[]>([]),
-    [view, setView] = useState<'unified' | 'split' | 'blame'>(saved?.diffView ?? 'unified')
+    [view, setView] = useState<DiffView>(saved?.diffView ?? 'unified')
   const term = search.toLowerCase()
   const filterFiles = useCallback(
     (files: GitFile[]) =>
@@ -420,6 +423,11 @@ export function GitFilesPage({ root }: { root: string }) {
     () => new Set(status?.conflicts.map((file) => file.path) ?? []),
     [status?.conflicts],
   )
+  const [compareRoot, setCompareRoot] = useState<string>()
+  const threeWay = compareRoot === root
+  useEffect(() => {
+    if (!threeWay || !status?.conflicts.length) setCompareRoot(undefined)
+  }, [threeWay, status?.conflicts.length])
   const selectedConflict = status?.conflicts.find((file) => file.path === chosen?.file.path)
   const conflictFiles = useMemo(
     () => filterFiles(status?.conflicts ?? []),
@@ -443,6 +451,13 @@ export function GitFilesPage({ root }: { root: string }) {
   const conflictPreview = useGitConflictPreview(root, selectedConflict, epoch)
   const navigateConflict = useRef<(direction: 1 | -1) => void>(null)
   const blockView = selectedConflict && (activeView === 'conflict' || activeView === 'unified')
+  const diffLayout = useDiffLayout(activeView)
+  const syntax = usePreviewSyntax(
+    image || blockView ? undefined : chosen?.file.path,
+    root,
+    chosen?.staged,
+    activeView,
+  )
   const remaining =
     !image && !conflictPreview.data?.truncated ? (conflictPreview.data?.blocks.length ?? 0) : 0
   const readyConflicts = useMemo(
@@ -1344,36 +1359,29 @@ export function GitFilesPage({ root }: { root: string }) {
                   }
                   fallback={t('diff.view')}
                 />
+                {syntax.control}
                 {whitespace.control}
                 {!image ? (
-                  <Picker
-                    label={t('diff.view')}
-                    hideLabel
+                  <GitDiffPicker
+                    direction={diffLayout.direction}
+                    conflict={!!selectedConflict}
                     value={activeView}
-                    onPick={(value) => {
+                    onPick={(value: DiffView | 'conflict') => {
                       if (selectedConflict) {
                         if (chosen?.entry)
                           setRequested({ path: chosen.file.path, staged: chosen.staged })
                         setConflictView({
                           path: selectedConflict.path,
-                          mode: value as typeof activeView,
+                          mode: value,
                         })
-                      } else setView(value as typeof view)
+                      } else if (value !== 'conflict') setView(value)
                     }}
-                    options={[
-                      ...(selectedConflict
-                        ? [{ id: 'conflict', label: t('git.conflictView') }]
-                        : []),
-                      { id: 'unified', label: t('diff.unified') },
-                      { id: 'split', label: t('diff.split') },
-                      { id: 'blame', label: t('diff.blame') },
-                    ]}
                   />
                 ) : null}
               </div>
               {chosen && selectedConflict ? (
                 <div className="flex shrink-0 flex-col gap-2 border-b border-line-soft px-3 py-2 text-xs">
-                  <div className="flex items-center gap-2 text-conflict">
+                  <div className="flex flex-wrap items-center gap-2 text-conflict">
                     <Icon name="warning" size={15} className="shrink-0" />
                     <span role="status">
                       {remaining
@@ -1393,6 +1401,20 @@ export function GitFilesPage({ root }: { root: string }) {
                         {conflictJump(-1, t('上一个未解决的冲突'), 'arrow-up')}
                         {conflictJump(1, t('下一个未解决的冲突'), 'arrow-down')}
                       </div>
+                    )}
+                    {!image && (
+                      <label
+                        className="ml-auto flex cursor-pointer items-center gap-2 text-fg"
+                        data-tip="Base · Ours · Theirs"
+                      >
+                        {t('三方对比')}
+                        <Toggle
+                          role="switch"
+                          ariaLabel={t('三方对比')}
+                          value={threeWay}
+                          onChange={(value) => setCompareRoot(value ? root : undefined)}
+                        />
+                      </label>
                     )}
                   </div>
                   <div className="conflict-actions" role="group" aria-label={t('git.conflictView')}>
@@ -1441,6 +1463,19 @@ export function GitFilesPage({ root }: { root: string }) {
                   </div>
                 </div>
               ) : null}
+              {selectedConflict && !image && threeWay && (
+                <Suspense
+                  fallback={<span className="p-2 text-xs text-muted">{t('diff.loading')}</span>}
+                >
+                  <GitConflictStages
+                    key={JSON.stringify([root, selectedConflict.path, epoch])}
+                    root={root}
+                    file={selectedConflict}
+                    currentTitle={t(rebasing ? 'git.resolveRebaseTarget' : 'git.conflictCurrent')}
+                    incomingTitle={t(rebasing ? 'git.resolveRebaseCommit' : 'git.conflictIncoming')}
+                  />
+                </Suspense>
+              )}
               {chosen && loadedPreview !== previewKey ? (
                 <div className="p-4 text-xs text-muted">{t('diff.loading')}</div>
               ) : !chosen ? (
@@ -1484,6 +1519,7 @@ export function GitFilesPage({ root }: { root: string }) {
                 </Suspense>
               ) : activeView === 'blame' ? (
                 <GitBlameView
+                  highlight={!!syntax.path}
                   root={root}
                   rel={chosen.file.path}
                   sha={null}
@@ -1523,7 +1559,8 @@ export function GitFilesPage({ root }: { root: string }) {
                     scrollPosition.current.diff = top
                   }}
                   skipped={skipped}
-                  split={activeView === 'split'}
+                  highlightPath={syntax.path}
+                  {...diffLayout.patch}
                   onSelection={conflictPaths.has(chosen.file.path) ? undefined : linesChange}
                   hunkActions={
                     conflictPaths.has(chosen.file.path)

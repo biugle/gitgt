@@ -2,8 +2,10 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { GitHistoryDialogs } from './GitHistoryDialogs'
-import { api, type GitGraphCommit, type GitRebasePlan } from '../lib/ipc'
+import { api, type GitFile, type GitGraphCommit, type GitRebasePlan } from '../lib/ipc'
+import { t } from '../i18n'
 import { useUi } from '../store/ui'
+import { useWorkspace } from '../store/workspace'
 vi.mock('../store/git', () => ({
   commitIdentity: () => null,
   branchMutation: async (_root: string, _action: string, operation: () => Promise<unknown>) => {
@@ -38,6 +40,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => renderer.unmount())
   host.remove()
+  useWorkspace.setState({ activeRootId: null })
   useUi.getState().clearTransient()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -168,7 +171,7 @@ it('closes cherry-pick immediately while its mutation continues without a second
   expect(close).toHaveBeenCalledOnce()
 })
 
-it('lists commits newest-first without a Select column and edits commit or squash messages by double-click', async () => {
+async function renderInteractive(files: GitFile[] = []) {
   const ids = ['a', 'b', 'c'].map((char) => char.repeat(40))
   const plan: GitRebasePlan = {
     root: '/repo',
@@ -189,7 +192,7 @@ it('lists commits newest-first without a Select column and edits commit or squas
   }
   vi.spyOn(api, 'gitRebasePlan').mockResolvedValue(plan)
   vi.spyOn(api, 'gitRebaseMessage').mockResolvedValue('Middle full message')
-  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files: [], hasMore: false })
+  vi.spyOn(api, 'gitGraphFiles').mockResolvedValue({ files, hasMore: false })
   vi.spyOn(api, 'gitGraphDiff').mockResolvedValue({ patch: '', binary: false, truncated: false })
   await act(async () =>
     renderer.render(
@@ -204,7 +207,45 @@ it('lists commits newest-first without a Select column and edits commit or squas
     await Promise.resolve()
     await Promise.resolve()
   })
+  return plan
+}
 
+it('opens the same path at each selected rebase revision instead of the working copy', async () => {
+  useWorkspace.setState({ activeRootId: '/repo' })
+  vi.spyOn(api, 'gitFileExists').mockResolvedValue(true)
+  const dispatch = vi.spyOn(window, 'dispatchEvent')
+  const rel = 'src/example.ts'
+  const plan = await renderInteractive([{ path: rel, status: 'M' }])
+  for (const entry of [...plan.entries].reverse()) {
+    const row = [...host.querySelectorAll<HTMLElement>('[role="row"]')].find((item) =>
+      item.textContent?.includes(entry.subject),
+    )!
+    await act(async () => row.click())
+    expect(api.gitGraphDiff).toHaveBeenLastCalledWith(
+      plan.root,
+      expect.any(String),
+      entry.sha,
+      entry.parents[0],
+      rel,
+      false,
+    )
+    const file = host.querySelector(`[role="listitem"][title="${rel}"]`)!
+    await act(async () => file.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+    const open = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')].find(
+      (button) => button.textContent?.trim() === t('git.openWith'),
+    )!
+    await act(async () => open.click())
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'gitgt:file-tool',
+        detail: { root: plan.root, rel, revision: entry.sha, staged: false, action: 'open-with' },
+      }),
+    )
+  }
+})
+
+it('lists commits newest-first without a Select column and edits commit or squash messages by double-click', async () => {
+  await renderInteractive()
   expect(host.querySelectorAll('[data-rebase-header] > span')).toHaveLength(4)
   const rows = [...host.querySelectorAll('[role="row"]')]
   expect(rows.map((row) => row.querySelector('span.truncate')?.textContent?.trim())).toEqual([

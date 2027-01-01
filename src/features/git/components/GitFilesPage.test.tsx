@@ -2826,3 +2826,80 @@ it.each(['merge', 'cherry-pick', 'rebase', 'revert', 'am'] as const)(
     expect(checkbox().checked).toBe(true)
   },
 )
+
+it('loads the three index stages only on request, keeps conflict controls and cancels obsolete reads', async () => {
+  status = { ...blank(), conflicts: [{ path: 'file.txt', status: 'UU' }] }
+  const stages = {
+    base: 'a\nold\nb\n',
+    ours: 'a\ncurrent\nb\n',
+    theirs: 'a\nincoming\nb\n' + 'tail\n'.repeat(1000),
+    truncated: false,
+  }
+  let finish!: (value: typeof stages) => void
+  const read = vi
+    .spyOn(api, 'gitConflictStages')
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    .mockResolvedValue(stages)
+  const resolve = vi.spyOn(api, 'gitResolveConflict').mockResolvedValue(undefined)
+  await act(async () => {
+    await import('./GitConflictStages')
+  })
+  await render()
+  const toggle = () =>
+    host.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${t('三方对比')}"]`)!
+  expect(toggle().getAttribute('aria-checked')).toBe('false')
+  expect(read).not.toHaveBeenCalled()
+  await click(toggle())
+  await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+  await click(toggle())
+  expect(api.gitCancelRead).toHaveBeenCalledWith(read.mock.calls[0][2])
+  await act(async () => finish(stages))
+  expect(host.querySelector('.git-stage-comparison')).toBeNull()
+  await click(toggle())
+  expect(toggle().getAttribute('aria-checked')).toBe('true')
+  expect(
+    host.querySelector('.git-stage-columns [data-stage=base] [data-edited]')?.textContent,
+  ).toBe('old')
+  expect(
+    host.querySelector('.git-stage-columns [data-stage=ours] [data-edited]')?.textContent,
+  ).toBe('current')
+  expect(
+    host.querySelector('.git-stage-columns [data-stage=theirs] [data-edited]')?.textContent,
+  ).toBe('incoming')
+  expect(host.querySelectorAll('.git-stage-line').length).toBeLessThan(150)
+  expect(host.querySelector('[data-conflict-block]')).not.toBeNull()
+  await click(host.querySelector(`button[aria-label="${t('下一处差异')}"]`))
+  expect(host.querySelector('.git-stage-head')?.textContent).toContain('2/2')
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(resolve).not.toHaveBeenCalled()
+  await click(host.querySelector('[data-conflict-block] button:last-child'))
+  expect(resolve).toHaveBeenCalledWith(repository, 'file.txt', 'both', {
+    id: 'block',
+    fingerprint: 'current',
+  })
+})
+
+it('distinguishes missing index sides from empty files and drops unsafe stage snapshots on refresh', async () => {
+  status = { ...blank(), conflicts: [{ path: 'file.txt', status: 'AA' }] }
+  vi.spyOn(api, 'gitConflictStages')
+    .mockResolvedValueOnce({ base: null, ours: '', theirs: 'new text', truncated: false })
+    .mockResolvedValue({ base: null, ours: null, theirs: null, truncated: true })
+  await render()
+  await click(host.querySelector(`[role="switch"][aria-label="${t('三方对比')}"]`))
+  await vi.waitFor(() =>
+    expect(host.querySelector('.git-stage-columns [data-stage=base]')?.textContent).toBe(
+      t('该版本缺少文件'),
+    ),
+  )
+  expect(host.querySelector('.git-stage-columns [data-stage=ours]')?.textContent).toBe(
+    t('git.conflictEmpty'),
+  )
+  await act(async () => useTabs.getState().bump(repository))
+  expect(host.querySelector('.git-stage-comparison')).toBeNull()
+  expect(host.textContent).toContain(t('diff.previewSkipped'))
+  expect(host.querySelector('[data-conflict-block]')).not.toBeNull()
+})

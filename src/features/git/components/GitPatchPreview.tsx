@@ -1,5 +1,5 @@
 import { createLayoutObserver } from '../../../shared/layout-observer'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   hunkSelection,
   patchRows,
@@ -15,6 +15,9 @@ import { useSettings } from '../store/settings'
 import { ContextMenu } from './ContextMenu'
 import { settingsButton } from './SettingsControls'
 import { copyText } from '../lib/clipboard'
+import { editedRange, flowChange, flowFrame, flowGeometry, lowerBound } from '../lib/flowDiff'
+import { wordDiff } from '../lib/wordDiff'
+import { usePatchHighlight } from './usePatchHighlight'
 
 function changedSelection(rows: readonly PatchRow[], selected: ReadonlySet<number>) {
   return [...selected]
@@ -23,10 +26,37 @@ function changedSelection(rows: readonly PatchRow[], selected: ReadonlySet<numbe
     .map((index) => ({ oldLine: rows[index].oldLine, newLine: rows[index].newLine }))
 }
 
+/** Put one guide in the visible part of each empty run, even midway through a long deletion. */
+function splitGuides(
+  rows: readonly PatchRow[],
+  offsets: readonly number[],
+  top: number,
+  height: number,
+) {
+  const guides: { change: 'add' | 'delete'; top: number }[] = []
+  const bottom = top + height
+  let index = Math.max(0, lowerBound(offsets, top) - 1)
+  while (index < rows.length && offsets[index] < bottom) {
+    const first = index++
+    const change = flowChange(rows[first])
+    if (change !== 'add' && change !== 'delete') continue
+    while (index < rows.length && offsets[index] < bottom && flowChange(rows[index]) === change)
+      index++
+    const start = Math.max(top, offsets[first])
+    const end = Math.min(bottom, offsets[index])
+    if (start < end) guides.push({ change, top: Math.floor((start + end) / 2) })
+  }
+  return guides
+}
+
 /** A single bounded diff model and a viewport of DOM rows; no CodeMirror state for history. */
 export function GitPatchPreview({
   patch,
-  split = false,
+  flow = false,
+  word = false,
+  split = flow,
+  stacked = false,
+  highlightPath,
   onSelection: reportSelection,
   skipped = false,
   small = true,
@@ -45,6 +75,10 @@ export function GitPatchPreview({
   skipped?: boolean
   small?: boolean
   split?: boolean
+  stacked?: boolean
+  flow?: boolean
+  word?: boolean
+  highlightPath?: string
   onSelection?: (lines: GitLineSelection[]) => void
   /** Filter already-fetched patches when the source cannot request git -w. */
   ignoreWhitespace?: boolean
@@ -80,8 +114,23 @@ export function GitPatchPreview({
     () => (limited ? [] : patchRows(patch, budget.diffRows(), ignoreWhitespace)),
     [patch, limited, ignoreWhitespace, limitKey],
   )
+  const highlight = usePatchHighlight(rows, highlightPath)
+  const stackedSplit = split && !flow && stacked
+  const [viewport, setViewport] = useState({
+    top: 0,
+    height: 400,
+    width: 0,
+    newWidth: 0,
+    heightDelta: 0,
+  })
+  const geometry = useMemo(
+    () => (flow ? flowGeometry(rows, viewport.height, rowHeight, hunkHeight) : null),
+    [flow, rows, viewport.height, rowHeight, hunkHeight],
+  )
+  const frame = geometry && flowFrame(geometry, viewport.top, viewport.height)
   const filteredEmpty = filtered && !rows.length
   const offsets = useMemo(() => {
+    if (geometry) return geometry.track
     const offsets = [0]
     for (const row of rows)
       offsets.push(
@@ -93,35 +142,37 @@ export function GitPatchPreview({
               : rowHeight),
       )
     return offsets
-  }, [rows, split, rowHeight, hunkHeight])
+  }, [geometry, rows, split, rowHeight, hunkHeight])
   const ref = useRef<HTMLDivElement>(null)
+  const flowTrack = useRef<HTMLDivElement>(null)
   const oldPane = useRef<HTMLDivElement>(null),
     newPane = useRef<HTMLDivElement>(null)
-  const scrollRestored = useRef(false)
+  const layout = flow ? 'flow' : split ? 'split' : 'unified'
+  const scrollRestored = useRef<string | null>(null)
   useEffect(() => {
-    if (!rows.length || scrollRestored.current) return
+    if (!rows.length || scrollRestored.current === layout) return
     const panes = ref.current?.querySelectorAll<HTMLDivElement>('[data-diff-pane]')
     if (!panes?.length) return
-    scrollRestored.current = true
-    for (const pane of panes) pane.scrollTop = initialScrollTop
+    const position = scrollRestored.current ? viewport.top : initialScrollTop
+    scrollRestored.current = layout
+    for (const pane of panes) pane.scrollTop = position
     setViewport((current) => ({ ...current, top: panes[0].scrollTop }))
-  }, [rows.length, initialScrollTop])
+  }, [rows.length, initialScrollTop, layout])
   const pointer = useRef<{ x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; text: string } | null>(null)
-  const [viewport, setViewport] = useState({ top: 0, height: 400, width: 0 })
   useEffect(() => {
     if (!locateLine || !rows.length) return
     const index = rows.findIndex((row) => row.newLine === locateLine || row.oldLine === locateLine)
     if (index >= 0) {
       const panes = ref.current?.querySelectorAll<HTMLDivElement>('[data-diff-pane]')
       if (panes?.length) {
-        const top = Math.max(0, offsets[index] - rowHeight * 2)
+        const top = flow ? offsets[index] : Math.max(0, offsets[index] - rowHeight * 2)
         for (const pane of panes) pane.scrollTop = top
         setViewport((current) => ({ ...current, top }))
       }
     }
     onLocated?.()
-  }, [locateLine, rows, offsets, rowHeight, onLocated])
+  }, [locateLine, rows, offsets, rowHeight, onLocated, flow])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const selectedLines = useMemo(() => changedSelection(rows, selected), [rows, selected])
   const anchor = useRef<number | null>(null)
@@ -133,19 +184,37 @@ export function GitPatchPreview({
     anchor.current = null
     onSelection?.([])
   }, [patch, ignoreWhitespace, onSelection])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = ref.current
     if (!node) return
-    const observe = createLayoutObserver(() =>
+    const before = oldPane.current,
+      after = newPane.current
+    const measure = () => {
+      // Measure the actual panes, including native scrollbars, after rotating the
+      // split. Their parent can stay the same size throughout the layout change.
+      const width = before?.clientWidth ?? node.clientWidth
+      const newWidth = after?.clientWidth ?? width
+      const height =
+        before && after ? Math.min(before.clientHeight, after.clientHeight) : node.clientHeight
+      if (!height) return
+      const heightDelta = before && after && !flow ? before.clientHeight - after.clientHeight : 0
       setViewport((current) =>
-        current.height === node.clientHeight && current.width === node.clientWidth
+        current.height === height &&
+        current.width === width &&
+        current.newWidth === newWidth &&
+        current.heightDelta === heightDelta
           ? current
-          : { ...current, height: node.clientHeight, width: node.clientWidth },
-      ),
-    )
+          : { ...current, height, width, newWidth, heightDelta },
+      )
+    }
+    measure()
+    const observe = createLayoutObserver(measure)
     observe.observe(node)
+    if (before) observe.observe(before)
+    if (after) observe.observe(after)
     return () => observe.disconnect()
-  }, [filteredEmpty, limited])
+  }, [layout, stackedSplit, flow, filteredEmpty, limited])
+  const anchorSide = useRef(copySide.current)
   const choose = (
     index: number,
     gesture: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean },
@@ -156,24 +225,21 @@ export function GitPatchPreview({
       sameHunk ? anchor.current : null,
       index,
       gesture,
-      (row) => Boolean(rows[row] && !rows[row].header),
+      (row) => {
+        const item = rows[row]
+        if (!item || item.header) return false
+        // Range selection in a compact column must not stage invisible opposite-side edits.
+        if (!flow || !gesture.shiftKey || anchorSide.current !== copySide.current) return true
+        return (copySide.current === 'old' ? item.oldText : item.newText) !== null
+      },
     )
+    if (!gesture.shiftKey || !sameHunk) anchorSide.current = copySide.current
     anchor.current = next.anchor
     setSelected(next.selected)
     onSelection?.(changedSelection(rows, next.selected))
   }
-  const at = (y: number) => {
-    let lo = 0,
-      hi = rows.length
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1
-      if (offsets[mid] < y) lo = mid + 1
-      else hi = mid
-    }
-    return lo
-  }
-  const start = Math.max(0, at(viewport.top) - 12)
-  const end = Math.min(rows.length, at(viewport.top + viewport.height) + 12)
+  const start = Math.max(0, lowerBound(offsets, viewport.top) - 12)
+  const end = Math.min(rows.length, lowerBound(offsets, viewport.top + viewport.height) + 12)
   const selectionText = () => {
     const selection = window.getSelection()
     if (
@@ -202,68 +268,75 @@ export function GitPatchPreview({
       )
       .join('\n')
   }
-  const cell = (index: number, side: 'old' | 'new', unified = false) => {
-    const row = rows[index],
-      old = side === 'old',
-      text = old ? row.oldText : row.newText,
-      line = old ? row.oldLine : row.newLine
-    const tone =
-      text === null
-        ? 'bg-panel-alt/40'
-        : row.changed
-          ? old
-            ? 'bg-danger/10 text-danger'
-            : 'bg-success/10 text-success'
-          : 'text-fg/90'
-    return (
-      <div
-        className={`diff-cell flex min-w-0 ${tone} ${selected.has(index) ? 'diff-row-selected' : ''}`}
-        style={{ minHeight: rowHeight, lineHeight: `${rowHeight}px` }}
-      >
-        <span className="diff-line-no w-12 shrink-0 select-none pr-2 text-right text-muted/65">
-          {line ?? ''}
-        </span>
-        {unified ? (
-          <span className="diff-line-no w-5 shrink-0 select-none">
-            {row.changed ? (old ? '−' : '+') : ' '}
-          </span>
-        ) : null}
-        <span
-          data-diff-text
-          data-diff-side={side}
-          className="select-text cursor-text whitespace-pre pr-4"
-        >
-          {text ?? ''}
-        </span>
-      </div>
-    )
-  }
+  const widths = useMemo(() => {
+    let old = 0,
+      next = 0
+    for (const row of rows) {
+      old = Math.max(old, row.oldText?.length ?? 0)
+      next = Math.max(next, row.newText?.length ?? 0)
+    }
+    return { old, new: next, unified: Math.max(old, next) }
+  }, [rows])
+  const guides = useMemo(
+    () => (split && !flow ? splitGuides(rows, offsets, viewport.top, viewport.height) : []),
+    [split, flow, rows, offsets, viewport.top, viewport.height],
+  )
   const content = (side?: 'old' | 'new') => {
-    const maxChars = rows.reduce(
-      (max, row) =>
-        Math.max(
-          max,
-          (side === 'old'
-            ? row.oldText
-            : side === 'new'
-              ? row.newText
-              : (row.newText ?? row.oldText)
-          )?.length ?? 0,
-        ),
-      0,
-    )
+    const column = frame && side ? frame[side] : null
+    const missingChange = side === 'old' ? 'add' : 'delete'
+    const maxChars = widths[side ?? 'unified']
+    const headerWidth = side === 'new' ? viewport.newWidth : viewport.width
+    // A scrollbar on only one side must not prevent the final line on that side
+    // from scrolling fully into view when the opposite pane mirrors its position.
+    const extraHeight = side
+      ? Math.max(0, side === 'new' ? -viewport.heightDelta : viewport.heightDelta)
+      : 0
+    const indices =
+      column?.indices ?? Array.from({ length: end - start }, (_, index) => index + start)
+    const top = column ? (column.offsets[indices[0]] ?? 0) - column.top : offsets[start]
     return (
       <div
         className="min-w-full"
         style={{
-          height: offsets[rows.length],
+          height: column ? '100%' : offsets[rows.length] + extraHeight,
+          overflowY: column ? 'clip' : undefined,
           position: 'relative',
           width: Math.ceil(maxChars * fontSize * 0.68 + 110),
         }}
       >
-        <div style={{ position: 'absolute', top: offsets[start], left: 0, right: 0 }}>
-          {rows.slice(start, end).map((row, local) => {
-            const index = start + local
+        {side && guides.length > 0 && (
+          <div
+            aria-hidden="true"
+            className="git-split-guides"
+            style={{ width: headerWidth || '100%' }}
+          >
+            {guides.map(
+              (guide, slot) =>
+                guide.change === missingChange && (
+                  <span
+                    key={slot}
+                    className="git-diff-guide"
+                    data-change={guide.change}
+                    style={{ top: guide.top }}
+                  />
+                ),
+            )}
+          </div>
+        )}
+        <div
+          className={column ? 'min-w-full w-max' : undefined}
+          style={{ position: 'absolute', top, left: 0, right: 0 }}
+        >
+          {indices.map((index) => {
+            const row = rows[index]
+            const reveal =
+              column &&
+              (column.offsets[index] < column.top ||
+                column.offsets[index + 1] > column.top + viewport.height)
+                ? () => {
+                    if (flowTrack.current) flowTrack.current.scrollTop = offsets[index]
+                  }
+                : undefined
             if (row.hunk) {
               const hunk = row.hunk
               const old = side === 'old' || (!side && !hunk.newCount)
@@ -288,13 +361,12 @@ export function GitPatchPreview({
                 <div
                   key={index}
                   role="row"
+                  onFocus={reveal}
                   data-diff-header
                   className="git-diff-hunk flex select-none items-center gap-2 border-y border-line-soft bg-panel-alt px-3 font-sans text-xs text-muted"
                   style={{
                     height: hunkHeight,
-                    width: viewport.width
-                      ? Math.floor(split ? (viewport.width - 1) / 2 : viewport.width)
-                      : '100%',
+                    width: headerWidth || '100%',
                   }}
                   title={row.header}
                 >
@@ -335,6 +407,7 @@ export function GitPatchPreview({
               <div
                 key={index}
                 role="row"
+                onFocus={reveal}
                 aria-selected={selected.has(index)}
                 tabIndex={row.header ? undefined : 0}
                 onMouseDown={(event) => {
@@ -386,18 +459,21 @@ export function GitPatchPreview({
                 onKeyDown={(event) => {
                   if (event.key === ' ' || event.key === 'Enter') {
                     event.preventDefault()
+                    if (side) copySide.current = side
                     choose(index, event)
                   }
                 }}
               >
-                {side ? (
-                  cell(index, side)
-                ) : (
-                  <>
-                    {row.changed && row.oldText !== null ? cell(index, 'old', true) : null}
-                    {row.newText !== null ? cell(index, 'new', true) : null}
-                  </>
-                )}
+                <PatchCells
+                  row={row}
+                  index={index}
+                  side={side}
+                  selected={selected.has(index)}
+                  flow={flow}
+                  word={word}
+                  rowHeight={rowHeight}
+                  highlight={highlight}
+                />
               </div>
             )
           })}
@@ -408,12 +484,14 @@ export function GitPatchPreview({
   const scroll = (node: HTMLDivElement, other?: HTMLDivElement | null) => {
     if (other && other.scrollTop !== node.scrollTop) other.scrollTop = node.scrollTop
     onScrollPosition?.(node.scrollTop)
-    setViewport((current) =>
-      Math.floor(current.top / rowHeight) === Math.floor(node.scrollTop / rowHeight) &&
-      current.height === node.clientHeight
+    const top = node.scrollTop
+    setViewport((current) => {
+      // Split guides track partial rows at viewport edges. Unified rows can move in whole steps.
+      if (split || flow) return current.top === top ? current : { ...current, top }
+      return Math.floor(current.top / rowHeight) === Math.floor(top / rowHeight)
         ? current
-        : { ...current, top: node.scrollTop, height: node.clientHeight },
-    )
+        : { ...current, top }
+    })
   }
   if (limited)
     return <div className="min-h-0 flex-1 p-4 text-xs text-muted">{t('diff.previewTooLarge')}</div>
@@ -434,7 +512,7 @@ export function GitPatchPreview({
   return (
     <div
       ref={ref}
-      className="diff-selectable flex min-h-0 min-w-0 flex-1 overflow-hidden font-mono"
+      className={`diff-selectable flex min-h-0 min-w-0 flex-1 overflow-hidden font-mono ${stackedSplit ? 'flex-col' : ''}`}
       style={{ fontSize }}
       onCopy={(event) => {
         const text = selectionText()
@@ -444,7 +522,54 @@ export function GitPatchPreview({
         }
       }}
     >
-      {split ? (
+      {frame ? (
+        <div
+          ref={flowTrack}
+          data-diff-pane="flow"
+          className="git-flow-diff min-w-0 flex-1 overflow-y-auto"
+          onScroll={(e) => scroll(e.currentTarget)}
+        >
+          <div className="sticky top-0 flex h-full">
+            {(['old', 'new'] as const).map((side) => (
+              <div
+                key={side}
+                className={`relative h-full min-w-0 flex-1 ${side === 'new' ? 'order-last' : ''}`}
+              >
+                <div
+                  ref={side === 'old' ? oldPane : newPane}
+                  data-flow-side={side}
+                  className="h-full overflow-x-auto overflow-y-hidden"
+                >
+                  {content(side)}
+                </div>
+                {frame[side].guides.map(({ start, change, top }) => (
+                  <span
+                    key={start}
+                    aria-hidden="true"
+                    className="git-diff-guide"
+                    data-guide-side={side}
+                    data-change={change}
+                    style={{ top }}
+                  />
+                ))}
+              </div>
+            ))}
+            <svg
+              aria-hidden="true"
+              className="git-flow-ribbons pointer-events-none shrink-0 select-none"
+              width="6%"
+              height={viewport.height}
+              viewBox={`0 0 100 ${Math.max(1, viewport.height)}`}
+              preserveAspectRatio="none"
+            >
+              {frame.ribbons.map(({ start, change, path }) => (
+                <path key={start} data-change={change} d={path} />
+              ))}
+            </svg>
+          </div>
+          <div aria-hidden="true" style={{ height: offsets[rows.length] }} />
+        </div>
+      ) : split ? (
         <>
           <div
             ref={oldPane}
@@ -454,7 +579,7 @@ export function GitPatchPreview({
           >
             {content('old')}
           </div>
-          <div className="w-px shrink-0 bg-line" />
+          <div className={`shrink-0 bg-line ${stackedSplit ? 'h-px' : 'w-px'}`} />
           <div
             ref={newPane}
             data-diff-pane="new"
@@ -466,7 +591,7 @@ export function GitPatchPreview({
         </>
       ) : (
         <div
-          data-diff-pane="unified"
+          data-diff-pane={word ? 'word' : 'unified'}
           className="min-h-0 min-w-0 flex-1 overflow-auto"
           onScroll={(e) => scroll(e.currentTarget)}
         >
@@ -501,3 +626,78 @@ export function GitPatchPreview({
     </div>
   )
 }
+
+// Scrolling a flow column moves the parent on every pixel. Only construct and
+// reconcile spans for newly visible cells or cells whose state actually changed.
+const PatchCells = memo(function PatchCells({
+  index,
+  row,
+  side: column,
+  selected,
+  word,
+  flow,
+  rowHeight,
+  highlight,
+}: {
+  index: number
+  row: PatchRow
+  side?: 'old' | 'new'
+  selected: boolean
+  word: boolean
+  flow: boolean
+  rowHeight: number
+  highlight: ReturnType<typeof usePatchHighlight>
+}) {
+  const edits =
+    word && row.changed && row.oldText !== null && row.newText !== null
+      ? wordDiff(row.oldText, row.newText)
+      : undefined
+  function cell(side: 'old' | 'new') {
+    const old = side === 'old',
+      text = old ? row.oldText : row.newText,
+      line = old ? row.oldLine : row.newLine
+    const tone = flow
+      ? 'text-fg'
+      : text === null
+        ? 'bg-panel-alt/40'
+        : row.changed
+          ? old
+            ? 'bg-danger/10 text-danger'
+            : 'bg-success/10 text-success'
+          : 'text-fg/90'
+    return (
+      <div
+        data-change={flow ? flowChange(row) : undefined}
+        className={`diff-cell flex min-w-0 ${tone} ${selected ? 'diff-row-selected' : ''}`}
+        style={{ minHeight: rowHeight, lineHeight: `${rowHeight}px` }}
+      >
+        <span
+          data-side={flow ? side : undefined}
+          className={`diff-line-no shrink-0 select-none text-right ${flow ? 'text-muted' : 'w-12 pr-2 text-muted/65'}`}
+        >
+          {line ?? ''}
+        </span>
+        {!column ? (
+          <span className="diff-line-no w-5 shrink-0 select-none">
+            {row.changed ? (old ? '−' : '+') : ' '}
+          </span>
+        ) : null}
+        <span
+          data-diff-text
+          data-diff-side={side}
+          className="select-text cursor-text whitespace-pre pr-4"
+        >
+          {text !== null &&
+            highlight(index, side, text, flow ? editedRange(row, side) : edits?.[side])}
+        </span>
+      </div>
+    )
+  }
+  if (column) return cell(column)
+  return (
+    <>
+      {row.changed && row.oldText !== null ? cell('old') : null}
+      {row.newText !== null ? cell('new') : null}
+    </>
+  )
+})

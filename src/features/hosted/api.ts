@@ -45,9 +45,10 @@ export function hosted<K extends keyof Results>(
 }
 export const readHosted = () => nativeCall<HostedState>('load_hosted')
 export const saveHosted = (state: HostedState) => nativeCall<HostedState>('save_hosted', { state })
-export const localLinks = (host: string, repos: Repo[]) =>
+export const localLinks = ({ host, provider }: Account, repos: Repo[]) =>
   nativeCall<Record<string, string[]>>('hosted_local_links', {
     host,
+    ...(provider === 'gitea' ? { provider } : {}),
     repos: repos.map(({ id, path }) => ({ id, path })),
   })
 const messages = new Map<string, RepositoryKey>([

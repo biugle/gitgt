@@ -31,7 +31,7 @@ export class UpdatePreparationBlockedError extends Error {
   }
 }
 type ShellOptions = {
-  presentation?: () => { fontSize: number; graphDensity: unknown }
+  presentation?: () => { fontSize: number; graphDensity: unknown; gitSyntaxHighlight?: boolean }
   locale: () => Locale
   info: () => AppInfo
   render: () => void

@@ -1,5 +1,6 @@
 //! Bounded conflict-block reads and fingerprinted writes preserve already resolved content.
 use super::{git, git_graph};
+pub mod stages;
 use crate::{
     error::{AppError, AppResult},
     paths,

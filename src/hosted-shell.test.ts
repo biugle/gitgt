@@ -572,6 +572,7 @@ it.each([
   ['gitlab', 'gitlab.com', 'oauth2', '/org/repo.git'],
   ['gitee', 'gitee.com', 'username', ''],
   ['gitlab', 'gitlab.example.org:8443', 'build', '/org/core.git'],
+  ['gitea', 'gitea.example.org:8443', 'build', '/org/core.git'],
 ])(
   'selects Git identity %s %s without enrolling it separately',
   async (provider, host, username, path) => {
@@ -675,34 +676,73 @@ it('keeps the selected identity when delayed discovery adds other accounts, and 
   expect(requests()).toEqual([])
 })
 
-it('retains the saved HTTP Git scope for internal GitLab without reusing an HTTPS identity or contacting the server on open', async () => {
-  store = { revision: 0, groups: [], accounts: [] }
-  fake.gitAccounts.mockResolvedValue({
-    accounts: ['http:', 'https:'].map((protocol) => ({
-      url: protocol + '//git.example.org/',
-      username: 'dev',
-      stored: true,
-    })),
-  })
+it.each(['gitlab', 'gitea'] as const)(
+  'distinguishes both saved Git scopes for %s on an ambiguous host without contacting it on open',
+  async (provider) => {
+    store = { revision: 0, groups: [], accounts: [] }
+    fake.gitAccounts.mockResolvedValue({
+      accounts: ['http:', 'https:'].map((protocol) => ({
+        url: protocol + '//git.example.org/',
+        username: 'dev',
+        stored: true,
+      })),
+    })
+    element('[data-add-repository]').click()
+    ;(await wait('button.emphasis-accent')).click()
+    await wait('[data-load]:not([hidden])')
+    const options = element<HTMLSelectElement>('select[name=account]')
+    expect(options.options.length).toBe(4)
+    const choices = Array.from(options.options).filter((o) =>
+      o.text.toLowerCase().startsWith(provider),
+    )
+    expect(choices).toHaveLength(2)
+    expect(choices[0].text).toContain('http://git.example.org')
+    select('account', choices[0].value)
+    expect(requests()).toEqual([])
+    element('[data-load]').click()
+    await wait('input[name=project]')
+    expect(requests()[0].account).toMatchObject({
+      provider,
+      host: 'git.example.org',
+      gitUsername: 'dev',
+      gitHttp: true,
+    })
+    select('account', choices[1].value)
+    element('[data-load]').click()
+    await wait('input[name=project]')
+    expect(requests()[1].account.provider).toBe(provider)
+    expect(requests()[1].account.gitHttp).toBeFalsy()
+  },
+)
+
+it('opens Gitea setup without binding the selected GitHub identity and reselects the new installation', async () => {
   element('[data-add-repository]').click()
   ;(await wait('button.emphasis-accent')).click()
-  await wait('[data-load]:not([hidden])')
-  const options = element<HTMLSelectElement>('select[name=account]')
-  expect(options.options.length).toBe(2)
-  expect(options.options[0].text).toContain('http://git.example.org')
-  expect(requests()).toEqual([])
+  const name = (await wait('[name=group]')) as HTMLInputElement
+  name.value = 'Lab'
+  element('[data-gitea]').click()
+  await vi.waitFor(() => expect(fake.settings).toHaveBeenCalledOnce())
+  expect(fake.settings.mock.calls[0][1]).toEqual({ provider: 'gitea', host: '', login: '' })
+  const fresh = {
+    ...account,
+    id: 'lab',
+    provider: 'gitea' as const,
+    source: 'keychain' as const,
+    host: 'git.example.org:8443/Services/Team',
+  }
+  store = { ...store, accounts: [account, fresh], revision: 2 }
+  fake.settings.mock.calls[0][2](fresh.id)
+  await wait('[data-load]')
+  expect(element<HTMLInputElement>('[name=group]').value).toBe('Lab')
+  expect(element<HTMLSelectElement>('[name=account]').value).toBe(fresh.id)
+  expect(requests()).toHaveLength(0)
   element('[data-load]').click()
-  await wait('input[name=project]')
-  expect(requests()[0].account).toMatchObject({
-    provider: 'gitlab',
-    host: 'git.example.org',
-    gitUsername: 'dev',
-    gitHttp: true,
-  })
-  select('account', options.options[1].value)
-  element('[data-load]').click()
-  await wait('input[name=project]')
-  expect(requests()[1].account.gitHttp).toBeFalsy()
+  ;(await wait('input[name=project]')).click()
+  expect(requests()[0].account).toMatchObject({ provider: 'gitea', host: fresh.host })
+  element('[type=submit]').click()
+  await wait('[data-hosted-tab="54"]')
+  expect(store.groups.at(-1)?.account).toBe(fresh.id)
+  expect(document.body.textContent).toContain('Gitea')
 })
 
 it('shows the group home after creation with no request until a project is opened', async () => {
@@ -826,7 +866,7 @@ it('reflects partial selection after select all, filtering and merging additiona
   expect(all.checked).toBe(true)
   expect(requests()).toHaveLength(2)
 })
-it.each(['github', 'gitee', 'gitlab'] as const)(
+it.each(['github', 'gitee', 'gitlab', 'gitea'] as const)(
   'only searches %s remotely on an explicit lookup, retaining checked results and the previous list',
   async (provider) => {
     store.accounts = [{ ...account, provider, host: provider + '.com' }]

@@ -174,7 +174,7 @@ it('pins subsequent pages, exports the context target without loading its diff a
   expect(task[2]?.aborted).toBe(true)
   expect(currentNotice()?.kind).toBe('warning')
 })
-it.each(['github', 'gitlab', 'gitee'] as const)(
+it.each(['github', 'gitlab', 'gitee', 'gitea'] as const)(
   'opens the %s footer address and copies the same complete web URL independently',
   async (provider) => {
     const write = vi.spyOn(clipboard, 'writeClipboard').mockResolvedValue(undefined)
@@ -413,7 +413,7 @@ it('aborts superseded reads and ignores late responses, including a tab unmount'
   expect(host.childNodes).toHaveLength(0)
   expect(calls().at(-1)).toBe('repo')
 })
-it.each(['github', 'gitee', 'gitlab'] as const)(
+it.each(['github', 'gitee', 'gitlab', 'gitea'] as const)(
   'guards default and protected branches and confirms the exact branch on %s',
   async (provider) => {
     await open(provider)
@@ -695,7 +695,7 @@ it.each([true, false])(
   },
 )
 
-it.each(['github', 'gitlab', 'gitee'] as const)(
+it.each(['github', 'gitlab', 'gitee', 'gitea'] as const)(
   'requests my Issues from %s when the first page is incomplete',
   async (provider) => {
     request.mockImplementation(async (op, params) => {
@@ -760,7 +760,7 @@ it('reads the selected Issue discussion even for an empty body, ignores late com
   expect(calls()).not.toContain('issue')
 })
 
-it.each(['github', 'gitlab', 'gitee'] as const)(
+it.each(['github', 'gitlab', 'gitee', 'gitea'] as const)(
   'shows one graph for distinct tips on %s and keeps All branches out of create dialogs',
   async (provider) => {
     const other = 'c'.repeat(40)
@@ -940,7 +940,7 @@ it('copies only the context target without extra Git requests and labels a trunc
   expect(calls()).toEqual(before)
 })
 
-it.each(['github', 'gitlab', 'gitee'] as const)(
+it.each(['github', 'gitlab', 'gitee', 'gitea'] as const)(
   'uses the shared commit detail, resolves loaded parents and opens only missing parents on %s',
   async (provider) => {
     const write = vi.spyOn(clipboard, 'writeClipboard').mockResolvedValue(undefined)
@@ -1261,4 +1261,24 @@ it('releases a formerly public issue, discussion and notice when access changes'
   expect(host.querySelector('.host-ticket')).toBeNull()
   await click('Merge requests')
   expect(currentNotice()?.message).not.toBe('denied')
+})
+
+it('keeps Gitea history and PRs usable without requesting unsupported line attribution', async () => {
+  await open('gitea')
+  await click(t('diff.view'))
+  expect(document.body.textContent).not.toContain(t('diff.blame'))
+  await click(t('diff.split'), document)
+  expect(host.querySelectorAll('[data-diff-pane]')).toHaveLength(2)
+  await click('Merge requests')
+  await click('Changed files')
+  expect(calls().at(-1)).toBe('changes')
+  expect(calls()).not.toContain('blame')
+  await click(t('合并记录'))
+  const dialog = host.querySelector('[role="dialog"]')!
+  await click(t('合并记录'), dialog.querySelector('footer')!)
+  expect(request.mock.calls.find(([op]) => op === 'merge')?.[1]).toMatchObject({
+    account: { provider: 'gitea' },
+    sha: id,
+    strategy: 'merge',
+  })
 })

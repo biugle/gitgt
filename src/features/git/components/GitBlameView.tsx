@@ -9,6 +9,7 @@ import { useSettings } from '../store/settings'
 import { jumpToGitCommit } from '../lib/gitGraphState'
 import { absoluteTime } from '../lib/format'
 import { logGitError } from '../lib/gitErrors'
+import { useBlameHighlight } from './usePatchHighlight'
 import { changedPatchLines } from '../lib/gitLineSelection'
 
 type DisplayBlame = Pick<GitFileBlame, 'lines' | 'truncated'> & {
@@ -38,6 +39,7 @@ function blameRangeAt(ranges: DisplayBlame['ranges'], line: number) {
 }
 
 export function GitBlameView({
+  highlight,
   root,
   rel,
   sha = null,
@@ -49,6 +51,7 @@ export function GitBlameView({
   onNavigate,
   patchTruncated = false,
 }: {
+  highlight?: boolean
   root: string
   rel: string
   sha?: string | null
@@ -108,6 +111,7 @@ export function GitBlameView({
     )
   return (
     <GitBlameLines
+      path={highlight ? rel : undefined}
       data={data}
       patch={patch}
       changedSide={changedSide}
@@ -123,6 +127,7 @@ export function GitBlameView({
 }
 
 export function GitBlameLines({
+  path,
   data,
   patch,
   changedSide = 'new',
@@ -130,6 +135,7 @@ export function GitBlameLines({
   patchTruncated,
   onJump,
 }: {
+  path?: string
   data: DisplayBlame
   patch?: string
   changedSide?: 'old' | 'new'
@@ -138,6 +144,7 @@ export function GitBlameLines({
   onJump: (target: string) => void
 }) {
   const t = useT()
+  const highlight = useBlameHighlight(data.lines, path)
   const fontSize = useSettings((s) => s.fontSize),
     rowHeight = Math.max(24, Math.ceil(fontSize * 1.6))
   const [viewport, setViewport] = useState({ top: 0, height: 400 })
@@ -241,7 +248,7 @@ export function GitBlameLines({
                     className={`diff-selectable whitespace-pre pr-4 font-mono ${highlighted ? 'text-accent' : ''}`}
                     style={{ fontSize }}
                   >
-                    {text}
+                    {highlight(index, 'new', text)}
                   </span>
                 </div>
               )

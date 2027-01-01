@@ -2,7 +2,11 @@ import { SettingsSave } from './GitSettingsSave'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { api, errorCode, errorText, type GitAuthentication, type GitSshInfo } from '../lib/ipc'
 import {
-  gitAccount,
+  gitAccounts,
+  platforms,
+  newGitea,
+  giteaHost,
+  helperSuffix,
   sameGitAccount,
   discoverSshAccounts,
   sameLogin,
@@ -165,6 +169,9 @@ function EnvironmentSection({
   const [linked, setLinked] = useState<Identity[]>([])
   const requested = authentication?.account
   const [currentPlatform, setPlatform] = useState(requested)
+  const [server, setServer] = useState('')
+  const [serviceChoice, setServiceChoice] = useState<'gitlab' | 'gitea'>('gitlab')
+  const addingGitea = currentPlatform?.provider === 'gitea' && !currentPlatform.host
   const [probing, setProbing] = useState(false)
   const testing = useRef<AbortController | null>(null),
     newAccountRef = useRef(false)
@@ -177,8 +184,8 @@ function EnvironmentSection({
     setOpeningPage(false)
   }
   const openTokenPage = (account: Account, tokenEntry?: TokenEntry) => {
-    if (opening.current) return
-    setPlatform(account)
+    if (opening.current || !account.host) return
+    if (!addingGitea) setPlatform(account)
     const job = new AbortController()
     opening.current = job
     setOpeningPage(true)
@@ -207,7 +214,7 @@ function EnvironmentSection({
   // and later changes to the selected identity must never launch a browser.
   const authorize = useRef(requested)
   useEffect(() => {
-    if (authorize.current) openTokenPage(authorize.current)
+    if (authorize.current?.host) openTokenPage(authorize.current)
     authorize.current = undefined
   }, [])
   useEffect(() => () => testing.current?.abort(), [root, section])
@@ -302,13 +309,18 @@ function EnvironmentSection({
     profiles.push(candidate)
     return candidate
   }
-  const matches = accounts.map((entry) => {
-    const git = gitAccount(entry.url, entry.username, linked)
-    return git && resolveProfile(linked.find((a) => sameGitAccount(a, git)) ?? git)
-  })
-  const target = currentPlatform
-    ? resolveProfile(currentPlatform)
-    : ((selected && matches[accounts.indexOf(selected)]) ?? profiles[0])
+  const matches = accounts.map((entry) =>
+    gitAccounts(entry.url, entry.username, linked).map((git) =>
+      resolveProfile(linked.find((a) => sameGitAccount(a, git)) ?? git),
+    ),
+  )
+  const candidates = gitAccounts(url, username, linked)
+  const preferred = (list: Account[]) => list.find((a) => a.provider === serviceChoice) ?? list[0]
+  const target = addingGitea
+    ? { ...newGitea, host: giteaHost(server) }
+    : currentPlatform
+      ? resolveProfile(currentPlatform)
+      : ((selected && preferred(matches[accounts.indexOf(selected)])) ?? profiles[0])
   const platform = method === 'token' ? target : undefined
   const token = target?.login
     ? linked.find((a) => a.source === 'keychain' && sameLogin(a, target))
@@ -352,7 +364,7 @@ function EnvironmentSection({
       onClose?.()
     })
   const canTest = platform
-    ? !!password.trim() || stored
+    ? !!platform.host && (!!password.trim() || stored)
     : !!url.trim() && !!username.trim() && !!(password || selected?.stored || auth?.helpers.length)
   const test = async () => {
     if (locked || !canTest || testing.current) return
@@ -364,10 +376,10 @@ function EnvironmentSection({
     setRunning(true)
     useGit.getState().setBusy('settings')
     showNotice(t('tasks.running'), 'info')
-    const candidate = gitAccount(url, username)
+    const candidate = preferred(candidates)
     const service = platform
       ? tokenAccount(platform)
-      : candidate && !candidate.path && !candidate.gitHttp
+      : candidate && !helperSuffix(candidate).replace(/\/$/, '') && !candidate.gitHttp
         ? candidate
         : undefined
     try {
@@ -414,6 +426,7 @@ function EnvironmentSection({
     }
   }
   const savePlatform = async () => {
+    if (addingGitea && tokenDraft && !target?.host) return { error: text('远程参数无效') }
     if (!target || !tokenDraft.trim())
       return token || !authentication || (!platform && !requested)
         ? true
@@ -426,6 +439,7 @@ function EnvironmentSection({
       const saved = await saveToken(target, tokenDraft.trim(), controller.signal)
       setLinked((items) => [...items.filter((a) => a.id !== saved.id), saved])
       setPlatform(saved)
+      setServer('')
       setTokenDraft('')
       setShowPassword(false)
       authentication?.onLinked(saved.id)
@@ -475,11 +489,13 @@ function EnvironmentSection({
     setShowPassword(false)
     setAlternate(null)
     if (method === 'token') {
-      setPlatform(profiles.find((a) => profileId(a) === value))
+      setPlatform(value === 'new-gitea' ? newGitea : profiles.find((a) => profileId(a) === value))
+      setServer('')
       setTokenDraft('')
       return
     }
     const entry = accounts.find((a) => accountId(a) === value)
+    setServiceChoice('gitlab')
     setNewAccount(!entry)
     newAccountRef.current = !entry
     setUrl(entry?.url ?? '')
@@ -489,7 +505,7 @@ function EnvironmentSection({
   }
   const httpsOptions = () => [
     ...accounts.map((account, i) => {
-      const linked = matches[i]
+      const linked = matches[i][0]
       return {
         id: accountId(account),
         label:
@@ -502,16 +518,19 @@ function EnvironmentSection({
     }),
     { id: '__new__', label: t('git.auth.new') },
   ]
-  const tokenOptions = () =>
-    profiles.map((a) => ({
+  const tokenOptions = () => [
+    ...profiles.map((a) => ({
       id: profileId(a),
       label:
+        (a.provider === 'gitea' || a.provider === 'gitlab' ? platforms[a.provider] + ' · ' : '') +
         a.host +
         ' · ' +
-        (a.login ? '@' + a.login : a.gitUsername + (a.path ?? '')) +
+        (a.login ? '@' + a.login : a.gitUsername + helperSuffix(a)) +
         (isSsh(a) ? ' · SSH' : ''),
       description: a.source === 'keychain' ? t('git.auth.saved') : text('待授权'),
-    }))
+    })),
+    { id: 'new-gitea', label: text('添加Gitea账号') },
+  ]
   return (
     <>
       <SettingsSave
@@ -527,8 +546,15 @@ function EnvironmentSection({
       />
       <Card title={t('git.auth.globalAccounts') + (probing ? ' · SSH · ' + text('加载中') : '')}>
         {method === 'token' && !platform ? (
-          <div className="px-4 py-3 text-xs text-muted">
+          <div className="flex items-center justify-between gap-2 px-4 py-3 text-xs text-muted">
             {text(probing ? '加载中' : '缺少认证')}
+            <button
+              className={settingsButton}
+              disabled={locked}
+              onClick={() => choose('new-gitea')}
+            >
+              {text('添加Gitea账号')}
+            </button>
           </div>
         ) : (
           <div className="space-y-3 px-4 py-3">
@@ -539,11 +565,42 @@ function EnvironmentSection({
               maxMenuWidth={Infinity}
               hideLabel
               className={`${settingsPicker} w-full`}
-              value={platform ? profileId(platform) : selected ? accountId(selected) : '__new__'}
+              value={
+                platform
+                  ? addingGitea
+                    ? 'new-gitea'
+                    : profileId(platform)
+                  : selected
+                    ? accountId(selected)
+                    : '__new__'
+              }
               disabled={locked}
               onPick={choose}
               options={platform ? tokenOptions() : httpsOptions()}
             />
+            {platform && addingGitea && (
+              <label className="block text-xs text-muted">
+                {text('Gitea服务地址')}
+                <input
+                  aria-label={text('Gitea服务地址')}
+                  disabled={locked}
+                  maxLength={270}
+                  className={`${input} mt-1`}
+                  value={server}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(event) => {
+                    dismissNotice()
+                    cancelPage()
+                    setShowPassword(false)
+                    if (platform.host && platform.host !== giteaHost(event.target.value))
+                      setTokenDraft('')
+                    setServer(event.target.value)
+                  }}
+                  placeholder="https://git.example.org:8443/gitea"
+                />
+              </label>
+            )}
             {platform ? (
               <div className="flex items-center gap-2 text-xs text-muted">
                 <span className="flex-1">{text('认证提示')}</span>
@@ -551,7 +608,7 @@ function EnvironmentSection({
                   <button
                     type="button"
                     className="shrink-0 hover:text-accent"
-                    disabled={locked || openingPage}
+                    disabled={locked || openingPage || !platform.host}
                     onClick={() => openTokenPage(platform, alternate)}
                   >
                     {text(
@@ -569,7 +626,7 @@ function EnvironmentSection({
                 <button
                   type="button"
                   className="flex shrink-0 items-center gap-1 text-accent"
-                  disabled={locked || openingPage}
+                  disabled={locked || openingPage || !platform.host}
                   onClick={() => openTokenPage(platform)}
                 >
                   <Icon
@@ -592,11 +649,28 @@ function EnvironmentSection({
                     value={url}
                     onChange={(event) => {
                       dismissNotice()
+                      setServiceChoice('gitlab')
                       setUrl(event.target.value)
                     }}
                     placeholder="https://"
                   />
                 </label>
+                {candidates.length > 1 && (
+                  <SettingsChoices<'gitlab' | 'gitea'>
+                    label={text('平台账号')}
+                    value={serviceChoice}
+                    disabled={locked}
+                    options={[
+                      { value: 'gitlab', label: platforms.gitlab },
+                      { value: 'gitea', label: platforms.gitea },
+                    ]}
+                    onChange={(choice) => {
+                      dismissNotice()
+                      setServiceChoice(choice)
+                      if (!tokenDraft && !requested) setPlatform(undefined)
+                    }}
+                  />
+                )}
                 <label className="block text-xs text-muted">
                   {t('git.settings.username')}
                   <input
@@ -645,7 +719,7 @@ function EnvironmentSection({
                   onChange={(event) => {
                     dismissNotice()
                     if (!event.target.value) setShowPassword(false)
-                    if (platform) setPlatform(platform)
+                    if (platform && !addingGitea) setPlatform(platform)
                     setPassword(event.target.value)
                   }}
                 />
@@ -657,7 +731,7 @@ function EnvironmentSection({
                   disabled={locked || (!password && !(platform && token))}
                   className="git-input-actions flex h-7 w-7 items-center justify-center rounded-[var(--r-control)] text-muted hover:bg-hover hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
                   onClick={() => {
-                    if (platform) setPlatform(platform)
+                    if (platform && !addingGitea) setPlatform(platform)
                     setShowPassword((value) => !value)
                   }}
                 >

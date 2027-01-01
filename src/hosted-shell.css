@@ -218,6 +218,10 @@
     gap: 6px;
     min-width: 0;
   }
+  .hosted-form .hosted-account > .hosted-row:first-child {
+    flex-wrap: wrap;
+  }
+  .hosted-form [data-gitea],
   .hosted-form [data-auth] {
     font-size: var(--text-xs);
     color: var(--c-accent);

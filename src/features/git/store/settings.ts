@@ -14,6 +14,7 @@ type Settings = {
   locale: typeof DEFAULT_PREFERENCES.locale
   gitLocale: string
   gitRepositoryViews: Record<string, RepositoryView>
+  gitSyntaxHighlight: boolean
   gitAutoRefresh: boolean
   gitRefreshIntervalSeconds: number
   gitImagePreviewBytes: number
@@ -37,6 +38,7 @@ const defaults = {
   locale: DEFAULT_PREFERENCES.locale,
   gitLocale: DEFAULT_PREFERENCES.gitLocale,
   gitRepositoryViews: DEFAULT_PREFERENCES.gitRepositoryViews,
+  gitSyntaxHighlight: DEFAULT_PREFERENCES.gitSyntaxHighlight,
   gitAutoRefresh: DEFAULT_PREFERENCES.gitAutoRefresh,
   gitRefreshIntervalSeconds: DEFAULT_PREFERENCES.gitRefreshIntervalSeconds,
   gitImagePreviewBytes: DEFAULT_PREFERENCES.gitImagePreviewBytes,
@@ -62,6 +64,7 @@ function normalize(raw: Record<string, unknown>) {
     locale: shared.locale,
     gitLocale: shared.gitLocale,
     gitRepositoryViews: shared.gitRepositoryViews,
+    gitSyntaxHighlight: shared.gitSyntaxHighlight,
     gitAutoRefresh: shared.gitAutoRefresh,
     gitRefreshIntervalSeconds: shared.gitRefreshIntervalSeconds,
     gitImagePreviewBytes: shared.gitImagePreviewBytes,

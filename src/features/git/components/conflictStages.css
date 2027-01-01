@@ -1,0 +1,74 @@
+.git-stage-comparison {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--c-border);
+}
+.git-stage-head,
+.git-stage-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.git-stage-comparison [data-stage='base'] {
+  --stage-tint: var(--c-accent);
+}
+.git-stage-comparison [data-stage='ours'] {
+  --stage-tint: var(--c-danger);
+}
+.git-stage-comparison [data-stage='theirs'] {
+  --stage-tint: var(--c-success);
+}
+.git-stage-comparison [data-stage] + [data-stage] {
+  border-left: 1px solid var(--c-border-soft);
+}
+.git-stage-head > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 28px;
+  gap: 4px;
+  padding: 0 6px;
+  font-size: calc(var(--ui-fs) - 1px);
+  user-select: none;
+  color: var(--stage-tint);
+  background: color-mix(in srgb, var(--stage-tint) 7%, var(--c-bg));
+  border-bottom: 1px solid var(--c-border-soft);
+}
+.git-stage-columns {
+  flex: 1;
+  min-height: 0;
+  font-family: var(--font-mono);
+  font-size: var(--code-fs);
+}
+.git-stage-columns [role='list'] {
+  overflow-x: scroll;
+  overscroll-behavior: contain;
+}
+.git-stage-line {
+  white-space: pre;
+  min-width: 100%;
+  width: max-content;
+  height: 100%;
+  tab-size: 4;
+}
+.git-stage-line::before {
+  content: attr(data-line);
+  display: inline-block;
+  position: sticky;
+  left: 0;
+  width: 5ch;
+  padding-right: 1ch;
+  margin-right: 1ch;
+  text-align: right;
+  color: var(--c-muted);
+  background: var(--c-bg);
+  user-select: none;
+}
+.git-stage-line[data-edited] {
+  background: color-mix(in srgb, var(--stage-tint) 13%, transparent);
+}
+.git-stage-line[aria-current]::before {
+  box-shadow: inset 2px 0 var(--stage-tint);
+}

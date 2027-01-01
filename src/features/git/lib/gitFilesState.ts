@@ -16,7 +16,7 @@ export type GitFilesNavigation = {
   upper: number
   chosenPath?: string
   chosenStaged?: boolean
-  diffView?: 'unified' | 'split' | 'blame'
+  diffView?: import('../components/GitDiffPicker').DiffView
   stagedScroll?: number
   changesScroll?: number
   diffScroll?: number

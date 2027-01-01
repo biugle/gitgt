@@ -1,3 +1,5 @@
+import { GitBlameView } from './GitBlameView'
+import { usePreviewSyntax } from './usePreviewSyntax'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useT } from '../i18n'
 import { reportGitError } from '../lib/gitErrors'
@@ -5,25 +7,54 @@ import { isImagePath } from '../lib/gitImages'
 import { api, errorCode, type GitFile } from '../lib/ipc'
 import { GitPatchPreview } from './GitPatchPreview'
 import { GitFilePreviewTitle } from './GitFilePreviewTitle'
+import { GitDiffPicker, useDiffLayout, type DiffView } from './GitDiffPicker'
 import { useGitWhitespace, type GitWhitespace } from './useGitWhitespace'
 import { settingsButton } from './SettingsControls'
 
 const GitImagePreview = lazy(() => import('./GitImagePreview'))
-type Revision = { root: string; sha: string; parent: string | null; rel: string }
+type Revision = {
+  deleted?: boolean
+  onNavigate?: () => void
+  root: string
+  sha: string
+  parent: string | null
+  rel: string
+}
 
 /** Stash and rebase share the file title and the same read-only preview. */
 export function GitRevisionFilePreview({
   file,
   ...revision
 }: Omit<Revision, 'rel'> & { file: GitFile }) {
-  const whitespace = useGitWhitespace(!isImagePath(file.path))
+  const [mode, setMode] = useState<DiffView>('unified')
+  const diffLayout = useDiffLayout(mode)
+  const syntax = usePreviewSyntax(
+    isImagePath(file.path) ? undefined : file.path,
+    revision.root,
+    revision.sha,
+    revision.parent,
+    mode,
+  )
+  const whitespace = useGitWhitespace(!isImagePath(file.path) && mode !== 'blame')
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-7 shrink-0 items-center gap-2 border-b border-line-soft px-2">
         <GitFilePreviewTitle file={file} />
+        {syntax.control}
         {whitespace.control}
+        {!isImagePath(file.path) && (
+          <GitDiffPicker direction={diffLayout.direction} value={mode} onPick={setMode} />
+        )}
       </div>
-      <GitRevisionPreview {...revision} rel={file.path} whitespace={whitespace} />
+      <GitRevisionPreview
+        layout={diffLayout.patch}
+        highlightPath={syntax.path}
+        mode={mode}
+        {...revision}
+        deleted={file.status === 'D'}
+        rel={file.path}
+        whitespace={whitespace}
+      />
     </div>
   )
 }
@@ -31,8 +62,14 @@ export function GitRevisionFilePreview({
 /** File history and stashes request just one preview for the selected revision. */
 export function GitRevisionPreview({
   whitespace,
+  mode,
   ...props
-}: Revision & { whitespace: GitWhitespace }) {
+}: Revision & {
+  whitespace: GitWhitespace
+  mode: DiffView
+  layout: ReturnType<typeof useDiffLayout>['patch']
+  highlightPath?: string
+}) {
   if (isImagePath(props.rel))
     return (
       <Suspense fallback={null}>
@@ -42,6 +79,7 @@ export function GitRevisionPreview({
   const { root, sha, parent, rel } = props
   return (
     <TextPreview
+      mode={mode}
       key={[root, sha, parent, rel, whitespace.enabled].join('\0')}
       {...props}
       whitespace={whitespace}
@@ -54,8 +92,18 @@ function TextPreview({
   sha,
   parent,
   rel,
+  highlightPath,
+  layout,
+  deleted,
+  onNavigate,
+  mode,
   whitespace,
-}: Revision & { whitespace: GitWhitespace }) {
+}: Revision & {
+  whitespace: GitWhitespace
+  mode: DiffView
+  layout: ReturnType<typeof useDiffLayout>['patch']
+  highlightPath?: string
+}) {
   const t = useT()
   const [attempt, setAttempt] = useState(0)
   const [diff, setDiff] = useState<
@@ -106,8 +154,23 @@ function TextPreview({
         {t(diff ? 'diff.binary' : 'diff.loading')}
       </span>
     )
+  if (mode === 'blame')
+    return (
+      <GitBlameView
+        root={root}
+        rel={rel}
+        sha={deleted ? parent : sha}
+        changedSide={deleted ? 'old' : 'new'}
+        patch={diff.patch}
+        patchTruncated={diff.truncated}
+        highlight={!!highlightPath}
+        onNavigate={onNavigate}
+      />
+    )
   return (
     <GitPatchPreview
+      highlightPath={highlightPath}
+      {...layout}
       patch={diff.patch}
       skipped={diff.truncated}
       onShowWhitespace={whitespace.showAll}

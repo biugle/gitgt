@@ -41,6 +41,7 @@ export type IconName =
   | 'expand'
   | 'close'
   | 'more'
+  | 'arrows-vertical'
   | 'arrow-up'
   | 'arrow-up-right'
   | 'arrow-down'
@@ -89,6 +90,7 @@ export type IconName =
   | 'locate'
 
 const shapes: Record<IconName, ReactNode> = {
+  'arrows-vertical': <path d="M8 3v18m-5-5 5 5 5-5M16 21V3m-5 5 5-5 5 5" />,
   space: <path d="M4 11v5h16v-5M12 8h.01" />,
   locate: (
     <>

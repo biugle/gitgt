@@ -1,3 +1,4 @@
+import { usePreviewSyntax } from '../git/components/usePreviewSyntax'
 import {
   useContext,
   useLayoutEffect,
@@ -32,7 +33,7 @@ import { selectListedRows, type SelectionGesture } from '../git/lib/gitLineSelec
 import { GitToolDialog } from '../git/components/GitToolDialog'
 import type { FileViewMode } from '../../shared/repository-views'
 import { GitFileViewPicker } from '../git/components/GitFileViewPicker'
-import { Picker } from '../git/components/Picker'
+import { GitDiffPicker, useDiffLayout, type DiffView } from '../git/components/GitDiffPicker'
 import { gitGraphPaneSize } from '../git/lib/gitGraphState'
 import { Splitter } from '../git/components/Splitter'
 import { useDialogCopy, useDialogNotice } from '../git/components/useDialogNotice'
@@ -831,7 +832,7 @@ export function Diff({
   const [height, setHeight] = useState(gitGraphPaneSize('filesHeight'))
   const [fileMode, setFileMode] = useState<FileViewMode>('list')
   const [selected, select] = useState('')
-  const [mode, setMode] = useState('unified')
+  const [mode, setMode] = useState<DiffView>('unified')
   const files = useMemo(
     () =>
       changes?.files.map(({ path, status, oldPath }) => ({
@@ -843,9 +844,19 @@ export function Diff({
   )
   const file = changes?.files.find((item) => item.path === selected) ?? changes?.files[0]
   const sha = file?.status === 'D' ? parent : head
-  const canBlame = !useContext(Scope)?.repo.publicRead && file && sha && fullSha(sha)
+  const scope = useContext(Scope)
+  const canBlame =
+    scope?.account.provider !== 'gitea' && !scope?.repo.publicRead && file && sha && fullSha(sha)
   const view = mode === 'blame' && !canBlame ? 'unified' : mode
   const whitespace = useGitWhitespace(!!file?.patch && view !== 'blame')
+  const diffLayout = useDiffLayout(view)
+  const syntax = usePreviewSyntax(
+    file?.patch || view === 'blame' ? file?.path : undefined,
+    revision,
+    head,
+    parent,
+    view,
+  )
   const bar = 'flex h-7 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-2'
   return (
     <>
@@ -928,21 +939,18 @@ export function Diff({
             <GitFilePreviewTitle file={file} previousPath={file?.oldPath} />
             {file?.additions != null && <span className="text-success">+{file.additions}</span>}
             {file?.deletions != null && <span className="text-danger">−{file.deletions}</span>}
+            {syntax.control}
             {whitespace.control}
-            <Picker
-              label={t('diff.view')}
-              hideLabel
+            <GitDiffPicker
+              direction={diffLayout.direction}
+              blame={!!canBlame}
               value={view}
               onPick={setMode}
-              options={[
-                { id: 'unified', label: t('diff.unified') },
-                { id: 'split', label: t('diff.split') },
-                ...(canBlame ? [{ id: 'blame', label: t('diff.blame') }] : []),
-              ]}
             />
           </div>
           {canBlame && view === 'blame' ? (
             <HostedBlame
+              highlight={!!syntax.path}
               key={JSON.stringify([sha, file.path])}
               file={file}
               sha={sha}
@@ -956,7 +964,8 @@ export function Diff({
               ignoreWhitespace={whitespace.enabled}
               onShowWhitespace={whitespace.showAll}
               patch={file.patch}
-              split={mode === 'split'}
+              highlightPath={syntax.path}
+              {...diffLayout.patch}
             />
           ) : !changes ? (
             fallback

@@ -35,14 +35,23 @@ import './hosted.css'
 export function mountHosted(host: HTMLElement, options: HostedOptions) {
   const root = createRoot(host)
   if (options.presentation) {
-    const { fontSize, graphDensity } = options.presentation
-    useSettings.setState({ fontSize, graphDensity: normalizeGraphDensity(graphDensity) })
+    const { fontSize, graphDensity, gitSyntaxHighlight } = options.presentation
+    useSettings.setState({
+      fontSize,
+      gitSyntaxHighlight: gitSyntaxHighlight === true,
+      graphDensity: normalizeGraphDensity(graphDensity),
+    })
   }
   const palette = () => {
     applyGitLanePalette()
     applyGitButtonColors(host)
   }
   palette()
+  const preferences = (event: Event) => {
+    const enabled = (event as CustomEvent).detail?.gitSyntaxHighlight
+    if (typeof enabled === 'boolean') useSettings.setState({ gitSyntaxHighlight: enabled })
+  }
+  window.addEventListener('gitgt:preferences', preferences)
   window.addEventListener('gitgt:palette', palette)
   let disposed = false,
     ready = false,
@@ -58,6 +67,7 @@ export function mountHosted(host: HTMLElement, options: HostedOptions) {
   return {
     dispose() {
       disposed = true
+      window.removeEventListener('gitgt:preferences', preferences)
       window.removeEventListener('gitgt:palette', palette)
       root.unmount()
     },

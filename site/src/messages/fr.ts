@@ -2,7 +2,7 @@ import type { Key } from '../i18n'
 export const catalog: Record<Key, string> = {
   远程仓库: 'Dépôts distants',
   仓库分组说明:
-    'Explorez GitHub, Gitee et GitLab sans cloner. Par compte, regroupez, cherchez et épinglez vos dépôts. Seul le dépôt ouvert se charge. Pour coder, ouvrez sa copie locale ou clonez-le.',
+    'Groupez, cherchez et épinglez les dépôts GitHub, Gitee, GitLab et Gitea auto-hébergé. Chargement à l’ouverture sans clonage. Pour modifier ou utiliser Blame sur Gitea, ouvrez une copie locale ou clonez.',
   远程协作: 'Collaboration',
   远程协作说明:
     'Retrouvez par compte vos dépôts GitHub personnels, partagés ou d’organisation. Gérez branches, tags et PR/MR selon vos droits. Lisez les tickets et commentaires du fork ou du dépôt amont. Ouvrez ou copiez le lien en bas à droite.',
@@ -11,16 +11,16 @@ export const catalog: Record<Key, string> = {
     'Un graphe pour toutes les branches, tags en option. Trois densités sans perdre le fil. Figez les filtres, copiez les commits et faites défiler la suite. Suivez les renommages. Cherchez par SHA ou dans le code (casse, regex, 10 résultats par page, arrêt à volonté).',
   分支审查: 'Revue de branche',
   分支审查说明:
-    'La branche principale a changé ? Isolez vos modifications depuis l’ancêtre commun. Comparez versions ou copie de travail, avec Blame des deux côtés. Récupérez un commit sur une autre branche. Clic droit pour exporter en ZIP, annulation en haut à gauche.',
+    'Comparez branches, versions ou copie locale. Cinq vues (unifiée, par mot, côte à côte, fluide et Blame si disponible). Les flèches indiquent la disposition. Un clic la change. Les pointillés relient les vides au ruban en vue fluide. Affichez le bouton de coloration dans Git → Aperçu et cliquez par fichier. Restaurez sur une branche. Clic droit pour ZIP, annulation en haut à gauche.',
   暂存与提交: 'Indexation et commits',
   暂存历史说明:
-    'Écartez les traces de débogage en indexant par ligne ou bloc dans les deux vues. Liste, arbre ou groupes par type et nom. L’en-tête du groupe filtré permet de sélectionner, d’indexer, de désindexer ou d’abandonner après confirmation. Le menu … peut exclure ajouts et copies. Survolez le nombre ou ciblez l’option pour un aperçu. Blame marque les lignes modifiées. Désindexer une copie préserve l’original. Le commit inclut tout l’index.',
+    'Indexez par ligne ou bloc. Liste, arbre ou groupes par type et nom. Depuis l’en-tête, sélectionnez, indexez, désindexez ou confirmez l’abandon du groupe filtré. … exclut ajouts et copies. Survolez le nombre ou ciblez l’option pour un aperçu. Désindexer une copie préserve l’original. Le commit inclut tout l’index.',
   多远端同步: 'Dépôts multiples',
   多远端同步说明:
     'Survolez ↑↓ pour comparer les commits avant push ou pull. Vérifiez les URL et ajustez ou retirez le suivi. Un tiret garde le commit en local. Actualiser ou un double-clic sur MeiMei lance fetch --all par défaut (réglages Git).',
   冲突处理: 'Conflits',
   冲突处理说明:
-    'Anticipez les conflits avant la fusion. Passez de fichier en fichier et gardez un côté ou les deux. Un nouveau commit vérifie les sous-modules et lance les hooks par défaut. La réécriture ignore les hooks une fois.',
+    'Anticipez les conflits avant la fusion. Passez entre fichiers et gardez un côté ou les deux. Activez les colonnes Base/Ours/Theirs dans la barre d’outils. Par défaut, un nouveau commit vérifie les sous-modules et lance les hooks. La réécriture les ignore une fois.',
   并行工作区: 'Worktrees parallèles',
   并行工作区说明:
     'Groupes en haut, dépôts en bas. Un bug urgent ? Ouvrez un autre worktree sans toucher à vos modifications. Fermer un onglet garde les fichiers. La suppression normale protège les fichiers ignorés. Git-flow, onglets déplaçables et fenêtres par groupe. Réduire la fenêtre garde le brouillon. Projets, terminaux et dossiers dans le menu macOS.',

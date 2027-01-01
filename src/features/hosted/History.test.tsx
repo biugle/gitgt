@@ -208,6 +208,31 @@ it.each(['history', 'compare'])(
       expect(host.querySelectorAll('.git-file-row[aria-expanded=true]')).toHaveLength(2)
       expect(header().textContent).toContain('src/old.ts → src/b.ts')
       expect(host.querySelectorAll('[data-diff-pane]')).toHaveLength(2)
+      const previous = useSettings.getState().gitSyntaxHighlight
+      try {
+        await act(async () => useSettings.setState({ gitSyntaxHighlight: true }))
+        const stack = () =>
+          header().querySelector<HTMLButtonElement>(`[aria-label="${t('切换为上下排列')}"]`)
+        await act(async () => stack()!.click())
+        expect(header().querySelector(`[aria-label="${t('切换为左右排列')}"]`)).not.toBeNull()
+        await choose(t('diff.view'), t('词级差异'))
+        expect(stack()).toBeNull()
+        expect(host.querySelector('[data-diff-pane="word"] .diff-edited-new')?.textContent).toBe(
+          'new',
+        )
+        await choose(t('diff.view'), t('流式对比'))
+        expect(host.querySelector('.git-flow-ribbons path')).not.toBeNull()
+        const syntax = () =>
+          header().querySelector<HTMLButtonElement>(`[aria-label="${t('语法高亮')}"]`)!
+        expect(syntax().nextElementSibling?.getAttribute('aria-label')).toBe(t('忽略空白差异'))
+        await act(async () => syntax().click())
+        expect(syntax().getAttribute('aria-pressed')).toBe('true')
+        await choose(t('diff.view'), t('diff.split'))
+        expect(stack()).not.toBeNull()
+        expect(syntax().getAttribute('aria-pressed')).toBe('false')
+      } finally {
+        await act(async () => useSettings.setState({ gitSyntaxHighlight: previous }))
+      }
       await render('second')
       expect(host.textContent).toContain('pending')
       expect(host.textContent).not.toContain('src/b.ts')
