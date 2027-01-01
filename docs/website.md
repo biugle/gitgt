@@ -83,7 +83,20 @@ locale load on demand. Production translations store values in the order of the 
 shipping those keys eight times. Tests cover reordered catalogs, gallery labels, FAQ pairs and placeholders. Website imports only public
 product fields and the small HTML escaping helper, excluding native settings/update keys and palettes.
 
-The hero connects remote review and local commits in one GitGT window. Website and desktop update notes share a bounded Markdown presentation subset (headings, lists with wrapped continuation, emphasis, code and HTTP(S) links). Internal language markers are hidden; external HTML and images cannot execute or load.
+The hero connects remote review and local commits in one GitGT window. Examples cover a hotfix
+in a separate worktree and staging only a fix while leaving debug logs out. AI is off by default.
+Git operations work without model tokens. Both READMEs link to the website and the original video,
+offer a task index and keep detailed instructions in expandable sections.
+
+The showcase starts with screenshots. Its Video demo tab creates a single [Bilibili player](https://player.bilibili.com/)
+only on activation. Focus, arrow keys, Home and End never request it. The iframe and the direct
+watch link use the same `presentation.demoBvid` in `site/site.config.json`, without share parameters.
+The embedded player loads its own resources from Bilibili, with autoplay and scrolling comments off.
+Keep the watch link available even if embedding fails. Theme, language and download changes preserve
+the player. Returning to screenshots or disposing the page removes it. While it is mounted, the
+screenshot wall is hidden and paused independently of the visitor's pause preference.
+
+Website and desktop update notes share a bounded Markdown presentation subset (headings, lists with wrapped continuation, emphasis, code and HTTP(S) links). Internal language markers are hidden; external HTML and images cannot execute or load.
 
 The ten feature groups, six FAQs and closing architecture section cover the same workflows in all eight languages.
 

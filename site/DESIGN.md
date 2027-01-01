@@ -35,12 +35,11 @@ typography:
     fontWeight: 600
     lineHeight: 1.13
     letterSpacing: '-0.035em'
-  gallery-title:
+  gallery-tab:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', sans-serif"
-    fontSize: 'clamp(26px, 3vw, 38px)'
+    fontSize: 'clamp(16px, 2vw, 22px)'
     fontWeight: 600
-    lineHeight: 1.13
-    letterSpacing: '-0.02em'
+    lineHeight: 1.65
   title:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', sans-serif"
     fontSize: '22px'
@@ -161,7 +160,7 @@ interface captures carry the visual character. The desktop system remains in [DE
 Keep the architecture diagram and launch poster in their own section after the FAQ.
 Use the existing palette and local fonts. Avoid extra frameworks or decorative animation.
 
-The page has one offer, one screenshot section, ten compact capability descriptions, downloads,
+The page has one offer, one tabbed showcase, ten compact capability descriptions, downloads,
 release notes, FAQ and a closing section on memory use. Its two static images retain their 2:1
 proportions, stack on narrow screens and link to full-size originals. Development and deployment
 instructions live in the source documentation.
@@ -189,8 +188,11 @@ shows a dash without disabling navigation; only a verified zero displays 0. The 
 and requests come from product configuration.
 
 Main content retains the centered 1296px outer measure and 1232px inner alignment. The offer pairs text
-with the platform/download action, then stacks on phones. One screenshot heading and a small pause
-control introduce the wall; there are no subtitles or captions beneath individual screenshots.
+with the platform/download action, then stacks on phones. Screenshots and Video demo share
+an underlined tab row with a pause button for the wall or a Bilibili link for the video.
+Switch tabs with a click or move focus with arrows, Home or End and activate with Enter or Space.
+The embedded player stays at 16:9, with no autoplay. Keep the external link visible on narrow
+screens. There are no subtitles or captions beneath individual screenshots.
 Platform downloads use divided columns and stack on small screens. Footer content stays quiet.
 
 Screenshot cards use `clamp(340px, 42vw, 560px)` width and a 28px gap. At 640px and below they use

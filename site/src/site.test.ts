@@ -213,6 +213,9 @@ it('packs each lazy translation independently of message order and keeps hosted 
 
 it('translates the configured gallery titles and FAQ pairs in every language', async () => {
   const labels = [
+    '查看截图',
+    '演示视频',
+    '在哔哩哔哩观看',
     ...site.screenshots.map(({ label }) => label),
     ...site.faq.flatMap(({ question, answer }) => [question, answer]),
   ]
@@ -221,6 +224,93 @@ it('translates the configured gallery titles and FAQ pairs in every language', a
     for (const label of labels)
       expect(catalogs[id]?.[label as Key]?.trim(), id + ' ' + label).toBeTruthy()
   }
+})
+
+it('lets keyboard users choose a showcase tab without loading video on focus', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({})),
+  )
+  dispose = (await import('./main')).disposeWebsite
+  await vi.waitFor(() => expect(document.querySelectorAll('[role="tab"]')).toHaveLength(2))
+  const [gallery, demo] = document.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+  expect(gallery.getAttribute('aria-selected')).toBe('true')
+  expect([gallery.tabIndex, demo.tabIndex]).toEqual([0, -1])
+  gallery.focus()
+  for (const [key, target] of [
+    ['ArrowRight', demo],
+    ['ArrowRight', gallery],
+    ['ArrowLeft', demo],
+    ['Home', gallery],
+    ['End', demo],
+  ] as const) {
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    expect(document.activeElement).toBe(target)
+    expect(document.querySelector('iframe')).toBeNull()
+  }
+  demo.click()
+  expect(demo.getAttribute('aria-selected')).toBe('true')
+  expect([gallery.tabIndex, demo.tabIndex]).toEqual([-1, 0])
+  for (const tab of [gallery, demo]) {
+    const panel = document.getElementById(tab.getAttribute('aria-controls')!)!
+    expect(panel.getAttribute('aria-labelledby')).toBe(tab.id)
+    expect(panel.hidden).toBe(tab === gallery)
+  }
+  const player = document.querySelector('iframe')!
+  const url = new URL(player.src)
+  expect(url.origin + url.pathname).toBe('https://player.bilibili.com/player.html')
+  expect(url.searchParams.get('bvid')).toBe(site.presentation.demoBvid)
+  expect(url.searchParams.get('autoplay')).toBe('0')
+  expect(player.title).toContain('演示视频')
+  expect(player.allowFullscreen).toBe(true)
+  const link = document.querySelector<HTMLAnchorElement>('#showcase a')!
+  expect(link.href).toBe(`https://www.bilibili.com/video/${site.presentation.demoBvid}/`)
+  expect(link.hidden).toBe(false)
+  expect(link.rel).toBe('noopener noreferrer')
+  gallery.click()
+  expect(player.isConnected).toBe(false)
+  expect(link.hidden).toBe(true)
+  expect(document.querySelector<HTMLElement>('#screenshots')!.hidden).toBe(false)
+})
+
+it('keeps the active video across page updates and unloads it on tab exit or disposal', async () => {
+  let finish!: (response: Response) => void
+  const snapshot = new Promise<Response>((resolve) => (finish = resolve))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => (url.endsWith('downloads.json') ? snapshot : Response.json({}))),
+  )
+  dispose = (await import('./main')).disposeWebsite
+  const click = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!.click()
+  await vi.waitFor(() => expect(document.querySelector('#video-tab')).not.toBeNull())
+  click('[data-wall-autoplay]')
+  click('#video-tab')
+  const player = document.querySelector('iframe')!
+  expect(document.querySelector<HTMLElement>('[data-wall-autoplay]')!.hidden).toBe(true)
+  expect(document.querySelector<HTMLElement>('.screenshot-flow')!.dataset.running).toBe('false')
+  finish(
+    Response.json({
+      local: true,
+      version: '1.0.0',
+      assets: [{ name: 'GitGT.exe', size: 32, url: 'downloads/GitGT.exe' }],
+    }),
+  )
+  await vi.waitFor(() => expect(document.querySelector('.download-link')).not.toBeNull())
+  click('#video-tab')
+  click('[data-site-theme]')
+  const language = document.querySelector<HTMLSelectElement>('select[data-site-locale]')!
+  language.value = 'en'
+  language.dispatchEvent(new Event('change', { bubbles: true }))
+  await vi.waitFor(() => expect(player.title).toContain('Video demo'))
+  expect(document.querySelector('iframe')).toBe(player)
+  expect(document.querySelector('#video-tab')?.getAttribute('aria-selected')).toBe('true')
+  click('#screenshots-tab')
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(document.querySelector('[data-wall-autoplay]')?.getAttribute('aria-pressed')).toBe('false')
+  click('#video-tab')
+  expect(document.querySelectorAll('iframe')).toHaveLength(1)
+  dispose()
+  expect(document.querySelector('iframe')).toBeNull()
 })
 
 it('separates release notes from downloads, escapes remote notes and exposes the FAQ', async () => {

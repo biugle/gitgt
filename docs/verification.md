@@ -11,6 +11,21 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## Website demo and README navigation
+
+In a local production preview in Chrome on Apple Silicon, opening the page and focusing the
+video tab made no player request. Pressing Enter loaded the configured Bilibili video paused.
+After a click on Play, time advanced through theme and language changes without another player
+request. Switching back removed the frame. The gallery cycled through 12 distinct images and
+returned to the first. Both platform links pointed to the published 0.1.24 installers.
+
+With a local response in place of repeated Bilibili loads, both tabs fit at widths of 320,
+390, 768, 1024 and 1440 CSS pixels across all eight languages with reduced motion enabled.
+The player kept its 16:9 ratio. These were browser viewport checks, not physical phone tests.
+Both README files rendered with two tables, 18 disclosures and six light/dark screenshot pairs.
+Local links, section anchors, website and video destinations matched the checked-in files and
+website configuration.
+
 ## 0.1.24 submodule and window checks
 
 The [0.1.23 run](https://github.com/biugle/gitgt/actions/runs/52997809106) stopped before packaging.

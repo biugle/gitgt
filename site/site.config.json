@@ -1,11 +1,12 @@
 {
-  "url": "",
+  "url": "https://gitgt.biugle.cn/",
   "port": 1432,
   "relatedProject": {
     "name": "Tide",
     "url": "https://github.com/ilemon18/tide"
   },
   "presentation": {
+    "demoBvid": "BV1UK2YzgExz",
     "detailWidth": 1440,
     "wallRows": 2,
     "wallSpeedPxPerSecond": 24

@@ -49,6 +49,8 @@ type Screenshot = {
   height: number
 }
 const screenshots: readonly Screenshot[] = site.screenshots
+const demoBvid = encodeURIComponent(site.presentation.demoBvid)
+const showcaseTab = '#showcase [role="tab"]'
 const root = document.querySelector<HTMLDivElement>('#site')!
 const colorScheme = matchMedia('(prefers-color-scheme: dark)')
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -83,6 +85,7 @@ const focusAttributes = [
   ...downloadFocus,
   'data-site-locale',
   'data-site-theme',
+  'aria-controls',
   'data-wall-zoom',
   'data-wall-autoplay',
   'data-detail-zoom',
@@ -161,12 +164,12 @@ function featureOverview(): string {
   const features: readonly [Key, Key][] = [
     ['远程仓库', '仓库分组说明'],
     ['远程协作', '远程协作说明'],
+    ['并行工作区', '并行工作区说明'],
     ['提交历史', '提交历史说明'],
     ['分支审查', '分支审查说明'],
     ['暂存与提交', '暂存历史说明'],
     ['多远端同步', '多远端同步说明'],
     ['冲突处理', '冲突处理说明'],
-    ['并行工作区', '并行工作区说明'],
     ['本地 AI Agent', '本地AI说明'],
     ['个性外观', '个性外观说明'],
   ]
@@ -184,7 +187,16 @@ function screenshotWall(): string {
   const items = wallItems()
   if (!items.length) return ''
   const rows = Math.min(site.presentation.wallRows, items.length)
-  return `<section id="showcase" class="showcase" aria-labelledby="showcase-title"><div class="screenshot-flow"><div class="wall-heading"><h2 id="showcase-title">${h(t('查看截图'))}</h2><button class="icon-link" data-wall-autoplay aria-pressed="${!wallPaused}" aria-label="${h(t(wallPaused ? '继续截图滚动' : '暂停截图滚动'))}">${icon(wallPaused ? 'play' : 'pause', 16)}</button></div><div id="screenshots" class="screenshot-wall">${Array.from(
+  const pause = t(wallPaused ? '继续截图滚动' : '暂停截图滚动')
+  return `<div class="wall-heading">
+    <div role="tablist" aria-label="${h(t('浏览界面'))}">
+      <button role="tab" id="screenshots-tab" aria-controls="screenshots">${h(t('查看截图'))}</button>
+      <button role="tab" id="video-tab" aria-controls="video">${icon('play', 17)}${h(t('演示视频'))}</button>
+    </div>
+    <button class="icon-link" data-wall-autoplay aria-pressed="${!wallPaused}" aria-label="${h(pause)}" data-tip="${h(pause)}">${icon(wallPaused ? 'play' : 'pause', 16)}</button>
+    <a class="text-link" href="https://www.bilibili.com/video/${demoBvid}/" target="_blank" rel="noopener noreferrer">${h(t('在哔哩哔哩观看'))}${icon('external', 16)}</a>
+  </div>
+  <div id="screenshots" class="screenshot-wall" role="tabpanel" aria-labelledby="screenshots-tab">${Array.from(
     { length: rows },
     (_, row) => {
       const cards = items.filter((_, index) => index % rows === row)
@@ -198,7 +210,36 @@ function screenshotWall(): string {
           '',
         )}</div><div class="wall-group" data-wall-copy aria-hidden="true"></div></div></div>`
     },
-  ).join('')}</div></div></section>`
+  ).join('')}</div>`
+}
+function selectShowcase(video: boolean): void {
+  const panel = root.querySelector<HTMLElement>('#video')!
+  const wall = root.querySelector<HTMLElement>('#screenshots')
+  if (!wall) return
+  for (const tab of root.querySelectorAll<HTMLButtonElement>(showcaseTab)) {
+    const selected = tab.getAttribute('aria-controls') === (video ? panel.id : wall.id)
+    tab.setAttribute('aria-selected', String(selected))
+    tab.tabIndex = selected ? 0 : -1
+  }
+  root.querySelector<HTMLElement>('[data-wall-autoplay]')!.hidden = video
+  root.querySelector<HTMLElement>('.wall-heading a')!.hidden = !video
+  wallMotion?.pause('video', video)
+  wall.hidden = video
+  panel.hidden = !video
+  if (!video) {
+    panel.replaceChildren()
+    return
+  }
+  let player = panel.querySelector('iframe')
+  if (!player) {
+    player = document.createElement('iframe')
+    player.src = `https://player.bilibili.com/player.html?bvid=${demoBvid}&autoplay=0&danmaku=0&poster=1`
+    player.allowFullscreen = true
+    player.referrerPolicy = 'no-referrer'
+    panel.append(player)
+    panel.closest('section')?.scrollIntoView?.({ block: 'nearest' })
+  }
+  player.title = name + ' · ' + t('演示视频')
 }
 function downloads(): string {
   const platforms: Platform[] = ['macos', 'windows']
@@ -236,6 +277,16 @@ function refreshDownloads(platformOnly = false) {
 function questions(): string {
   return `<section id="qa" class="qa" aria-labelledby="qa-title"><div class="section-heading"><h2 id="qa-title">${h(t('常见问题'))}</h2></div>${site.faq.map((item) => `<details class="qa-item"><summary>${h(t(item.question as Key))}${icon('chevron', 16)}</summary><p>${h(t(item.answer as Key))}</p></details>`).join('')}</section>`
 }
+// Keep the player mounted across language and theme changes so playback is not restarted.
+root.innerHTML = `<a class="skip-link" href="#content"></a><header></header>
+  <main id="content"><section id="home" class="hero">
+    <div class="hero-top"></div>
+    <section id="showcase" class="showcase" ${screenshots.length ? '' : 'hidden'}>
+      <div class="screenshot-flow"></div>
+      <div id="video" role="tabpanel" aria-labelledby="video-tab" hidden></div>
+    </section>
+  </section><div id="details"></div></main>
+  <footer></footer><div id="copy-status" class="sr-only" role="status"></div><dialog></dialog>`
 function render(): void {
   if (lifecycle.signal.aborted) return
   const focus = captureControlFocus(root, focusAttributes)
@@ -246,17 +297,21 @@ function render(): void {
   applyTheme(theme, colorScheme.matches)
   setLanguage(locale)
   document.title = t('官网标题', { name })
-  root.innerHTML = `<a class="skip-link" href="#content">${h(t('浏览界面'))}</a>${header(locale, theme, stars)}<main id="content"><section id="home" class="hero"><div class="hero-top"><div class="hero-copy"><h1>${t(
-    '首页标题',
-  )
+  root.querySelector('.skip-link')!.textContent = t('浏览界面')
+  root.querySelector('header')!.outerHTML = header(locale, theme, stars)
+  root.querySelector('.hero-top')!.innerHTML = `<div class="hero-copy"><h1>${t('首页标题')
     .split('\n')
     .map((line) => `<span>${h(line)}</span>`)
-    .join(
-      '',
-    )}</h1><p>${h(name)} · ${h(t('首页介绍'))}</p></div>${downloadAction()}</div>${screenshotWall()}</section>${featureOverview()}${downloads()}${changelog()}${questions()}${architecture()}</main>${footer(locale)}<div id="copy-status" class="sr-only" role="status"></div><dialog class="lightbox" aria-label="${h(t('放大截图'))}"><div class="lightbox-bar"><span class="lightbox-title"></span><div class="lightbox-actions"><div class="lightbox-navigation"><button class="icon-link" data-previous-zoom aria-label="${h(t('上一张截图'))}" data-tip="${h(t('上一张截图'))}">${icon('chevron', 18)}</button><span class="lightbox-position" aria-live="polite"></span><button class="icon-link" data-next-zoom aria-label="${h(t('下一张截图'))}" data-tip="${h(t('下一张截图'))}">${icon('chevron', 18)}</button></div><button class="text-link" data-detail-zoom></button><button class="icon-link" data-close-zoom aria-label="${h(t('关闭'))}" data-tip="${h(t('关闭'))}">${icon('close', 20)}</button></div></div><div class="lightbox-viewport" tabindex="0" role="region" aria-label="${h(t('查看截图细节'))}"></div></dialog>`
+    .join('')}</h1><p>${h(name)} · ${h(t('首页介绍'))}</p></div>${downloadAction()}`
+  const flow = root.querySelector<HTMLElement>('.screenshot-flow')!
+  flow.innerHTML = screenshotWall()
+  root.querySelector('#details')!.innerHTML =
+    featureOverview() + downloads() + changelog() + questions() + architecture()
+  root.querySelector('footer')!.outerHTML = footer(locale)
+  root.querySelector('dialog')!.outerHTML =
+    `<dialog class="lightbox" aria-label="${h(t('放大截图'))}"><div class="lightbox-bar"><span class="lightbox-title"></span><div class="lightbox-actions"><div class="lightbox-navigation"><button class="icon-link" data-previous-zoom aria-label="${h(t('上一张截图'))}" data-tip="${h(t('上一张截图'))}">${icon('chevron', 18)}</button><span class="lightbox-position" aria-live="polite"></span><button class="icon-link" data-next-zoom aria-label="${h(t('下一张截图'))}" data-tip="${h(t('下一张截图'))}">${icon('chevron', 18)}</button></div><button class="text-link" data-detail-zoom></button><button class="icon-link" data-close-zoom aria-label="${h(t('关闭'))}" data-tip="${h(t('关闭'))}">${icon('close', 20)}</button></div></div><div class="lightbox-viewport" tabindex="0" role="region" aria-label="${h(t('查看截图细节'))}"></div></dialog>`
   disposeSelects = enhanceSelects(root)
-  const flow = root.querySelector<HTMLElement>('.screenshot-flow')
-  wallMotion = flow
+  wallMotion = screenshots.length
     ? createScreenshotMarquee(flow, {
         speed: site.presentation.wallSpeedPxPerSecond,
         reducedMotion,
@@ -265,6 +320,7 @@ function render(): void {
     : undefined
   wallMotion?.pause('user', wallPaused)
   wallMotion?.pause('zoom', zoomed)
+  selectShowcase(Boolean(root.querySelector('#video iframe')))
   restoreControlFocus(root, focus)
   root.querySelector<HTMLDialogElement>('.lightbox')!.addEventListener('cancel', closeZoom)
   if (zoomed) {
@@ -370,6 +426,8 @@ root.addEventListener(
       theme = nextTheme(theme)
       saveTheme(theme)
       render()
+    } else if (button.matches(showcaseTab)) {
+      selectShowcase(button.getAttribute('aria-controls') === 'video')
     } else if (button.hasAttribute('data-wall-zoom')) {
       const target = wallItems().find((item) => item.id === button.dataset.wallZoom)
       if (target)
@@ -389,7 +447,8 @@ root.addEventListener(
       wallPaused = !wallPaused
       wallMotion?.pause('user', wallPaused)
       button.setAttribute('aria-pressed', String(!wallPaused))
-      button.setAttribute('aria-label', t(wallPaused ? '继续截图滚动' : '暂停截图滚动'))
+      button.dataset.tip = t(wallPaused ? '继续截图滚动' : '暂停截图滚动')
+      button.setAttribute('aria-label', button.dataset.tip)
       button.innerHTML = icon(wallPaused ? 'play' : 'pause', 16)
     } else if (button.hasAttribute('data-retry')) void loadDownloads()
     else if (button.hasAttribute('data-checksum')) void copyChecksum(button)
@@ -444,8 +503,19 @@ async function loadDownloads(): Promise<void> {
 }
 document.addEventListener(
   'keydown',
-  () => {
+  (event) => {
     keyboardNavigation = true
+    const target = event.target
+    if (target instanceof HTMLButtonElement && target.matches(showcaseTab)) {
+      const [first, last] = root.querySelectorAll<HTMLButtonElement>(showcaseTab)
+      // Focus alone must not contact the video host. Enter/Space activate the focused tab.
+      if (event.key === 'Home') first.focus()
+      else if (event.key === 'End') last.focus()
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+        (target === first ? last : first).focus()
+      else return
+      event.preventDefault()
+    }
     wallMotion?.keyboard()
   },
   { signal: lifecycle.signal },
@@ -501,6 +571,7 @@ async function changeLanguage(next: typeof locale, persist: boolean) {
 }
 export function disposeWebsite(): void {
   lifecycle.abort()
+  root.querySelector('#video')?.replaceChildren()
   wallMotion?.dispose()
   disposeSelects?.()
   dismissDialog?.()

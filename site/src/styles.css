@@ -212,7 +212,8 @@ main {
 }
 .hero-copy p {
   margin-top: 24px;
-  max-width: 50ch;
+  max-width: 60ch;
+  text-wrap: balance;
 }
 .hero-download {
   display: grid;
@@ -252,16 +253,9 @@ main {
 .primary:hover:not(:disabled) {
   background: var(--accent-hover);
 }
-.secondary {
-  border: 1px solid var(--line);
-  color: var(--accent);
-  background: transparent;
-}
-.secondary:hover {
-  background: var(--active);
-}
 .showcase {
-  padding: 28px 0 0;
+  padding-top: 20px;
+  scroll-margin-bottom: 20px;
   border-top: 1px solid var(--line);
 }
 .section-heading {
@@ -418,12 +412,42 @@ main {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  padding-inline: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-inline: clamp(0px, 4vw - 24px, 24px);
 }
-.wall-heading h2 {
-  font-size: clamp(26px, 3vw, 38px);
-  max-width: none;
+.wall-heading [role='tablist'] {
+  display: flex;
+  gap: clamp(16px, 3vw, 32px);
+}
+.wall-heading [role='tab'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: clamp(16px, 2vw, 22px);
+  font-weight: 600;
+  min-height: 44px;
+  border-bottom: 3px solid transparent;
+}
+.wall-heading [aria-selected='true'] {
+  border-color: currentColor;
+  color: var(--accent);
+}
+.wall-heading [role='tab']:hover {
+  color: var(--accent);
+}
+.wall-heading .text-link {
+  margin-left: auto;
+}
+#video iframe {
+  display: block;
+  width: min(100%, clamp(520px, 135vh, 1100px));
+  aspect-ratio: 16 / 9;
+  margin: 24px auto 32px;
+  background: var(--surface);
+  border: 0;
+  border-radius: 12px;
 }
 .repository-link {
   display: inline-flex;
@@ -459,7 +483,7 @@ main {
 }
 .platforms {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 32px;
 }
 .platform {
@@ -520,21 +544,9 @@ code {
   font-size: 12px;
   margin-top: 28px;
 }
-.release-notes {
-  margin-top: 32px;
-  border-top: 1px solid var(--line);
-  padding-top: 18px;
-}
 summary {
   cursor: pointer;
   font-size: 14px;
-}
-.release-notes pre {
-  white-space: pre-wrap;
-  font: inherit;
-  color: var(--muted);
-  font-size: 14px;
-  max-width: 75ch;
 }
 .site-footer {
   display: flex;

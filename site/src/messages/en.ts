@@ -1,19 +1,19 @@
 export const catalog = {
   远程仓库: 'Remote repositories',
   仓库分组说明:
-    'Browse GitHub, Gitee and GitLab without cloning. Use saved accounts to group projects. Search and pin them on the group home. Content loads only when you open a project. To edit, open an imported local copy or clone.',
+    'Review GitHub, Gitee and GitLab projects without cloning. Group, search and pin them by account. Content loads on open. To edit, open an imported copy or clone.',
   远程协作: 'Remote collaboration',
   远程协作说明:
-    'Select personal, shared or organization repositories on GitHub. Reopen the list to see recent results for that account. Manage branches, tags and PRs/MRs with permission. Read issues and comments on a fork or its upstream. Open or copy the URL at bottom right.',
+    'Select personal, shared or organization repos on GitHub. Recent results are per account. Manage branches, tags and PRs/MRs with permission. Read issues and comments on forks or upstream. Open or copy the URL at bottom right.',
   提交历史: 'Commit history',
   提交历史说明:
-    'Show all branches and optional tags. Switch among three densities without losing your place. Lock filters, copy commits and scroll for more. Search by each local commit’s own SHA and track renames across pages. Case-sensitive code search supports regex. Load 10 results at a time or cancel.',
+    'All branches, optional tags and three densities that keep your place. Lock filters, copy commits and scroll for more. Find a SHA or follow renames. Case-sensitive code search supports regex, cancellation and batches of 10.',
   分支审查: 'Branch review',
   分支审查说明:
-    'See changes since the common ancestor, compare revisions or inspect the worktree. Check Blame on either side. Recover an old commit on a new branch without disturbing work in progress. Right-click a commit for a source ZIP. Cancel at the top left.',
+    'Did main change too? Review just the feature since the common ancestor. Compare versions or your working tree, with Blame on either side. Recover a commit on a new branch. Right-click to export a ZIP. Cancel at top left.',
   暂存与提交: 'Staging and commits',
   暂存历史说明:
-    'Choose List, Tree or Group by change type, then name. Group headers act on filtered files. Select or unstage a staged group, stage an unstaged group or confirm discard. Right-click selected files or use … to stage by type, skip additions and copies or confirm discarding all matches. Hover over counts or focus options for file status. Stage lines or hunks in both diff views. Hiding whitespace keeps totals. Blame marks edits. Unstaging a copy keeps its source staged. Filters limit previews. Commits include the entire index.',
+    'Leave debug logs out by staging lines or hunks in either diff view. Choose List, Tree or Group by type and name. Group headers select, stage, unstage or discard filtered files with confirmation for discards. Use … to skip additions or copies. Hover over counts or focus options to preview. Blame marks edits. Unstaging a copy preserves the original. Commits include the whole index.',
   多远端同步: 'Multiple remotes',
   多远端同步说明:
     'Hover over ↑↓ to see commits unique to each side. Check push and pull direction and URLs. Set or remove upstreams. A dash in the push checkbox keeps commits local. Refresh or double-click MeiMei to fetch all by default. Disable in Git settings.',
@@ -22,10 +22,10 @@ export const catalog = {
     'Check conflicts in the background before merging. Track counts, jump between files and keep one side or both. New commits check submodules and run hooks by default. Rewrites skip hooks for that operation.',
   并行工作区: 'Parallel worktrees',
   并行工作区说明:
-    'Use worktrees and Git-flow. Closing tabs keeps files. Normal removal protects ignored files. Drag tabs or open local groups in separate windows. Minimize without losing your place or draft. Open projects, terminals and folders from the macOS menu bar.',
+    'Groups on top, repositories below. Urgent fix? Open a worktree and leave your edits in place. Closing a tab keeps files. Normal removal protects ignored files. Use Git-flow, drag tabs or open groups in separate windows. Minimize without losing drafts. Open projects, terminals and folders from the macOS menu bar.',
   '本地 AI Agent': 'Local AI Agent',
   本地AI说明:
-    'Opt in and choose Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models and defaults depend on your CLI and account. Tab accepts drafts based on staged changes. Review changes, resolve conflicts or draft Actions scripts. Approve each assistant write. On Windows, rescan after installing a CLI.',
+    'AI is off by default. Pick Claude Code, Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models depend on CLI and account. Tab accepts drafts based on staged changes. Review risks, resolve conflicts or draft Actions scripts. Approve each write. Rescan on Windows after installing a CLI.',
   轻量设计: 'A smaller memory footprint',
   轻量设计说明:
     'Tauri 2 uses the system WebView. Rust caps Git output. GitGT loads history in pages and renders only rows near the viewport. Switching projects releases the previous view while writes finish.',
@@ -34,7 +34,7 @@ export const catalog = {
     'Choose from 21 palettes, light and dark themes and 8 languages. Set separate UI and diff fonts or reduce motion.',
   需要令牌: 'Do I need a token?',
   平台授权说明:
-    'Local push and pull reuse SSH or HTTPS. Check credential helpers, key paths and ssh-agent in Git settings. For API access, open the token page there, even on self-managed GitLab, then paste the token into GitGT. The eye reveals it briefly. GitHub public read-only access excludes writes and authenticated Blame. Private repos need token access. Expired credentials stop remote ZIP exports.',
+    'Push and pull use SSH or HTTPS. For API access, open the token page from Git settings, create a token and paste it back. Self-managed GitLab works too. The eye briefly reveals it. Public GitHub access excludes writes and authenticated Blame. Private repos need token access. Expiry stops remote ZIP exports.',
   需要安装Git: 'Do I need Git?',
   需要安装Git说明: 'System Git is required. Git LFS is optional.',
   导航: 'Navigation',
@@ -63,13 +63,15 @@ export const catalog = {
   官网标题: '{name} — A lightweight cross-platform Git client',
   首页标题: 'Every repository,\nelegantly in its place!',
   首页介绍:
-    'A lightweight Git client built with Rust. Review remote changes and commit locally in one window.',
+    'A lightweight, open-source Git client built with Rust. Review remote changes and commit locally in one window. Switch branches and stage lines without AI or token costs.',
   下载平台: 'Download for {platform}',
   浏览界面: 'Explore GitGT',
   本地验收包: 'Local preview build',
   最新版本: 'Latest release {version}',
   未发布: 'No release packages yet',
-  查看截图: 'Explore the real interface',
+  查看截图: 'Screenshots',
+  演示视频: 'Video demo',
+  在哔哩哔哩观看: 'Watch on Bilibili',
   欢迎界面: 'Welcome',
   放大截图: 'Enlarge screenshot',
   关闭: 'Close',
