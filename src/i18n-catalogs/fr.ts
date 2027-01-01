@@ -1,4 +1,9 @@
 export const catalog = {
+  查看设置文件: 'Voir le fichier de paramètres',
+  双击显示设置文件所在位置:
+    'Double-cliquez pour afficher le fichier de paramètres dans son dossier',
+  请先关闭文本编辑器: 'Fermez l’éditeur de texte avant de redémarrer.',
+  内置文本编辑器: 'Éditeur de texte intégré',
   任务模型配置: 'Modèles par tâche',
   继承全局: 'Réglages globaux',
   普通对话: 'Discussion',
@@ -318,6 +323,7 @@ export const catalog = {
   独立文件: 'Fichiers séparés',
   覆盖文件: 'Écraser le fichier',
   选择文件夹: 'Choisir un dossier',
+  显示错误日志所在位置: 'Afficher le journal des erreurs dans son dossier',
   查看错误日志: 'Afficher le journal des erreurs',
   浏览器预览不支持查看日志: 'Le journal local est indisponible dans l’aperçu du navigateur.',
   错误弹窗标题: 'GitGT a rencontré une erreur',

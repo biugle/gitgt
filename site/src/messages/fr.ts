@@ -11,7 +11,7 @@ export const catalog: Record<Key, string> = {
     'Un graphe pour toutes les branches, tags en option. Trois densités sans perdre le fil. Figez les filtres, copiez les commits et faites défiler la suite. Suivez les renommages. Cherchez par SHA ou dans le code (casse, regex, 10 résultats par page, arrêt à volonté).',
   分支审查: 'Revue de branche',
   分支审查说明:
-    'Comparez branches, versions ou copie locale. Cinq vues (unifiée, par mot, côte à côte, fluide et Blame si disponible). Les flèches indiquent la disposition. Un clic la change. Les pointillés relient les vides au ruban en vue fluide. Affichez le bouton de coloration dans Git → Aperçu et cliquez par fichier. Restaurez sur une branche. Clic droit pour ZIP, annulation en haut à gauche.',
+    'Comparez branches, révisions et modifications en vue unifiée, par mot, côte à côte, en flux ou Blame si disponible. Les flèches indiquent et changent la disposition. Les tirets marquent les vides et rejoignent les rubans. Activez le bouton de coloration dans Git → Aperçu, puis par fichier. Récupérez sur une nouvelle branche. Clic droit pour ZIP, annulez en haut à gauche.',
   暂存与提交: 'Indexation et commits',
   暂存历史说明:
     'Indexez par ligne ou bloc. Liste, arbre ou groupes par type et nom. Depuis l’en-tête, sélectionnez, indexez, désindexez ou confirmez l’abandon du groupe filtré. … exclut ajouts et copies. Survolez le nombre ou ciblez l’option pour un aperçu. Désindexer une copie préserve l’original. Le commit inclut tout l’index.',
@@ -29,7 +29,7 @@ export const catalog: Record<Key, string> = {
     'IA désactivée par défaut. Choisissez par tâche Claude Code, Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode ou Pi. Modèles Codex selon le CLI et le compte. Tab accepte le message tiré de l’index. Vérifiez les risques, résolvez les conflits ou rédigez des scripts Actions. Confirmez chaque écriture. Sous Windows, relancez la détection après installation du CLI.',
   轻量设计: 'Une empreinte mémoire réduite',
   轻量设计说明:
-    'Tauri 2 utilise la WebView du système. Rust limite la sortie Git. L’historique se charge par pages, seules les lignes proches sont affichées. Changer de projet libère la vue sans interrompre les écritures.',
+    'WebView système Tauri 2, sortie Rust limitée, historique paginé. Changer de projet libère la vue sans interrompre les écritures. Éditeur multicurseur à la demande avec recherche et remplacement dans le code (16 Mio), les réglages et le journal d’erreurs.',
   个性外观: 'Apparence',
   个性外观说明:
     '21 palettes, thèmes clair et sombre, 8 langues, polices distinctes pour l’interface et les différences, animations réduites.',

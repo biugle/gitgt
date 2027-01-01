@@ -1368,6 +1368,47 @@ fn checked_ssh_path(value: &str) -> AppResult<String> {
     // Validate only metadata. Private key contents are never read or copied.
     Ok(path.to_string_lossy().into_owned())
 }
+// Only the saved global -F option selects the SSH editor target. Never accept a
+// candidate path from the webview or follow a repository's core.sshCommand.
+pub(super) fn ssh_config_path(cancel: Option<&AtomicBool>) -> AppResult<PathBuf> {
+    let command = ssh_scope_value(None, "global", cancel)?;
+    if std::env::var_os("GIT_SSH_COMMAND").is_some()
+        || (command.is_empty() && std::env::var_os("GIT_SSH").is_some())
+    {
+        return Err(AppError::c("git.configUnavailable"));
+    }
+    let paths = ssh_paths(&command).ok_or_else(|| AppError::c("git.configUnavailable"))?;
+    let path = if paths.config_path.is_empty() {
+        home()?.join(".ssh/config")
+    } else {
+        PathBuf::from(checked_ssh_path(&paths.config_path)?)
+    };
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    if matches!(
+        name.as_str(),
+        "id_rsa"
+            | "id_dsa"
+            | "id_ecdsa"
+            | "id_ecdsa_sk"
+            | "id_ed25519"
+            | "id_ed25519_sk"
+            | "authorized_keys"
+            | "known_hosts"
+    ) || [".pub", ".pem", ".ppk", ".key"]
+        .iter()
+        .any(|suffix| name.ends_with(suffix))
+        || (!paths.key_path.is_empty()
+            && crate::paths::same_path(&path, std::path::Path::new(&paths.key_path)))
+    {
+        return Err(AppError::c("git.configUnavailable"));
+    }
+    Ok(path)
+}
+
 fn ssh_scope_value(
     root: Option<&str>,
     scope: &str,

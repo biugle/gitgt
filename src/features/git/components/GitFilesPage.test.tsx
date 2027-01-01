@@ -14,6 +14,8 @@ import { gitFilesNavigation } from '../lib/gitFilesState'
 import { useTabs } from '../store/tabs'
 import { useSettings } from '../store/settings'
 import { api as shellApi } from '../../../lib/api'
+import { editorApi } from '../lib/editorApi'
+import { editorOpenEvent } from '../lib/worktreeEditor'
 import { DEFAULT_PREFERENCES, normalizePreferences } from '../../../lib/settings'
 import { t } from '../i18n'
 const repository = '/test/repository'
@@ -141,7 +143,7 @@ beforeEach(() => {
   vi.spyOn(api, 'gitBranches').mockResolvedValue({ current: 'main', detached: false, branches: [] })
   vi.spyOn(api, 'gitStage').mockResolvedValue(undefined)
   gitFilesNavigation.clear()
-  useSettings.setState({ gitRepositoryViews: {} })
+  useSettings.setState({ gitRepositoryViews: {}, builtinTextEditor: false })
 })
 afterEach(async () => {
   await act(async () => renderer.unmount())
@@ -385,6 +387,91 @@ const statusListProps = () => ({
   onDropFiles: vi.fn(),
 })
 describe('Git file status workflow', () => {
+  it.each([true, false])(
+    'keeps editor opt-in separate from staged=%s checkboxes',
+    async (staged) => {
+      const props = { ...statusListProps(), staged }
+      const file = { path: 'notes.txt', status: 'M' }
+      const dispatch = vi.spyOn(window, 'dispatchEvent')
+      await act(async () => renderer.render(<GitStatusFiles {...props} files={[file]} />))
+      const row = host.querySelector<HTMLElement>('[role="option"]')!
+      const double = (ctrlKey = false) =>
+        act(async () => row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, ctrlKey })))
+      await double()
+      expect(props.onToggle).toHaveBeenCalledWith(file)
+      expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: editorOpenEvent }))
+      await act(async () => useSettings.setState({ builtinTextEditor: true }))
+      await double(true)
+      expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: editorOpenEvent }))
+      await double()
+      expect(dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: editorOpenEvent,
+          detail: { root: repository, rel: file.path },
+        }),
+      )
+      expect(props.onToggle).toHaveBeenCalledTimes(1)
+      await click(row.querySelector<HTMLInputElement>('input')!)
+      expect(props.onToggle).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it.each([true, false])(
+    'inspects just the clicked file when the editor is enabled (staged=%s)',
+    async (staged) => {
+      const inspect = vi.spyOn(editorApi, 'inspect').mockResolvedValue('editor.binary')
+      const files = Array.from({ length: 120 }, (_, i) => ({
+        path: 'file-' + i + '.txt',
+        status: 'M',
+      }))
+      status = { ...blank(), [staged ? 'staged' : 'changes']: files }
+      await render()
+      const file = host.querySelector<HTMLElement>('[role="option"]')!
+      const context = () =>
+        act(async () => file.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+      const items = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')]
+      const label = t(staged ? '编辑工作区文件' : '打开编辑')
+      await context()
+      expect(items().some((item) => item.textContent?.includes(label))).toBe(false)
+      expect(inspect).not.toHaveBeenCalled()
+      await act(async () => useSettings.setState({ builtinTextEditor: true }))
+      expect(inspect).toHaveBeenCalledTimes(1)
+      expect(inspect).toHaveBeenCalledWith(repository, file.title, expect.any(AbortSignal))
+      const index = items().findIndex((item) => item.textContent?.trim() === t('git.openWith'))
+      const edit = items()[index - 1]
+      expect(edit.textContent).toContain(label)
+      expect(edit.disabled).toBe(true)
+      expect(edit.title).toBe(t('不支持编辑二进制文件'))
+    },
+  )
+
+  it.each([true, false])(
+    'offers an explicit project chooser on clean=%s without scanning files',
+    async (clean) => {
+      if (!clean) status = { ...blank(), untracked: [{ path: 'test.txt', status: '?' }] }
+      const dispatch = vi.spyOn(window, 'dispatchEvent')
+      const inspect = vi.spyOn(editorApi, 'inspect').mockResolvedValue(null)
+      await render()
+      const chooser = () =>
+        [...host.querySelectorAll('button')].find((item) => item.textContent === t('编辑项目文件'))
+      expect(chooser()).toBeUndefined()
+      await act(async () => useSettings.setState({ builtinTextEditor: true }))
+      expect(chooser()?.querySelector('svg')).toBeTruthy()
+      if (!clean)
+        expect(chooser()?.previousElementSibling?.getAttribute('aria-label')).toBe(
+          t('git.filterFiles'),
+        )
+      await click(chooser()!)
+      expect(dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: editorOpenEvent,
+          detail: { root: repository, rel: undefined },
+        }),
+      )
+      expect(inspect).not.toHaveBeenCalled()
+    },
+  )
+
   it('compares images directly across conflict, staged and working selections and refreshes', async () => {
     await import('./GitImagePreview')
     const compare = vi.spyOn(api, 'gitImageComparison').mockResolvedValue({

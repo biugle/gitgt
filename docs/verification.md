@@ -11,6 +11,30 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## File actions in settings and the editor
+
+The final frontend gate passed 1,491 tests across 162 files and all 61 script tests. The native gate passed 571 tests. Its six opt-in cases also passed separately with an isolated Git and GnuPG environment. Production desktop JS/CSS used 53,734 bytes gzip at startup and 1,276,936 bytes in total. The website used 49,069 bytes gzip for JS/CSS. Windows WebView2 was not exercised in this run.
+
+Find and Replace ran on temporary UTF-8 files in headless Chrome on Apple Silicon with simulated native calls. A 9,680,013-byte file with 220,001 lines rendered 36 lines in the measured viewport. Replacing 220,000 matches took about 116 ms. A 12 MiB single line rendered about 2,100 characters in the viewport. Replacing 1,048,576 matches on it took about 133 ms, and Undo and Redo each took about 50 ms. These interaction timings include two animation frames. Neither file started a highlighting worker. The checks covered cancelling searches, finding a match at the end, and verifying saved content on disk. Selecting the next whole-word occurrence across the large files returned control from the key handler in about 7 ms. Native tests separately checked a 16 MiB single-line edit, the 500,000-line boundary, cancellation and UTF-8 and CRLF sequences across read blocks.
+
+Chrome on Apple Silicon exercised the settings and editor components with simulated native calls backed by temporary files. With the editor off or preferences unavailable, About revealed each file through its original action. With the editor on, clicking the eye or file name opened that file, and dragging over the preferences path selected text. The four Git file rows retained the same number of controls across the switch. The project file picker followed the status filter and displayed its icon and label without an ellipsis.
+
+Both the toolbar save icon and the footer Save button wrote the edited content. Closing a modified file and choosing Cancel preserved the draft. Don’t save left the file untouched. Save wrote once and closed the editor. All seven editor sessions released their claim. The focused window-close regression also checked that cancelling a native close request kept the window alive for a retry.
+
+## Editor controls and application log on Apple Silicon
+
+The complete local gate passed 1,462 frontend tests, 61 script tests and 567 native tests. All six opt-in native cases also passed in a disposable offline fixture with 1,019 commits, 5,028 refs and 2,026 tags. The production desktop build used 53,699 bytes gzip at startup and 1,271,709 bytes in total. Website JS/CSS used 49,069 bytes gzip. All three measurements stayed within their configured budgets.
+
+A disposable macOS WKWebView exercised the editor with a long file path in a 960-pixel light window and a 540-pixel dark window. The file-type icon had rendered geometry, the complete accented extension stayed inside the heading, and the path retained a tooltip. A long dotfile also kept its tail at 540 pixels. Clicks on the backdrop kept both clean and modified files open and left an active unsaved-changes prompt in place. Toolbar Undo, Redo and Save worked after cancelling that prompt. The highlight control appeared beside the encoding and line endings.
+
+Chrome drove the real components with simulated native calls backed by temporary files. It checked the settings-load fallback, a 175-character filename, light and dark themes, keyboard editing and saving application preferences, an ignored file and the error log. This run predates the revised settings entry points. Rust fixtures exercised concurrent diagnostic appends, rotation, the 2 MiB log limit and byte-preserving edits to existing mixed-line-ending logs. Windows WebView2 was not exercised in this run.
+
+## Single-file editor on Apple Silicon
+
+The complete local gate passed 1,458 frontend tests, 61 script tests and 562 native tests. Startup JS/CSS measured 53,648 of 61,440 bytes gzip. All desktop runtime assets measured 1,269,882 of 1,280,000 bytes gzip. Website JS/CSS measured 49,062 of 49,152 bytes gzip. All six opt-in native cases also passed separately with an isolated home, local origin, 1,019 commits, 5,028 refs and 2,026 tags.
+
+Chrome drove the actual editor and file-status components with simulated IPC backed by disposable files. The disabled switch and enabling it alone loaded no editor resources. The menu inspected only the clicked file. Alt-click placed two cursors, one insertion changed both lines, and saving then double-clicking to reopen matched the bytes on disk. The same dialog opened a clean ignored file and a sample preferences file. Its UTF-8 BOM and CRLF were preserved. Native tests separately exercised isolated Git/SSH/ignore/preferences paths and stale-write checks against real files. This run did not exercise a Windows WebView.
+
 ## Gitea, text comparison modes and conflict stages
 
 On Apple Silicon, the complete local gate passed with the orientation icon and the

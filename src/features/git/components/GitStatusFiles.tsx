@@ -2,6 +2,8 @@ import type { FileViewMode } from '../../../shared/repository-views'
 import { GitFileGroup, useGroupNavigation } from './GitFileGroup'
 import { GitFileGroupActions } from './GitFileBatchMenu'
 import { useGitFileViewport } from '../lib/useGitFileViewport'
+import { editWorktreeFile } from '../lib/worktreeEditor'
+import { useSettings } from '../store/settings'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { GitFile } from '../lib/ipc'
 import {
@@ -245,8 +247,11 @@ export function GitStatusFiles({
                     event.currentTarget.focus({ preventScroll: true })
                 }}
                 onClick={(event) => activate(row, event)}
-                onDoubleClick={() => {
-                  if (file && !disabled) onToggle(file)
+                onDoubleClick={(event) => {
+                  if (!file || disabled || (event.target as Element).closest('button,input')) return
+                  if (!useSettings.getState().builtinTextEditor) return onToggle(file)
+                  if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
+                    editWorktreeFile(root, file.path)
                 }}
                 onKeyDown={(event) => {
                   if (event.target !== event.currentTarget) return

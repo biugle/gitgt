@@ -214,6 +214,26 @@ it('waits for pending saves and coalesces repeated native close requests', async
   expect(destroy).toHaveBeenCalledOnce()
 })
 
+it('honors editor cancellation on navigation and native close, then permits a retry', async () => {
+  await boot()
+  const { registerEditor } = await import('./features/editor/guard')
+  const cancel = vi.fn().mockResolvedValue(false)
+  const release = registerEditor(cancel)
+  const event = { preventDefault: vi.fn() }
+  try {
+    document.querySelector<HTMLButtonElement>('[data-home]')!.click()
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalled())
+    expect(location.hash).toContain('/settings')
+    await requestClose!(event)
+    expect(event.preventDefault).toHaveBeenCalledOnce()
+    expect(destroy).not.toHaveBeenCalled()
+  } finally {
+    release()
+  }
+  await requestClose!(event)
+  expect(destroy).toHaveBeenCalledOnce()
+})
+
 it('keeps the window after a failed save and closes after an explicit successful retry', async () => {
   save.mockRejectedValueOnce(new Error('disk full'))
   await boot()

@@ -579,6 +579,11 @@ pub fn shell_update_begin_install(
     let status = state
         .updates
         .begin_install(window.label(), &request_id, labels.clone())?;
+    // Covers an editor that claimed a window before its lazy dialog had mounted.
+    if !crate::editor_session::ready_to_restart(&app) {
+        state.updates.cancel_install(window.label(), &request_id);
+        return Err("Close the text editor before installing the update".into());
+    }
     // A creation may have completed between the first snapshot and the reservation.
     // Once the barrier is active no further window permits can be acquired.
     let windows = app.webview_windows();

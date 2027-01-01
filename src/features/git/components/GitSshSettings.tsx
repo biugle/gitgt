@@ -1,13 +1,15 @@
+import { ConfigFileEdit } from './ConfigFileEdit'
 import { SettingsSave } from './GitSettingsSave'
 import { useEffect, useId, useState } from 'react'
 import { api, type GitSshInfo } from '../lib/ipc'
 import { useT } from '../i18n'
 import { useUi } from '../store/ui'
+import { useSettings } from '../store/settings'
 import { Card, HelpTip, settingsButton, settingsInput } from './SettingsControls'
 import { reportGitError } from '../lib/gitErrors'
 import { Icon } from './Icon'
 
-function SshPath({ label, path, note }: { label: string; path?: string | null; note?: string }) {
+function SshPath({ label, path, note }: { label: string; path?: React.ReactNode; note?: string }) {
   return (
     <div className="contents">
       <dt>{label}</dt>
@@ -39,6 +41,7 @@ function SshFileField({
   onBrowse: () => void
 }) {
   const t = useT()
+  const builtinEditor = useSettings((s) => s.builtinTextEditor)
   const id = useId()
   const key = kind === 'key'
   const label = t(key ? 'git.ssh.keyFile' : 'git.ssh.configFile')
@@ -66,7 +69,7 @@ function SshFileField({
           disabled={disabled}
           onClick={onBrowse}
         >
-          {t('git.ssh.browse')}
+          {t(builtinEditor && value ? '更新' : 'git.ssh.browse')}
         </button>
         {value && (
           <button
@@ -203,7 +206,15 @@ export function GitSshSettings({
           {config && (
             <SshPath
               label={t('SSH配置文件路径')}
-              path={config}
+              path={
+                <ConfigFileEdit
+                  scope="ssh"
+                  name={config}
+                  root={root}
+                  disabled={unavailable || configPath !== (current.paths?.configPath ?? '')}
+                  onSaved={() => void run(async () => {})}
+                />
+              }
               note={info.configExists === false ? t('未找到配置文件') : undefined}
             />
           )}

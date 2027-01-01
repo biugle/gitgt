@@ -4,7 +4,7 @@ GitGT owns a lightweight native shell, shared desktop design and isolated Git re
 The shell owns windows, preferences, native menus and signed updates. The Git domain owns status,
 staging, commits, references, history, differences, worktrees and explicit Git workflow tools.
 
-No editor, AI service, embedded terminal or unrelated task system is included. System terminal and
+Single-file editing is optional and loads on first edit. No AI service, embedded terminal or unrelated task system is included. System terminal and
 file-manager actions are explicit native integrations. Local palettes, font resources and compact
 file-type icons retain their required licenses. Builds do not depend on a reference checkout.
 

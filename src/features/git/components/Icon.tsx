@@ -52,6 +52,7 @@ export type IconName =
   | 'info'
   | 'clock'
   | 'undo'
+  | 'save'
   | 'trash'
   | 'pen'
   | 'sun'
@@ -399,6 +400,12 @@ const shapes: Record<IconName, ReactNode> = {
     <>
       <path d="M8.5 4.5 4 9l4.5 4.5" />
       <path d="M4 9h9.5a5.5 5.5 0 0 1 0 11H10" />
+    </>
+  ),
+  save: (
+    <>
+      <path d="M5 3h10l6 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
+      <path d="M7 3v6h8V3M7 21v-7h10v7" />
     </>
   ),
   trash: (

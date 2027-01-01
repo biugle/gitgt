@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UpdatePreparationBlockedError, WorkspaceShell } from './workspace-shell'
+import { registerEditor } from './features/editor/guard'
 import * as errorLog from './lib/error-log-api'
 import { loadRepositoryCatalog } from './repository-copy'
 import { clearNotice, currentNotice } from './shared/notice'
@@ -139,6 +140,44 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 describe('repository shell interactions', () => {
+  it('keeps a dirty document mounted across cancelled project switches and tab closures', async () => {
+    shell.initialize(state([repo('/one', 'work'), repo('/two')], 'work'))
+    shell.activeRoot = '/one'
+    const ask = vi.fn().mockResolvedValue(false)
+    const release = registerEditor(ask)!
+    try {
+      await shell.open(repo('/two'))
+      await shell.closeTab('/one')
+      await shell.closeGroupTabs('work')
+      expect(ask).toHaveBeenCalledTimes(3)
+      expect(shell.activeRoot).toBe('/one')
+      expect(shell.state.activeGroupId).toBe('work')
+      expect(shell.state.tabs).toHaveLength(2)
+      expect(navigate).not.toHaveBeenCalled()
+      expect(saves).toHaveLength(0)
+    } finally {
+      release()
+    }
+    await shell.open(repo('/two'))
+    expect(shell.activeRoot).toBe('/two')
+  })
+
+  it('reconciles a peer removal after the editor releases its document', async () => {
+    shell.initialize(state([repo('/one'), repo('/two')]))
+    shell.activeRoot = '/one'
+    const release = registerEditor(async () => false)!
+    try {
+      shell.receiveWorkspace(state([repo('/two')]))
+      expect(shell.activeRoot).toBe('/one')
+      expect(shell.state.tabs).toHaveLength(2)
+    } finally {
+      release()
+    }
+    await Promise.resolve()
+    expect(shell.activeRoot).toBeNull()
+    expect(shell.state.tabs.map(({ root }) => root)).toEqual(['/two'])
+  })
+
   it('manages groups with select-all, clickable names, count tooltips and immediate folder confirmation', async () => {
     shell.initialize(state([repo('/one', 'work'), repo('/two', 'other')]))
     render()

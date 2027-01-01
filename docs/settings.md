@@ -173,7 +173,7 @@ dialog with a localized timestamp, source-kind and repeat-count badges, copy, cl
 The badges use semantic palette colors, and the latest failure is the one copied when several occur in
 the same dialog. Escape and backdrop input do not dismiss the dialog; its accessible header close and
 footer Close actions remain available. Captured details are stored in an `error.log` capped at 2 MiB
-in the application log directory; About can reveal its location. Caught error-level operations across
+in the application log directory. In About, click the eye and `error.log` label to open the log in the built-in editor. With the editor off, View error log reveals its location. Saving shares the log writer’s lock and rejects a stale version after an append or rotation. Mixed Windows stack-trace line endings are preserved. Caught error-level operations across
 the shell, settings, Git and other app features are also appended, including failures shown only as
 retry state. Recoverable warnings and optional UI fallbacks are excluded. Credentials are redacted
 before every write. Git operation records retain the operation, repository, exit code and sanitized
@@ -343,11 +343,18 @@ asynchronous options and disabled state through disposable local observers, with
 Worktree dialog selectors fill their row and retain their native form/change behavior.
 
 Global ignore is an explicit native file choice backed by global `core.excludesFile`. An unset value
-shows only Choose file; a configured value also exposes a full-path tooltip and Edit. Cancellation
+shows only Choose file. Once configured, the path has a full-path tooltip. With the editor enabled, the picker reads Update and lets the user choose a replacement. Cancellation
 writes nothing. A selected existing regular file is validated, then its path is saved under the native
 write lock/Git's config lock. It never creates a default ignore file or alters project `.gitignore`.
-This machine-local path is excluded from portable exports. Every configuration Edit uses the OS
-default text editor, including extensionless config/ignore files; no editor is hardcoded.
+This machine-local path is excluded from portable exports.
+
+With the built-in editor enabled, an eye and the corresponding file name or path form one button. This applies to global and project Git config, project and configured global ignore files, the global config shortcut on the credentials page and the effective SSH configuration path below the input fields. Private keys and unsaved path drafts cannot be opened this way. Choosing, changing and clearing paths still use separate controls. With the editor off, file pickers keep their original labels and Edit opens Git configuration and ignore files in the system text editor.
+
+In About, click the eye and the full preferences path or `error.log` to edit the file. If the editor is off or preferences failed to load, double-click the preferences path or click View error log to reveal the file in its folder.
+
+General → Built-in text editor (`builtinTextEditor`) defaults off. The first file-open request loads the editor in the existing window. Its syntax toggle (`editorSyntaxHighlight`) defaults on independently of Git preview highlighting. The toolbar’s save icon and the Save button before Close in the footer preserve the original UTF-8 BOM and LF or CRLF style. Closing a modified document offers Save, Don’t save and Cancel. Preferences must be a valid JSON object within 128 KiB. Saving preferences uses the shared lock and notifies other windows. While editing the settings JSON itself, the highlight button affects that session only, so toggling colors cannot change the file behind the editor.
+
+The editor accepts up to 500,000 lines. Worktree text and supported Git and SSH configuration files have a 16 MiB limit. The application log retains its 2 MiB cap. [Highlighting limits](performance.md#editor-limits) pause coloring for large files or long lines without changing the saved preference. Expand Replace in the Find bar to change one match or all matches in the current draft. Match case and whole-word options apply to both. A scan can be cancelled and a single Undo restores all replacements.
 
 Offered notes occupy a separate card below update controls, with the offered version and feed's actual
 publication time in the selected date format. Missing/invalid times are omitted; no time is invented.
@@ -355,7 +362,7 @@ Only the offered version's bilingual notes render, without extra feed requests o
 
 Global ignore exposes a tooltip-labeled Clear selection icon after choosing a file. It saves an empty global `core.excludesFile` value, keeps the selected file intact, returns to Choose file only, and explicitly refreshes the current project status. Git local/URL/include precedence remains authoritative.
 
-SSH key and configuration file choices each expose their own Clear selection action. Clearing edits only the draft until the page Save action; clearing one keeps the other. Saving both empty restores default SSH resolution without deleting either file. Existing custom-command confirmation, environment overrides and stale-command validation remain in effect. After clearing an explicit file, the draft shows the default config placeholder while the saved summary stays unchanged.
+With the editor enabled, the SSH file pickers display Update when their field has a path. Each has its own Clear selection action. Clearing edits only the draft until the page Save action; clearing one keeps the other. Saving both empty restores default SSH resolution without deleting either file. Existing custom-command confirmation, environment overrides and stale-command validation remain in effect. After clearing an explicit file, the draft shows the default config placeholder while the saved summary stays unchanged.
 
 Saving a key or configuration path replaces Git's global `core.sshCommand`, which other repositories and command-line Git may share. Restoring defaults removes this global value without recreating a previously replaced command. Git checks `GIT_SSH_COMMAND`, then the effective `core.sshCommand` (including per-command, worktree and repository overrides ahead of global and system), then `GIT_SSH`, then `ssh`. A key uses `-i` with `IdentitiesOnly=yes`. Explicit `IdentityFile` entries in the active configuration can also participate. A selected config uses `-F`, skipping the usual user and system configuration files unless explicitly included. Neither SSH file is rewritten.
 

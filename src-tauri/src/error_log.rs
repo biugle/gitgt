@@ -5,7 +5,8 @@
 //! created empty on startup, so "view error log" always has a real file to reveal. All filesystem
 //! access stays inside the app-owned log directory; no frontend path is ever trusted.
 
-use std::fs::{self, OpenOptions};
+use crate::paths;
+use std::fs;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -13,14 +14,19 @@ use std::sync::Mutex;
 use serde_json::Value;
 use tauri::Manager;
 
-const LOG_FILE: &str = "error.log";
+pub(crate) const LOG_FILE: &str = "error.log";
 /// Bound a single record so a pathological stack cannot fill the disk.
 const MAX_ENTRY_BYTES: usize = 32 * 1024;
 /// Keep the log bounded; when exceeded, the oldest records are dropped on the next append.
-const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
+pub(crate) const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
 /// Blank lines separating two records.
 const ENTRY_GAP: &str = "\n\n\n";
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+/// Appends, rotation and editor snapshots/replacements use one lock.
+pub(crate) fn lock() -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    WRITE_LOCK.lock().map_err(|error| error.to_string())
+}
 
 /// A captured failure reduced to portable, serializable fields.
 #[derive(Debug, Clone)]
@@ -31,7 +37,7 @@ struct ErrorEntry {
     content: String,
 }
 
-fn log_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn log_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
     Ok(dir.join(LOG_FILE))
 }
@@ -46,20 +52,45 @@ fn format_entry(entry: &ErrorEntry) -> String {
 }
 
 fn open_log(path: &Path) -> io::Result<fs::File> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
+    let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "Invalid log path");
+    let parent = path.parent().ok_or_else(invalid)?;
+    fs::create_dir_all(parent)?;
+    if paths::is_link(&fs::symlink_metadata(parent)?) {
+        return Err(invalid());
     }
-    OpenOptions::new()
+    // Normalize system aliases such as macOS /var before opening with
+    // O_NOFOLLOW_ANY. Never resolve the log file itself through a link.
+    let path = paths::canon(parent)?.join(LOG_FILE);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if !paths::plain_file(&meta) => return Err(invalid()),
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let file = paths::no_follow_write()
         .create(true)
         .truncate(false)
         .read(true)
-        .write(true)
-        .open(path)
+        .open(path)?;
+    if !paths::plain_file(&file.metadata()?) {
+        return Err(invalid());
+    }
+    Ok(file)
 }
 
 fn append_entry(path: &Path, entry: &ErrorEntry) -> Result<(), String> {
-    let _guard = WRITE_LOCK.lock().map_err(|error| error.to_string())?;
+    let _guard = lock()?;
     write_record(path, &format_entry(entry)).map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+pub(crate) fn append_fixture(path: &Path, content: &str) {
+    let entry = ErrorEntry {
+        time: "test".into(),
+        kind: "test".into(),
+        reason: "test".into(),
+        content: content.into(),
+    };
+    append_entry(path, &entry).unwrap();
 }
 
 fn write_record(path: &Path, record: &str) -> io::Result<()> {
@@ -113,7 +144,7 @@ fn parse_entry(value: &Value) -> ErrorEntry {
 /// Initialize the app-owned log before the webview starts.
 pub fn initialize_error_log(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let path = log_path(app)?;
-    let _guard = WRITE_LOCK.lock().map_err(|error| error.to_string())?;
+    let _guard = lock()?;
     open_log(&path).map_err(|error| error.to_string())?;
     Ok(path)
 }
@@ -179,6 +210,27 @@ fn reveal_selected(path: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn append_and_reveal_refuse_linked_files_and_log_directories() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!("gitgt-log-links-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(dir.join("target")).unwrap();
+        let log = dir.join(LOG_FILE);
+        let other = dir.join("target").join(LOG_FILE);
+        fs::write(&other, b"keep").unwrap();
+        symlink(&other, &log).unwrap();
+        assert!(open_log(&log).is_err());
+        assert!(write_record(&log, "new").is_err());
+        fs::remove_file(&log).unwrap();
+        fs::hard_link(&other, &log).unwrap();
+        assert!(write_record(&log, "new").is_err());
+        symlink(dir.join("target"), dir.join("redirect")).unwrap();
+        assert!(open_log(&dir.join("redirect").join(LOG_FILE)).is_err());
+        assert_eq!(fs::read(other).unwrap(), b"keep");
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn record_has_time_kind_reason_and_content() {

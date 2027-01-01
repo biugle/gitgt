@@ -2,6 +2,7 @@
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 compile_error!("GitGT desktop supports macOS and Windows.");
 mod commands;
+mod editor_session;
 mod error;
 mod error_log;
 mod hosted;
@@ -48,8 +49,11 @@ fn app_info(app: tauri::AppHandle) -> Value {
 }
 
 #[tauri::command]
-fn restart_app(app: tauri::AppHandle) {
-    app.restart()
+fn restart_app(app: tauri::AppHandle) -> bool {
+    if editor_session::ready_to_restart(&app) {
+        app.restart()
+    }
+    false
 }
 
 fn close_all_app_windows(app: &tauri::AppHandle) {
@@ -154,6 +158,7 @@ fn main() {
     }
     initialize_tls();
     tauri::Builder::default()
+        .manage(editor_session::EditorSession::default())
         .manage(state::AppState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -309,6 +314,8 @@ fn main() {
             shell_windows::shell_new_window,
             shell_windows::default_clone_directory,
             shell_windows::shell_hide_application,
+            editor_session::editor_claim,
+            editor_session::editor_release,
             restart_app,
             shell_quit_application,
             open_repository,
@@ -473,6 +480,11 @@ fn main() {
             commands::git_ignore_config::git_clear_global_ignore,
             commands::project_tools::git_open_config,
             commands::git_file_open::git_open_with,
+            commands::git_editor::git_editor_choose,
+            commands::git_editor::git_editor_open_config,
+            commands::git_editor::git_editor_save_config,
+            commands::git_editor::git_editor_read,
+            commands::git_editor::git_editor_save,
             commands::tasks::task_run,
             commands::tasks::task_stop,
         ])
@@ -521,6 +533,7 @@ fn main() {
                 event: tauri::WindowEvent::Destroyed,
                 ..
             } => {
+                app.state::<editor_session::EditorSession>().release(&label);
                 update_coordinator::window_destroyed(app, &label);
                 hosted::cancel_owner(Some(&label));
                 commands::ai::cancel_owner(Some(&label));

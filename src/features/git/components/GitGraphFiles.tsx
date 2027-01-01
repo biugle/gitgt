@@ -3,6 +3,8 @@ import { GitFileGroup, useGroupNavigation } from './GitFileGroup'
 import { useGitFileViewport } from '../lib/useGitFileViewport'
 import { ContextMenu } from './ContextMenu'
 import { gitFileMenu } from '../lib/gitFileMenu'
+import { editWorktreeFile, useEditorMenu } from '../lib/worktreeEditor'
+import { useSettings } from '../store/settings'
 import { useGitFilePresence } from '../lib/useGitFilePresence'
 import { useWorkspace } from '../store/workspace'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -101,8 +103,9 @@ export function GitGraphFiles({
   useLayoutEffect(() => {
     setCollapsed(new Set())
     setMulti([])
+    setMenu(null)
     anchor.current = ''
-  }, [root, revision, parent, mode])
+  }, [root, revision, parent, mode, readOnly])
   const toggle = (path: string, closed?: boolean) =>
     setCollapsed((current) => {
       const next = new Set(current)
@@ -118,6 +121,11 @@ export function GitGraphFiles({
   }, [files, multi, selected])
   const selectedSet = useMemo(() => new Set(selectedPaths), [selectedPaths])
   const menuPaths = menu ? (selectedSet.has(menu.path) ? selectedPaths : [menu.path]) : []
+  const editor = useEditorMenu(
+    root,
+    !readOnly && menuPaths.length === 1 ? menu?.path : undefined,
+    revision === null ? 'working' : 'history',
+  )
   const scope = {
     kind: revision ? ('commit' as const) : ('changes' as const),
     revision: revision ?? '',
@@ -200,6 +208,19 @@ export function GitGraphFiles({
                       onSelect(row.path)
                     }
                   }}
+                  onDoubleClick={(event) => {
+                    if (
+                      row.file &&
+                      !readOnly &&
+                      revision === null &&
+                      useSettings.getState().builtinTextEditor &&
+                      !event.ctrlKey &&
+                      !event.metaKey &&
+                      !event.shiftKey &&
+                      !event.altKey
+                    )
+                      editWorktreeFile(root, row.path)
+                  }}
                   onContextMenu={(event) => {
                     event.preventDefault()
                     if (row.file && !readOnly) {
@@ -278,7 +299,7 @@ export function GitGraphFiles({
               : []),
             ...(menuPaths.length > 1 && aiEnabled
               ? []
-              : gitFileMenu(root, menu.path, revision, false, exists)),
+              : gitFileMenu(root, menu.path, revision, false, exists, editor)),
           ]}
           onClose={() => setMenu(null)}
         />

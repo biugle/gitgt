@@ -10,26 +10,32 @@ import { dismissOnBackdrop } from './dialogBackdrop'
 /** Transient tools share modal geometry and native keyboard conventions. */
 export function GitToolDialog({
   title,
+  titleContent,
   children,
   onClose,
   busy = false,
+  dismissBackdrop = true,
   wide = false,
   headerActions,
   headerNotice,
   closeButtonRef,
+  closeLabel,
   footer,
   fill = false,
   scroll = true,
   size = 'default',
 }: {
   title: string
+  titleContent?: ReactNode
   children: ReactNode
   onClose: () => void
   busy?: boolean
+  dismissBackdrop?: boolean
   wide?: boolean
   headerActions?: ReactNode
   headerNotice?: ReactNode
   closeButtonRef?: Ref<HTMLButtonElement>
+  closeLabel?: string
   footer?: ReactNode
   fill?: boolean
   scroll?: boolean
@@ -49,13 +55,21 @@ export function GitToolDialog({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-5"
-      onMouseDown={(event) =>
+      onMouseDown={(event) => {
+        if (!dismissBackdrop && event.target === event.currentTarget) {
+          // Preserve the editor selection and keep follow-up keys in the active dialog.
+          event.preventDefault()
+          event.stopPropagation()
+          if (!dialog.current?.contains(document.activeElement))
+            dialog.current?.focus({ preventScroll: true })
+          return
+        }
         dismissOnBackdrop(
           event,
           onClose,
           !busy && !useUi.getState().confirmReq && !useUi.getState().promptReq,
         )
-      }
+      }}
     >
       <div
         ref={dialog}
@@ -82,10 +96,10 @@ export function GitToolDialog({
       >
         <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3">
           <h2
-            className={`min-w-0 truncate font-semibold ${headerNotice ? 'max-w-[50%]' : 'flex-1'}`}
+            className={`min-w-0 font-semibold ${titleContent ? 'flex items-center gap-1 overflow-hidden' : 'truncate'} ${headerNotice ? 'max-w-[50%]' : 'flex-1'}`}
             title={title}
           >
-            {title}
+            {titleContent ?? title}
           </h2>
           {headerNotice}
           {headerActions}
@@ -107,8 +121,8 @@ export function GitToolDialog({
         <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3">
           {footer}
           <button ref={closeButtonRef} disabled={busy} className={settingsButton} onClick={onClose}>
-            <span className="min-w-0 truncate" title={t('common.close')}>
-              {t('common.close')}
+            <span className="min-w-0 truncate" title={closeLabel ?? t('common.close')}>
+              {closeLabel ?? t('common.close')}
             </span>
           </button>
         </footer>

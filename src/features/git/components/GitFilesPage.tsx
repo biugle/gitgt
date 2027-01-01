@@ -5,6 +5,7 @@ import { useGitConflictPreview } from '../lib/useGitConflictPreview'
 import { useRepositoryView } from '../lib/repositoryView'
 import { DEFAULT_REPOSITORY_VIEW, type FileViewMode } from '../../../shared/repository-views'
 import { gitFileMenu } from '../lib/gitFileMenu'
+import { editWorktreeFile, useEditorMenu } from '../lib/worktreeEditor'
 import { expectedFetchUrl, invalidPushTarget } from '../lib/remoteBranches'
 import { useGitFilePresence } from '../lib/useGitFilePresence'
 import {
@@ -83,6 +84,7 @@ const operationLabel: Record<GitOperationKind, string> = {
 type Selection = { staged: boolean; paths: string[]; anchor: string }
 export function GitFilesPage({ root }: { root: string }) {
   const aiSettings = useSettings((state) => state.ai)
+  const editorEnabled = useSettings((state) => state.builtinTextEditor)
   const aiEnabled = useAiAvailable()
   const conflictAiRunning = useAiRunning(root, 'conflict')
   const stagedAiRunning = useAiRunning(root, 'staged')
@@ -764,6 +766,11 @@ export function GitFilesPage({ root }: { root: string }) {
     if (menu && !menuPaths.length) setMenu(null)
   }, [menu, menuPaths])
   const conflictMenu = Boolean(menu && conflictPaths.has(menu.file.path))
+  const editor = useEditorMenu(
+    root,
+    menuPaths.length === 1 ? menu?.file.path : undefined,
+    menu?.staged ? 'staged' : 'working',
+  )
   const actionPaths = useMemo(
     () => menuPaths.filter((path) => conflictPaths.has(path) === conflictMenu),
     [menuPaths, conflictPaths, conflictMenu],
@@ -882,7 +889,7 @@ export function GitFilesPage({ root }: { root: string }) {
               },
             ]),
         { type: 'separator' },
-        ...gitFileMenu(root, menu.file.path, null, menu.staged, exists),
+        ...gitFileMenu(root, menu.file.path, null, menu.staged, exists, editor),
       ]
     : []
   const operation = status?.operation,
@@ -1094,6 +1101,20 @@ export function GitFilesPage({ root }: { root: string }) {
     !status.untracked.length &&
     !status.conflicts.length,
   )
+  const editProjectFile = editorEnabled && (
+    <button
+      type="button"
+      className={
+        emptyFiles
+          ? 'flex items-center gap-1'
+          : 'flex shrink-0 items-center gap-1 rounded px-2 py-1 text-xs text-accent hover:bg-hover'
+      }
+      onClick={() => editWorktreeFile(root)}
+    >
+      <Icon name="edit" size={14} />
+      {t('编辑项目文件')}
+    </button>
+  )
   return (
     <div
       className="absolute inset-0 flex min-h-0 flex-col bg-bg"
@@ -1106,6 +1127,7 @@ export function GitFilesPage({ root }: { root: string }) {
             <Icon name="git" size={36} className="text-muted/40" />
             <p className="text-md text-muted">{t('git.nothingToCommit')}</p>
             <div className="flex flex-wrap justify-center gap-4 text-sm text-accent">
+              {editProjectFile}
               <button
                 onClick={() =>
                   void api.projectOpenDirectory(root).catch((error) => reportGitError(error, root))
@@ -1129,7 +1151,6 @@ export function GitFilesPage({ root }: { root: string }) {
             <span className="shrink-0 whitespace-nowrap text-xs text-muted">
               {t('git.fileStatus')}
             </span>
-            <div className="shrink-0"></div>
             <input
               className={`${compactInput} ml-auto min-w-0 flex-1`}
               value={search}
@@ -1137,6 +1158,7 @@ export function GitFilesPage({ root }: { root: string }) {
               placeholder={t('git.filterFiles')}
               aria-label={t('git.filterFiles')}
             />
+            {editProjectFile}
           </div>
           <div className="flex min-h-0 flex-1">
             <div

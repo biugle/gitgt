@@ -1,6 +1,18 @@
 import { FileIcon, FileStatusMark } from './FileIcon'
 import type { GitFile } from '../lib/ipc'
 
+/** Highlight a real suffix, or the basename for dotfiles and extensionless files. */
+export function fileTitleParts(path: string) {
+  const filenameStart = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1
+  const dot = path.lastIndexOf('.')
+  const start = dot > filenameStart && dot < path.length - 1 ? dot : filenameStart
+  return {
+    prefix: path.slice(0, start),
+    accent: path.slice(start),
+    hasExtension: start !== filenameStart,
+  }
+}
+
 export function GitFilePreviewTitle({
   file,
   fallback = '',
@@ -12,9 +24,7 @@ export function GitFilePreviewTitle({
 }) {
   if (!file) return <span className="min-w-0 flex-1 truncate text-muted">{fallback}</span>
   const { path, status } = file
-  const filenameStart = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1
-  const dot = path.lastIndexOf('.')
-  const accentStart = dot > filenameStart && dot < path.length - 1 ? dot : filenameStart
+  const { prefix, accent } = fileTitleParts(path)
   const title = previousPath ? `${previousPath} → ${path}` : path
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1 text-xs" data-file-preview-title>
@@ -27,8 +37,8 @@ export function GitFilePreviewTitle({
         title={title}
       >
         {previousPath ? `${previousPath} → ` : ''}
-        {path.slice(0, accentStart)}
-        <span className="text-accent">{path.slice(accentStart)}</span>
+        {prefix}
+        <span className="text-accent">{accent}</span>
       </span>
     </div>
   )

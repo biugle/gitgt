@@ -1,4 +1,8 @@
 export const catalog = {
+  查看设置文件: 'View settings file',
+  双击显示设置文件所在位置: 'Double-click to show the settings file in its folder',
+  请先关闭文本编辑器: 'Close the text editor before restarting.',
+  内置文本编辑器: 'Built-in text editor',
   任务模型配置: 'Task models',
   继承全局: 'Use global settings',
   普通对话: 'Chat',
@@ -319,6 +323,7 @@ export const catalog = {
   独立文件: 'Separate files',
   覆盖文件: 'Overwrite file',
   选择文件夹: 'Choose folder',
+  显示错误日志所在位置: 'Show error log in folder',
   查看错误日志: 'View error log',
   浏览器预览不支持查看日志: 'Local error logs are unavailable in the browser preview.',
   错误弹窗标题: 'GitGT encountered an error',

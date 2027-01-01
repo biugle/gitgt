@@ -1,6 +1,15 @@
 # Performance contract
 
-All production budgets live in `app.config.json`; the limits are 60 KiB for initial JS/CSS, 1,200 KiB for total runtime JS/CSS including the lazy MeiMei engine and seasonal packs and six direct runtime dependencies. Isolated development packages may use up to twice the startup JS/CSS budget; this exception is selected only by the development build profile and does not affect production checks. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
+All production budgets live in `app.config.json`; the limits are 60 KiB for initial JS/CSS, 1,250 KiB for total runtime JS/CSS including the lazy text editor, MeiMei engine and seasonal packs and ten direct runtime dependencies. Isolated development packages may use up to twice the startup JS/CSS budget; this exception is selected only by the development build profile and does not affect production checks. Production builds measure initial HTML-linked JS/CSS together and all emitted JS/CSS. Budget values are limits, not measured memory; the delivery record reports actual output sizes.
+
+## Editor limits
+
+The editor switch and file menus do not load CodeMirror. Only an explicit editing request imports the editor surface. Menu eligibility checks read only the active target. Closing the dialog releases its document, search jobs, syntax worker, timers, selections and view.
+
+- The native reader and writer share the limits in `gitPreviewLimits.json` for worktree text and supported Git and SSH configuration files. Each accepts up to 16 MiB and 500,000 lines. Preferences retain their 128 KiB cap and the error log retains its 2 MiB cap. The line limit applies to all targets. Byte counts include the UTF-8 BOM and restored CRLF endings. Save returns metadata so the WebView can reuse the submitted text.
+- CodeMirror renders the visible area. Search reads bounded blocks of an immutable draft, yields between batches and checks for cancellation or a changed document and selection before applying edits. Dense matches share a change per block. Replace all produces a single undoable transaction. Query and replacement inputs accept up to 512 and 4,096 UTF-16 code units respectively.
+- In large files, selecting repeated occurrences also yields between batches. Limit the resulting selection to 1,000 ranges. Replace all can update more than 1,000 matches because it groups changes without creating a cursor for every match.
+- Prism runs in a short-lived worker after edits settle. Highlighting pauses above 204,800 UTF-16 code units (102,400 in lightweight mode), above 12,000 lines, or on a line of 4,096 code units or more. That check runs before the worker starts. The editor can resume coloring once the text fits and the user’s highlight preference is on.
 
 ## Startup and view lifetime
 
@@ -34,7 +43,7 @@ and memory sampling. The waiting clock runs only while visible before the first 
 Hidden or closed conversations coalesce incoming chunks without scheduling paint frames. The native
 request may complete while the view is closed, and reopening uses its latest result.
 
-The shell uses framework-free TypeScript and the OS WebView. React/React DOM/Zustand load on demand for the Git workspace or the enabled MeiMei footer companion. Production includes no bundled browser, Monaco/editor, AI runtime, remote fonts, icon package, telemetry or hidden WebView. Development-only error reports require an explicitly configured `VITE_ERROR_BEACON`.
+The shell uses framework-free TypeScript and the OS WebView. React/React DOM/Zustand load on demand for the Git workspace or the enabled MeiMei footer companion. Production includes no bundled browser, Monaco, AI runtime, remote fonts, icon package, telemetry or hidden WebView. Development-only error reports require an explicitly configured `VITE_ERROR_BEACON`.
 
 The optional [AI integration](ai.md) uses installed external CLI processes. With AI disabled, startup
 and Git view loading stay within the existing budgets and perform no AI discovery or process work.

@@ -35,6 +35,8 @@ export type Preferences = {
   gitSearchTemplates: string[]
   gitRecentSearches: string[]
   gitRepositoryViews: Record<string, RepositoryView>
+  builtinTextEditor: boolean
+  editorSyntaxHighlight: boolean
   gitSyntaxHighlight: boolean
   gitAutoRefresh: boolean
   gitRefreshIntervalSeconds: number
@@ -74,6 +76,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   ligatures: false,
   density: 'comfortable',
   gitRepositoryViews: {},
+  builtinTextEditor: false,
+  editorSyntaxHighlight: true,
   gitSyntaxHighlight: false,
   gitAutoRefresh: true,
   gitRefreshIntervalSeconds: 180,
@@ -126,6 +130,11 @@ export function normalizePreferences(value: unknown): Preferences {
         ? raw.configBackupLastAt
         : 0,
     gitRepositoryViews: normalizeRepositoryViews(raw.gitRepositoryViews),
+    builtinTextEditor: raw.builtinTextEditor === true,
+    editorSyntaxHighlight:
+      typeof raw.editorSyntaxHighlight === 'boolean'
+        ? raw.editorSyntaxHighlight
+        : DEFAULT_PREFERENCES.editorSyntaxHighlight,
     gitSyntaxHighlight:
       typeof raw.gitSyntaxHighlight === 'boolean'
         ? raw.gitSyntaxHighlight

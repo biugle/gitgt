@@ -56,6 +56,7 @@ import { reportGitError } from './lib/gitErrors'
 import { Icon, type IconName } from './components/Icon'
 import { GitGraphView } from './components/GitGraphView'
 import { GitFilesPage } from './components/GitFilesPage'
+import { WorkspaceEditor } from './components/WorkspaceEditor'
 import { GitPullDialog } from './components/GitPullDialog'
 import { GitRepositoryDialog } from './components/GitRepositoryDialog'
 import { GitSettings } from './components/GitSettings'
@@ -2053,6 +2054,7 @@ export function GitWorkspace({
       {actionOutputId ? (
         <GitActionResultDialog executionId={actionOutputId} onClose={closeActionOutput} />
       ) : null}
+      <WorkspaceEditor key={root} root={root} />
       {pullDialog ? <GitPullDialog root={root} onClose={() => setPullDialog(false)} /> : null}
       {fetchDialog ? (
         <Suspense fallback={null}>

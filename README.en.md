@@ -300,6 +300,14 @@ Choose from 21 local palettes, light and dark themes, separate UI and diff fonts
 <details>
 <summary>Progress, MeiMei and separate windows</summary>
 
+**Quickly edit one file.** Turn on **Settings → General → Built-in text editor**. It defaults off and loads the first time you open a file. Double-click a text file in File status or use its context menu. Choose **Edit project file** beside the filter to open an unchanged or ignored file, even when the working tree is clean. Project files and supported Git and SSH configuration files must be UTF-8 text up to 16 MiB and 500,000 lines. App preferences have a 128 KiB limit and the error log has a 2 MiB limit.
+
+- Use Cmd/Ctrl+D to add matching selections and Option/Alt-click for extra cursors. Toggle syntax highlighting beside the file format in the lower left. Highlighting pauses for large files or very long lines. Editing and search remain available.
+- Press Cmd/Ctrl+F to find, then click the arrow beside the search field to expand Replace. Open it directly with Cmd+Option+F on macOS or Ctrl+H on Windows. Match case or whole words and choose **Replace current** or **Replace all**. An empty replacement deletes matches. Cancel a scan in progress or undo all replacements in one step.
+- Press Cmd/Ctrl+S, click the toolbar’s save icon or choose **Save** beside **Close** in the footer. Clicking the backdrop keeps the editor open. Closing with unsaved changes offers **Save**, **Don’t save** and **Cancel**.
+
+Click a Git configuration name, ignore file or active SSH configuration path marked with an eye to edit it. **Update** opens the file picker. In **Settings → About**, click the preferences path or `error.log` marked with an eye. With the editor off, Git files open in the system editor. Double-click the preferences path or click **View error log** to reveal the file in its folder.
+
 Check the top left of the app for progress, cancellation and results. The Actions editor, Git settings and commit recovery each show feedback in their own top-left corner. Ordinary notices last four seconds.
 
 MeiMei ([Powered by AoraBot](https://github.com/sam70361/aora-bot)) is on by default and has a separate switch. The companion shows Git and update progress even with AI off and greets you every 40 seconds while idle in the foreground. When AI is available, click MeiMei to toggle chat. A thinking bubble stays visible during active project tasks. Double-click to change the expression and refresh the active repository.

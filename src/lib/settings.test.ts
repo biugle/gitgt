@@ -99,6 +99,26 @@ it('defaults to a complete ISO-style timestamp while preserving manual and futur
   for (const dateFormat of ['system', 'dmy', 'future'])
     expect(normalizePreferences({ dateFormat }).dateFormat).toBe(dateFormat)
 })
+it('keeps editor availability, editor coloring and Git preview coloring independent', () => {
+  for (const builtinTextEditor of [undefined, true, false, 'true']) {
+    for (const editorSyntaxHighlight of [undefined, true, false, 0]) {
+      for (const gitSyntaxHighlight of [true, false]) {
+        const saved = normalizePreferences({
+          builtinTextEditor,
+          editorSyntaxHighlight,
+          gitSyntaxHighlight,
+        })
+        expect(saved).toMatchObject({
+          builtinTextEditor: builtinTextEditor === true,
+          editorSyntaxHighlight: editorSyntaxHighlight !== false,
+          gitSyntaxHighlight,
+        })
+        expect(normalizePreferences(JSON.parse(JSON.stringify(saved)))).toEqual(saved)
+      }
+    }
+  }
+})
+
 it('escapes external names and release notes instead of executing markup', () => {
   expect(escapeHtml('<img src="x" onerror="run()">')).toBe(
     '&lt;img src=&quot;x&quot; onerror=&quot;run()&quot;&gt;',

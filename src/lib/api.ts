@@ -152,7 +152,7 @@ export const api = {
     preferenceWrites = transaction
     return transaction
   },
-  restart: (): Promise<void> => nativeCall('restart_app'),
+  restart: (): Promise<boolean> => nativeCall('restart_app'),
   syncNativeMenu: (
     labels: NativeMenuLabels,
     gitEnabled = false,

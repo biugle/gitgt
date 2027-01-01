@@ -1,4 +1,5 @@
 import './settings.css'
+import { bindAboutFiles } from '../configuration-runtime'
 import { renderReleaseNotes } from '../shared/release-markdown'
 import { DATE_FORMATS, formatTimestamp } from '../shared/date-format'
 import { appearance as productAppearance } from '../../app.config.json'
@@ -74,8 +75,10 @@ function updatesView(context: Context) {
 export function renderSettings(context: Context): string {
   const { preferences: p, info, section, loadFailed } = context,
     t = translator(p.locale)
+  let headingAction = ''
   const toggle = (
     key:
+      | 'builtinTextEditor'
       | 'reduceMotion'
       | 'checkUpdatesOnLaunch'
       | 'downloadUpdatesAutomatically'
@@ -191,6 +194,7 @@ export function renderSettings(context: Context): string {
     content = renderAiSettings(p)
   } else if (section === 'general') {
     content = `<div class="settings-group">${row(h(t('语言')), `<select data-language aria-label="${h(t('语言'))}">${LOCALES.map((locale) => `<option value="${locale.id}" ${p.locale === locale.id ? 'selected' : ''}>${locale.label}</option>`).join('')}</select>`)}${row(h(t('日期格式')), `<select data-date-format aria-label="${h(t('日期格式'))}">${DATE_FORMATS.map((format) => `<option value="${format.id}" ${p.dateFormat === format.id ? 'selected' : ''}>${h(format.id === 'system' ? t('跟随系统') : format.label)}</option>`).join('')}</select>`)}${row(h(t('启动时检查更新')), toggle('checkUpdatesOnLaunch', '启动时检查更新', !info.updatesReady || loadFailed))}</div>`
+    content += card('', row(h(t('内置文本编辑器')), toggle('builtinTextEditor', '内置文本编辑器')))
     if (native && info.platform === 'macos') {
       const selected = menuBarIcons.find(({ id }) => id === p.menuBarIcon)?.id ?? 'logo'
       const choices = menuBarIcons
@@ -210,6 +214,7 @@ export function renderSettings(context: Context): string {
       )
     }
   } else if (section === 'configuration') {
+    headingAction = `<button class="text-button danger" data-reset>${h(t('恢复默认'))}</button>`
     const exportDisabled = context.transferBusy || loadFailed ? 'disabled' : ''
     const disabled = context.transferBusy ? 'disabled' : ''
     let urlValid = false
@@ -244,9 +249,25 @@ export function renderSettings(context: Context): string {
         ),
     )
   } else {
+    const useEditor = native && !loadFailed && p.builtinTextEditor
+    const eye = useEditor ? icon('eye', 16) : ''
+    const logName = h(ERROR_LOG_FILE_NAME)
+    const logLabel = h(t('查看错误日志')) + ' (' + logName + ')'
+    const logHint = !native
+      ? h(t('浏览器预览不支持查看日志'))
+      : useEditor
+        ? logLabel
+        : h(t('显示错误日志所在位置'))
+    headingAction = `<button type="button" class="text-button" data-view-error-log aria-label="${logLabel}" ${native ? '' : 'disabled'} data-tip="${logHint}">${useEditor ? eye + logName : logLabel}</button>`
+    const path = h(info.preferencesPath || 'preferences.json')
+    const hint = h(t(useEditor ? '查看设置文件' : '双击显示设置文件所在位置'))
+    const pathAction = native
+      ? `role="button" tabindex="0" aria-label="${hint} ${path}" data-tip="${hint}\n${path}"`
+      : ''
+    const preferencesPath = `<span class="selectable settings-path" data-preferences-path title="${path}" ${pathAction} ${useEditor ? 'data-use-editor' : ''}>${eye}${path}</span>`
     content = card(
       '',
-      `<div class="about-brand"><span class="brand-icon">${icon('gitgt', 52)}</span><div><span class="muted">${h(t('版本'))}</span><h2>v${h(info.version)}</h2></div></div>${row(h(t('设置文件')), `<span class="selectable settings-path" data-preferences-path title="${h(info.preferencesPath || 'preferences.json')}">${h(info.preferencesPath || 'preferences.json')}</span>`)}${row(h(t('项目仓库')), repositoryLink('project'))}${row(h(t('问题反馈')), repositoryLink('issues'))}`,
+      `<div class="about-brand"><span class="brand-icon">${icon('gitgt', 52)}</span><div><span class="muted">${h(t('版本'))}</span><h2>v${h(info.version)}</h2></div></div>${row(h(t('设置文件')), preferencesPath)}${row(h(t('项目仓库')), repositoryLink('project'))}${row(h(t('问题反馈')), repositoryLink('issues'))}`,
     )
     content += card(
       h(t('更新')),
@@ -280,7 +301,7 @@ export function renderSettings(context: Context): string {
     )
     .join(
       '',
-    )}</nav><div class="settings-scroll"><div class="settings-inner"><div class="settings-heading"><h1 tabindex="-1">${h(t(SECTIONS[section]))}</h1>${section === 'configuration' ? `<button class="text-button danger" data-reset>${h(t('恢复默认'))}</button>` : section === 'about' ? `<button class="text-button" data-view-error-log ${native ? '' : `disabled data-tip="${h(t('浏览器预览不支持查看日志'))}"`}>${h(t('查看错误日志'))} (${h(ERROR_LOG_FILE_NAME)})</button>` : ''}</div><fieldset class="settings-content" aria-label="${h(t(SECTIONS[section]))}" ${loadFailed && section !== 'configuration' ? 'disabled' : ''}>${content}</fieldset></div></div></section>`
+    )}</nav><div class="settings-scroll"><div class="settings-inner"><div class="settings-heading"><h1 tabindex="-1">${h(t(SECTIONS[section]))}</h1>${headingAction}</div><fieldset class="settings-content" aria-label="${h(t(SECTIONS[section]))}" ${loadFailed && section !== 'configuration' ? 'disabled' : ''}>${content}</fieldset></div></div></section>`
 }
 
 /** Bind only after the Settings surface is loaded. Controls are replaced by each render. */
@@ -289,7 +310,9 @@ export function bindAppearanceControls(
   preferences: Preferences,
   patch: (value: Partial<Preferences>) => Promise<boolean>,
   pendingAiEnable?: Promise<void>,
+  signal?: AbortSignal,
 ) {
+  bindAboutFiles(root, signal)
   bindAiSettings(root, preferences, patch, pendingAiEnable)
   root.querySelectorAll<HTMLElement>('[data-theme-choice]').forEach((button) =>
     button.addEventListener('click', () => {

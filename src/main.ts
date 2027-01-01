@@ -21,6 +21,8 @@ import { translate, loadShellCatalog, type Key } from './i18n'
 import { routeFromHash, type Page } from './lib/navigation'
 import { applyTypography, applyPalette, loadAppearance } from './lib/appearance'
 import { UpdatePreparationBlockedError, WorkspaceShell } from './workspace-shell'
+import { hasEditor, requestEditorClose } from './features/editor/guard'
+import { waitForEditorRelease } from './features/editor/session'
 import { lastUsedOpenRepository } from './lib/workspace'
 import { repositoryText, loadRepositoryCatalog } from './repository-copy'
 import { presentDialog } from './shared/dialog'
@@ -198,6 +200,7 @@ async function receiveSharedPreferences(value: Record<string, unknown>) {
     if (
       workspaceChanged ||
       updatePreferencesChanged ||
+      previous.builtinTextEditor !== next.builtinTextEditor ||
       menuBarChanged ||
       previous.ai.aoraEnabled !== next.ai.aoraEnabled
     )
@@ -354,10 +357,12 @@ function syncDockRecentMenu(force = false) {
 }
 
 let renderedRepository: string | null = null
-function navigate(next: Page, checkOnEntry = true) {
+async function navigate(next: Page, checkOnEntry = true) {
   const enteringSettings = next === 'settings' && page !== 'settings'
   const sameRepository =
     page === 'repository' && next === page && renderedRepository === repositoryShell.activeRoot
+  if (!sameRepository && hasEditor() && !(await requestEditorClose())) return
+  if (lifecycle.signal.aborted) return
   page = next
   location.hash = `/${next}${next === 'settings' ? '/' + settingsPage : ''}`
   if (!sameRepository) render()
@@ -544,6 +549,11 @@ function windowButtons(): string {
 
 function render() {
   if (lifecycle.signal.aborted) return
+  // Preference and workspace broadcasts must not unmount a live document.
+  if (hasEditor()) {
+    renderingDeferred = true
+    return
+  }
   renderingDeferred = false
   renderedRepository = page === 'repository' ? repositoryShell.activeRoot : null
   syncNativeMenu()
@@ -692,7 +702,7 @@ function render() {
       render()
     }),
   )
-  settingsControls?.(root, preferences, patch, pendingAiEnable)
+  settingsControls?.(root, preferences, patch, pendingAiEnable, lifecycle.signal)
   transfer?.bind()
   let focusRestored = false
   const restoreControlFocus = () => {
@@ -762,6 +772,12 @@ function render() {
   )
 }
 
+async function finishEditorSession() {
+  if (hasEditor() && !(await requestEditorClose())) return false
+  await waitForEditorRelease()
+  return true
+}
+
 async function restartApplication() {
   if (!native || closing) return
   if (
@@ -775,7 +791,8 @@ async function restartApplication() {
     await repositoryShell.waitForIdle()
     await pendingSave
     await api.flushPreferences()
-    await api.restart()
+    if (!(await finishEditorSession())) return
+    if ((await api.restart()) === false) repositoryShell.error(t('请先关闭文本编辑器'))
   } catch (error) {
     repositoryShell.error(error)
   }
@@ -796,6 +813,10 @@ async function quitApplication() {
     await repositoryShell.waitForIdle()
     await pendingSave
     await api.flushPreferences()
+    if (!(await finishEditorSession())) {
+      quitting = false
+      return
+    }
     await api.quitApplication()
   } catch (error) {
     quitting = false
@@ -854,7 +875,7 @@ async function ensureUpdateController(): Promise<UpdateController | undefined> {
             checkOnLaunch: preferences.checkUpdatesOnLaunch,
             downloadAutomatically: preferences.downloadUpdatesAutomatically,
             inSettings: page === 'settings',
-            canPrepareInstall: !closing && !quitting && !loadFailed,
+            canPrepareInstall: !closing && !quitting && !loadFailed && !hasEditor(),
             pendingSave,
             saveFailed: saveState === 'error',
           }),
@@ -960,10 +981,15 @@ colorScheme.addEventListener(
 )
 window.addEventListener(
   'hashchange',
-  () => {
+  async () => {
     const route = routeFromHash(location.hash)
     const enteringSettings = route.page === 'settings' && page !== 'settings'
     if (route.page !== page || route.section !== settingsPage) {
+      if (hasEditor() && !(await requestEditorClose())) {
+        history.replaceState(null, '', `#/${page}${page === 'settings' ? '/' + settingsPage : ''}`)
+        return
+      }
+      if (lifecycle.signal.aborted) return
       page = route.page === 'hosted' && !repositoryShell.hosted?.group ? 'welcome' : route.page
       settingsPage = route.section
       render()
@@ -1034,16 +1060,11 @@ async function start() {
     void ensureUpdateController().catch((error) => reportUpdateFailure(error, 'update-runtime'))
   }
 }
-window.addEventListener(
-  'git:busy',
-  () => {
-    if (!repositoryShell.isBusy && renderingDeferred) {
-      renderingDeferred = false
-      render()
-    }
-  },
-  { signal: lifecycle.signal },
-)
+const resumeRendering = () => {
+  if (!repositoryShell.isBusy && renderingDeferred) render()
+}
+window.addEventListener('git:busy', resumeRendering, { signal: lifecycle.signal })
+window.addEventListener('gitgt:editor-closed', resumeRendering, { signal: lifecycle.signal })
 window.addEventListener(
   'gitgt:menu-state',
   (event) => {
@@ -1168,6 +1189,10 @@ if (native) {
         await pendingSave
         await repositoryShell.waitForIdle()
         await api.flushPreferences()
+        if (!(await finishEditorSession())) {
+          closing = false
+          return
+        }
         await window.destroy()
       } catch (error) {
         recordCapturedError(

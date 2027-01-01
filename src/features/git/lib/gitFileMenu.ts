@@ -11,6 +11,7 @@ export function gitFileMenu(
   revision: string | null = null,
   staged = false,
   exists = true,
+  editor?: MenuItem,
 ): MenuItem[] {
   const open = (action: 'history' | 'quick-look' | 'open-with') =>
     window.dispatchEvent(
@@ -18,6 +19,7 @@ export function gitFileMenu(
     )
   return [
     { label: t('文件历史'), onClick: () => open('history') },
+    ...(editor ? [editor] : []),
     { label: t('git.openWith'), disabled: !exists, onClick: () => open('open-with') },
     ...(navigator.platform.includes('Mac')
       ? [{ label: t('快速查看'), disabled: !exists, onClick: () => open('quick-look') }]

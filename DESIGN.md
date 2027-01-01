@@ -34,6 +34,18 @@ The desktop uses local SVG geometry, ordinary CSS, installed UI fonts and packag
 Git rendering domain separate from the platform shell and load it only for an active repository.
 Website presentation has its own [design record](site/DESIGN.md).
 
+## Quick file editing
+
+Place **Edit project file** immediately after the filter field in the File status toolbar. Keep the existing button styling and show the edit icon followed by the full label without a trailing ellipsis. The empty state offers the same action.
+
+The opt-in editor uses a wide, tall dialog within the originating window. The header shows the file-type icon, the path with an accented extension, and Save, Undo, Redo and Find. Use an icon-only Save control with an accessible name and tooltip in the toolbar. Put the text button Save immediately before Close in the footer. Both save controls and the keyboard shortcut share the same availability and write operation. Long paths collapse in the middle and expose the full path in a tooltip. The lower left groups encoding, line endings and the syntax toggle. Show read, save and conflict feedback beside the title. A backdrop click keeps both the editor and its unsaved-changes prompt open. Closing a modified document offers Save, Don’t save and Cancel. Text commands and multiple selections are local to the focused editor.
+
+Keep Find in the toolbar and offer Find and Replace in the editor context menu. A disclosure arrow to the left of Find opens a second field below it. Both rows share Match case and Whole word. Put Replace current and Replace all beside the replacement field. The field can stay empty to delete matches. Enter steps to the next match from Find and replaces one match from Replace. Shift+Enter steps back from Find. Escape closes the bar and returns focus to the document. Cmd+Option+F on macOS and Ctrl+H on Windows open Replace only inside the editor.
+
+Show progress beside the query and let the user stop an active scan without closing the bar. Report misses, replacement counts and size errors in the dialog header. A single Undo reverses Replace all. Keep Find available in read-only mode and ignore composition keys. When the size or line-length limits pause syntax highlighting, disable its toggle with an explanatory tooltip. Restore the preference automatically once the document fits again.
+
+With the editor enabled, use a single button containing an eye and the file name or path. Make the full button clickable. Use the existing Git configuration and project ignore labels, the configured global ignore path, the effective SSH configuration path and the localized global Git configuration name on the credentials page. Keep help, path selection and clearing separate. In About, use the same button pattern for the complete preferences path and `error.log`. With the editor off, restore the system Edit action and original file pickers. When the editor is off or preferences fail to load, About reveals files through the usual double-click on the preferences path or click on View error log.
+
 ## Color and appearance
 
 [The registry](src/theme/registry.json) provides the shared 21 palettes: nine light, eleven dark and one

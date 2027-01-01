@@ -19,6 +19,7 @@ import { sanitizeGitText } from './lib/redact'
 import { enhanceSelects } from './shared/lazy-select'
 import { type PopupAnchor } from './shared/popup'
 import { recordCapturedError } from './lib/error-log-api'
+import { hasEditor, requestEditorClose } from './features/editor/guard'
 import type { HostedState } from './features/hosted/api'
 import type { HostedShell } from './hosted-shell'
 import type { UpdateIdleWaiter } from './workspace-install-idle'
@@ -87,6 +88,10 @@ export class WorkspaceShell {
   private menuPoint?: { x: number; y: number; anchor?: PopupAnchor }
   private menuEpoch = 0
   private currentMount = 0
+  private pendingWorkspace?: Workspace
+  private readonly resumeWorkspace = () => {
+    if (this.pendingWorkspace) this.receiveWorkspace(this.pendingWorkspace)
+  }
   private openEpoch = 0
   private openingRoot?: string
   private closingRoots = new Map<string, Promise<void>>()
@@ -101,7 +106,9 @@ export class WorkspaceShell {
         this.hosted ??= new HostedShell(
           this,
           this.options.locale,
-          (id, repo) => {
+          async (id, repo) => {
+            if (hasEditor() && !(await requestEditorClose())) return
+            if (this.disposed) return
             this.cancelOpening()
             this.activeRoot = null
             this.hosted!.select(id, repo)
@@ -138,6 +145,7 @@ export class WorkspaceShell {
   }
   constructor(private options: ShellOptions) {
     window.addEventListener('git:busy', this.busyEvent)
+    window.addEventListener('gitgt:editor-closed', this.resumeWorkspace)
   }
   get isBusy() {
     return Boolean(this.busy)
@@ -200,11 +208,18 @@ export class WorkspaceShell {
   }
   receiveWorkspace(value: unknown) {
     const shared = normalizeWorkspace(value)
+    this.pendingWorkspace = undefined
     const removedTabs = this.state.tabs.filter(
       (tab) =>
         !shared.tabs.some((item) => item.root === tab.root) &&
         !shared.recent.some((item) => item.root === tab.root),
     )
+    // A peer may remove this project while its document is still being edited.
+    // Keep the document available for recovery and reconcile the latest state on close.
+    if (hasEditor() && removedTabs.some((tab) => tab.root === this.activeRoot)) {
+      this.pendingWorkspace = shared
+      return
+    }
     const tabs = this.state.tabs
       .filter(
         (tab) =>
@@ -381,6 +396,8 @@ export class WorkspaceShell {
     if (this.disposed) return
     const removing = new Set(roots)
     await this.closeSelectedTabs(this.state.tabs.filter((tab) => removing.has(tab.root)))
+    // Removal callers must not delete a project if the document vetoed closing its tab.
+    if (this.state.tabs.some((tab) => removing.has(tab.root))) throw new Error(this.common('取消'))
   }
   private async confirmFolderDeletion(repositories: Repository[]): Promise<boolean> {
     if (this.disposed) return false
@@ -454,7 +471,9 @@ export class WorkspaceShell {
     }
 
     host.querySelectorAll<HTMLElement>('[data-group]').forEach((el) => {
-      el.addEventListener('click', () => {
+      el.addEventListener('click', async () => {
+        if (hasEditor() && !(await requestEditorClose())) return
+        if (this.disposed) return
         this.state.activeGroupId = el.dataset.group!
         const next = this.lastUsedInGroup(this.state.activeGroupId)
         if (next) void this.open(next)
@@ -679,7 +698,13 @@ export class WorkspaceShell {
       this.grants.add(info.root)
       const aliases =
         candidate.root !== info.root ? await import('./lib/workspace-alias') : undefined
-      if (this.disposed || epoch !== this.openEpoch) {
+      const cancelled =
+        !this.disposed &&
+        epoch === this.openEpoch &&
+        info.root !== this.activeRoot &&
+        hasEditor() &&
+        !(await requestEditorClose())
+      if (this.disposed || epoch !== this.openEpoch || cancelled) {
         if (!this.state.tabs.some((t) => t.root === info.root || t.root === candidate.root)) {
           this.grants.delete(info.root)
           await nativeCall('git_close_repository', { root: info.root }).catch(() => {})
@@ -719,6 +744,8 @@ export class WorkspaceShell {
       if (epoch === this.openEpoch && this.state.tabs.some((tab) => tab.root === candidate.root)) {
         // Keep the remembered tab so the user can remove it manually, but don't leave
         // the previously active repository visible after an unavailable project fails.
+        if (hasEditor() && !(await requestEditorClose())) return
+        if (this.disposed || epoch !== this.openEpoch) return
         this.unmountGit()
         this.activeRoot = null
         this.options.navigate('welcome')
@@ -756,9 +783,15 @@ export class WorkspaceShell {
     closed: Repository[],
     replacement: () => Repository | null | undefined = () =>
       this.lastUsedInGroup(this.state.activeGroupId) ?? lastUsedOpenRepository(this.state),
+    closingGroup?: string,
   ) {
     if (!closed.length) return
     const roots = new Set(closed.map((tab) => tab.root))
+    if (this.activeRoot && roots.has(this.activeRoot) && hasEditor()) {
+      if (!(await requestEditorClose()) || this.disposed) return
+    }
+    if (this.state.activeGroupId === closingGroup)
+      this.state = { ...this.state, activeGroupId: 'default' }
     if (this.openingRoot && roots.has(this.openingRoot)) this.cancelOpening()
     const epoch = this.openEpoch
     const activeClosed = this.activeRoot !== null && roots.has(this.activeRoot)
@@ -795,8 +828,7 @@ export class WorkspaceShell {
     if (this.disposed) return
     const closed = this.state.tabs.filter((tab) => tab.groupId === id)
     if (!closed.length) return
-    if (this.state.activeGroupId === id) this.state = { ...this.state, activeGroupId: 'default' }
-    await this.closeSelectedTabs(closed)
+    await this.closeSelectedTabs(closed, undefined, id)
   }
   private releaseRoot(root: string): Promise<void> {
     const pending = this.closingRoots.get(root)
@@ -1253,6 +1285,7 @@ export class WorkspaceShell {
     this.grants.clear()
     this.hosted?.dispose()
     window.removeEventListener('git:busy', this.busyEvent)
+    window.removeEventListener('gitgt:editor-closed', this.resumeWorkspace)
     for (const resolve of this.idleWaiters) resolve()
     this.idleWaiters.clear()
     for (const waiter of this.updateIdleWaiters)

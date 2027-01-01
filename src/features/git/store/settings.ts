@@ -14,6 +14,8 @@ type Settings = {
   locale: typeof DEFAULT_PREFERENCES.locale
   gitLocale: string
   gitRepositoryViews: Record<string, RepositoryView>
+  builtinTextEditor: boolean
+  editorSyntaxHighlight: boolean
   gitSyntaxHighlight: boolean
   gitAutoRefresh: boolean
   gitRefreshIntervalSeconds: number
@@ -38,6 +40,8 @@ const defaults = {
   locale: DEFAULT_PREFERENCES.locale,
   gitLocale: DEFAULT_PREFERENCES.gitLocale,
   gitRepositoryViews: DEFAULT_PREFERENCES.gitRepositoryViews,
+  builtinTextEditor: DEFAULT_PREFERENCES.builtinTextEditor,
+  editorSyntaxHighlight: DEFAULT_PREFERENCES.editorSyntaxHighlight,
   gitSyntaxHighlight: DEFAULT_PREFERENCES.gitSyntaxHighlight,
   gitAutoRefresh: DEFAULT_PREFERENCES.gitAutoRefresh,
   gitRefreshIntervalSeconds: DEFAULT_PREFERENCES.gitRefreshIntervalSeconds,
@@ -64,6 +68,8 @@ function normalize(raw: Record<string, unknown>) {
     locale: shared.locale,
     gitLocale: shared.gitLocale,
     gitRepositoryViews: shared.gitRepositoryViews,
+    builtinTextEditor: shared.builtinTextEditor,
+    editorSyntaxHighlight: shared.editorSyntaxHighlight,
     gitSyntaxHighlight: shared.gitSyntaxHighlight,
     gitAutoRefresh: shared.gitAutoRefresh,
     gitRefreshIntervalSeconds: shared.gitRefreshIntervalSeconds,

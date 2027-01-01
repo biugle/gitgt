@@ -3,5 +3,7 @@
   "bytes": { "min": 16384, "max": 524288 },
   "lines": { "min": 100, "max": 3000 },
   "conflict": { "bytes": 1048576, "lines": 8000 },
+  "editorBytes": 16777216,
+  "editorLines": 500000,
   "lightDivisor": 2
 }

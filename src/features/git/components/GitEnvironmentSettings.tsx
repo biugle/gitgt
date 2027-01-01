@@ -1,3 +1,4 @@
+import { ConfigFileEdit } from './ConfigFileEdit'
 import { SettingsSave } from './GitSettingsSave'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { api, errorCode, errorText, type GitAuthentication, type GitSshInfo } from '../lib/ipc'
@@ -20,7 +21,6 @@ import { sanitizeGitText } from '../../../lib/redact'
 import { repositoryText } from '../../../repository-copy'
 import { currentLocale, useT } from '../i18n'
 import { useUi } from '../store/ui'
-import { useTabs } from '../store/tabs'
 import { useGit, waitForIndexQueue } from '../store/git'
 import { reportGitError } from '../lib/gitErrors'
 import {
@@ -357,12 +357,6 @@ function EnvironmentSection({
         : 'missing'
       : (selected?.status ?? (selected?.stored ? 'saved' : selected ? 'unavailable' : 'missing'))
   const locked = busy || running
-  const openConfig = (scope: 'global' | 'local') =>
-    void run(async () => {
-      const path = await api.gitPrepareConfig(root, scope)
-      await useTabs.getState().openExternalFile(path)
-      onClose?.()
-    })
   const canTest = platform
     ? !!platform.host && (!!password.trim() || stored)
     : !!url.trim() && !!username.trim() && !!(password || selected?.stored || auth?.helpers.length)
@@ -875,13 +869,15 @@ function EnvironmentSection({
               >
                 {t('common.add')}
               </button>
-              <button
-                className={settingsButton}
+              <ConfigFileEdit
+                scope="global"
+                name={t('git.settings.editGlobal')}
+                root={root}
+                run={run}
+                onClose={onClose}
                 disabled={locked}
-                onClick={() => openConfig('global')}
-              >
-                {t('common.edit')}
-              </button>
+                onSaved={() => setRefresh((value) => value + 1)}
+              />
             </div>
             {auth?.helpers.some((value) => value.split(' ')[0] === 'store') ||
             helper === 'store' ? (

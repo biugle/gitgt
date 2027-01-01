@@ -1,4 +1,8 @@
 export const catalog = {
+  查看设置文件: 'Ver archivo de ajustes',
+  双击显示设置文件所在位置: 'Haz doble clic para mostrar el archivo de ajustes en su carpeta',
+  请先关闭文本编辑器: 'Cierra el editor de texto antes de reiniciar.',
+  内置文本编辑器: 'Editor de texto integrado',
   任务模型配置: 'Modelos por tarea',
   继承全局: 'Ajustes globales',
   普通对话: 'Chat',
@@ -320,6 +324,7 @@ export const catalog = {
   独立文件: 'Archivos separados',
   覆盖文件: 'Sobrescribir',
   选择文件夹: 'Elegir carpeta',
+  显示错误日志所在位置: 'Mostrar el registro de errores en su carpeta',
   查看错误日志: 'Ver registro de errores',
   浏览器预览不支持查看日志:
     'El registro local no está disponible en la vista previa del navegador.',

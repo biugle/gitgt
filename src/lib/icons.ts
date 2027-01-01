@@ -1,6 +1,7 @@
 import { commonPaths, createIcon } from '../shared/icons'
 const paths = {
   ...commonPaths,
+  eye: '<path d="M2.8 12S6.4 6.4 12 6.4 21.2 12 21.2 12 17.6 17.6 12 17.6 2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.6"/>',
   cloud: '<path d="M6.5 18a4.5 4.5 0 1 1 .7-8.95 6 6 0 0 1 11.72 1.14A4 4 0 0 1 18 18Z"/>',
   hosted: '<path d="M5 19V5a2 2 0 0 1 2-2h12v14H7a2 2 0 0 0 0 4h12v-4M9 3v8l2-1.5 2 1.5V3"/>',
   warning: '<path d="m12 3 10 18H2Z"/><path d="M12 9v5m0 3h.01"/>',

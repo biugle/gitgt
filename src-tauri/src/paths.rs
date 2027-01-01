@@ -24,6 +24,55 @@ pub fn canon(path: &Path) -> std::io::Result<PathBuf> {
     dunce::canonicalize(path)
 }
 
+pub(crate) fn is_link(metadata: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if metadata.file_attributes() & 0x400 != 0 {
+            return true; // junction or other reparse point
+        }
+    }
+    metadata.is_symlink()
+}
+
+/// File replacement and in-place log appends must target a regular file, never
+/// an alias or a special file. Check both the name and the opened handle.
+pub(crate) fn plain_file(metadata: &std::fs::Metadata) -> bool {
+    if !metadata.is_file() || is_link(metadata) {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if metadata.nlink() != 1 || metadata.mode() & 0o6000 != 0 {
+            return false;
+        }
+    }
+    true
+}
+
+pub(crate) fn no_follow_write() -> std::fs::OpenOptions {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        #[cfg(target_os = "macos")]
+        let nofollow = libc::O_NOFOLLOW_ANY;
+        #[cfg(not(target_os = "macos"))]
+        let nofollow = libc::O_NOFOLLOW;
+        options
+            .mode(0o600)
+            .custom_flags(libc::O_NONBLOCK | nofollow);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    options
+}
+
 /// Compare repository paths by filesystem identity where they exist, and by equivalent path
 /// components when a worktree is stale or has already been removed.
 pub fn same_path(left: &Path, right: &Path) -> bool {

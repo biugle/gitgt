@@ -1184,6 +1184,8 @@ pub(super) struct PreviewDefaults {
     pub bytes: PreviewRange,
     pub lines: PreviewRange,
     conflict: PreviewValues,
+    pub editor_bytes: usize,
+    pub editor_lines: usize,
     light_divisor: usize,
 }
 pub(super) fn preview_defaults() -> &'static PreviewDefaults {

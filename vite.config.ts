@@ -20,6 +20,37 @@ export default defineConfig({
     react(),
     tailwindcss(),
     {
+      name: 'gitgt-editor-load-boundary',
+      apply: 'build',
+      generateBundle(_, bundle) {
+        // Walk ordinary app and lazy Git/settings entry points. The editor's two
+        // explicit open actions are the only dynamic edges allowed to load CodeMirror.
+        const chunks = Object.values(bundle).filter((chunk) => chunk.type === 'chunk')
+        const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]))
+        const pending = chunks.filter((chunk) => chunk.isEntry)
+        const seen = new Set<string>()
+        while (pending.length) {
+          const chunk = pending.pop()!
+          if (seen.has(chunk.fileName)) continue
+          seen.add(chunk.fileName)
+          if (chunk.moduleIds.some((id) => normalizePath(id).includes('/@codemirror/')))
+            this.error('CodeMirror is reachable before opening a file: ' + chunk.fileName)
+          for (const name of [...chunk.imports, ...chunk.dynamicImports]) {
+            const next = byName.get(name)
+            if (!next) continue
+            if (
+              chunk.dynamicImports.includes(name) &&
+              /\/features\/editor\/(EditorDialog|config-entry)\.tsx$/.test(
+                normalizePath(next.facadeModuleId ?? ''),
+              )
+            )
+              continue
+            pending.push(next)
+          }
+        }
+      },
+    },
+    {
       name: 'gitgt-git-translations',
       apply: 'build',
       async load(id) {

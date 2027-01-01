@@ -23,17 +23,22 @@ fn load(path: &Path) -> Result<Value, String> {
     file.take(max_bytes() + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
+    parse(&bytes)
+}
+
+fn parse(bytes: &[u8]) -> Result<Value, String> {
     if bytes.len() as u64 > max_bytes() {
         return Err("Preferences exceed the size limit".into());
     }
-    let value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    let value: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     if !value.is_object() {
         return Err("Preferences must be an object".into());
     }
     Ok(value)
 }
 
-pub(crate) fn save(path: &Path, value: &Value) -> Result<(), String> {
+fn validated_bytes(value: &Value) -> Result<Vec<u8>, String> {
     if !value.is_object() {
         return Err("Preferences must be an object".into());
     }
@@ -41,6 +46,11 @@ pub(crate) fn save(path: &Path, value: &Value) -> Result<(), String> {
     if bytes.len() as u64 > max_bytes() {
         return Err("Preferences exceed the size limit".into());
     }
+    Ok(bytes)
+}
+
+pub(crate) fn save(path: &Path, value: &Value) -> Result<(), String> {
+    let bytes = validated_bytes(value)?;
     let parent = path.parent().ok_or("Preferences directory is missing")?;
     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let suffix = std::time::SystemTime::now()
@@ -94,10 +104,40 @@ pub fn save_preferences(app: tauri::AppHandle, preferences: Value) -> Result<(),
             .join("preferences.json"),
         &preferences,
     )?;
+    notify_saved(&app, &preferences)
+}
+
+pub(crate) fn editor_value(text: &str) -> crate::error::AppResult<Value> {
+    use crate::error::AppError;
+    let too_large = || AppError::p("editor.tooLarge", [("maxBytes", max_bytes().to_string())]);
+    if text.len() as u64 > max_bytes() {
+        return Err(too_large());
+    }
+    let value = parse(text.as_bytes()).map_err(|_| AppError::c("editor.invalidConfig"))?;
+    validated_bytes(&value).map_err(|_| too_large())?;
+    Ok(value)
+}
+
+/// Keep version checks, exact text and file mode in the editor's writer. Ordinary
+/// preferences and raw edits share validation, serialization and notifications.
+pub(crate) fn save_edited<T>(
+    app: &tauri::AppHandle,
+    text: &str,
+    write: impl FnOnce() -> crate::error::AppResult<T>,
+) -> crate::error::AppResult<T> {
+    use crate::error::AppError;
+    let value = editor_value(text)?;
+    let _guard = WRITE_LOCK.lock().map_err(|_| AppError::c("git.readBusy"))?;
+    let saved = write()?;
+    notify_saved(app, &value).map_err(AppError::new)?;
+    Ok(saved)
+}
+
+fn notify_saved(app: &tauri::AppHandle, preferences: &Value) -> Result<(), String> {
     if preferences["ai"]["enabled"] != true {
         crate::commands::ai::cancel_owner(None);
     }
-    app.emit("shell-preferences-changed", &preferences)
+    app.emit("shell-preferences-changed", preferences)
         .map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -673,6 +713,8 @@ mod tests {
         save(&path, &value).unwrap();
         assert_eq!(load(&path).unwrap(), value);
         assert!(save(&path, &json!({"huge":"x".repeat(max_bytes() as usize)})).is_err());
+        assert_eq!(load(&path).unwrap(), value);
+        fs::write(&path, format!("\u{feff}{value}\r\n")).unwrap();
         assert_eq!(load(&path).unwrap(), value);
         fs::write(&path, "broken").unwrap();
         assert!(load(&path).is_err());

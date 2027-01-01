@@ -10,7 +10,7 @@ export const catalog = {
     'All branches, optional tags and three densities that keep your place. Lock filters, copy commits and scroll for more. Find a SHA or follow renames. Case-sensitive code search supports regex, cancellation and batches of 10.',
   分支审查: 'Branch review',
   分支审查说明:
-    'Compare branches, revisions or local edits in five views (Unified, Word Diff, Side by side, Flow Diff, Blame where available). Arrows show the layout. Click to switch. Dashes mark gaps, meeting the Flow Diff ribbon. Show the highlight button in Git → Preview and click per file. Recover to a new branch. Right-click for ZIP, cancel at top left.',
+    'Compare branches, revisions or local edits: Unified, Word, Side by side, Flow or Blame when available. Click layout arrows to switch. Dashes mark gaps and meet Flow ribbons. Enable highlighting in Git → Preview, then per file. Recover to a new branch. Right-click for ZIP, cancel at top left.',
   暂存与提交: 'Staging and commits',
   暂存历史说明:
     'Stage lines or hunks in all four diffs. List, Tree or Group by type and name. Group headers select, stage, unstage or confirm discarding filtered files. Use … to skip additions or copies. Hover counts or focus options to preview. Unstaging a copy keeps the original. Commits include the whole index.',
@@ -28,7 +28,7 @@ export const catalog = {
     'AI is off by default. Pick Claude Code, Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models depend on CLI and account. Tab accepts drafts based on staged changes. Review risks, resolve conflicts or draft Actions scripts. Approve each write. Rescan on Windows after installing a CLI.',
   轻量设计: 'A smaller memory footprint',
   轻量设计说明:
-    'Tauri 2 uses the system WebView. Rust caps Git output. GitGT loads history in pages and renders only rows near the viewport. Switching projects releases the previous view while writes finish.',
+    'Tauri 2 system WebView, bounded Rust output, paged history. Project switches free views while writes finish. Optional on-demand multi-cursor editor with find and replace for code (16 MiB), settings and error logs.',
   个性外观: 'Appearance',
   个性外观说明:
     'Choose from 21 palettes, light and dark themes and 8 languages. Set separate UI and diff fonts or reduce motion.',

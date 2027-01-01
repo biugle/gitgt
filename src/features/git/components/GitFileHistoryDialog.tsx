@@ -14,6 +14,7 @@ import { GitCommitAttribution } from './GitCommitAttribution'
 import { settingsButton } from './SettingsControls'
 import { ContextMenu } from './ContextMenu'
 import { gitFileMenu } from '../lib/gitFileMenu'
+import { useEditorMenu } from '../lib/worktreeEditor'
 import { useGitFilePresence } from '../lib/useGitFilePresence'
 import { absoluteTime } from '../lib/format'
 
@@ -41,6 +42,7 @@ export default function GitFileHistoryDialog({
     null,
   )
   const exists = useGitFilePresence(root, menu?.entry.path ?? null)
+  const editor = useEditorMenu(root, menu?.entry.path, 'history')
   const [mode, setMode] = useState<DiffView>('unified')
   const diffLayout = useDiffLayout(mode)
   const syntax = usePreviewSyntax(
@@ -206,7 +208,7 @@ export default function GitFileHistoryDialog({
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          items={gitFileMenu(root, menu.entry.path, menu.entry.sha, false, exists)}
+          items={gitFileMenu(root, menu.entry.path, menu.entry.sha, false, exists, editor)}
           onClose={() => setMenu(null)}
         />
       ) : null}

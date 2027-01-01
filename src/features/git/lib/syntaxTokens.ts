@@ -36,6 +36,9 @@ const grammars = {
   ini: async () => {
     await import('prismjs/components/prism-ini.js')
   },
+  ignore: async () => {
+    await import('prismjs/components/prism-ignore.js')
+  },
   markdown: async () => {
     await import('prismjs/components/prism-markdown.js')
   },
@@ -138,7 +141,10 @@ export async function syntaxTokens(input: SyntaxInput): Promise<SyntaxResult> {
   const { default: prism } = await import('prismjs')
   const { language } = input
   if (language in grammars) await grammars[language as keyof typeof grammars]()
-  const grammar = prism.languages[language]
+  const grammar =
+    language === 'sshconfig'
+      ? { comment: /^\s*#.*/m, keyword: /^\s*[^#\s=]+/m, string: /"[^"\n]*"/ }
+      : prism.languages[language]
   if (!grammar) return {}
   const result: SyntaxResult = {}
   let remaining = input.light ? 12000 : 24000
@@ -156,7 +162,12 @@ export async function syntaxTokens(input: SyntaxInput): Promise<SyntaxResult> {
       function visit(token: TokenStream, tone?: Tone) {
         if (typeof token !== 'string') {
           if (Array.isArray(token)) for (const child of token) visit(child, tone)
-          else visit(token.content, tones.get(token.type) ?? tone)
+          else {
+            const aliases = typeof token.alias === 'string' ? [token.alias] : (token.alias ?? [])
+            let tokenTone = tones.get(token.type)
+            for (const alias of aliases) tokenTone ??= tones.get(alias)
+            visit(token.content, tokenTone ?? tone)
+          }
           return
         }
         for (let start = 0; start < token.length;) {

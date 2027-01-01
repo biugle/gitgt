@@ -1,0 +1,40 @@
+.git-editor .cm-editor {
+  height: 100%;
+}
+.git-editor .cm-editor.cm-focused {
+  outline: 1px solid var(--c-accent);
+  outline-offset: -1px;
+}
+.git-editor .cm-editor .cm-scroller {
+  font-family: var(--font-mono);
+  font-size: var(--code-fs);
+  font-weight: var(--code-font-weight);
+  font-style: var(--code-font-style);
+  line-height: 1.55;
+  overflow: auto;
+}
+.git-editor .cm-editor .cm-content {
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.git-editor .cm-editor .cm-gutters {
+  color: var(--c-muted);
+  background: var(--c-panel);
+  border-inline-end: 1px solid var(--c-border-soft);
+}
+.git-editor .cm-editor .cm-lineNumbers .cm-gutterElement {
+  padding-inline: 10px;
+  cursor: pointer;
+}
+.git-editor .cm-editor .cm-activeLineGutter {
+  color: var(--c-accent);
+  background: var(--c-row-selected);
+}
+.git-editor .cm-editor .cm-cursor {
+  border-left: 2px solid var(--c-accent);
+}
+.git-editor .cm-editor .cm-selectionBackground,
+.git-editor .cm-editor.cm-focused .cm-scroller .cm-selectionLayer .cm-selectionBackground {
+  background: color-mix(in srgb, var(--c-accent) 26%, transparent);
+}

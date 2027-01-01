@@ -97,21 +97,23 @@ export function FileIcon({
   isOpen = false,
   size = 16,
   className,
+  standalone = false,
 }: {
   name: string
   isDir?: boolean
   isOpen?: boolean
   size?: number
   className?: string
+  standalone?: boolean
   status?: string
 }) {
   const type = resolveFileIcon(name, isDir, isOpen)
-  useLayoutEffect(() => retain(type), [type])
+  useLayoutEffect(() => (standalone ? undefined : retain(type)), [type, standalone])
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 16 16"
+      viewBox={standalone ? (icons.viewBoxes as Record<string, string>)[type] : '0 0 16 16'}
       aria-hidden="true"
       className={className}
       style={{
@@ -123,7 +125,12 @@ export function FileIcon({
             : undefined,
       }}
     >
-      <use href={`#gitgt-file-${type}`} />
+      {/* A standalone configuration dialog can run without a workspace sprite. */}
+      {standalone ? (
+        <g dangerouslySetInnerHTML={{ __html: (icons.sprite as Record<string, string>)[type] }} />
+      ) : (
+        <use href={`#gitgt-file-${type}`} />
+      )}
     </svg>
   )
 }

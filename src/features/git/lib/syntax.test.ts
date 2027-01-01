@@ -33,6 +33,9 @@ it('keeps code points and coordinates intact across missing rows and resets at h
 })
 it('loads representative language dependencies and never sends markup for rendering', async () => {
   for (const [path, code] of Object.entries({
+    '.ssh/config': 'Host example',
+    '.git/config': '[core]',
+    '.gitignore': '!*.json',
     'a.tsx': 'export const el = <div id="a" />',
     'a.py': 'def hello():',
     'a.java': 'public class Example {}',

@@ -31,11 +31,14 @@ it('offers only a chooser for unset global ignore, preserves cancellation and en
       (section) => section.querySelector('h3')?.textContent === t('git.settings.globalConfig'),
     )!.lastElementChild!.lastElementChild!
     expect(row.querySelectorAll('button')).toHaveLength(1)
+    expect(row.textContent).toContain(t('git.settings.chooseFile'))
     await act(async () => row.querySelector<HTMLButtonElement>('button')!.click())
     expect(row.querySelectorAll('button')).toHaveLength(1)
     await act(async () => row.querySelector<HTMLButtonElement>('button')!.click())
     expect(choose).toHaveBeenCalledTimes(2)
     expect(row.textContent).toContain('/demo/global ignore.txt')
+    expect(row.textContent).toContain(t('common.edit'))
+    expect(row.textContent).toContain(t('git.settings.chooseFile'))
     expect(row.querySelectorAll('button')).toHaveLength(3)
     await act(async () => row.querySelectorAll<HTMLButtonElement>('button')[1].click())
     expect(api.gitPrepareConfig).toHaveBeenCalledWith(null, 'global-ignore')

@@ -34,7 +34,7 @@ The Git history graph's line, lane-color and reference-display contract is docum
 
 ## Domain boundary
 
-Migration copies Git behavior from the source project without its code editor, AI, terminal sessions or unrelated file/project services. System terminal and file-manager actions are explicit native operations. Git uses the installed Git CLI, passed argument arrays rather than interpolated shell commands. Repository paths, references and file paths are validated natively.
+Migration copies Git behavior from the source project without the source application's IDE, terminal sessions or unrelated file/project services. The optional single-file editor is a lazy dialog in the existing shell. CodeMirror is loaded only for an explicit editing request, and a native session owner keeps editing to one file across windows. System terminal and file-manager actions are explicit native operations. Git uses the installed Git CLI, passed argument arrays rather than interpolated shell commands. Repository paths, references and file paths are validated natively.
 
 The optional [AI Agent feature](ai.md) integrates user-installed local Agent CLIs on explicit opt-in.
 AI owns its lazy UI, typed tasks/events, capability-based adapters, project session state, and native

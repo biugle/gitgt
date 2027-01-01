@@ -2,6 +2,7 @@
 
 The following MIT-licensed sources contributed code and UI resources. Their copyright notices are retained in LICENSE.
 
+- [CodeMirror 6](https://codemirror.net/) provides editing, selection, search and undo. The editor and its runtime dependencies retain their notices in `public/licenses/CodeMirror-and-dependencies.txt`.
 - [Prism.js](https://github.com/PrismJS/prism) 1.30.0 supplies offline syntax highlighting. Its MIT notice is distributed at `public/licenses/Prism-MIT.txt`.
 - [Appbox](https://github.com/biugle/appbox), snapshot `63f9625d413a8875d03426254297bb0aba9ff0c8`.
 - [Tide](https://github.com/ilemon18/tide), snapshot `37f587befb75642f5d3f94341536d14c322e7d58` and Git changes present on 2026-11-30.

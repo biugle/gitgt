@@ -178,7 +178,7 @@ export class ShellUpdates {
       // Update.close() would try to close that stale resource first and then skip
       // closing the Update resource, so release its public resource id directly.
       await new Resource(update.rid).close().catch(() => {})
-      await api.restart()
+      if ((await api.restart()) === false) throw new Error('Application restart deferred')
     } catch {
       if (installRequestId) await this.host.failInstall(installRequestId).catch(() => {})
       if (this.update === update) {

@@ -12,7 +12,9 @@ const languages = {
   json: 'json jsonl jsonc geojson',
   yaml: 'yaml yml',
   toml: 'toml',
-  ini: 'ini cfg properties editorconfig',
+  ini: 'ini cfg properties editorconfig gitconfig gitmodules',
+  ignore: 'ignore gitignore npmignore hgignore',
+  sshconfig: 'ssh_config',
   markdown: 'md mdx markdown',
   sql: 'sql',
   graphql: 'gql graphql',
@@ -47,7 +49,10 @@ const extensions = new Map(
   ),
 )
 export function syntaxLanguage(path: string) {
-  const name = path.split('/').pop()!.toLowerCase()
+  const normalized = path.replaceAll('\\', '/').toLowerCase()
+  const name = normalized.split('/').pop()!
+  if (/(^|\/)\.git\/config$/.test(normalized)) return 'ini'
+  if (/(^|\/)\.ssh\/config$/.test(normalized)) return 'sshconfig'
   if (name.startsWith('dockerfile.')) return 'docker'
   return extensions.get(name.slice(name.lastIndexOf('.') + 1))
 }

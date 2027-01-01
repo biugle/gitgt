@@ -9,6 +9,7 @@ pub mod git_code_search;
 pub mod git_command_history;
 pub mod git_comparison;
 pub mod git_config;
+pub mod git_editor;
 pub mod git_environment;
 pub mod git_graph;
 pub mod git_graph_actions;

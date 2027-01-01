@@ -1,10 +1,12 @@
+import { hasEditor } from '../../editor/guard'
+import { ConfigFileEdit } from './ConfigFileEdit'
 import { isCompositionKey } from '../../../shared/keyboard'
 import { GitSettingsSaveContext, type SettingsSaveAction } from './GitSettingsSave'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { api, type GitIdentity, type GitPreferences } from '../lib/ipc'
 import { useGit, waitForIndexQueue } from '../store/git'
 import { useUi } from '../store/ui'
-import { useTabs } from '../store/tabs'
+import { useSettings } from '../store/settings'
 import { currentLocale, useT, type MessageKey } from '../i18n'
 import { repositoryText } from '../../../repository-copy'
 import {
@@ -62,6 +64,7 @@ export function GitSettings({
   const globalPreferences = useGit((s) => s.preferences)
   const projectPreferences = useGit((s) => (root ? s.projectPreferences[root] : undefined))
   const preferences = { ...(projectPreferences ?? globalPreferences), ...preferenceDraft }
+  const builtinEditor = useSettings((s) => s.builtinTextEditor)
   const gitBusy = useGit((s) => s.busy) !== null
   const info = useGit((s) => (root ? s.identities[root] : undefined))
   const [section, setSection] = useState<
@@ -82,6 +85,11 @@ export function GitSettings({
   const [visited, setVisited] = useState(() => new Set<string>([section]))
   const editIdentity = (patch: Partial<{ name: string; email: string; useGlobal: boolean }>) =>
     identityDrafts.current.set(scope, { name, email, useGlobal, ...patch })
+  const [configRevision, setConfigRevision] = useState(0)
+  const configSaved = () => {
+    setConfigRevision((v) => v + 1)
+    if (root) void useGit.getState().refresh(root, true)
+  }
   useEffect(() => {
     let disposed = false
     const git = useGit.getState()
@@ -101,11 +109,11 @@ export function GitSettings({
       .finally(() => {
         if (!disposed) setLoaded(true)
       })
-    ref.current?.querySelector<HTMLElement>('button')?.focus()
+    if (!hasEditor()) ref.current?.querySelector<HTMLElement>('button')?.focus()
     return () => {
       disposed = true
     }
-  }, [root])
+  }, [root, configRevision])
   useEffect(() => {
     const draft = identityDrafts.current.get(scope)
     if (draft) {
@@ -121,7 +129,7 @@ export function GitSettings({
   }, [info, scope, globalIdentity])
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (isCompositionKey(event)) return
+      if (isCompositionKey(event) || hasEditor()) return
       if (useUi.getState().confirmReq || document.querySelector('[data-context-menu]')) return
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -166,12 +174,32 @@ export function GitSettings({
       setRunning(false)
     }
   }
-  const editConfig = (target: 'global' | 'local' | 'ignore' | 'global-ignore') =>
-    void run(async () => {
-      const path = await api.gitPrepareConfig(root, target)
-      await useTabs.getState().openExternalFile(path)
-      onClose()
-    })
+  const configAction = (scope: Parameters<typeof api.gitPrepareConfig>[1], name: string) => (
+    <ConfigFileEdit
+      scope={scope}
+      name={name}
+      root={root}
+      disabled={
+        savingSection ||
+        running ||
+        gitBusy ||
+        ((scope === 'local' || scope === 'ignore') && (!loaded || !root))
+      }
+      run={run}
+      onClose={onClose}
+      onSaved={configSaved}
+    />
+  )
+  const configRow = (scope: 'global' | 'local' | 'ignore', key: MessageKey) => {
+    const edit = configAction(scope, t(key))
+    return (
+      <Row label={builtinEditor ? edit : <GitSettingLabel messageKey={key} />}>
+        {!builtinEditor && edit}
+      </Row>
+    )
+  }
+  const chooseIgnore = t(builtinEditor && globalIgnore ? '更新' : 'git.settings.chooseFile')
+  const ignoreAction = globalIgnore ? configAction('global-ignore', globalIgnore) : null
   const saveSection = async () => {
     if (savingSectionRef.current || running || gitBusy || !loaded) return
     savingSectionRef.current = true
@@ -374,24 +402,17 @@ export function GitSettings({
                 ))}
               </Card>
               <Card title={t('git.settings.globalConfig')}>
-                <Row label={<GitSettingLabel messageKey="git.settings.editGlobal" />}>
-                  <button
-                    className={settingsButton}
-                    disabled={savingSection || running || gitBusy}
-                    onClick={() => editConfig('global')}
-                  >
-                    <span className="min-w-0 truncate" title={t('common.edit')}>
-                      {t('common.edit')}
-                    </span>
-                  </button>
-                </Row>
+                {configRow('global', 'git.settings.editGlobal')}
                 <Row
                   label={
                     <div className="min-w-0">
                       <GitSettingLabel messageKey="git.settings.globalIgnore" />
                       {globalIgnore ? (
-                        <p className="mt-1 truncate text-xs text-muted" title={globalIgnore}>
-                          {globalIgnore}
+                        <p
+                          className="mt-1 truncate text-xs text-muted"
+                          title={builtinEditor ? undefined : globalIgnore}
+                        >
+                          {builtinEditor ? ignoreAction : globalIgnore}
                         </p>
                       ) : null}
                     </div>
@@ -413,21 +434,11 @@ export function GitSettings({
                         })
                       }
                     >
-                      <span className="min-w-0 truncate" title={t('git.settings.chooseFile')}>
-                        {t('git.settings.chooseFile')}
+                      <span className="min-w-0 truncate" title={chooseIgnore}>
+                        {chooseIgnore}
                       </span>
                     </button>
-                    {globalIgnore ? (
-                      <button
-                        className={settingsButton}
-                        disabled={savingSection || running || gitBusy}
-                        onClick={() => editConfig('global-ignore')}
-                      >
-                        <span className="min-w-0 truncate" title={t('common.edit')}>
-                          {t('common.edit')}
-                        </span>
-                      </button>
-                    ) : null}
+                    {!builtinEditor && ignoreAction}
                     {globalIgnore ? (
                       <button
                         className={`${settingsButton.replace('px-3', 'px-0')} w-7`}
@@ -448,28 +459,8 @@ export function GitSettings({
                 </Row>
               </Card>
               <Card title={t('git.settings.projectConfig')}>
-                <Row label={<GitSettingLabel messageKey="git.settings.editLocal" />}>
-                  <button
-                    className={settingsButton}
-                    disabled={savingSection || running || gitBusy || !loaded || !root}
-                    onClick={() => editConfig('local')}
-                  >
-                    <span className="min-w-0 truncate" title={t('common.edit')}>
-                      {t('common.edit')}
-                    </span>
-                  </button>
-                </Row>
-                <Row label={<GitSettingLabel messageKey="git.settings.editIgnore" />}>
-                  <button
-                    className={settingsButton}
-                    disabled={savingSection || running || gitBusy || !loaded || !root}
-                    onClick={() => editConfig('ignore')}
-                  >
-                    <span className="min-w-0 truncate" title={t('common.edit')}>
-                      {t('common.edit')}
-                    </span>
-                  </button>
-                </Row>
+                {configRow('local', 'git.settings.editLocal')}
+                {configRow('ignore', 'git.settings.editIgnore')}
               </Card>
             </div>
             {section === 'identity' ? (

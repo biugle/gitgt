@@ -30,7 +30,7 @@ it('shows the complete preferences path and no historical changelog without an o
   const root = document.createElement('div')
   document.body.append(root)
   root.innerHTML = renderSettings({
-    preferences: DEFAULT_PREFERENCES,
+    preferences: { ...DEFAULT_PREFERENCES, builtinTextEditor: true },
     info: {
       name: 'GitGT',
       version: '0.1.0',
@@ -52,6 +52,7 @@ it('shows the complete preferences path and no historical changelog without an o
   expect(root.querySelector('[data-preferences-path]')?.textContent).toBe(
     '/test/config/preferences.json',
   )
+  expect(root.querySelector('[data-preferences-path][role], [data-use-editor]')).toBeNull()
   const viewLog = root.querySelector<HTMLButtonElement>('[data-view-error-log]')
   expect(viewLog?.textContent).toContain('(error.log)')
   expect(viewLog?.classList.contains('text-button')).toBe(true)
