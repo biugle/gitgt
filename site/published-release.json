@@ -1,48 +1,48 @@
 {
-  "version": "0.1.27",
+  "version": "0.1.28",
   "local": false,
-  "date": "2027-01-02T08:52:34.679Z",
-  "notes": "- Download GitGT for Linux x64 directly from the website. The homepage detects desktop Linux and offers the AppImage alongside the macOS DMG and Windows installer. The full release also includes an amd64 DEB. Compare the SHA-256 before installing and upgrade manually on Linux.\n- Version tags now build all three platforms from the same commit. If an installer is missing or fails verification, publication stops before the draft goes live. The signed updater continues to cover macOS and Windows.\n\n- feat(release): publish Linux x64 installers with macOS and Windows and restore direct downloads in v0.1.27 (2bc2757)\n",
+  "date": "2027-01-02T11:54:06.417Z",
+  "notes": "- Add GitHub, Gitee, GitLab and Gitea accounts through one shared flow from remote groups or platform tokens. Keep self-hosted GitLab and Gitea addresses, clear token drafts on destination changes, and restore the group name and same-account project selections on return.\n- Align authentication platform choices to the left. Align remote read tests and cancellation to the right with results beside them.\n- Open branch organization from four places: the sidebar branch heading, All branches and footer current-branch context menus, plus the Branch dialog header. Preserve filtered selection, protected branches and both deletion confirmations.\n- With the built-in editor enabled, use the two footer icons after Stashes to compare text or edit a file through the existing actions. Complete tooltips also cover long branch names, empty preview titles and missing-remote messages.\n- Refresh all four bilingual video cuts, platform support wording, frame timings and shot lists. Integrate branch/worktree cleanup and remote read tests into the teaching cut, and include the new footer tools.\n- Publish macOS Universal, Windows x64 and Linux x64 AppImage/DEB packages from the same reviewed version. Linux upgrades remain manual.\n\n- Polish workspace tools and release v0.1.28 (a81a129)\n",
   "notesByLanguage": {
-    "en": "- Download GitGT for Linux x64 directly from the website. The homepage detects desktop Linux and offers the AppImage alongside the macOS DMG and Windows installer. The full release also includes an amd64 DEB. Compare the SHA-256 before installing and upgrade manually on Linux.\n- Version tags now build all three platforms from the same commit. If an installer is missing or fails verification, publication stops before the draft goes live. The signed updater continues to cover macOS and Windows.\n\n- feat(release): publish Linux x64 installers with macOS and Windows and restore direct downloads in v0.1.27 (2bc2757)\n",
-    "zh": "- Linux x64 现在可以和 macOS、Windows 一样从官网直接下载。首页自动识别 Linux 桌面，默认下载 AppImage。Debian 和 Ubuntu 用户也可以在本版本发布页下载 DEB。安装前可核对 SHA-256，Linux 版本需手动升级。\n- 标签发版时，三个平台从同一提交构建。缺少安装包或校验失败时会停止发布。macOS 和 Windows 继续使用签名更新。\n"
+    "en": "- Add GitHub, Gitee, GitLab and Gitea accounts through one shared flow from remote groups or platform tokens. Keep self-hosted GitLab and Gitea addresses, clear token drafts on destination changes, and restore the group name and same-account project selections on return.\n- Align authentication platform choices to the left. Align remote read tests and cancellation to the right with results beside them.\n- Open branch organization from four places: the sidebar branch heading, All branches and footer current-branch context menus, plus the Branch dialog header. Preserve filtered selection, protected branches and both deletion confirmations.\n- With the built-in editor enabled, use the two footer icons after Stashes to compare text or edit a file through the existing actions. Complete tooltips also cover long branch names, empty preview titles and missing-remote messages.\n- Refresh all four bilingual video cuts, platform support wording, frame timings and shot lists. Integrate branch/worktree cleanup and remote read tests into the teaching cut, and include the new footer tools.\n- Publish macOS Universal, Windows x64 and Linux x64 AppImage/DEB packages from the same reviewed version. Linux upgrades remain manual.\n\n- Polish workspace tools and release v0.1.28 (a81a129)\n",
+    "zh": "- 远程分组与平台令牌页共用「添加账号」，统一选择 GitHub、Gitee、GitLab、Gitea。保留自建 GitLab 与 Gitea 地址，切换目标清空令牌草稿，返回时恢复分组名及同一账号的项目选择。\n- 认证平台选项居左；远端测试读取及取消按钮居右，结果显示在旁边。\n- 分支整理统一为侧栏分支标题、所有分支、左下角当前分支右键，以及分支弹窗右上角四个入口，保留筛选全选、受保护分支及两次删除确认。\n- 开启内置编辑器后，左下角贮藏图标后增加文本对比、编辑文件两个图标，复用现有功能，悬停显示操作名；补齐长分支、空预览标题与无远端提示的完整 tooltip。\n- 四版视频脚本、中英平台台词、时间轴与逐镜清单全面同步；分支与工作树整理、远端读取测试正式接入教学版，补齐底栏工具镜头。\n- 同一版本发布 macOS Universal、Windows x64、Linux x64 AppImage 与 DEB，Linux 继续手动升级。\n"
   },
   "assets": [
     {
-      "name": "GitGT_0.1.27_amd64.AppImage",
+      "name": "GitGT_0.1.28_amd64.AppImage",
       "platform": "linux",
       "format": "AppImage",
       "architecture": "x64",
       "size": 85817848,
-      "sha256": "07b7b1375196011351f21a974d37c68b9b6db762bed972e8339dd12e5e5f52e7",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.27/GitGT_0.1.27_amd64.AppImage"
+      "sha256": "24cd7385e722e45a06ecfdfd1242688e25ef594dbca6d0117b94b3c796771679",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.28/GitGT_0.1.28_amd64.AppImage"
     },
     {
-      "name": "GitGT_0.1.27_amd64.deb",
+      "name": "GitGT_0.1.28_amd64.deb",
       "platform": "linux",
       "format": "DEB",
       "architecture": "x64",
-      "size": 7373840,
-      "sha256": "adfe1f31e861e874faa2957b36e351dcdb0aae59b0911bad3447cd2cd6da1a97",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.27/GitGT_0.1.27_amd64.deb"
+      "size": 7373984,
+      "sha256": "0ac8510ccbc024502ab12bf59b8ced804a69d862b000ba9d62ffdc7d9379d033",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.28/GitGT_0.1.28_amd64.deb"
     },
     {
-      "name": "GitGT_0.1.27_universal.dmg",
+      "name": "GitGT_0.1.28_universal.dmg",
       "platform": "macos",
       "format": "DMG",
       "architecture": "Universal",
-      "size": 14195658,
-      "sha256": "b65d29fec8a1efc6859e94d5b9b0eae07897dc40c19a6dd3c1b7b44befea7cce",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.27/GitGT_0.1.27_universal.dmg"
+      "size": 14185720,
+      "sha256": "9184faf181ad5303125ff5d9e57abce83b4bf67fc48dcb6268f1b46737a172b5",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.28/GitGT_0.1.28_universal.dmg"
     },
     {
-      "name": "GitGT_0.1.27_x64-setup.exe",
+      "name": "GitGT_0.1.28_x64-setup.exe",
       "platform": "windows",
       "format": "EXE",
       "architecture": "x64",
-      "size": 5870832,
-      "sha256": "c6150ec32e8eb628c909a95a8f6a90f6ee8a6897ff09f22daf763e2b29459fa5",
-      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.27/GitGT_0.1.27_x64-setup.exe"
+      "size": 5868190,
+      "sha256": "32cfbd654a93480d008a06ae3439b020a7e8631f11fa0eb08111801265adfb75",
+      "url": "https://github.com/biugle/gitgt/releases/download/v0.1.28/GitGT_0.1.28_x64-setup.exe"
     }
   ],
   "repository": "biugle/gitgt"
