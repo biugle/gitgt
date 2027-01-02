@@ -352,24 +352,38 @@ async function click(element: Element | null) {
   expect(element).not.toBeNull()
   await act(async () => element?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 }
-function createDataTransfer(): DataTransfer {
-  const values = new Map<string, string>()
-  const transfer = {
-    types: [] as string[],
-    effectAllowed: 'all',
-    dropEffect: 'none',
-    setData(type: string, value: string) {
-      values.set(type, value)
-      if (!this.types.includes(type)) this.types.push(type)
-    },
-    getData: (type: string) => values.get(type) ?? '',
-  }
-  return transfer as unknown as DataTransfer
+function pointer(source: Element, type: string, clientY: number, pointerId = 1) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    buttons: type === 'pointerup' ? 0 : 1,
+    clientY,
+  })
+  Object.assign(event, { pointerId, isPrimary: true })
+  source.dispatchEvent(event)
 }
-function dragEvent(type: string, dataTransfer: DataTransfer) {
-  const event = new Event(type, { bubbles: true, cancelable: true })
-  Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
-  return event
+
+async function dragRow(source: Element, target: Element, cancel?: string, count = 1) {
+  const previous = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => target })
+  try {
+    await act(async () => {
+      pointer(source, 'pointerdown', 10)
+      if (cancel !== 'fast') pointer(source, 'pointermove', 100)
+      const badge = document.querySelector('[data-drag-count]')
+      if (count > 1) expect(badge?.getAttribute('data-drag-count')).toBe(String(count))
+      else expect(badge).toBeNull()
+      if (cancel === 'Escape') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      if (cancel === 'pointercancel') pointer(source, 'pointercancel', 100)
+      if (cancel === 'blur') window.dispatchEvent(new Event('blur'))
+      pointer(source, 'pointerup', 100)
+    })
+    expect(host.querySelector('[data-index-drop]')).toBeNull()
+    expect(document.querySelector('[data-drag-count]')).toBeNull()
+  } finally {
+    if (previous) Object.defineProperty(document, 'elementFromPoint', previous)
+    else Reflect.deleteProperty(document, 'elementFromPoint')
+  }
 }
 function fileRow(list: Element, path: string) {
   return [...list.querySelectorAll<HTMLElement>('[role="option"]')].find((row) =>
@@ -386,7 +400,7 @@ const statusListProps = () => ({
   onToggle: vi.fn(),
   onSelectAll: vi.fn(),
   onMenu: vi.fn(),
-  onDropFiles: vi.fn(),
+  onTransfer: vi.fn(),
 })
 describe('Git file status workflow', () => {
   it.each([true, false])(
@@ -672,20 +686,14 @@ describe('Git file status workflow', () => {
     const unstage = vi.spyOn(useGit.getState(), 'unstage').mockResolvedValue(true)
     await render()
     const [stagedList, changesList] = host.querySelectorAll('[role="listbox"]')
-    const stagedTransfer = createDataTransfer()
-    await act(async () => {
-      fileRow(changesList, 'new-file.txt').dispatchEvent(dragEvent('dragstart', stagedTransfer))
-      stagedList.dispatchEvent(dragEvent('drop', stagedTransfer))
-    })
+    const source = fileRow(changesList, 'new-file.txt')
+    await dragRow(source.querySelector('.git-file-name')!, stagedList)
     expect(stage).toHaveBeenCalledWith(repository, ['new-file.txt'], status.untracked)
-
-    const changesTransfer = createDataTransfer()
-    await act(async () => {
-      fileRow(stagedList, 'already-staged.txt').dispatchEvent(
-        dragEvent('dragstart', changesTransfer),
-      )
-      changesList.dispatchEvent(dragEvent('drop', changesTransfer))
-    })
+    await dragRow(
+      fileRow(stagedList, 'already-staged.txt'),
+      changesList.closest('section')!.firstElementChild!,
+      'fast',
+    )
     expect(unstage).toHaveBeenCalledWith(repository, ['already-staged.txt'], status.staged)
   })
 
@@ -706,15 +714,7 @@ describe('Git file status workflow', () => {
     await act(async () =>
       rows[2].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })),
     )
-    const transfer = createDataTransfer()
-    await act(async () => {
-      rows[1].dispatchEvent(dragEvent('dragstart', transfer))
-      stagedList.dispatchEvent(dragEvent('drop', transfer))
-    })
-    expect(JSON.parse(transfer.getData('application/x-gitgt-file-paths'))).toEqual({
-      sourceStaged: false,
-      paths: ['one.txt', 'two.txt', 'three.txt'],
-    })
+    await dragRow(rows[1], stagedList, undefined, 3)
     expect(stage).toHaveBeenCalledWith(
       repository,
       ['one.txt', 'two.txt', 'three.txt'],
@@ -724,6 +724,47 @@ describe('Git file status workflow', () => {
 
   it('prevents dragging conflicted files and omits them from a mixed selection', async () => {
     status = {
+  it.each([true, false])('moves only the selected nonadjacent rows, staged=%s', async (staged) => {
+    const files = ['a.txt', 'b.txt', 'c.txt'].map((path) => ({ path, status: 'M' }))
+    status = { ...blank(), [staged ? 'staged' : 'changes']: files }
+    const change = vi.spyOn(useGit.getState(), staged ? 'unstage' : 'stage').mockResolvedValue(true)
+    await render()
+    const lists = host.querySelectorAll('[role="listbox"]')
+    const rows = lists[staged ? 0 : 1].querySelectorAll<HTMLElement>('[role="option"]')
+    await click(rows[0])
+    await act(async () =>
+      rows[2].dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })),
+    )
+    for (const reason of ['Escape', 'blur', 'pointercancel'])
+      await dragRow(rows[0], lists[staged ? 1 : 0], reason, 2)
+    await dragRow(rows[0], rows[1], undefined, 2)
+    await dragRow(rows[0], host, undefined, 2)
+    await dragRow(rows[0].querySelector('input')!, lists[staged ? 1 : 0])
+    await dragRow(rows[0].querySelector('button')!, lists[staged ? 1 : 0])
+    expect(change).not.toHaveBeenCalled()
+    await dragRow(rows[2].querySelector('.git-file-marker')!, lists[staged ? 1 : 0], undefined, 2)
+    expect(change).toHaveBeenCalledOnce()
+    expect(change).toHaveBeenCalledWith(repository, ['a.txt', 'c.txt'], [files[0], files[2]])
+    await dragRow(rows[1], lists[staged ? 1 : 0])
+    expect(change).toHaveBeenLastCalledWith(repository, ['b.txt'], [files[1]])
+  })
+
+  it('counts only filtered members and keeps the dragged batch intact on release', async () => {
+    const untracked = ['a.ts', 'b.md', 'c.ts'].map((path) => ({ path, status: '?' }))
+    status = { ...blank(), untracked }
+    const stage = vi.spyOn(useGit.getState(), 'stage').mockResolvedValue(true)
+    await render()
+    const [index, worktree] = host.querySelectorAll('[role="listbox"]')
+    await act(async () =>
+      worktree.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }),
+      ),
+    )
+    await filterStatusFiles('.ts')
+    await dragRow(fileRow(worktree, 'a.ts'), index, undefined, 2)
+    expect(stage).toHaveBeenCalledWith(repository, ['a.ts', 'c.ts'], [untracked[0], untracked[2]])
+  })
+
       ...blank(),
       untracked: [{ path: 'plain.txt', status: '?' }],
       conflicts: [{ path: 'conflicted.txt', status: 'UU' }],
@@ -733,24 +774,14 @@ describe('Git file status workflow', () => {
     const [stagedList, changesList] = host.querySelectorAll('[role="listbox"]')
     const conflictRow = fileRow(changesList, 'conflicted.txt')
     expect(conflictRow.draggable).toBe(false)
-    const blockedDrag = dragEvent('dragstart', createDataTransfer())
-    await act(async () => conflictRow.dispatchEvent(blockedDrag))
-    expect(blockedDrag.defaultPrevented).toBe(true)
-
+    await dragRow(conflictRow, stagedList)
+    expect(stage).not.toHaveBeenCalled()
     await act(async () =>
       changesList.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }),
       ),
     )
-    const transfer = createDataTransfer()
-    await act(async () => {
-      fileRow(changesList, 'plain.txt').dispatchEvent(dragEvent('dragstart', transfer))
-      stagedList.dispatchEvent(dragEvent('drop', transfer))
-    })
-    expect(JSON.parse(transfer.getData('application/x-gitgt-file-paths'))).toEqual({
-      sourceStaged: false,
-      paths: ['plain.txt'],
-    })
+    await dragRow(fileRow(changesList, 'plain.txt'), stagedList)
     expect(stage).toHaveBeenCalledWith(repository, ['plain.txt'], status.untracked)
   })
 

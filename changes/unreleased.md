@@ -1,5 +1,7 @@
 # Unreleased
 
+- Drag selected files between Unstaged and Staged, including onto the destination header or empty space. Multi-file drags show a stack and the exact number of files being moved. Drop an unselected row to move it alone. Escape cancels and conflicts stay put.
+
 - Build Linux x64 DEB and AppImage packages separately with the manual Linux packages workflow. Linux upgrades are manual.
 
 - GitGT License 1.0 allows free workplace use of the official client and attributed noncommercial reuse. Commercial redistribution and integration require prior written authorization. Earlier MIT grants remain valid.

@@ -509,6 +509,32 @@
 }
 .git-file-row {
   align-items: center;
+.git-file-sections [data-index-drop] {
+  outline: 1px solid var(--color-accent);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+[data-drag-count] {
+  background: var(--c-panel);
+  border-radius: 5px;
+  box-shadow:
+    0 0 0 1px var(--c-accent),
+    3px 3px var(--c-panel),
+    3px 3px 0 1px var(--c-accent),
+    5px 6px 9px #0003;
+}
+[data-drag-count]::after {
+  content: attr(data-drag-count);
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 12px;
+  background: var(--c-accent);
+  color: var(--c-accent-fg);
+  font-weight: 600;
+}
+[data-drag-count] button {
+  display: none;
+}
   gap: 4px;
 }
 .git-file-marker {

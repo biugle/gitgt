@@ -14,7 +14,7 @@ export const catalog: Record<Key, string> = {
     'Comparez branches, révisions et modifications en vue unifiée, par mot, côte à côte, en flux ou Blame si disponible. Les flèches indiquent et changent la disposition. Les tirets marquent les vides et rejoignent les rubans. Activez le bouton de coloration dans Git → Aperçu, puis par fichier. Récupérez sur une nouvelle branche. Clic droit pour ZIP, annulez en haut à gauche.',
   暂存与提交: 'Indexation et commits',
   暂存历史说明:
-    'Indexez par ligne ou bloc. Liste, arbre ou groupes par type et nom. Depuis l’en-tête, sélectionnez, indexez, désindexez ou confirmez l’abandon du groupe filtré. … exclut ajouts et copies. Survolez le nombre ou ciblez l’option pour un aperçu. Désindexer une copie préserve l’original. Le commit inclut tout l’index.',
+    'Indexez lignes ou blocs. Glissez la sélection avec compteur. Liste, arbre ou groupes par type et nom. Sélection, ajout, retrait ou abandon confirmé du groupe filtré. … exclut ajouts et copies. Survol ou focus pour prévisualiser. Désindexer une copie garde la source. Commit de tout l’index.',
   多远端同步: 'Dépôts multiples',
   多远端同步说明:
     'Survolez ↑↓ pour comparer les commits avant push ou pull. Vérifiez les URL et ajustez ou retirez le suivi. Un tiret garde le commit en local. Actualiser ou un double-clic sur MeiMei lance fetch --all par défaut (réglages Git).',

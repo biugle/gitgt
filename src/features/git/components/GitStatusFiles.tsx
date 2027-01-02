@@ -1,3 +1,4 @@
+import { trackInternalDrag } from '../../../internal-file-drag'
 import type { FileViewMode } from '../../../shared/repository-views'
 import { GitFileGroup, useGroupNavigation } from './GitFileGroup'
 import { GitFileGroupActions } from './GitFileBatchMenu'
@@ -18,7 +19,7 @@ import { useLocale, useT } from '../i18n'
 import { Icon } from './Icon'
 import { FileIcon, FileStatusMark, fileStatusClass } from './FileIcon'
 import { Checkbox } from './Checkbox'
-const gitFileDragType = 'application/x-gitgt-file-paths'
+
 export function GitStatusFiles({
   root,
   files,
@@ -32,9 +33,9 @@ export function GitStatusFiles({
   pendingIndex = false,
   onSelect,
   onToggle,
+  onTransfer,
   onSelectAll,
   onMenu,
-  onDropFiles,
   initialScrollTop = 0,
   onScrollPosition,
 }: {
@@ -56,14 +57,59 @@ export function GitStatusFiles({
     visiblePaths?: string[],
   ) => void
   onToggle: (file: GitFile) => void
+  onTransfer: (batch: GitFile[]) => void
   onSelectAll: (files: GitFile[]) => void
   onMenu: (file: GitFile, x: number, y: number, anchor?: HTMLElement) => void
-  onDropFiles: (sourceStaged: boolean, paths: string[]) => void
 }) {
   const locale = useLocale()
   const t = useT(),
-    [collapsed, setCollapsed] = useState<Set<string>>(new Set()),
-    [dropActive, setDropActive] = useState(false)
+    [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const stopDrag = useRef<(() => void) | undefined>(undefined)
+  const dragged = useRef(false)
+  useLayoutEffect(
+    () => () => stopDrag.current?.(),
+    [root, mode, disabled, pendingIndex, staged, files],
+  )
+  function dragFile(event: React.PointerEvent<HTMLElement>, file: GitFile) {
+    if (!event.isPrimary || event.button !== 0) return
+    dragged.current = false
+    stopDrag.current?.()
+    if (
+      disabled ||
+      pendingIndex ||
+      conflicts.has(file.path) ||
+      (event.target as Element).closest('button,input')
+    )
+      return
+    const source = event.currentTarget
+    const destination = source
+      .closest('.git-file-sections')
+      ?.querySelector(staged ? '[data-unstaged]' : '[data-staged]')
+    if (!destination) return
+    let batch: GitFile[]
+    const down = event.nativeEvent
+    source.setPointerCapture?.(down.pointerId)
+    stopDrag.current = trackInternalDrag(
+      down,
+      source,
+      () => {
+        batch = selected.has(file.path)
+          ? files.filter((f) => selected.has(f.path) && !conflicts.has(f.path))
+          : [file]
+        dragged.current = true
+        return batch.length
+      },
+      (over) => destination.toggleAttribute('data-index-drop', destination.contains(over)),
+      (over) => {
+        if (destination.contains(over)) onTransfer(batch)
+      },
+      () => {
+        destination.removeAttribute('data-index-drop')
+        stopDrag.current = undefined
+        if (source.hasPointerCapture?.(down.pointerId)) source.releasePointerCapture(down.pointerId)
+      },
+    )
+  }
   const rows = useMemo(
     () => gitFileRows(files, mode, collapsed, locale),
     [files, mode, collapsed, locale],
@@ -141,38 +187,7 @@ export function GitStatusFiles({
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) event.currentTarget.focus({ preventScroll: true })
       }}
-      onDragOver={(event) => {
-        if (disabled || !Array.from(event.dataTransfer.types).includes(gitFileDragType)) return
-        event.preventDefault()
-        event.dataTransfer.dropEffect = 'move'
-        setDropActive(true)
-      }}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropActive(false)
-      }}
-      onDragEnd={() => setDropActive(false)}
-      onDrop={(event) => {
-        if (disabled || !Array.from(event.dataTransfer.types).includes(gitFileDragType)) return
-        event.preventDefault()
-        event.stopPropagation()
-        setDropActive(false)
-        try {
-          const payload: unknown = JSON.parse(event.dataTransfer.getData(gitFileDragType))
-          if (
-            typeof payload === 'object' &&
-            payload !== null &&
-            'sourceStaged' in payload &&
-            typeof payload.sourceStaged === 'boolean' &&
-            'paths' in payload &&
-            Array.isArray(payload.paths) &&
-            payload.paths.every((path) => typeof path === 'string')
-          )
-            onDropFiles(payload.sourceStaged, payload.paths)
-        } catch {
-          // Ignore stale or malformed drag data without disturbing the file lists.
-        }
-      }}
-      className={`min-h-0 flex-1 overflow-auto ${dropActive ? 'bg-accent/10 outline outline-1 outline-accent/40' : ''}`}
+      className="min-h-0 flex-1 overflow-auto"
       onScroll={(event) => {
         const top = event.currentTarget.scrollTop
         onScrollPosition?.(top)
@@ -219,36 +234,26 @@ export function GitStatusFiles({
                 aria-selected={file ? selected.has(row.path) : undefined}
                 aria-expanded={!file ? !collapsed.has(row.path) : undefined}
                 tabIndex={0}
-                draggable={Boolean(file && !disabled && !conflict)}
-                className={`git-file-row flex items-center gap-1 pr-2 text-xs ${file && !disabled && !conflict ? 'cursor-grab active:cursor-grabbing' : ''} ${file && selected.has(row.path) ? 'bg-row-selected' : 'hover:bg-hover'}`}
+                onPointerDown={file ? (event) => dragFile(event, file) : undefined}
+                onLostPointerCapture={() => stopDrag.current?.()}
+                className={`git-file-row flex items-center gap-1 pr-2 text-xs ${file && !disabled && !pendingIndex && !conflict ? 'cursor-grab active:cursor-grabbing' : ''} ${file && selected.has(row.path) ? 'bg-row-selected' : 'hover:bg-hover'}`}
                 style={{ height: rowHeight, paddingLeft: gitFileRowPadding(row.depth) }}
                 title={row.file?.originalPath ? `${row.file.originalPath} → ${row.path}` : row.path}
-                onDragStart={(event) => {
-                  if (!file || disabled || conflict) {
-                    event.preventDefault()
-                    return
-                  }
-                  const paths = selected.has(file.path)
-                    ? files
-                        .filter(
-                          (candidate) =>
-                            selected.has(candidate.path) && !conflicts.has(candidate.path),
-                        )
-                        .map((candidate) => candidate.path)
-                    : [file.path]
-                  event.dataTransfer.effectAllowed = 'move'
-                  event.dataTransfer.setData(
-                    gitFileDragType,
-                    JSON.stringify({ sourceStaged: staged, paths }),
-                  )
-                }}
                 onMouseDown={(event) => {
                   if (!(event.target as Element).closest('button,input'))
                     event.currentTarget.focus({ preventScroll: true })
                 }}
-                onClick={(event) => activate(row, event)}
+                onClick={(event) => {
+                  if (!dragged.current || !event.detail) activate(row, event)
+                }}
                 onDoubleClick={(event) => {
-                  if (!file || disabled || (event.target as Element).closest('button,input')) return
+                  if (
+                    !file ||
+                    disabled ||
+                    dragged.current ||
+                    (event.target as Element).closest('button,input')
+                  )
+                    return
                   if (!useSettings.getState().builtinTextEditor) return onToggle(file)
                   if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
                     editWorktreeFile(root, file.path)

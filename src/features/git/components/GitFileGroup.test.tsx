@@ -42,7 +42,7 @@ function statusProps() {
     onSelect: vi.fn(),
     onToggle: vi.fn(),
     onSelectAll: vi.fn(),
-    onDropFiles: vi.fn(),
+    onTransfer: vi.fn(),
     onMenu: vi.fn(),
   }
 }
@@ -178,17 +178,10 @@ it('passes only visible files in grouped range order and keeps checkboxes and dr
   })
   expect(props.onSelect.mock.calls[0][2]).toEqual(['src/file2', 'src/file10', 'gone', 'conflict'])
   const selected = host.querySelector<HTMLElement>('[title="src/file2"]')!
-  expect(selected.draggable).toBe(true)
-  const setData = vi.fn()
-  const drag = new Event('dragstart', { bubbles: true })
-  Object.defineProperty(drag, 'dataTransfer', { value: { setData } })
-  await act(async () => {
-    selected.dispatchEvent(drag)
-  })
-  expect(JSON.parse(setData.mock.calls[0][1])).toEqual({
-    sourceStaged: false,
-    paths: ['src/file2'],
-  })
+  expect(selected.draggable).toBe(false)
+  expect(selected.classList.contains('cursor-grab')).toBe(true)
+  expect(conflict.classList.contains('cursor-grab')).toBe(false)
+  expect(header.classList.contains('cursor-grab')).toBe(false)
 })
 
 it('keeps the focused group in view when earlier groups change the selected file index', async () => {

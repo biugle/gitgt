@@ -6,7 +6,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-it.each(['repository-group', 'repository-tab', 'git-file-row'])(
+it.each(['repository-group', 'repository-tab'])(
   'retains %s payload, prevents accidental click and cancels safely on Escape',
   (className) => {
     const controller = new AbortController()

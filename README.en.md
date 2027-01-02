@@ -135,6 +135,8 @@ In file status, the buttons on the right of a group heading apply to every match
 - **Unstaged files** — Click **+** to stage the group immediately. Click the red icon and confirm to discard the group’s changes. The trash icon deletes additions or copies. The restore icon brings back deleted files.
 - **Staged files** — Click **−** to unstage the group immediately. Click the checklist to expand and select the group for right-click actions. Selecting files leaves the index intact.
 
+Use Cmd/Ctrl-click or Shift-click in File status. A stack with a count shows how many files will move. Drag any selected file to the other section to stage or unstage the selection. Drag an unselected file to move only that file. Conflicts are skipped. Esc cancels.
+
 **Diff previews and file filters**
 
 - Temporarily ignore whitespace in text previews. File lists and totals stay unfiltered. Restore all changes for line and hunk actions.

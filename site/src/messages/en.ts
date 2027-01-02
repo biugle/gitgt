@@ -13,7 +13,7 @@ export const catalog = {
     'Compare branches, revisions or local edits: Unified, Word, Side by side, Flow or Blame when available. Click layout arrows to switch. Dashes mark gaps and meet Flow ribbons. Enable highlighting in Git → Preview, then per file. Recover to a new branch. Right-click for ZIP, cancel at top left.',
   暂存与提交: 'Staging and commits',
   暂存历史说明:
-    'Stage lines or hunks in all four diffs. List, Tree or Group by type and name. Group headers select, stage, unstage or confirm discarding filtered files. Use … to skip additions or copies. Hover counts or focus options to preview. Unstaging a copy keeps the original. Commits include the whole index.',
+    'Stage lines or hunks. Drag files with a count badge. List, Tree or Group by type and name. Select, stage, unstage or confirm discarding filtered groups. Skip adds or copies via … and preview on hover or focus. Unstaging a copy keeps its source. Commit the full index.',
   多远端同步: 'Multiple remotes',
   多远端同步说明:
     'Hover over ↑↓ to see commits unique to each side. Check push and pull direction and URLs. Set or remove upstreams. A dash in the push checkbox keeps commits local. Refresh or double-click MeiMei to fetch all by default. Disable in Git settings.',

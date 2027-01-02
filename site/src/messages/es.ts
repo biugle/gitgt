@@ -14,7 +14,7 @@ export const catalog: Record<Key, string> = {
     'Compara ramas, revisiones o cambios en vista unificada, por palabra, en paralelo, fluida o Blame si se admite. Las flechas muestran y cambian la disposición. Los guiones marcan huecos y unen las cintas. Activa el botón de resaltado en Git → Vista previa y úsalo por archivo. Recupera en otra rama. Clic derecho para ZIP, cancela arriba a la izquierda.',
   暂存与提交: 'Preparación y commits',
   暂存历史说明:
-    'Prepara líneas o bloques. Lista, árbol o grupos por tipo y nombre. Desde la cabecera selecciona, prepara, retira o confirma el descarte del grupo filtrado. En … puedes omitir archivos nuevos y copias. Vista previa al señalar la cifra o enfocar la opción. Retirar una copia conserva el original. El commit incluye todo el índice.',
+    'Prepara líneas o bloques. Arrastra la selección con contador. Lista, árbol o grupos por tipo y nombre. Selecciona, prepara, retira o confirma el descarte del grupo filtrado. … omite altas y copias. Vista previa al enfocar. Retirar copias conserva el original. Commit de todo el índice.',
   多远端同步: 'Varios remotos',
   多远端同步说明:
     'Pasa el cursor por ↑↓ para comparar commits. Comprueba las URL de push y pull. Cambia o quita el seguimiento. Un guion indica commit local. Actualizar o hacer doble clic en MeiMei ejecuta fetch --all por defecto (ajustes de Git).',

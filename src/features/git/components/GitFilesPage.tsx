@@ -700,22 +700,13 @@ export function GitFilesPage({ root }: { root: string }) {
     const normal = files.filter((file) => !conflictPaths.has(file.path))
     void updateIndexFiles(root, normal, isStaged)
   }
-  const dropFiles = (targetStaged: boolean, sourceStaged: boolean, paths: string[]) => {
-    if (locked || sourceStaged === targetStaged) return
-    const sourceFiles = sourceStaged ? staged : changes
-    const requested = new Set(paths)
-    const transferable = sourceFiles.filter(
-      (file) => requested.has(file.path) && !conflictPaths.has(file.path),
-    )
-    if (transferable.length) toggle(transferable, sourceStaged)
-  }
-  const toggleFile = (file: GitFile, isStaged: boolean) =>
-    toggle(
+  const toggleFile = (file: GitFile, isStaged: boolean) => {
+    const batch =
       selection.staged === isStaged && selectedPaths.has(file.path)
         ? (isStaged ? staged : changes).filter((item) => selectedPaths.has(item.path))
-        : [file],
-      isStaged,
-    )
+        : [file]
+    toggle(batch, isStaged)
+  }
   const openMenu = (
     file: GitFile,
     isStaged: boolean,
@@ -1258,7 +1249,11 @@ export function GitFilesPage({ root }: { root: string }) {
               ref={filesPanel}
               style={{ width: `${width * 100}%` }}
             >
-              <section className="flex min-h-[60px] flex-col" style={{ height: `${upper * 100}%` }}>
+              <section
+                data-staged
+                className="flex min-h-[60px] flex-col"
+                style={{ height: `${upper * 100}%` }}
+              >
                 <div className="git-file-section-header flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-3">
                   <Checkbox
                     checked
@@ -1338,7 +1333,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   onSelectAll={(files) => selectFiles(files, true)}
                   onToggle={(file) => toggleFile(file, true)}
                   onMenu={(file, x, y, anchor) => openMenu(file, true, x, y, anchor)}
-                  onDropFiles={(sourceStaged, paths) => dropFiles(true, sourceStaged, paths)}
+                  onTransfer={(batch) => toggle(batch, true)}
                 />
               </section>
               <Splitter
@@ -1353,7 +1348,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   )
                 }
               />
-              <section className="flex min-h-0 flex-1 flex-col">
+              <section data-unstaged className="flex min-h-0 flex-1 flex-col">
                 <div className="git-file-section-header flex h-9 shrink-0 items-center gap-2 border-b border-line-soft px-3">
                   <Checkbox
                     checked={false}
@@ -1447,7 +1442,7 @@ export function GitFilesPage({ root }: { root: string }) {
                   onSelectAll={(files) => selectFiles(files, false)}
                   onToggle={(file) => toggleFile(file, false)}
                   onMenu={(file, x, y, anchor) => openMenu(file, false, x, y, anchor)}
-                  onDropFiles={(sourceStaged, paths) => dropFiles(false, sourceStaged, paths)}
+                  onTransfer={(batch) => toggle(batch, false)}
                 />
               </section>
             </div>
