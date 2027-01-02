@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.27
+
+- Download GitGT for Linux x64 directly from the website. The homepage detects desktop Linux and offers the AppImage alongside the macOS DMG and Windows installer. The full release also includes an amd64 DEB. Compare the SHA-256 before installing and upgrade manually on Linux.
+- Version tags now build all three platforms from the same commit. If an installer is missing or fails verification, publication stops before the draft goes live. The signed updater continues to cover macOS and Windows.
+
+- feat(release): publish Linux x64 installers with macOS and Windows and restore direct downloads in v0.1.27 (2bc2757)
+
 ## 0.1.26
 
 - In Organize branches, switch the merge target and see upstream counts. Select all skips retained branches and follows your filters. Delete counts and removes merged picks. Force delete covers the full selection. Remote deletion is off by default and requires two confirmations.
