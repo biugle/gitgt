@@ -2,7 +2,7 @@
 <h1 align="center">GitGT</h1>
 <p align="center">
   <strong>A lightweight Git client for macOS, Windows and Linux</strong><br>
-  Git Turbo · Rust + Tauri 2 · <a href="LICENSE">License</a> · Free for personal and business work
+  Git Turbo · Rust + Tauri 2 · <a href="LICENSE">License</a> · Free for personal use; commercial reuse needs permission
 </p>
 <p align="center">
   <a href="https://github.com/biugle/gitgt/releases/latest"><strong>Download</strong></a> ·
@@ -375,7 +375,7 @@ Opening a project or settings from the menu affects only the targeted window. Mi
 <details>
 <summary>Is it free, and do I need AI?</summary>
 
-Personal and business work is free; [the license](LICENSE) defines code reuse. Git operations work without AI. AI starts off and needs a local Agent CLI and its own authorization. Models, data processing and fees depend on the selected tool and provider.
+Personal use is always free, with source available. Use, learn, modify and share under the [License](LICENSE). Commercial reuse needs permission. AI is optional; its services cost extra.
 
 </details>
 

@@ -57,7 +57,7 @@ export const catalog: Record<Key, string> = {
     'Réglages locaux, Dev/production séparés. Groupes distants : configuration, pas d’historique/différences. Jetons de plateforme au coffre système. Contexte IA au CLI/fournisseur choisi ; chats par worktree : 3 jours par défaut.',
   下载: 'Télécharger',
   语言: 'Langue',
-  使用许可: 'Gratuit au travail · Licence',
+  使用许可: 'Usage personnel gratuit · Réemploi commercial sur accord',
   了解关联项目: 'Découvrir {name}',
   所有版本: 'Versions',
   反馈问题: 'Signaler un bug',
@@ -108,7 +108,7 @@ export const catalog: Record<Key, string> = {
     'Éditeur UTF-8 optionnel : édition/comparaison de 2–3 textes en bas, multicurseur, regex, format/compression JSON, historique ligne/fichier. Vérification externe avant sauvegarde ; 16 Mio/fichier.',
   免费与AI费用: 'Gratuit ? L’IA est-elle obligatoire ?',
   免费与AI费用说明:
-    'Usage personnel/professionnel gratuit ; code soumis à la licence. Git sans IA. IA désactivée, Agent installé et autorisé requis ; modèles/coûts selon CLI/compte fournisseur.',
+    'Usage personnel toujours gratuit, sources disponibles. Utilisez, étudiez, modifiez et partagez en respectant la licence. Réemploi commercial sur autorisation. IA facultative, frais séparés.',
   Linux如何选包: 'AppImage ou DEB sous Linux ?',
   Linux选包说明:
     'AppImage portable : autorisez l’exécution puis ouvrez. Dépendances incluses, donc plus gros. DEB : Ubuntu/Debian, dépendances par le gestionnaire. Tous deux x64 avec Git système. Téléchargement et mémoire diffèrent.',

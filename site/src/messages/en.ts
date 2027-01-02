@@ -56,7 +56,7 @@ export const catalog = {
     'Local settings, separate Dev/release storage. Remote groups save configuration, not history/diffs. Platform tokens use the system store. AI context goes to your CLI/provider; worktree chats default to 3 days.',
   下载: 'Download',
   语言: 'Language',
-  使用许可: 'Free at work · Code reuse terms',
+  使用许可: 'Personal use free · Commercial reuse by permission',
   了解关联项目: 'Discover {name}',
   所有版本: 'All releases',
   反馈问题: 'Report a bug',
@@ -106,7 +106,7 @@ export const catalog = {
     'Optional UTF-8 editor: footer edit/compare, 2–3 texts, multi-cursor, regex, JSON format/minify and line/file history. Saves check external changes; 16 MiB per file.',
   免费与AI费用: 'Is it free? Is AI required?',
   免费与AI费用说明:
-    'Free for personal/business work; code reuse follows the license. Git needs no AI. AI starts off and needs your installed, authorized Agent; models/costs depend on CLI/provider account.',
+    'Personal use is always free, with source available. Use, learn, modify and share under the License. Commercial reuse needs permission. AI is optional; its services cost extra.',
   Linux如何选包: 'AppImage or DEB on Linux?',
   Linux选包说明:
     'AppImage is portable: make executable, then open. Bundled dependencies make it larger. DEB installs on Ubuntu/Debian through the package manager. Both x64, requiring system Git. Download size is not memory use.',

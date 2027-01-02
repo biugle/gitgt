@@ -93,11 +93,11 @@ Windows 安装完成后、Linux 观众看完下载和安装说明后，均可跳
 
 ### 00:00　认识 GitGT / Meet GitGT
 
-| 时段                | 镜头 | 画面与动作                                                                      | 中文                                                       | English                                                                                    |
-| ------------------- | ---- | ------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| 00:00.000–00:06.633 | 1    | 认识 GitGT · 应用图标展开为 Git Turbo 标题，右侧出现示例点单项目的提交图        | 今天给大家介绍 GitGT，一款免费的 Git 图形客户端。          | Today I’ll show you GitGT, a free desktop app for Git.                                     |
-| 00:06.633–00:13.700 | 2–5  | 看历史，挑选要提交的行 · 从真实提交图切入选中行与暂存结果，先给观众一个具体用法 | 看图就知道分支在哪里合并。一个文件里，也能只挑这几行提交。 | Follow the graph to see where branches merge. Then pick just the lines you want to commit. |
-| 00:13.700–00:21.166 | 6    | 三种桌面入口 · macOS 通用版、Windows x64、Linux x64                             | GitGT 也叫 Git Turbo，三个平台都能从官网直接下载。         | GitGT stands for Git Turbo. Download it directly for all three platforms.                  |
+| 时段                | 镜头 | 画面与动作                                                                                           | 中文                                                        | English                                                                                    |
+| ------------------- | ---- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 00:00.000–00:06.633 | 1    | 认识 GitGT · 图标展开为 Git Turbo 与示例提交图，角标「个人免费开源 · 商业复用需授权」和 License 链接 | 今天介绍 GitGT：个人免费使用，源码开放，遵守 License 就好。 | Meet GitGT. Personal use is always free, with source available under the License.          |
+| 00:06.633–00:13.700 | 2–5  | 看历史，挑选要提交的行 · 从真实提交图切入选中行与暂存结果，先给观众一个具体用法                      | 看图就知道分支在哪里合并。一个文件里，也能只挑这几行提交。  | Follow the graph to see where branches merge. Then pick just the lines you want to commit. |
+| 00:13.700–00:21.166 | 6    | 三种桌面入口 · macOS 通用版、Windows x64、Linux x64                                                  | GitGT 也叫 Git Turbo，三个平台都能从官网直接下载。          | GitGT stands for Git Turbo. Download it directly for all three platforms.                  |
 
 ### 00:21　下载与安装 / Download and install
 
@@ -1364,33 +1364,33 @@ Windows 安装完成后、Linux 观众看完下载和安装说明后，均可跳
 
 ## 两分钟导览 · 02:00.000 · 25 句 · 59 镜
 
-| 时段                | 镜头  | 画面与动作                                                                                | 中文                                                           | English                                                                                                   |
-| ------------------- | ----- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 00:00.000–00:06.633 | 1     | 认识 GitGT · 实拍提交图，角标列 macOS Universal、Windows x64、Linux x64 与官网下载        | GitGT 免费，Mac、Windows、Linux 都能直接下载。                 | GitGT is free. Download it for Mac, Windows or Linux.                                                     |
-| 00:06.633–00:11.500 | 2     | 还需要图形界面吗？ · 光标和分支线同时入场，提问，留下切分支的任务                         | 代码都能让 AI 写了，还需要图形界面吗？                         | AI can write code. Who still needs a Git app?                                                             |
-| 00:11.500–00:19.200 | 3–9   | 提示词还没打完 · 在真实对话框分段输入草稿，停在 fix/or，没有发送                          | 比如，我正打字。帮我切到订单导出，昨天修过的那个分支，名字叫…… | I start typing. Switch to the branch that fixed order exports yesterday. It’s called…                     |
-| 00:19.200–00:24.366 | 10–13 | 双击切换本地分支 · 在干净的示例仓库双击本地分支，核对当前分支的圆点和提交图               | 分支名还没打完，左边双击，切好了。                             | Two clicks on the left. I’m there before I finish typing the name.                                        |
-| 00:24.366–00:29.933 | 14    | 留个问题 · 把未发出的半句提示词折成咖啡店的便签，接 17:59                                 | 省下半句提示词。待会儿，有个更值钱的问题要问。                 | Half a prompt saved. In a minute, I’ll have a much better question for AI.                                |
-| 00:29.933–00:36.066 | 15–19 | 拖入店铺项目 · 拖入新的演示仓库后，剪至已分组的 Brew，特写分组、项目两排标签              | 拖进仓库文件夹就能打开。上面选分组，下面切项目。               | Drop in a repo folder. Groups are on top, projects below.                                                 |
-| 00:36.066–00:40.633 | 20    | 周五傍晚 · 时钟跳到 17:59，一张咖啡小票滑出                                               | 周五，五点五十九。老板说，只加一个字。                         | Friday. Five fifty-nine. My boss needs one tiny change.                                                   |
-| 00:40.633–00:44.433 | 21    | 只加一个字 · 在编辑器插入「一」，匹配剪至词级差异高亮，接打印机                           | 把「免费续杯」改成「免费续一杯」。                             | Change “free refills” to “one free refill.”                                                               |
-| 00:44.433–00:48.600 | 22    | 一单三张 · 三张序号不同的小票连打                                                         | 我连点了三次。打印机吐了三张小票。                             | I tap three times. The printer spits out three tickets.                                                   |
-| 00:48.600–00:51.933 | 23–24 | 三份菜单 · 先拍三份文本同屏，第二、三份分别突出「会员」和「一」，再切提交图的同一判断行   | 三份文案，两个改动。                                           | Three drafts, two changes.                                                                                |
-| 00:51.933–00:54.100 | 25–27 | 右键看行历史 · 右键实际预览行，点行历史，聚焦确切补丁；随后归属镜揭晓作者                 | 这行谁改的？                                                   | Who changed this line?                                                                                    |
-| 00:54.100–00:55.900 | 28    | 作者揭晓 · 作者 Mia Chen 收近停顿                                                         | 哦。是我。                                                     | Oh. Me.                                                                                                   |
-| 00:55.900–00:59.633 | 29–32 | 只暂存选中行 · 按行选择和暂存按钮，保留未选变更                                           | 选中这几行，只暂存修复。                                       | Select a few lines. Stage just the fix.                                                                   |
-| 00:59.633–01:03.600 | 33–36 | 工作树 · 分支右键菜单                                                                     | 插进来的急活？另开一棵工作树。                                 | A hotfix? Give it a separate worktree.                                                                    |
-| 01:03.600–01:06.833 | 37–40 | 压缩提交 · 图上三条收成一条                                                               | 三条提交，压成一条。                                           | Squash three commits into one.                                                                            |
-| 01:06.833–01:10.666 | 41–43 | 远程项目 · 从添加远程分组点添加账号，展示 GitHub、Gitee、GitLab、Gitea，再匹配剪入问题 42 | 不用克隆，直接看远程仓库的讨论。                               | No clone needed. Read the issue right here.                                                               |
-| 01:10.666–01:13.400 | 44    | 问题 #42 · 放大店员评论                                                                   | 店员说，顾客点了五次！                                         | The barista says he tapped five times!                                                                    |
-| 01:13.400–01:19.000 | 45–47 | 选择本机助手 · 已安装 Agent 与选择                                                        | AI 默认关闭。启用后，选本机装好的命令行助手。                  | AI starts off. Enable it and select an installed command-line agent.                                      |
-| 01:19.000–01:24.000 | 48–49 | 提交前风险检查 · AI 风险检查                                                              | 提交之前再问一句，这个限制还有什么漏洞？                       | Before committing, ask what could still break the limit.                                                  |
-| 01:24.000–01:27.800 | 50    | AI 风险检查 · 响应并发风险定位                                                            | AI 发现，两个请求能同时读到零。                                | AI spots a race. Both requests can read zero.                                                             |
-| 01:27.800–01:31.100 | 51–52 | 检查变更 · 订单计数改为单次占用，查看修改后的差异                                         | 改成先抢到名额，才能打印。                                     | I change it so only the winner prints.                                                                    |
-| 01:31.100–01:36.466 | 53–55 | 五次并发点击 · 同一个 04-Counter 在 main 分支复测，实际通过                               | 再跑最后一次。五个请求，一起上。                               | One last run before we close. Five taps at once.                                                          |
-| 01:36.466–01:40.233 | 56    | 一张小票 · 单张小票，五次尝试一次成功                                                     | 一张小票。好，今天就续到这儿！                                 | One ticket. That’s enough refills for today.                                                              |
-| 01:40.233–01:47.800 | 57    | 两次点击，一个好问题 · 把开头的分支和最后的并发结果并置，落在五个请求一张小票             | 切分支，我点两下。五个请求撞在一起会怎样？这句，值得问 AI。    | I can switch branches in two clicks. What happens when five requests hit at once? That’s worth asking AI. |
-| 01:47.800–01:55.000 | 58    | 官网与源码仓库 · 分两行介绍官网和 GitHub 仓库，最后定格五秒完整下载海报                   | 官网下载三平台安装包，Linux 两种格式都在这里。                 | Download for all three platforms, with both Linux formats here.                                           |
+| 时段                | 镜头  | 画面与动作                                                                                      | 中文                                                           | English                                                                                                   |
+| ------------------- | ----- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 00:00.000–00:06.633 | 1     | 认识 GitGT · 实拍提交图，保留三平台下载角标，加「个人免费开源 · 商业复用需授权」和 License 链接 | GitGT 个人免费使用，源码开放。三个平台都能直接下载。           | GitGT is free for personal use, with source available. Download for all three platforms.                  |
+| 00:06.633–00:11.500 | 2     | 还需要图形界面吗？ · 光标和分支线同时入场，提问，留下切分支的任务                               | 代码都能让 AI 写了，还需要图形界面吗？                         | AI can write code. Who still needs a Git app?                                                             |
+| 00:11.500–00:19.200 | 3–9   | 提示词还没打完 · 在真实对话框分段输入草稿，停在 fix/or，没有发送                                | 比如，我正打字。帮我切到订单导出，昨天修过的那个分支，名字叫…… | I start typing. Switch to the branch that fixed order exports yesterday. It’s called…                     |
+| 00:19.200–00:24.366 | 10–13 | 双击切换本地分支 · 在干净的示例仓库双击本地分支，核对当前分支的圆点和提交图                     | 分支名还没打完，左边双击，切好了。                             | Two clicks on the left. I’m there before I finish typing the name.                                        |
+| 00:24.366–00:29.933 | 14    | 留个问题 · 把未发出的半句提示词折成咖啡店的便签，接 17:59                                       | 省下半句提示词。待会儿，有个更值钱的问题要问。                 | Half a prompt saved. In a minute, I’ll have a much better question for AI.                                |
+| 00:29.933–00:36.066 | 15–19 | 拖入店铺项目 · 拖入新的演示仓库后，剪至已分组的 Brew，特写分组、项目两排标签                    | 拖进仓库文件夹就能打开。上面选分组，下面切项目。               | Drop in a repo folder. Groups are on top, projects below.                                                 |
+| 00:36.066–00:40.633 | 20    | 周五傍晚 · 时钟跳到 17:59，一张咖啡小票滑出                                                     | 周五，五点五十九。老板说，只加一个字。                         | Friday. Five fifty-nine. My boss needs one tiny change.                                                   |
+| 00:40.633–00:44.433 | 21    | 只加一个字 · 在编辑器插入「一」，匹配剪至词级差异高亮，接打印机                                 | 把「免费续杯」改成「免费续一杯」。                             | Change “free refills” to “one free refill.”                                                               |
+| 00:44.433–00:48.600 | 22    | 一单三张 · 三张序号不同的小票连打                                                               | 我连点了三次。打印机吐了三张小票。                             | I tap three times. The printer spits out three tickets.                                                   |
+| 00:48.600–00:51.933 | 23–24 | 三份菜单 · 先拍三份文本同屏，第二、三份分别突出「会员」和「一」，再切提交图的同一判断行         | 三份文案，两个改动。                                           | Three drafts, two changes.                                                                                |
+| 00:51.933–00:54.100 | 25–27 | 右键看行历史 · 右键实际预览行，点行历史，聚焦确切补丁；随后归属镜揭晓作者                       | 这行谁改的？                                                   | Who changed this line?                                                                                    |
+| 00:54.100–00:55.900 | 28    | 作者揭晓 · 作者 Mia Chen 收近停顿                                                               | 哦。是我。                                                     | Oh. Me.                                                                                                   |
+| 00:55.900–00:59.633 | 29–32 | 只暂存选中行 · 按行选择和暂存按钮，保留未选变更                                                 | 选中这几行，只暂存修复。                                       | Select a few lines. Stage just the fix.                                                                   |
+| 00:59.633–01:03.600 | 33–36 | 工作树 · 分支右键菜单                                                                           | 插进来的急活？另开一棵工作树。                                 | A hotfix? Give it a separate worktree.                                                                    |
+| 01:03.600–01:06.833 | 37–40 | 压缩提交 · 图上三条收成一条                                                                     | 三条提交，压成一条。                                           | Squash three commits into one.                                                                            |
+| 01:06.833–01:10.666 | 41–43 | 远程项目 · 从添加远程分组点添加账号，展示 GitHub、Gitee、GitLab、Gitea，再匹配剪入问题 42       | 不用克隆，直接看远程仓库的讨论。                               | No clone needed. Read the issue right here.                                                               |
+| 01:10.666–01:13.400 | 44    | 问题 #42 · 放大店员评论                                                                         | 店员说，顾客点了五次！                                         | The barista says he tapped five times!                                                                    |
+| 01:13.400–01:19.000 | 45–47 | 选择本机助手 · 已安装 Agent 与选择                                                              | AI 默认关闭。启用后，选本机装好的命令行助手。                  | AI starts off. Enable it and select an installed command-line agent.                                      |
+| 01:19.000–01:24.000 | 48–49 | 提交前风险检查 · AI 风险检查                                                                    | 提交之前再问一句，这个限制还有什么漏洞？                       | Before committing, ask what could still break the limit.                                                  |
+| 01:24.000–01:27.800 | 50    | AI 风险检查 · 响应并发风险定位                                                                  | AI 发现，两个请求能同时读到零。                                | AI spots a race. Both requests can read zero.                                                             |
+| 01:27.800–01:31.100 | 51–52 | 检查变更 · 订单计数改为单次占用，查看修改后的差异                                               | 改成先抢到名额，才能打印。                                     | I change it so only the winner prints.                                                                    |
+| 01:31.100–01:36.466 | 53–55 | 五次并发点击 · 同一个 04-Counter 在 main 分支复测，实际通过                                     | 再跑最后一次。五个请求，一起上。                               | One last run before we close. Five taps at once.                                                          |
+| 01:36.466–01:40.233 | 56    | 一张小票 · 单张小票，五次尝试一次成功                                                           | 一张小票。好，今天就续到这儿！                                 | One ticket. That’s enough refills for today.                                                              |
+| 01:40.233–01:47.800 | 57    | 两次点击，一个好问题 · 把开头的分支和最后的并发结果并置，落在五个请求一张小票                   | 切分支，我点两下。五个请求撞在一起会怎样？这句，值得问 AI。    | I can switch branches in two clicks. What happens when five requests hit at once? That’s worth asking AI. |
+| 01:47.800–01:55.000 | 58    | 官网与源码仓库 · 分两行介绍官网和 GitHub 仓库，最后定格五秒完整下载海报                         | 官网下载三平台安装包，Linux 两种格式都在这里。                 | Download for all three platforms, with both Linux formats here.                                           |
 
 片尾 01:55.000 至 02:00.000　静态海报展示官网和源码仓库地址，共 150 帧。
 
@@ -1516,24 +1516,24 @@ Windows 安装完成后、Linux 观众看完下载和安装说明后，均可跳
 
 ## 60 秒预告 · 01:00.000 · 16 句 · 35 镜
 
-| 时段                | 镜头  | 画面与动作                                                                      | 中文                                   | English                                                 |
-| ------------------- | ----- | ------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------- |
-| 00:00.000–00:04.400 | 1     | 认识 GitGT · 品牌与示例项目同框，角标列 macOS Universal、Windows x64、Linux x64 | GitGT，免费的跨平台 Git 客户端。       | Meet GitGT: free for Mac, Windows and Linux.            |
-| 00:04.400–00:08.966 | 2     | 周五傍晚 · 时钟跳到 17:59，一张咖啡小票滑出                                     | 周五，五点五十九。老板说，只加一个字。 | Friday. Five fifty-nine. My boss needs one tiny change. |
-| 00:08.966–00:12.766 | 3     | 只加一个字 · 在编辑器插入「一」，匹配剪至词级差异高亮，接打印机                 | 把「免费续杯」改成「免费续一杯」。     | Change “free refills” to “one free refill.”             |
-| 00:12.766–00:16.933 | 4     | 一单三张 · 三张序号不同的小票连打                                               | 我连点了三次。打印机吐了三张小票。     | I tap three times. The printer spits out three tickets. |
-| 00:16.933–00:20.066 | 5–6   | 三份文案 · 全幅三栏分别显示三份文案，停在「一」，接提交图同一行                 | 三份菜单，放一起看。                   | Three drafts, side by side.                             |
-| 00:20.066–00:22.233 | 7–9   | 逐行归属 · 归属行聚焦作者                                                       | 这行是谁写的？                         | Who wrote this line?                                    |
-| 00:22.233–00:24.033 | 10    | 作者揭晓 · 作者 Mia Chen 收近停顿                                               | 哦。是我。                             | Oh. Me.                                                 |
-| 00:24.033–00:27.566 | 11–14 | 只暂存选中行 · 按行选择和暂存按钮，保留未选变更                                 | 选中这几行，只暂存修复。               | Select a few lines. Stage just the fix.                 |
-| 00:27.566–00:31.533 | 15–18 | 工作树 · 分支右键菜单                                                           | 插进来的急活？另开一棵工作树。         | A hotfix? Give it a separate worktree.                  |
-| 00:31.533–00:34.566 | 19–22 | 压缩提交 · 图上三条收成一条                                                     | 三条提交，压成一条。                   | Squash three commits into one.                          |
-| 00:34.566–00:38.400 | 23–25 | 远程仓库 · 打开问题讨论，角标列 GitHub、Gitee、GitLab、Gitea                    | 不用克隆，直接看远程仓库的讨论。       | No clone needed. Read the issue right here.             |
-| 00:38.400–00:41.133 | 26    | 问题 #42 · 放大店员评论                                                         | 店员说，顾客点了五次！                 | The barista says he tapped five times!                  |
-| 00:41.133–00:44.933 | 27–28 | AI 风险检查 · 响应并发风险定位                                                  | AI 发现，两个请求能同时读到零。        | AI spots a race. Both requests can read zero.           |
-| 00:44.933–00:48.233 | 29–30 | 检查变更 · 订单计数改为单次占用，查看修改后的差异                               | 改成先抢到名额，才能打印。             | I change it so only the winner prints.                  |
-| 00:48.233–00:51.233 | 31–33 | 运行测试 · 暗色界面复测                                                         | 跑个测试。五个请求。                   | Run the test. Five requests.                            |
-| 00:51.233–00:55.000 | 34    | 一张小票 · 单张小票，五次尝试一次成功                                           | 一张小票。好，今天就续到这儿！         | One ticket. That’s enough refills for today.            |
+| 时段                | 镜头  | 画面与动作                                                                                    | 中文                                   | English                                                 |
+| ------------------- | ----- | --------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------- |
+| 00:00.000–00:04.400 | 1     | 认识 GitGT · 品牌与示例项目同框，三平台角标及「个人免费开源 · 商业复用需授权」和 License 链接 | GitGT，个人免费使用，源码开放。        | GitGT. Free for personal use, with source available.    |
+| 00:04.400–00:08.966 | 2     | 周五傍晚 · 时钟跳到 17:59，一张咖啡小票滑出                                                   | 周五，五点五十九。老板说，只加一个字。 | Friday. Five fifty-nine. My boss needs one tiny change. |
+| 00:08.966–00:12.766 | 3     | 只加一个字 · 在编辑器插入「一」，匹配剪至词级差异高亮，接打印机                               | 把「免费续杯」改成「免费续一杯」。     | Change “free refills” to “one free refill.”             |
+| 00:12.766–00:16.933 | 4     | 一单三张 · 三张序号不同的小票连打                                                             | 我连点了三次。打印机吐了三张小票。     | I tap three times. The printer spits out three tickets. |
+| 00:16.933–00:20.066 | 5–6   | 三份文案 · 全幅三栏分别显示三份文案，停在「一」，接提交图同一行                               | 三份菜单，放一起看。                   | Three drafts, side by side.                             |
+| 00:20.066–00:22.233 | 7–9   | 逐行归属 · 归属行聚焦作者                                                                     | 这行是谁写的？                         | Who wrote this line?                                    |
+| 00:22.233–00:24.033 | 10    | 作者揭晓 · 作者 Mia Chen 收近停顿                                                             | 哦。是我。                             | Oh. Me.                                                 |
+| 00:24.033–00:27.566 | 11–14 | 只暂存选中行 · 按行选择和暂存按钮，保留未选变更                                               | 选中这几行，只暂存修复。               | Select a few lines. Stage just the fix.                 |
+| 00:27.566–00:31.533 | 15–18 | 工作树 · 分支右键菜单                                                                         | 插进来的急活？另开一棵工作树。         | A hotfix? Give it a separate worktree.                  |
+| 00:31.533–00:34.566 | 19–22 | 压缩提交 · 图上三条收成一条                                                                   | 三条提交，压成一条。                   | Squash three commits into one.                          |
+| 00:34.566–00:38.400 | 23–25 | 远程仓库 · 打开问题讨论，角标列 GitHub、Gitee、GitLab、Gitea                                  | 不用克隆，直接看远程仓库的讨论。       | No clone needed. Read the issue right here.             |
+| 00:38.400–00:41.133 | 26    | 问题 #42 · 放大店员评论                                                                       | 店员说，顾客点了五次！                 | The barista says he tapped five times!                  |
+| 00:41.133–00:44.933 | 27–28 | AI 风险检查 · 响应并发风险定位                                                                | AI 发现，两个请求能同时读到零。        | AI spots a race. Both requests can read zero.           |
+| 00:44.933–00:48.233 | 29–30 | 检查变更 · 订单计数改为单次占用，查看修改后的差异                                             | 改成先抢到名额，才能打印。             | I change it so only the winner prints.                  |
+| 00:48.233–00:51.233 | 31–33 | 运行测试 · 暗色界面复测                                                                       | 跑个测试。五个请求。                   | Run the test. Five requests.                            |
+| 00:51.233–00:55.000 | 34    | 一张小票 · 单张小票，五次尝试一次成功                                                         | 一张小票。好，今天就续到这儿！         | One ticket. That’s enough refills for today.            |
 
 片尾 00:55.000 至 01:00.000　静态海报展示官网和源码仓库地址，共 150 帧。
 

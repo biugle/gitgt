@@ -2,7 +2,7 @@
 <h1 align="center">GitGT</h1>
 <p align="center">
   <strong>适用于 macOS、Windows 和 Linux 的轻量 Git 图形客户端</strong><br>
-  Git Turbo · Rust + Tauri 2 · <a href="LICENSE">使用许可</a> · 个人和企业办公均免费
+  Git Turbo · Rust + Tauri 2 · <a href="LICENSE">使用许可</a> · 个人免费开源，商业复用需授权
 </p>
 <p align="center">
   <a href="https://github.com/biugle/gitgt/releases/latest"><strong>下载最新版</strong></a> ·
@@ -375,7 +375,7 @@ GitGT 提供 21 套本地配色、浅深色主题和独立的界面与差异字�
 <details>
 <summary>免费吗？一定要使用 AI 吗？</summary>
 
-个人和企业办公均免费，代码复用遵循[使用许可](LICENSE)。日常 Git 操作不依赖 AI。AI 默认关闭，需自行安装并授权本地 Agent CLI；可用模型、数据处理方式和费用取决于所选工具及服务商。
+个人使用，任何情况下都免费，源码也开放。放心使用、学习、修改和分享，遵守 [License](LICENSE) 就好。商业复用需要授权。AI 可选，费用另算。
 
 </details>
 
