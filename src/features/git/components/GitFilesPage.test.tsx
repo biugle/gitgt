@@ -369,6 +369,8 @@ async function dragRow(source: Element, target: Element, cancel?: string, count 
   try {
     await act(async () => {
       pointer(source, 'pointerdown', 10)
+      // The row's mousedown focuses it after the pointerdown handler armed the drag.
+      source.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1 }))
       if (cancel !== 'fast') pointer(source, 'pointermove', 100)
       const badge = document.querySelector('[data-drag-count]')
       if (count > 1) expect(badge?.getAttribute('data-drag-count')).toBe(String(count))
@@ -716,7 +718,10 @@ describe('Git file status workflow', () => {
     await act(async () =>
       rows[2].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })),
     )
+    rows[2].focus()
+    expect(document.activeElement).toBe(rows[2])
     await dragRow(rows[1], stagedList, undefined, 3)
+    expect(document.activeElement).toBe(rows[1])
     expect(stage).toHaveBeenCalledWith(
       repository,
       ['one.txt', 'two.txt', 'three.txt'],
@@ -742,6 +747,7 @@ describe('Git file status workflow', () => {
     await dragRow(rows[0].querySelector('input')!, lists[staged ? 1 : 0])
     await dragRow(rows[0].querySelector('button')!, lists[staged ? 1 : 0])
     expect(change).not.toHaveBeenCalled()
+    rows[0].focus()
     await dragRow(rows[2].querySelector('.git-file-marker')!, lists[staged ? 1 : 0], undefined, 2)
     expect(change).toHaveBeenCalledOnce()
     expect(change).toHaveBeenCalledWith(repository, ['a.txt', 'c.txt'], [files[0], files[2]])
@@ -763,6 +769,73 @@ describe('Git file status workflow', () => {
     await filterStatusFiles('.ts')
     await dragRow(fileRow(worktree, 'a.ts'), index, undefined, 2)
     expect(stage).toHaveBeenCalledWith(repository, ['a.ts', 'c.ts'], [untracked[0], untracked[2]])
+  })
+
+  it('keeps a multi-file drag across an equivalent refresh but cancels changed rows and stale captures', async () => {
+    const visible = [
+      { path: 'first.txt', status: 'M' },
+      { path: 'last.txt', status: 'M' },
+    ]
+    status = { ...blank(), changes: visible }
+    const stage = vi.spyOn(useGit.getState(), 'stage').mockResolvedValue(true)
+    await render()
+    const [index, worktree] = host.querySelectorAll('[role="listbox"]')
+    const first = fileRow(worktree, 'first.txt')
+    const last = fileRow(worktree, 'last.txt')
+    await click(first)
+    await act(async () =>
+      last.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })),
+    )
+    const hit = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => index })
+    const start = async () => {
+      await act(async () => {
+        pointer(first, 'pointerdown', 10)
+        first.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1 }))
+        pointer(first, 'pointermove', 100)
+      })
+      expect(index.closest('section')?.hasAttribute('data-index-drop')).toBe(true)
+      expect(document.querySelector('[data-drag-count]')?.getAttribute('data-drag-count')).toBe('2')
+    }
+    try {
+      await start()
+      status = { ...status, changes: visible.map((file) => ({ ...file })) }
+      await render()
+      expect(index.closest('section')?.hasAttribute('data-index-drop')).toBe(true)
+      await act(async () => pointer(last, 'lostpointercapture', 100, 2))
+      expect(document.querySelector('[data-drag-count]')).not.toBeNull()
+      await act(async () => pointer(first, 'pointerup', 100))
+      expect(stage).toHaveBeenCalledWith(repository, ['first.txt', 'last.txt'], visible)
+      expect(stage).toHaveBeenCalledOnce()
+      await start()
+      await act(async () => pointer(first, 'lostpointercapture', 100))
+      expect(document.querySelector('[data-drag-count]')).toBeNull()
+      await act(async () => pointer(first, 'pointerup', 100))
+      await start()
+      status = { ...status, changes: [visible[0], { path: 'last.txt', status: 'D' }] }
+      await render()
+      expect(document.querySelector('[data-drag-count]')).toBeNull()
+      expect(host.querySelector('[data-index-drop]')).toBeNull()
+      await act(async () => pointer(first, 'pointerup', 100))
+      expect(stage).toHaveBeenCalledOnce()
+      // Suppress a click from the cancelled drag, but not the next ordinary click.
+      const singleClick = () =>
+        first.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      await act(async () => singleClick())
+      expect(last.getAttribute('aria-selected')).toBe('true')
+      await act(async () => {
+        pointer(first, 'pointerdown', 10)
+        pointer(first, 'pointermove', 12)
+        pointer(first, 'pointerup', 12)
+        singleClick()
+      })
+      expect(first.getAttribute('aria-selected')).toBe('true')
+      expect(last.getAttribute('aria-selected')).toBe('false')
+      expect(stage).toHaveBeenCalledOnce()
+    } finally {
+      if (hit) Object.defineProperty(document, 'elementFromPoint', hit)
+      else Reflect.deleteProperty(document, 'elementFromPoint')
+    }
   })
 
   it('prevents dragging conflicted files and omits them from a mixed selection', async () => {

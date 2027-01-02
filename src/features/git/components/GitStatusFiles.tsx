@@ -2,6 +2,7 @@ import { trackInternalDrag } from '../../../internal-file-drag'
 import type { FileViewMode } from '../../../shared/repository-views'
 import { GitFileGroup, useGroupNavigation } from './GitFileGroup'
 import { GitFileGroupActions } from './GitFileBatchMenu'
+import { sameFiles } from '../lib/gitStatusEqual'
 import { useGitFileViewport } from '../lib/useGitFileViewport'
 import { editWorktreeFile } from '../lib/worktreeEditor'
 import { useSettings } from '../store/settings'
@@ -66,21 +67,18 @@ export function GitStatusFiles({
     [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const stopDrag = useRef<(() => void) | undefined>(undefined)
   const dragged = useRef(false)
-  useLayoutEffect(
-    () => () => stopDrag.current?.(),
-    [root, mode, disabled, pendingIndex, staged, files],
-  )
-  function dragFile(event: React.PointerEvent<HTMLElement>, file: GitFile) {
+  const latest = useRef(files)
+  useLayoutEffect(() => {
+    // A background status read can return the same rows in a new array.
+    if (stopDrag.current && !sameFiles(latest.current, files)) stopDrag.current()
+    latest.current = files
+  }, [files])
+  useLayoutEffect(() => () => stopDrag.current?.(), [root, mode, disabled, pendingIndex, staged])
+  function dragFile(event: React.PointerEvent<HTMLElement>, file?: GitFile) {
     if (!event.isPrimary || event.button !== 0) return
     dragged.current = false
     stopDrag.current?.()
-    if (
-      disabled ||
-      pendingIndex ||
-      conflicts.has(file.path) ||
-      (event.target as Element).closest('button,input')
-    )
-      return
+    if (!file || (event.target as Element).closest('button,input')) return
     const source = event.currentTarget
     const destination = source
       .closest('.git-file-sections')
@@ -225,6 +223,7 @@ export function GitStatusFiles({
               )
             const file = row.file,
               conflict = conflicts.has(row.path)
+            const movable = !disabled && !pendingIndex && !conflict ? file : undefined
             return (
               <div
                 key={gitFileRowKey(row.path, file)}
@@ -234,9 +233,8 @@ export function GitStatusFiles({
                 aria-selected={file ? selected.has(row.path) : undefined}
                 aria-expanded={!file ? !collapsed.has(row.path) : undefined}
                 tabIndex={0}
-                onPointerDown={file ? (event) => dragFile(event, file) : undefined}
-                onLostPointerCapture={() => stopDrag.current?.()}
-                className={`git-file-row flex items-center gap-1 pr-2 text-xs ${file && !disabled && !pendingIndex && !conflict ? 'cursor-grab active:cursor-grabbing' : ''} ${file && selected.has(row.path) ? 'bg-row-selected' : 'hover:bg-hover'}`}
+                onPointerDown={(event) => dragFile(event, movable)}
+                className={`git-file-row flex items-center gap-1 pr-2 text-xs ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${file && selected.has(row.path) ? 'bg-row-selected' : 'hover:bg-hover'}`}
                 style={{ height: rowHeight, paddingLeft: gitFileRowPadding(row.depth) }}
                 title={row.file?.originalPath ? `${row.file.originalPath} → ${row.path}` : row.path}
                 onMouseDown={(event) => {

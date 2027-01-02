@@ -59,7 +59,9 @@ export function trackInternalDrag(
       finish()
     }
   }
-  window.addEventListener('blur', finish, options)
+  // Capturing blur also catches focus moving between rows during mousedown.
+  window.addEventListener('blur', finish, { signal: drag.signal })
+  source.addEventListener('lostpointercapture', cancel, options)
   window.addEventListener('pointercancel', cancel, options)
   window.addEventListener('pointermove', move, options)
   window.addEventListener('pointerup', release, options)

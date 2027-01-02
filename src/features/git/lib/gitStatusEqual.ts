@@ -1,5 +1,5 @@
 import type { GitFile, GitStatus } from './ipc'
-function sameFiles(left: GitFile[], right: GitFile[]): boolean {
+export function sameFiles(left: GitFile[], right: GitFile[]): boolean {
   if (left.length !== right.length) return false
   for (let i = 0; i < right.length; i++)
     if (

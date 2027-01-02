@@ -62,7 +62,12 @@ it.each(['repository-group', 'repository-tab'])(
       source.click()
       expect(clicked).toHaveBeenCalledOnce()
       expect(start).not.toHaveBeenCalled()
+      target.tabIndex = 0
+      source.tabIndex = 0
+      target.focus()
       pointer('pointerdown', 0)
+      source.focus()
+      expect(document.activeElement).toBe(source)
       pointer('pointermove', 14)
       pointer('pointerup', 16)
       source.click()

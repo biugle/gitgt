@@ -195,7 +195,7 @@ Windows 安装完成后、Linux 观众看完构建说明后，均可跳到 **03:
 | 08:13.066–08:21.066 | 167–169 | 追溯当前草稿 · 在编辑器里右键判断行，打开行历史并关闭；再右键文件历史，核对之前的版本后关闭。保留编辑位置                   | 在编辑器里，右键也能查这行。想看整个文件，就选文件历史。         | Right-click in the editor to follow a line, or choose File History to see the whole file.           |
 | 08:21.066–08:29.066 | 170–172 | 改一字，保留原样 · 在菜单插入「一」，切换编辑器自身高亮并显示编码与换行，工具栏保存、关闭。下镜前切到同分支准备好的改动样本 | 加上这个「一」。点保存，回到文件状态，改动已经在这儿了。         | I’ll add “one” and save. Back in File status, there’s the change.                                   |
 | 08:29.066–08:36.166 | 173     | 工作区与暂存区 · 工作区、暂存区、历史的动态图示，突出选择                                                                   | 文件先在工作区改。暂存，就是把准备提交的部分放上托盘。           | Edit in the working tree. Staging puts just the changes you want on the tray.                       |
-| 08:36.166–08:41.833 | 174–176 | 上下两个区 · 多选两行，拍叠层和数字 2，拖上去再拖回                                                                         | 数字 2 表示两份，一起拖上去暂存，再拖回来。                      | Two files in the stack. Drag up to stage both and back down to unstage.                             |
+| 08:36.166–08:41.833 | 174–176 | 上下两个区 · 多选两行，从先选的行起拖，拍数字 2；按 Esc 后重拖并拖回                                                        | 从先选的那行拖，两份一起暂存，再拖回来。                         | Drag the first row you selected to stage both. Drag back to unstage.                                |
 | 08:41.833–08:50.333 | 177–179 | 双击前先看设置 · 双击刚才改过的文本，看到编辑器后关闭；插入录好的关闭开关对照镜头，结束时恢复开启状态                       | 开着编辑器，双击就能改文件。关掉它，双击还是暂存或取消暂存。     | With the editor on, double-click to edit. Turn it off to stage or unstage as before.                |
 | 08:50.333–08:58.833 | 180–182 | 历史文件与磁盘文件 · 本地旧提交中选仍存在的文件，右键「打开编辑」与「打开方式」同框；用已加「一」的磁盘版本作证，关闭       | 从历史里点「打开编辑」，打开的是磁盘上的文件。新加的「一」还在。 | Choose Edit from history and you get the file on disk. Our new word is still there.                 |
 | 08:58.833–09:07.333 | 183–185 | 从文件状态定位 · 文件状态列表右键目标文件，行历史输入实际行号；再在差异行右键选文件历史。两次打开后均关闭弹窗               | 记得行号就从文件列表输入。看得见代码？直接右键这行。             | Enter a line number from the file list, or right-click the line in the diff.                        |
@@ -656,7 +656,7 @@ Windows 安装完成后、Linux 观众看完构建说明后，均可跳到 **03:
 | 172  | 08:26.400 | 改一字，保留原样         | 保存并关闭                    |
 | 173  | 08:29.066 | 工作区与暂存区           | 图解                          |
 | 174  | 08:36.166 | 上下两个区               | 按住 ⌘ 多选两行               |
-| 175  | 08:38.533 | 上下两个区               | 拍数字 2，拖到暂存区          |
+| 175  | 08:38.533 | 上下两个区               | 首行起拖，Esc 后重拖          |
 | 176  | 08:40.200 | 上下两个区               | 多选后再拖回下方              |
 | 177  | 08:41.833 | 双击前先看设置           | 双击工作区文本                |
 | 178  | 08:44.666 | 双击前先看设置           | 对照旧的双击行为              |

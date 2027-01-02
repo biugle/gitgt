@@ -1,6 +1,6 @@
 # Unreleased
 
-- Drag selected files between Unstaged and Staged, including onto the destination header or empty space. Multi-file drags show a stack and the exact number of files being moved. Drop an unselected row to move it alone. Escape cancels and conflicts stay put.
+- Drag selected files between Unstaged and Staged, including onto the destination header or empty space. Changing focus between rows or refreshing an identical file list keeps the drag active. Multi-file drags show a stack and the exact number of files being moved. Drop an unselected row to move it alone. Escape cancels and conflicts stay put.
 
 - Enable the built-in editor to compare two or three texts from General or File status. General wraps the two file tools so both labels remain readable. Each pane has its own highlighting switch, on by default. Comparison and history titles retain the file suffix. Identical drafts show a larger accent message.
 - Show file encoding defaults on under the editor. Turning either switch off skips extra format reads. Local previews show available encoding and line endings beside the filename. Hosted patches use the same controls and report unknown encoding when only a patch is available.

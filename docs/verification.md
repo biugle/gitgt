@@ -4,6 +4,10 @@ GitGT checks its own implementation. Prior results from source projects do not e
 acceptance. This record separates source gates, actual Git behavior, OS UI and package integrity
 from unrun installation and upgrade checks.
 
+## File status focus during drag
+
+A regression test adds the missing mouse-down between pointer-down and movement. Changing focus from the end of a Shift range to its middle or between nonadjacent selections on either side reproduced three failures before the fix. The same cases pass with the blur listener scoped to the window. Equivalent status refreshes and another pointer losing capture keep the batch. A changed status, loss of the active capture, window blur, Escape and pointer cancellation clear the gesture. The release does not collapse the selection and an ordinary click afterward still selects one file.
+
 ## File status drag gestures and General settings
 
 An isolated macOS WKWebView mounted File status with three draft files. Scripted pointer events with simulated pointer capture selected the first and third rows and dropped them on the opposite lists. A test bridge applied those two paths to a disposable Git index, checked the exact staged names and reversed the change. A separate layout fixture checked both General buttons at 440, 315 and 254 CSS pixels.
