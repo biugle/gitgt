@@ -361,7 +361,15 @@ GitGT uses the system WebView, so the installer needs no bundled browser. Even w
 
 Anyone may use the official client for free, including for private repositories, company business and paid client work. Using the client requires no credit and imposes no license on your work.
 
-Noncommercial copying, modification and redistribution are allowed, including closed-source builds. For substantial reuse, retain copyright and license notices and credit “Based on GitGT — https://github.com/biugle/gitgt” in source or accompanying notices. Include the license when distributing copies. Commercial use such as selling forks, integrating GitGT into commercial products or paid deliverables, or offering it as a paid service requires prior written permission from the rights holders.
+**For noncommercial purposes, you can freely modify GitGT, publish the source of your fork and distribute your modified version.** You can share your fork in a public repository or distribute a closed-source build.
+
+If you reuse all or a substantial part of GitGT, retain the original copyright and license notices and credit GitGT in the relevant source files or accompanying notices. Include those notices and the full [LICENSE](LICENSE) with source and binary distributions. Example credit:
+
+> Based on GitGT — https://github.com/biugle/gitgt
+
+We spent considerable time and AI tokens testing how the [commit graph algorithm](docs/git-graph.md) assigns branches to lanes, routes merge lines and connects paths across pages. If this or another core part of GitGT inspired your own independent implementation, we would appreciate a credit in your README or a code comment. This credit is voluntary when you independently implement the ideas.
+
+Commercial use such as selling GitGT or a fork, integrating it into commercial products or paid deliverables, or offering it as a paid service requires prior written permission from the rights holders.
 
 See the [GitGT License](LICENSE). Earlier MIT grants remain valid. Third-party sources and required notices are in [NOTICE.md](NOTICE.md).
 
