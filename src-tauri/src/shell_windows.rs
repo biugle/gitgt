@@ -71,6 +71,28 @@ pub async fn shell_new_window(
     Ok(())
 }
 
+/// Dispatch the same action as Edit > Paste without exposing clipboard contents over IPC.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn shell_paste(window: tauri::Window) -> Result<(), String> {
+    use objc2::{sel, MainThreadMarker};
+    use objc2_app_kit::NSWindow;
+
+    let _main = MainThreadMarker::new().ok_or("Paste requires the main thread")?;
+    let pointer = window.ns_window().map_err(|e| e.to_string())?;
+    // SAFETY: Tauri supplies the live NSWindow for this synchronous main-thread call.
+    let native = unsafe { &*pointer.cast::<NSWindow>() };
+    if native.isKeyWindow() {
+        if let Some(responder) = native.firstResponder() {
+            // SAFETY: paste: is the standard single-sender action with a nil sender.
+            if unsafe { responder.tryToPerform_with(sel!(paste:), None) } {
+                return Ok(());
+            }
+        }
+    }
+    Err("Paste unavailable".into())
+}
+
 #[tauri::command]
 pub fn shell_hide_application(app: tauri::AppHandle, window: tauri::Window) -> Result<(), String> {
     crate::window_activation::remember_window(window.label());

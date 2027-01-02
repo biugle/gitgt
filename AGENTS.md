@@ -61,6 +61,11 @@ extra scope or override product contracts.
   their headers. Avoid duplicate messages in the shell, content, footers or centered overlays.
   Preserve confirmations, detailed logs and local state such as search loading where users need them.
 - All clickable controls use cursor: pointer; selectable text and editable fields use cursor: text. Search fields do not include decorative magnifying-glass icons. Omit unsolicited settings descriptions. Do not register application shortcuts; retain native text editing, standard control keyboard navigation and selection modifiers.
+- Keep Select All, Cut, Copy and Paste together in custom text menus. One Paste gesture must
+  insert plain text once in the requesting editor. On macOS use the focused window's native
+  `paste:` action and the same paste event as ⌘V. Never call or fall back to Web Clipboard
+  reads there: WebKit can show a second “Paste” prompt. Cover the file editor and every manual
+  comparison pane, including read-only, failed paste and multi-cursor behavior.
 - Preserve the existing layout for scoped fixes and express defaults through existing editable
   controls. Do not replace a checkbox with unsolicited policy notices, add explanatory rows or add
   extra interactions when the user can already make the choice in place.

@@ -2,6 +2,7 @@ import { EditorView } from '@codemirror/view'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as shell from '../../../lib/api'
 import { applyLocale, t } from '../i18n'
 import { api } from '../lib/ipc'
 import ManualDiffDialog from './ManualDiffDialog'
@@ -124,6 +125,27 @@ it('keeps Select All, Cut, Copy and Paste together on the clicked editor', async
   const entries = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')]
   const start = entries.findIndex((el) => el.title === t('全选'))
   expect(start).toBeGreaterThanOrEqual(0)
+it('routes macOS Paste once to each clicked pane, including the third draft', async () => {
+  await act(async () => button('Add comparison text').click())
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+  vi.spyOn(shell, 'native', 'get').mockReturnValue(true)
+  const paste = vi.spyOn(shell.api, 'paste').mockResolvedValue()
+  for (const [index, target] of fields().entries()) {
+    await act(async () =>
+      target.contentDOM.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+      ),
+    )
+    const item = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')].find(
+      (el) => el.title === t('粘贴'),
+    )
+    await act(async () => item!.click())
+    expect(document.activeElement).toBe(target.contentDOM)
+    expect(paste).toHaveBeenCalledTimes(index + 1)
+  }
+  expect(paste).toHaveBeenCalledTimes(3)
+})
+
   expect(entries.slice(start, start + 4).map((el) => el.title)).toEqual([
     t('全选'),
     t('剪切'),

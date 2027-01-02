@@ -321,6 +321,8 @@ fn main() {
             shell_windows::shell_new_window,
             shell_windows::default_clone_directory,
             shell_windows::shell_hide_application,
+            #[cfg(target_os = "macos")]
+            shell_windows::shell_paste,
             editor_session::editor_claim,
             editor_session::editor_release,
             restart_app,

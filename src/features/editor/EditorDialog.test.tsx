@@ -4,6 +4,7 @@ import { EditorView } from '@codemirror/view'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as shell from '../../lib/api'
 import { t } from '../git/i18n'
 import { editorApi, MAX_EDITOR_LINES, type EditorDocument } from '../git/lib/editorApi'
 import * as gitErrors from '../git/lib/gitErrors'
@@ -207,6 +208,40 @@ it('uses real CodeMirror ranges, history, local search, IME guards and saves the
   await key('s', mod)
   expect(api.save).toHaveBeenCalledWith('/demo', 'src/file.ts', 'first', '  <b>   bar foo\nfoo\n')
   expect(host.querySelector('.cm-content b')).toBeNull()
+})
+
+it('uses one macOS paste event for all selections and never requests WebKit clipboard access', async () => {
+  const { view } = await renderEditor()
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+  vi.spyOn(shell, 'native', 'get').mockReturnValue(true)
+  const paste = vi.spyOn(shell.api, 'paste').mockImplementation(async () => {
+    expect(document.activeElement).toBe(view.contentDOM)
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: { getData: (type: string) => (type === 'text/plain' ? 'one\r\ntwo' : '') },
+    })
+    expect(view.contentDOM.dispatchEvent(event)).toBe(false)
+  })
+  await act(async () =>
+    view.dispatch({
+      selection: EditorSelection.create([
+        EditorSelection.range(0, 3),
+        EditorSelection.range(8, 11),
+      ]),
+    }),
+  )
+  await menu(t('粘贴'))
+  expect(paste).toHaveBeenCalledOnce()
+  expect(view.state.doc.toString()).toBe('one bar two\nfoo\n')
+  paste.mockRejectedValueOnce(new Error('Window lost focus'))
+  await menu(t('粘贴'))
+  await act(async () =>
+    view.dispatch({ effects: StateEffect.appendConfig.of(EditorState.readOnly.of(true)) }),
+  )
+  await menu(t('粘贴'))
+  expect(paste).toHaveBeenCalledTimes(2)
+  expect(clipboard.readText).not.toHaveBeenCalled()
+  expect(view.state.doc.toString()).toBe('one bar two\nfoo\n')
 })
 
 it('keeps all ranges on a failed or stale cut and distributes clipboard lines in selection order', async () => {

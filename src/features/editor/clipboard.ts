@@ -3,6 +3,7 @@ import type { TFunction } from '../git/i18n'
 import type { MenuItem } from '../git/components/ContextMenu'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { api, native } from '../../lib/api'
 import { writeClipboard } from '../../lib/clipboard'
 import { MAX_EDITOR_BYTES, MAX_EDITOR_LINES } from '../git/lib/editorApi'
 
@@ -124,6 +125,14 @@ export function editorClipboard(
         !target.compositionStarted
       try {
         if (action === 'paste') {
+          if (target.state.readOnly) return
+          // WKWebView's readText() opens a second "Paste" menu. The system action
+          // delivers one ordinary paste event to the editor that owned this menu.
+          if (native && navigator.platform.includes('Mac')) {
+            target.focus()
+            if (target.hasFocus && current()) await api.paste()
+            return
+          }
           const text = await navigator.clipboard.readText()
           if (current()) paste(target, text)
         } else {

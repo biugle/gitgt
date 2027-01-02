@@ -84,6 +84,7 @@ export const api = {
     nativeCall('git_import_preferences', { preferences }),
   newBlankWindow: (): Promise<void> => nativeCall('shell_new_window'),
   hideApplication: (): Promise<void> => nativeCall('shell_hide_application'),
+  paste: (): Promise<void> => nativeCall('shell_paste'),
   quitApplication: (): Promise<void> => nativeCall('shell_quit_application'),
   syncDockRecentProjects: (
     activeProject: { name: string; root: string } | null,

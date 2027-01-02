@@ -1,5 +1,7 @@
 # Unreleased
 
+- On macOS, choosing Paste in the file editor or a manual comparison pane now pastes once without a second WebKit menu.
+
 - Drag selected files between Unstaged and Staged, including onto the destination header or empty space. Multi-file drags show a stack and the exact number of files being moved. Drop an unselected row to move it alone. Escape cancels and conflicts stay put.
 
 - Build Linux x64 DEB and AppImage packages separately with the manual Linux packages workflow. Linux upgrades are manual.
