@@ -369,7 +369,7 @@ If you reuse all or a substantial part of GitGT, retain the original copyright a
 
 **If GitGT inspired your work, please acknowledge our contributors’ efforts by crediting GitGT in your README, acknowledgments or relevant code comments.** Here are a few designs we spent time refining:
 
-- **[Commit graph algorithm](docs/git-graph.md)**. We spent considerable time and AI tokens testing lane assignments, merge paths and how lines connect across page boundaries so you can follow a branch through a complex history.
+- **[Git commit graph rendering algorithm](docs/git-graph.md)**. We spent considerable time and AI tokens testing how the graph assigns lanes to branches, draws forks and merges, routes lines around unrelated commit nodes and connects paths across page boundaries so you can keep following the same branch.
 - **[Two-row navigation and workspace layout](DESIGN.md#desktop-layout)**. The top row selects a group. The second switches between repositories and worktrees. Dragging a tab along its row reorders it. Dropping it on a group changes its membership, helping prevent accidental moves.
 - **Flow Diff**. Each side follows its own line numbers, with colored bands connecting corresponding changes in the middle. You can read both versions continuously even across large insertions or deletions.
 - **Conflict resolution across files**. Compare Base, Ours and Theirs side by side above the area where you resolve conflicts. Jumping to the next conflict takes you across files without having to open each one in turn.
