@@ -133,11 +133,11 @@ fn change_lock(root: &Path, path: &str, head: &str, locked: bool) -> AppResult<(
     let tree = worktree_list(&name)?
         .into_iter()
         .find(|w| {
-            w.path == path
-                && !w.is_main
+            !w.is_main
                 && w.head == head
                 && w.locked != locked
                 && (!locked || !w.prunable)
+                && paths::same_path(Path::new(&w.path), Path::new(path))
         })
         .ok_or_else(|| AppError::c("git.graphChanged"))?;
     bounded(
@@ -174,7 +174,11 @@ mod tests {
             head: preview.head,
             branch: "topic".into(),
         };
-        change_lock(&repo.root, path, &head, true).unwrap();
+        // Git can report the same directory with different separators or a normalized path.
+        let alternate = repo.root.join(".").join("linked");
+        let alternate = alternate.to_str().unwrap();
+        assert!(change_lock(&repo.root, alternate, "stale", true).is_err());
+        change_lock(&repo.root, alternate, &head, true).unwrap();
         assert!(candidates(&state, &repo.root).unwrap().items.is_empty());
         assert!(remove_checked(&state, &repo.root, path, &head, false, Some(&check)).is_err());
         assert!(remove_worktree(&state, &repo.root, path, &head, true).is_err());

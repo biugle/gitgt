@@ -4,6 +4,12 @@ GitGT checks its own implementation. Prior results from source projects do not e
 acceptance. This record separates source gates, actual Git behavior, OS UI and package integrity
 from unrun installation and upgrade checks.
 
+## Editor search in source verification
+
+Search tests use real timers for cancellation and real CodeMirror selections, edits and undo. As in editor dialog tests, stub animation frames until the view is destroyed. A delayed caret measurement during the v0.1.25 Linux source run reached a Range layout API unavailable in jsdom.
+
+Windows Git can list a worktree with forward slashes while native paths contain backslashes. Lock and unlock now use the same path comparison as removal, with the expected HEAD still required. Regression coverage includes an equivalent path with a dot component and a stale expected tip.
+
 ## Branch organization deletion
 
 Disposable repositories cover force-only unmerged selection, protection of the current checkout, local-only defaults, a differently named upstream and a moved tracking tip. Dialog tests cover filtered selection beyond the first 100 rows, retained rows, mixed counts, distinct local and upstream payloads for both actions, backdrop dismissal, cancelled remote consent, reset on selection changes and a separate final confirmation.

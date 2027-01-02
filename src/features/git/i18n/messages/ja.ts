@@ -114,8 +114,6 @@ export const ja: Record<string, string> = {
   分支整理: 'ブランチ整理',
   已合并分支: 'マージ済み',
   未合并分支: '未マージ',
-  筛选本地分支: 'ローカルブランチを絞り込み',
-  无匹配分支: '該当するブランチはありません',
   'error.git.discardContentChanged': 'ファイルの内容が変更されました。確認して再試行してください。',
   'git.clearBranches': '他のローカルブランチを削除',
   'git.stash.previous': '最新のスタッシュを適用',

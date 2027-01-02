@@ -1,13 +1,21 @@
 import { history, undo } from '@codemirror/commands'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { documentLimit } from './document'
 import { runEditorSearch, selectEditorOccurrences, type SearchAction } from './search'
 import type { EditorDocument } from '../git/lib/editorApi'
 
 let view: EditorView
-afterEach(() => view?.destroy())
+beforeEach(() => {
+  // jsdom has no text range geometry. Keep search yields real but skip CodeMirror's layout pass.
+  vi.stubGlobal('requestAnimationFrame', () => 1)
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+})
+afterEach(() => {
+  view?.destroy()
+  vi.unstubAllGlobals()
+})
 function fileWith(text: string, maxBytes?: number) {
   const file: EditorDocument = { text, version: 'test', eol: 'lf', encoding: 'utf8', maxBytes }
   view = new EditorView({

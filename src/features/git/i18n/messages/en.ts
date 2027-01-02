@@ -113,8 +113,6 @@ export const en: Record<string, string> = {
   分支整理: 'Organize branches',
   已合并分支: 'Merged',
   未合并分支: 'Unmerged',
-  筛选本地分支: 'Filter local branches',
-  无匹配分支: 'No matching branches',
   'error.git.discardContentChanged': 'File contents changed. Review the changes and try again.',
   'git.clearBranches': 'Delete other local branches',
   'git.stash.previous': 'Apply previous stash',

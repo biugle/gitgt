@@ -111,8 +111,6 @@ export const zhTW: Record<string, string> = {
   分支整理: '分支整理',
   已合并分支: '已合併分支',
   未合并分支: '未合併分支',
-  筛选本地分支: '篩選本機分支',
-  无匹配分支: '沒有相符的分支',
   'error.git.discardContentChanged': '檔案內容已變更，請重新檢查後再試。',
   'git.clearBranches': '刪除其他本機分支',
   'git.stash.previous': '套用上一個儲藏紀錄',

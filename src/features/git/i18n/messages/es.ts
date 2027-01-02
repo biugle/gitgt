@@ -114,8 +114,6 @@ export const es: Record<string, string> = {
   分支整理: 'Organizar ramas',
   已合并分支: 'Fusionadas',
   未合并分支: 'Sin fusionar',
-  筛选本地分支: 'Filtrar ramas locales',
-  无匹配分支: 'No hay ramas coincidentes',
   'error.git.discardContentChanged': 'El contenido cambió. Revisa el archivo e inténtalo de nuevo.',
   'git.clearBranches': 'Eliminar otras ramas locales',
   'git.stash.previous': 'Aplicar el último stash',

@@ -112,8 +112,6 @@ export const ko: Record<string, string> = {
   分支整理: '브랜치 정리',
   已合并分支: '병합됨',
   未合并分支: '병합 안 됨',
-  筛选本地分支: '로컬 브랜치 필터',
-  无匹配分支: '일치하는 브랜치 없음',
   'error.git.discardContentChanged': '파일 내용이 변경되었습니다. 확인 후 다시 시도하세요.',
   'git.clearBranches': '다른 로컬 브랜치 삭제',
   'git.stash.previous': '최근 스태시 적용',

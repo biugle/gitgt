@@ -111,8 +111,6 @@ export const zhCN: Record<string, string> = {
   分支整理: '分支整理',
   已合并分支: '已合并分支',
   未合并分支: '未合并分支',
-  筛选本地分支: '筛选本地分支',
-  无匹配分支: '无匹配分支',
   'error.git.discardContentChanged': '文件内容已改变，请重新检查后再丢弃。',
   'git.clearBranches': '删除其他本地分支',
   'git.stash.previous': '应用上一个暂存记录',

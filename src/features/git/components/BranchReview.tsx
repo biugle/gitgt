@@ -100,12 +100,10 @@ export function BranchReview({
           .join('\n'),
         details: [
           ...names,
-          ...(deleteRemote
-            ? upstreams.map((label) => ({
-                label: t('git.repo.remoteBranch') + ' · ' + label,
-                tone: 'remote' as const,
-              }))
-            : []),
+          ...upstreams.map((label) => ({
+            label: t('git.repo.remoteBranch') + ' · ' + label,
+            tone: 'remote' as const,
+          })),
         ],
         confirmText: action,
         danger: true,
@@ -207,8 +205,8 @@ export function BranchReview({
         <input
           className={settingsInput + ' min-w-0 flex-1'}
           type="search"
-          placeholder={t('筛选本地分支')}
-          aria-label={t('筛选本地分支')}
+          placeholder={t('branch.searchPlaceholder')}
+          aria-label={t('branch.searchPlaceholder')}
           value={query}
           onChange={(e) => {
             search(e.target.value)
@@ -256,7 +254,7 @@ export function BranchReview({
             {t('diff.loading')}
           </p>
         ) : !matches.length ? (
-          <p className="p-3 text-muted">{t('无匹配分支')}</p>
+          <p className="p-3 text-muted">{t('branch.noMatch')}</p>
         ) : (
           matches.slice(0, limit).map((row) => (
             <label
