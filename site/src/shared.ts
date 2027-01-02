@@ -66,7 +66,7 @@ export function header(locale: Locale, theme: Theme = 'system', stars?: number):
 }
 export function footer(locale: Locale): string {
   const t = pageTranslator(locale)
-  return `<footer class="site-footer"><a class="wordmark" href="./index.html">${icon('gitgt', 20)}${h(name)}</a><a href="https://github.com/${h(repository || 'biugle/gitgt')}/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">${h(t('使用许可'))}</a><a href="${h(relatedProject.url)}" target="_blank" rel="noopener noreferrer">${h(t('了解关联项目', { name: relatedProject.name }))}</a>${aoraLink('AoraBot')}${repository ? `<a href="https://github.com/${h(repository)}/releases" target="_blank" rel="noopener noreferrer">${h(t('所有版本'))}</a><a href="https://github.com/${h(repository)}/issues" target="_blank" rel="noopener noreferrer">${h(t('反馈问题'))}</a>` : ''}</footer>`
+  return `<footer class="site-footer"><a class="wordmark" href="./index.html">${icon('gitgt', 20)}${h(name)}</a><a href="https://github.com/${h(repository || 'biugle/gitgt')}/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">${h(t('使用许可'))}</a><a href="${h(relatedProject.url)}" target="_blank" rel="noopener noreferrer">${h(t('了解关联项目', { name: relatedProject.name }))}</a>${aoraLink('AoraBot')}<a href="https://linux.do/" target="_blank" rel="noopener noreferrer">LINUX DO</a>${repository ? `<a href="https://github.com/${h(repository)}/releases" target="_blank" rel="noopener noreferrer">${h(t('所有版本'))}</a><a href="https://github.com/${h(repository)}/issues" target="_blank" rel="noopener noreferrer">${h(t('反馈问题'))}</a>` : ''}</footer>`
 }
 export function setLanguage(locale: Locale): void {
   document.documentElement.lang = locale
