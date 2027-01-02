@@ -26,7 +26,7 @@ export const catalog: Record<Key, string> = {
     'Worktree para urgencias sin interrumpir tareas. Cuatro accesos: base, selección filtrada y borrado normal/forzado. Borrado remoto apagado, dos confirmaciones. Bloquea worktrees y previsualiza limpieza de directorios limpios fusionados.',
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
-    'IA apagada por defecto. Modelo/razonamiento por tarea: Codex, Claude Code, Gemini CLI, Antigravity CLI, DeepSeek Harness, ZCode o Pi. Commits/Actions, revisión y conflictos. Tab acepta; confirma cada escritura. Redetecta los CLI instalados en Windows.',
+    'IA apagada por defecto. Agentes locales como Codex, Claude Code o Gemini CLI, modelo/razonamiento por tarea. Commits/Actions, revisión y conflictos; confirma cada escritura.',
   轻量设计: 'Menor uso de memoria',
   轻量设计说明:
     'Rust + WebView del sistema. Repositorios, diferencias y editor bajo demanda. Oculta la codificación para ahorrar recursos.',
@@ -108,7 +108,7 @@ export const catalog: Record<Key, string> = {
     'Editor UTF-8 opcional: edición/comparación de 2–3 textos al pie, multicursor, regex, formato/compresión JSON e historial de líneas/archivos. Revisa cambios externos al guardar; 16 MiB/archivo.',
   免费与AI费用: '¿Es gratis? ¿Necesito IA?',
   免费与AI费用说明:
-    'Uso personal siempre gratis, con código disponible. Usa, aprende, modifica y comparte respetando la licencia. Reutilización comercial con permiso. IA opcional, con costes aparte.',
+    'Uso personal siempre gratis, con código disponible. Usa, aprende, modifica y comparte respetando la licencia. Reutilización comercial con permiso. IA opcional con tu Agent local. GitGT no ofrece IA integrada ni cobra por IA. Tarifas del Agent/proveedor según tu plan.',
   Linux如何选包: '¿AppImage o DEB en Linux?',
   Linux选包说明:
     'AppImage portátil: da permiso y abre. Incluye dependencias, por eso ocupa más. DEB: Ubuntu/Debian, dependencias por el gestor. Ambos x64 con Git del sistema. Tamaño descargado no es memoria usada.',

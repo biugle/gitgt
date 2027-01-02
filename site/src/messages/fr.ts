@@ -26,7 +26,7 @@ export const catalog: Record<Key, string> = {
     'Un worktree pour l’urgence, sans interrompre le travail. Quatre accès : base, sélection filtrée, suppression normale/forcée. Suppression distante désactivée, deux confirmations. Verrouillage et aperçu du nettoyage des dossiers propres fusionnés.',
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
-    'IA désactivée par défaut. Modèles/raisonnement par tâche : Codex, Claude Code, Gemini CLI, Antigravity CLI, DeepSeek Harness, ZCode ou Pi. Commits/Actions, revue et conflits. Tab accepte ; confirmez chaque écriture. Redétectez les CLI installés sous Windows.',
+    'IA désactivée par défaut. Agents locaux comme Codex, Claude Code ou Gemini CLI, modèles/raisonnement par tâche. Commits/Actions, revue et conflits ; confirmez chaque écriture.',
   轻量设计: 'Une empreinte mémoire réduite',
   轻量设计说明:
     'Rust + WebView système. Dépôts, différences et éditeur se chargent à la demande. Masquez l’encodage pour économiser.',
@@ -108,7 +108,7 @@ export const catalog: Record<Key, string> = {
     'Éditeur UTF-8 optionnel : édition/comparaison de 2–3 textes en bas, multicurseur, regex, format/compression JSON, historique ligne/fichier. Vérification externe avant sauvegarde ; 16 Mio/fichier.',
   免费与AI费用: 'Gratuit ? L’IA est-elle obligatoire ?',
   免费与AI费用说明:
-    'Usage personnel toujours gratuit, sources disponibles. Utilisez, étudiez, modifiez et partagez en respectant la licence. Réemploi commercial sur autorisation. IA facultative, frais séparés.',
+    'Usage personnel toujours gratuit, sources disponibles. Utilisez, étudiez, modifiez et partagez en respectant la licence. Réemploi commercial sur autorisation. IA facultative via votre Agent local. GitGT ne fournit aucun service IA intégré et ne facture pas l’IA. Frais Agent/fournisseur selon votre offre.',
   Linux如何选包: 'AppImage ou DEB sous Linux ?',
   Linux选包说明:
     'AppImage portable : autorisez l’exécution puis ouvrez. Dépendances incluses, donc plus gros. DEB : Ubuntu/Debian, dépendances par le gestionnaire. Tous deux x64 avec Git système. Téléchargement et mémoire diffèrent.',

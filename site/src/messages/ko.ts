@@ -26,7 +26,7 @@ export const catalog: Record<Key, string> = {
     '별도 worktree로 긴급 수정하고 현재 작업을 유지하세요. 네 진입점: 기준·필터 전체 선택·일반/강제 삭제. 원격 삭제는 기본 꺼짐, 두 번 확인. 잠금 보호와 병합된 깨끗한 경로의 정리 미리 보기.',
   '本地 AI Agent': '로컬 AI Agent',
   本地AI说明:
-    'AI는 기본 꺼짐. Codex, Claude Code, Gemini CLI, Antigravity CLI, DeepSeek Harness, ZCode, Pi 등의 작업별 모델·추론. 커밋/Actions 초안, 변경 검토, 충돌 해결. Tab 수락, 쓰기는 매번 확인. Windows에서 CLI 설치 후 다시 검색.',
+    'AI는 기본 꺼짐. 로컬 Codex, Claude Code, Gemini CLI 등 Agent의 작업별 모델·추론을 선택합니다. 커밋/Actions 초안, 변경 검토, 충돌 해결. 쓰기는 매번 확인합니다.',
   轻量设计: '메모리를 아끼는 구조',
   轻量设计说明:
     'Rust + 시스템 WebView. 저장소·차이·편집기를 필요할 때 읽습니다. 인코딩 표시를 끄면 자원을 절약합니다.',
@@ -108,7 +108,7 @@ export const catalog: Record<Key, string> = {
     '선택형 UTF-8 편집기: 하단 편집/2~3개 비교, 다중 커서, 정규식, JSON 서식/압축, 줄·파일 이력. 저장 시 외부 변경 검사, 파일당 16 MiB 제한.',
   免费与AI费用: '무료인가요? AI가 필수인가요?',
   免费与AI费用说明:
-    '개인 이용은 언제나 무료이며 소스도 공개합니다. License만 지키면 사용·학습·수정·공유할 수 있습니다. 상업적 재사용은 허가가 필요합니다. AI는 선택이며 요금은 별도입니다.',
+    '개인 이용은 언제나 무료이며 소스도 공개합니다. License만 지키면 사용·학습·수정·공유할 수 있습니다. 상업적 재사용은 허가가 필요합니다. AI는 선택이며 로컬 Agent를 연결합니다. GitGT는 내장 AI 서비스를 제공하지 않으며 AI 요금도 받지 않습니다. Agent·모델 제공업체 요금은 본인 요금제에 따릅니다.',
   Linux如何选包: 'Linux에서 AppImage와 DEB 중 무엇을 쓰나요?',
   Linux选包说明:
     'AppImage는 휴대용: 실행 권한을 주고 엽니다. 의존성 포함으로 큽니다. DEB는 Ubuntu/Debian 패키지 관리자로 의존성을 설치합니다. 모두 x64·시스템 Git 필수. 다운로드 크기는 메모리 사용과 다릅니다.',

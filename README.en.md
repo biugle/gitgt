@@ -274,7 +274,9 @@ Click **Refresh** on the toolbar or double-click MeiMei to refresh local state a
 
 Ask an Agent to review the staged date fix and draft a message in your project’s style. Press <kbd>Tab</kbd> or double-click to accept. Your feature and hotfix each have a separate conversation in their own worktree.
 
-Enable **Settings → AI features** and choose a command-line tool you’ve configured locally. Select a model and reasoning effort, click **Test** and open chat from the workspace footer. Your tool and provider determine the available models, data handling and fees.
+AI is entirely optional and connects to an Agent installed on your computer. GitGT provides no built-in AI service and charges no AI fees. Any Agent or model-provider charges depend on your own account and plan.
+
+Enable **Settings → AI features** and choose a command-line tool you’ve configured locally. Select a model and reasoning effort, click **Test** and open chat from the workspace footer. Your tool and provider determine the available models and data handling.
 
 **Supported tools** · Codex, Claude Code, OpenCode, Gemini CLI, Antigravity CLI, GitHub Copilot, Cursor Agent, DeepSeek Harness, ZCode and Pi.
 
@@ -375,7 +377,9 @@ Opening a project or settings from the menu affects only the targeted window. Mi
 <details>
 <summary>Is it free, and do I need AI?</summary>
 
-Personal use is always free, with source available. Use, learn, modify and share under the [License](LICENSE). Commercial reuse needs permission. AI is optional; its services cost extra.
+Personal use is always free, with source available. Use, learn, modify and share under the [License](LICENSE). Commercial reuse needs permission.
+
+AI is entirely optional and connects to an Agent installed on your computer. GitGT provides no built-in AI service and charges no AI fees. Any Agent or model-provider charges depend on your own account and plan.
 
 </details>
 

@@ -25,7 +25,7 @@ export const catalog = {
     'Use a separate worktree for hotfixes. Four organizer entries share base selection, filtered Select all and normal/force deletion. Remote deletion starts off and confirms twice. Lock worktrees; preview cleanup of clean merged directories.',
   '本地 AI Agent': 'Local AI Agent',
   本地AI说明:
-    'AI starts off. Choose per-task models/reasoning for Codex, Claude Code, Gemini CLI, Antigravity CLI, DeepSeek Harness, ZCode or Pi. Draft commits/Actions, review changes or resolve conflicts. Tab accepts; confirm each write. Rescan installed CLIs on Windows.',
+    'AI starts off. Use installed Agents such as Codex, Claude Code or Gemini CLI, with per-task models/reasoning. Draft commits/Actions, review changes or resolve conflicts; confirm each write.',
   轻量设计: 'A smaller memory footprint',
   轻量设计说明:
     'Rust + system WebView. Repositories, diffs and the editor load on demand. Hide encoding to save resources.',
@@ -106,7 +106,7 @@ export const catalog = {
     'Optional UTF-8 editor: footer edit/compare, 2–3 texts, multi-cursor, regex, JSON format/minify and line/file history. Saves check external changes; 16 MiB per file.',
   免费与AI费用: 'Is it free? Is AI required?',
   免费与AI费用说明:
-    'Personal use is always free, with source available. Use, learn, modify and share under the License. Commercial reuse needs permission. AI is optional; its services cost extra.',
+    'Personal use is always free, with source available. Use, learn, modify and share under the License. Commercial reuse needs permission. Optional AI uses your local Agent. GitGT offers no built-in AI service and charges no AI fees. Agent/provider fees depend on your plan.',
   Linux如何选包: 'AppImage or DEB on Linux?',
   Linux选包说明:
     'AppImage is portable: make executable, then open. Bundled dependencies make it larger. DEB installs on Ubuntu/Debian through the package manager. Both x64, requiring system Git. Download size is not memory use.',

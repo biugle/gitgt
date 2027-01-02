@@ -25,7 +25,7 @@ export const catalog: Record<Key, string> = {
     '另開工作樹緊急修復，不打斷目前需求。四入口整理分支：基準、篩選全選、一般/強制刪除；遠端刪除預設關、確認兩次。鎖定保護，預覽清理已合入的乾淨目錄。',
   '本地 AI Agent': '本機 AI Agent',
   本地AI说明:
-    'AI 預設關閉。依任務選 Codex、Claude Code、Gemini CLI、Antigravity CLI、DeepSeek Harness、ZCode、Pi 等的模型/推理。產生說明、審查變更、處理衝突、起草 Actions；Tab 採納，逐次確認寫入。Windows 安裝 CLI 後可重檢。',
+    'AI 預設關閉。連接本機 Codex、Claude Code、Gemini CLI 等 Agent，依任務選模型/推理。產生說明、審查變更、處理衝突、起草 Actions；逐次確認寫入。',
   轻量设计: '輕量架構，按需載入',
   轻量设计说明: 'Rust + 系統 WebView，倉庫、差異及編輯器按需載入。關閉編碼顯示可省資源。',
   个性外观: '個人化外觀',
@@ -103,7 +103,7 @@ export const catalog: Record<Key, string> = {
     '選用 UTF-8 編輯器：底欄編輯/比較 2–3 份文字，多游標、正則、JSON 格式化/壓縮及行/檔案歷史。儲存檢查外部修改，單檔限 16 MiB。',
   免费与AI费用: '免費嗎？必須使用 AI 嗎？',
   免费与AI费用说明:
-    '個人使用，任何情況下都免費，原始碼也開放。放心使用、學習、修改和分享，遵守 License 就好。商業重用需要授權。AI 可選，費用另計。',
+    '個人使用，任何情況下都免費，原始碼也開放。放心使用、學習、修改和分享，遵守 License 就好。商業重用需要授權。AI 可選，連接本機 Agent；GitGT 不提供內建 AI 服務，也不收取任何 AI 費用。Agent 或模型服務商的費用依你的帳號方案。',
   Linux如何选包: 'Linux 選 AppImage 還是 DEB？',
   Linux选包说明:
     'AppImage 可跨發行版攜帶，需執行權限；內含依賴所以較大。DEB 供 Ubuntu/Debian 安裝，由套件管理器安裝依賴。皆為 x64、需系統 Git。套件大小不代表執行記憶體。',
