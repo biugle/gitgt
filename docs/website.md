@@ -185,3 +185,6 @@ The group description covers reuse of recent results for the same account, loadi
 Describe Gitea alongside GitHub, Gitee and GitLab, including the local-only Blame limitation.
 All eight guides cover word marks, stacked panes, Flow Diff, optional conflict comparison and the optional, initially hidden highlighting button.
 Each preview requires manual activation.
+
+The localized footer links to the repository LICENSE and distinguishes free workplace
+use of the official client from commercial reuse requiring written permission.

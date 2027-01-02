@@ -1,8 +1,8 @@
 <p align="center"><img src="assets/icon.svg" width="80" height="80" alt="GitGT"></p>
 <h1 align="center">GitGT</h1>
 <p align="center">
-  <strong>A lightweight, open-source Git client for macOS and Windows</strong><br>
-  Git Turbo · Rust + Tauri 2 · <a href="LICENSE">MIT</a> · Free for private repos too
+  <strong>A lightweight Git client for macOS and Windows</strong><br>
+  Git Turbo · Rust + Tauri 2 · <a href="LICENSE">License</a> · Free for personal and business work
 </p>
 <p align="center">
   <a href="https://github.com/biugle/gitgt/releases/latest"><strong>Download</strong></a> ·
@@ -350,6 +350,10 @@ GitGT uses the system WebView, so the installer needs no bundled browser. Even w
 - **Development** · [Architecture](docs/architecture.md) · [Development and builds](docs/development.md) · [Hardware and source verification](docs/verification.md)
 - **Distribution** · [Releases](docs/releases.md) · [Website deployment](docs/website.md)
 
-GitGT is licensed under [MIT](LICENSE). Third-party sources and required notices are in [NOTICE.md](NOTICE.md).
+Anyone may use the official client for free, including for private repositories, company business and paid client work. Using the client requires no credit and imposes no license on your work.
+
+Noncommercial copying, modification and redistribution are allowed, including closed-source builds. For substantial reuse, retain copyright and license notices and credit “Based on GitGT — https://github.com/biugle/gitgt” in source or accompanying notices. Include the license when distributing copies. Commercial use such as selling forks, integrating GitGT into commercial products or paid deliverables, or offering it as a paid service requires prior written permission from the rights holders.
+
+See the [GitGT License](LICENSE). Earlier MIT grants remain valid. Third-party sources and required notices are in [NOTICE.md](NOTICE.md).
 
 ![GitGT poster, Rust × Tauri 2 for macOS and Windows](site/public/brand/gitgt.webp)

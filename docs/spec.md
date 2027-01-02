@@ -693,3 +693,10 @@ Directory scanning reports the selected path in the window status line until the
 Title Git actions use the native menu order contract and refresh their enabled states in place while open. State publications carry the owning root; stale roots cannot disable another project. Reference jumps reveal the requested badge and probe the smallest necessary scope relaxation before changing that range. A hidden remote badge does not itself prove scope exclusion. Branch navigation preserves tag visibility, tag navigation preserves unrelated remote-branch visibility.
 
 Title, project and group context menus close on pointer input outside the active menu, including clicks on the native dialog backdrop. A project context menu opened inside the project chooser nests above it and leaves the chooser searchable after dismissal. Modal backdrops dismiss idle or read-only dialogs and cancel confirmation prompts; in-flight Git mutations and settings saves retain their modal protection. Title Git menu labels fall back to the selected Git locale instead of exposing translation keys while a repository view is mounting. The blank-window command appears first, followed by grouped workspace, Git and application actions.
+
+## Licensing
+
+The root LICENSE governs GitGT. Individuals and businesses may run the official client
+free of charge, including for paid work. Noncommercial reuse of substantial portions
+requires attribution and preservation of notices. Commercial exploitation beyond
+ordinary client use requires prior written authorization. See NOTICE.md for exceptions.

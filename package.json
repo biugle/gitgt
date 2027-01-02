@@ -3,7 +3,7 @@
   "version": "0.1.24",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "packageManager": "pnpm@10.20.0",
   "engines": {
     "node": ">=22.12.0"

@@ -2,7 +2,7 @@
 <h1 align="center">GitGT</h1>
 <p align="center">
   <strong>适用于 macOS 和 Windows 的轻量 Git 图形客户端</strong><br>
-  Git Turbo · Rust + Tauri 2 · <a href="LICENSE">MIT 开源</a> · 私有仓库也免费
+  Git Turbo · Rust + Tauri 2 · <a href="LICENSE">使用许可</a> · 个人和企业办公均免费
 </p>
 <p align="center">
   <a href="https://github.com/biugle/gitgt/releases/latest"><strong>下载最新版</strong></a> ·
@@ -350,6 +350,10 @@ GitGT 使用系统自带的 WebView，安装包无需附带整套浏览器。一
 - **开发** · [架构](docs/architecture.md) · [开发与构建](docs/development.md) · [实机与源码验证记录](docs/verification.md)
 - **发布** · [发布流程](docs/releases.md) · [官网部署](docs/website.md)
 
-GitGT 使用 [MIT](LICENSE) 许可。第三方来源及必要版权记录见 [NOTICE.md](NOTICE.md)。
+个人和企业都可以免费使用官方客户端管理私有仓库、处理公司业务和付费客户项目，无需署名。你管理的仓库和工作成果不因使用 GitGT 而受本许可约束。
+
+非商业用途可自由复制、修改和发布，允许闭源。复用全部或实质性部分时，请保留版权和许可声明，在源码或随附声明中注明`Based on GitGT — https://github.com/biugle/gitgt`。发布时须随附许可。销售 GitGT 或其修改版、将其集成到商业产品或付费交付物、基于它提供收费服务等商业用途须事先取得权利人的书面授权。
+
+详见 [GitGT 使用许可](LICENSE)。此前按 MIT 授予的权利继续有效。第三方来源及必要版权记录见 [NOTICE.md](NOTICE.md)。
 
 ![GitGT 宣传海报，Rust × Tauri 2，支持 macOS 和 Windows](site/public/brand/gitgt.webp)

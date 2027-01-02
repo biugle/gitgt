@@ -1,6 +1,10 @@
 # Third-party sources and notices
 
-The following MIT-licensed sources contributed code and UI resources. Their copyright notices are retained in LICENSE.
+The GitGT License applies only to material the licensors may relicense. Contributions
+made under MIT without separate relicensing permission remain under MIT. Consult
+the relevant revision history and the original MIT terms retained in LICENSE.
+
+The following sources contributed code and UI resources under their own licenses.
 
 - [CodeMirror 6](https://codemirror.net/) provides editing, selection, search and undo. The editor and its runtime dependencies retain their notices in `public/licenses/CodeMirror-and-dependencies.txt`.
 - [Prism.js](https://github.com/PrismJS/prism) 1.30.0 supplies offline syntax highlighting. Its MIT notice is distributed at `public/licenses/Prism-MIT.txt`.

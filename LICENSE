@@ -1,3 +1,56 @@
+GitGT License 1.0
+Copyright (c) 2026 GitGT contributors
+
+1. Scope
+This license covers the original GitGT software and documentation in this tree,
+including earlier work incorporated here, to the extent the licensors have the
+right to grant these permissions. Third-party materials and contributions
+without permission to relicense retain their original terms (see NOTICE.md and
+the MIT text below). Existing grants for earlier copies remain in effect.
+
+2. Free use of the official client
+Anyone may download, install and run the official GitGT client free of charge
+for any purpose, including company business, private repositories and paid
+client work. No attribution is required merely for using the client. These
+terms impose no conditions on repositories managed with GitGT or work produced
+with it that does not incorporate GitGT code.
+
+3. Noncommercial use
+For any noncommercial purpose, you may use, copy, study, modify, combine and
+redistribute the covered material in source or binary form, with or without
+publishing your changes, subject to the attribution requirement below.
+
+4. Attribution
+When copying, adapting or incorporating all or a substantial part of the
+covered material, retain the applicable copyright and license notices and
+include this credit in the relevant source files or accompanying notices:
+
+    Based on GitGT — https://github.com/biugle/gitgt
+
+Keep these notices and this license with redistributed copies, including in
+the accompanying license files or credits for binary distributions.
+Substantiality depends on the originality, amount and significance of the
+expression used in relation to the original work. A short distinctive
+implementation may qualify. Independent implementations of ideas alone do
+not require attribution.
+
+5. Commercial authorization
+Outside section 2, use for commercial advantage or monetary compensation
+requires prior written permission from the relevant rights holders. This
+includes selling or bundling GitGT or modified versions, incorporating covered
+code into commercial products or paid client deliverables, and offering GitGT
+functionality as a paid service. Contact the maintainers via
+https://github.com/biugle/gitgt to request commercial terms.
+
+6. Warranty
+The covered material is provided "as is", without express or implied warranties
+of any kind, including merchantability, fitness for a particular purpose and
+noninfringement. To the extent permitted by law, the authors and copyright
+holders are not liable for claims or damages arising from its use.
+
+-------------------------------------------------------------------------------
+Original MIT terms for materials that remain under MIT
+
 MIT License
 
 Copyright (c) 2026 Appbox contributors

@@ -32,9 +32,9 @@
 
 | 时段                | 镜头 | 画面与动作                                                                      | 中文                                                          | English                                                                                       |
 | ------------------- | ---- | ------------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 00:00.000–00:06.633 | 1    | 认识 GitGT · 应用图标展开为 Git Turbo 标题，右侧出现示例点单项目的提交图        | 今天给大家介绍 GitGT，一款免费开源的 Git 图形客户端。         | Today I’ll show you GitGT, a free, open-source desktop app for Git.                           |
+| 00:00.000–00:06.633 | 1    | 认识 GitGT · 应用图标展开为 Git Turbo 标题，右侧出现示例点单项目的提交图        | 今天给大家介绍 GitGT，一款免费的 Git 图形客户端。             | Today I’ll show you GitGT, a free desktop app for Git.                                        |
 | 00:06.633–00:13.700 | 2–5  | 看历史，挑选要提交的行 · 从真实提交图切入选中行与暂存结果，先给观众一个具体用法 | 看图就知道分支在哪里合并。一个文件里，也能只挑这几行提交。    | Follow the graph to see where branches merge. Then pick just the lines you want to commit.    |
-| 00:13.700–00:21.166 | 6    | 免费开源 · 全名、MIT 和免费使用范围，标注支持的桌面平台                         | GitGT 也叫 Git Turbo。Mac 和 Windows 都能用，私有仓库也能管。 | GitGT stands for Git Turbo. It works on Mac and Windows, including with private repositories. |
+| 00:13.700–00:21.166 | 6    | 免费使用 · 全名、许可和免费使用范围，标注支持的桌面平台                         | GitGT 也叫 Git Turbo。Mac 和 Windows 都能用，私有仓库也能管。 | GitGT stands for Git Turbo. It works on Mac and Windows, including with private repositories. |
 
 ### 00:21　下载与安装 / Download and install
 
@@ -375,15 +375,15 @@
 | 27:19.900–27:24.600 | 730     | 一张小票 · 根据实际通过的并发测试结果，只打印一张小票                         | 一张小票。好，今天就续到这儿！                               | One ticket. That’s enough refills for today.                                                                  |
 | 27:24.600–27:32.166 | 731     | 两次点击，一个好问题 · 把开头的分支和最后的并发结果并置，落在五个请求一张小票 | 切分支，我点两下。五个请求撞在一起会怎样？这句，值得问 AI。  | I can switch branches in two clicks. What happens when five requests hit at once? That’s worth asking AI.     |
 | 27:32.166–27:39.133 | 732     | 哪一行？ · 品牌尾卡与项目链接                                                 | 我是米娅。下次谁再说只加一个字，我先问，哪一行？             | I'm Mia. Next time someone says “one tiny change,” I'll ask, “Which line?”                                    |
-| 27:39.133–27:46.600 | 733     | 你平时怎么用 Git？ · 征集使用习惯。给出官网与开源地址，邀请反馈               | 你平时怎么用 Git？命令行、编辑器、图形客户端，还是先问助手？ | How do you use Git? The terminal, your editor, a Git app, or do you ask AI first?                             |
+| 27:39.133–27:46.600 | 733     | 你平时怎么用 Git？ · 征集使用习惯。给出官网与源码地址，邀请反馈               | 你平时怎么用 Git？命令行、编辑器、图形客户端，还是先问助手？ | How do you use Git? The terminal, your editor, a Git app, or do you ask AI first?                             |
 
-### 27:46　官网与开源仓库 / Website and source
+### 27:46　官网与源码仓库 / Website and source
 
 | 时段                | 镜头 | 画面与动作                                                              | 中文                                                           | English                                                                           |
 | ------------------- | ---- | ----------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| 27:46.600–27:53.800 | 734  | 官网与开源仓库 · 分两行介绍官网和 GitHub 仓库，最后定格五秒完整下载海报 | 到官网下载 GitGT。想看源码、提建议，欢迎来我们的 GitHub 仓库。 | Download GitGT from our website. For source code or feedback, visit us on GitHub. |
+| 27:46.600–27:53.800 | 734  | 官网与源码仓库 · 分两行介绍官网和 GitHub 仓库，最后定格五秒完整下载海报 | 到官网下载 GitGT。想看源码、提建议，欢迎来我们的 GitHub 仓库。 | Download GitGT from our website. For source code or feedback, visit us on GitHub. |
 
-片尾 27:53.800 至 27:58.800　静态海报展示官网和开源仓库地址，共 150 帧。
+片尾 27:53.800 至 27:58.800　静态海报展示官网和源码仓库地址，共 150 帧。
 
 ### 教学版逐镜操作
 
@@ -394,7 +394,7 @@
 | 3    | 00:08.966 | 看历史，挑选要提交的行   | 停留      |
 | 4    | 00:10.333 | 看历史，挑选要提交的行   | 点击      |
 | 5    | 00:12.233 | 看历史，挑选要提交的行   | 点击      |
-| 6    | 00:13.700 | 免费开源                 | 图解      |
+| 6    | 00:13.700 | 免费使用                 | 图解      |
 | 7    | 00:21.166 | 官网与下载               | 停留      |
 | 8    | 00:27.966 | 选择安装包               | 停留      |
 | 9    | 00:35.166 | 检查系统 Git             | 图解      |
@@ -1122,14 +1122,14 @@
 | 731  | 27:24.600 | 两次点击，一个好问题     | 图解      |
 | 732  | 27:32.166 | 哪一行？                 | 图解      |
 | 733  | 27:39.133 | 你平时怎么用 Git？       | 图解      |
-| 734  | 27:46.600 | 官网与开源仓库           | 图解      |
+| 734  | 27:46.600 | 官网与源码仓库           | 图解      |
 | 735  | 27:53.800 | 五秒下载海报             | 定格 5 秒 |
 
 ## 两分钟导览 · 02:00.000 · 25 句 · 59 镜
 
 | 时段                | 镜头  | 画面与动作                                                                    | 中文                                                           | English                                                                                                   |
 | ------------------- | ----- | ----------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 00:00.000–00:06.633 | 1     | 认识 GitGT · 应用图标展开为 Git Turbo 标题，右侧出现示例点单项目的提交图      | 今天给大家介绍 GitGT，一款免费开源的 Git 图形客户端。          | Today I’ll show you GitGT, a free, open-source desktop app for Git.                                       |
+| 00:00.000–00:06.633 | 1     | 认识 GitGT · 应用图标展开为 Git Turbo 标题，右侧出现示例点单项目的提交图      | 今天给大家介绍 GitGT，一款免费的 Git 图形客户端。              | Today I’ll show you GitGT, a free desktop app for Git.                                                    |
 | 00:06.633–00:11.500 | 2     | 还需要图形界面吗？ · 光标和分支线同时入场，提问，留下切分支的任务             | 代码都能让 AI 写了，还需要图形界面吗？                         | AI can write code. Who still needs a Git app?                                                             |
 | 00:11.500–00:19.200 | 3–9   | 提示词还没打完 · 在真实对话框分段输入草稿，停在 fix/or，没有发送              | 比如，我正打字。帮我切到订单导出，昨天修过的那个分支，名字叫…… | I start typing. Switch to the branch that fixed order exports yesterday. It’s called…                     |
 | 00:19.200–00:24.366 | 10–13 | 双击切换本地分支 · 在干净的示例仓库双击本地分支，核对当前分支的圆点和提交图   | 分支名还没打完，左边双击，切好了。                             | Two clicks on the left. I’m there before I finish typing the name.                                        |
@@ -1153,9 +1153,9 @@
 | 01:31.100–01:36.466 | 53–55 | 五次并发点击 · 同一个 04-Counter 在 main 分支复测，实际通过                   | 再跑最后一次。五个请求，一起上。                               | One last run before we close. Five taps at once.                                                          |
 | 01:36.466–01:40.233 | 56    | 一张小票 · 单张小票，五次尝试一次成功                                         | 一张小票。好，今天就续到这儿！                                 | One ticket. That’s enough refills for today.                                                              |
 | 01:40.233–01:47.800 | 57    | 两次点击，一个好问题 · 把开头的分支和最后的并发结果并置，落在五个请求一张小票 | 切分支，我点两下。五个请求撞在一起会怎样？这句，值得问 AI。    | I can switch branches in two clicks. What happens when five requests hit at once? That’s worth asking AI. |
-| 01:47.800–01:55.000 | 58    | 官网与开源仓库 · 分两行介绍官网和 GitHub 仓库，最后定格五秒完整下载海报       | 到官网下载 GitGT。想看源码、提建议，欢迎来我们的 GitHub 仓库。 | Download GitGT from our website. For source code or feedback, visit us on GitHub.                         |
+| 01:47.800–01:55.000 | 58    | 官网与源码仓库 · 分两行介绍官网和 GitHub 仓库，最后定格五秒完整下载海报       | 到官网下载 GitGT。想看源码、提建议，欢迎来我们的 GitHub 仓库。 | Download GitGT from our website. For source code or feedback, visit us on GitHub.                         |
 
-片尾 01:55.000 至 02:00.000　静态海报展示官网和开源仓库地址，共 150 帧。
+片尾 01:55.000 至 02:00.000　静态海报展示官网和源码仓库地址，共 150 帧。
 
 ### 两分钟导览逐镜操作
 
@@ -1218,7 +1218,7 @@
 | 55   | 01:33.933 | 五次并发点击         | 停留      |
 | 56   | 01:36.466 | 一张小票             | 图解      |
 | 57   | 01:40.233 | 两次点击，一个好问题 | 图解      |
-| 58   | 01:47.800 | 官网与开源仓库       | 图解      |
+| 58   | 01:47.800 | 官网与源码仓库       | 图解      |
 | 59   | 01:55.000 | 五秒下载海报         | 定格 5 秒 |
 
 ## Pull 实验 · 01:29.166 · 13 句 · 31 镜
@@ -1239,7 +1239,7 @@
 | 01:09.666–01:15.933 | 29    | 快进与非快进 · 相同上游位置，图解快进和显式非快进                       | 这项留空，就能正常快进。前提是本地没有分叉。               | Leave that box off to allow a fast-forward. It only works if you haven’t diverged.    |
 | 01:15.933–01:24.166 | 30    | 先看是否已经共享 · 用图解总结共享历史和未公开提交的选择                 | 已经共享的提交，别擅自变基。团队想保留分叉过程，就用合并。 | Avoid rebasing shared work. Merge when the team wants to keep the branch history.     |
 
-片尾 01:24.166 至 01:29.166　静态海报展示官网和开源仓库地址，共 150 帧。
+片尾 01:24.166 至 01:29.166　静态海报展示官网和源码仓库地址，共 150 帧。
 
 ### Pull 实验逐镜操作
 
@@ -1298,7 +1298,7 @@
 | 00:48.233–00:51.233 | 31–33 | 运行测试 · 暗色界面复测                           | 跑个测试。五个请求。                    | Run the test. Five requests.                            |
 | 00:51.233–00:55.000 | 34    | 一张小票 · 单张小票，五次尝试一次成功             | 一张小票。好，今天就续到这儿！          | One ticket. That’s enough refills for today.            |
 
-片尾 00:55.000 至 01:00.000　静态海报展示官网和开源仓库地址，共 150 帧。
+片尾 00:55.000 至 01:00.000　静态海报展示官网和源码仓库地址，共 150 帧。
 
 ### 60 秒预告逐镜操作
 
