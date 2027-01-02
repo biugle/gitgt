@@ -720,6 +720,14 @@ it('keeps branch deletion in its own context-menu section and protects the curre
     const cleanup = header.querySelector<HTMLButtonElement>(
       `button[title="${t('git.clearBranches')}"]`,
     )!
+    const organizers = [...header.querySelectorAll<HTMLButtonElement>('button')].filter(
+      (button) => button.textContent === t('分支整理'),
+    )
+    expect(organizers).toHaveLength(1)
+    expect(organizers[0].disabled).toBe(false)
+    expect(
+      organizers[0].compareDocumentPosition(cleanup) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     const close = header.querySelector<HTMLButtonElement>(
       `button[aria-label="${t('common.close')}"]`,
     )!

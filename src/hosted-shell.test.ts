@@ -241,13 +241,14 @@ it('links authentication to the draft, keeps tokens outside group metadata and r
   store = { revision: 0, groups: [], accounts: [] }
   element('[data-add-repository]').click()
   ;(await wait('button.emphasis-accent')).click()
-  await wait('[data-auth]:not([hidden])')
+  await wait('[data-add-account]')
   const name = element<HTMLInputElement>('[name=group]')
   name.value = 'Private'
   expect(document.querySelector('[type=password]')).toBeNull()
-  element('[data-auth]').click()
+  expect(document.querySelectorAll('[data-add-account]')).toHaveLength(1)
+  element('[data-add-account]').click()
   await vi.waitFor(() => expect(fake.settings).toHaveBeenCalledOnce())
-  expect(fake.settings.mock.calls[0][1]).toBeUndefined()
+  expect(fake.settings.mock.calls[0][1]).toEqual({ provider: 'github', host: '', login: '' })
   store = { ...store, accounts: [{ ...account, source: 'keychain' }], revision: 1 }
   fake.settings.mock.calls[0][2](account.id)
   await wait('[data-load]')
@@ -715,34 +716,64 @@ it.each(['gitlab', 'gitea'] as const)(
   },
 )
 
-it('opens Gitea setup without binding the selected GitHub identity and reselects the new installation', async () => {
+it.each(['github', 'gitee', 'gitlab', 'gitea'] as const)(
+  'adds a %s account through the generic entry without binding the current identity',
+  async (provider) => {
+    element('[data-add-repository]').click()
+    ;(await wait('button.emphasis-accent')).click()
+    const name = (await wait('[name=group]')) as HTMLInputElement
+    name.value = 'Lab'
+    element('[data-add-account]').click()
+    await vi.waitFor(() => expect(fake.settings).toHaveBeenCalledOnce())
+    expect(fake.settings.mock.calls[0][1]).toEqual({ provider: 'github', host: '', login: '' })
+    const fresh = {
+      ...account,
+      id: 'lab',
+      provider,
+      login: 'new-user',
+      source: 'keychain' as const,
+      host: provider === 'gitea' ? 'git.example.org:8443/Services/Team' : provider + '.com',
+    }
+    store = { ...store, accounts: [account, fresh], revision: 2 }
+    fake.settings.mock.calls[0][2](fresh.id)
+    await wait('[data-load]')
+    expect(element<HTMLInputElement>('[name=group]').value).toBe('Lab')
+    expect(element<HTMLSelectElement>('[name=account]').value).toBe(fresh.id)
+    expect(requests()).toHaveLength(0)
+    element('[data-load]').click()
+    ;(await wait('input[name=project]')).click()
+    expect(requests()[0].account).toMatchObject({ provider, host: fresh.host })
+    element('[type=submit]').click()
+    await wait('[data-hosted-tab="54"]')
+    expect(store.groups.at(-1)?.account).toBe(fresh.id)
+    expect(document.body.textContent).toContain(
+      provider === 'github'
+        ? 'GitHub'
+        : provider === 'gitlab'
+          ? 'GitLab'
+          : provider === 'gitee'
+            ? 'Gitee'
+            : 'Gitea',
+    )
+  },
+)
+
+it('restores the group name, account and selected projects when adding an account is cancelled', async () => {
   element('[data-add-repository]').click()
   ;(await wait('button.emphasis-accent')).click()
   const name = (await wait('[name=group]')) as HTMLInputElement
-  name.value = 'Lab'
-  element('[data-gitea]').click()
-  await vi.waitFor(() => expect(fake.settings).toHaveBeenCalledOnce())
-  expect(fake.settings.mock.calls[0][1]).toEqual({ provider: 'gitea', host: '', login: '' })
-  const fresh = {
-    ...account,
-    id: 'lab',
-    provider: 'gitea' as const,
-    source: 'keychain' as const,
-    host: 'git.example.org:8443/Services/Team',
-  }
-  store = { ...store, accounts: [account, fresh], revision: 2 }
-  fake.settings.mock.calls[0][2](fresh.id)
-  await wait('[data-load]')
-  expect(element<HTMLInputElement>('[name=group]').value).toBe('Lab')
-  expect(element<HTMLSelectElement>('[name=account]').value).toBe(fresh.id)
-  expect(requests()).toHaveLength(0)
+  name.value = 'Keep draft'
   element('[data-load]').click()
   ;(await wait('input[name=project]')).click()
-  expect(requests()[0].account).toMatchObject({ provider: 'gitea', host: fresh.host })
-  element('[type=submit]').click()
-  await wait('[data-hosted-tab="54"]')
-  expect(store.groups.at(-1)?.account).toBe(fresh.id)
-  expect(document.body.textContent).toContain('Gitea')
+  element('[data-add-account]').click()
+  await vi.waitFor(() => expect(fake.settings).toHaveBeenCalledOnce())
+  fake.settings.mock.calls[0][2]()
+  await wait('[data-load]')
+  expect(element<HTMLInputElement>('[name=group]').value).toBe('Keep draft')
+  expect(element<HTMLSelectElement>('[name=account]').value).toBe(account.id)
+  element('[data-load]').click()
+  await wait('input[name=project]')
+  expect(element<HTMLInputElement>('input[name=project]').checked).toBe(true)
 })
 
 it('shows the group home after creation with no request until a project is opened', async () => {

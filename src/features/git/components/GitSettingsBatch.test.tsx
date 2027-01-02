@@ -1095,7 +1095,7 @@ it('adds a Gitea instance without a saved identity and binds the verified login 
     ),
   )
   const server = host.querySelector<HTMLInputElement>(
-    `[aria-label="${repositoryText('en', 'Gitea服务地址')}"]`,
+    `[aria-label="${repositoryText('en', '服务地址')}"]`,
   )!
   const button = (text: string) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!
@@ -1131,6 +1131,147 @@ it('adds a Gitea instance without a saved identity and binds the verified login 
   expect(write.mock.calls[0][0].accounts).toEqual([{ ...resolved, id: onLinked.mock.calls[0][0] }])
   expect(saveGit).not.toHaveBeenCalled()
 })
+
+it.each(
+  (['github', 'gitee', 'gitlab', 'gitea'] as const).flatMap((provider) =>
+    [false, true].map((existing) => ({ provider, existing })),
+  ),
+)(
+  'adds $provider through the shared account entry with existing accounts=$existing',
+  async ({ provider, existing }) => {
+    const app = await import('../../hosted/api')
+    const prior = {
+      id: 'prior',
+      provider: 'github' as const,
+      host: 'github.com',
+      login: 'prior',
+      source: 'keychain' as const,
+    }
+    const state = { revision: 0, accounts: existing ? [prior] : [], groups: [] }
+    vi.spyOn(app, 'readHosted').mockResolvedValue(state)
+    const write = vi.spyOn(app, 'saveHosted').mockResolvedValue(state)
+    const hostName =
+      provider === 'gitlab'
+        ? 'git.lab:8443'
+        : provider === 'gitea'
+          ? 'git.lab:8443/Team'
+          : provider + '.com'
+    const request = vi
+      .spyOn(app, 'hosted')
+      .mockResolvedValue({ provider, host: hostName, login: 'new-user', source: 'keychain' })
+    vi.spyOn(api, 'gitAuthentication').mockResolvedValue({
+      accounts: [],
+      helpers: [],
+      globalHelpers: [],
+    })
+    vi.spyOn(api, 'gitSshAccounts').mockResolvedValue([])
+    const saveGit = vi.spyOn(api, 'gitSaveCredential').mockResolvedValue(undefined)
+    const onLinked = vi.fn()
+    await act(async () =>
+      renderer.render(<GitSettings root={null} authentication={{ onLinked }} onClose={() => {}} />),
+    )
+    await act(async () => authTabs()[1].click())
+    const add = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) => button.textContent?.trim() === repositoryText('en', '添加平台账号'),
+      )!
+    if (existing) {
+      await act(async () => host.querySelector<HTMLButtonElement>('.git-picker')!.click())
+    }
+    await act(async () => add().click())
+    const choices = host.querySelector(
+      '[role=group][aria-label="' + repositoryText('en', '平台账号') + '"]',
+    )!
+    const buttons = [...choices.querySelectorAll<HTMLButtonElement>('button')]
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      'GitHub',
+      'Gitee',
+      'GitLab',
+      'Gitea',
+    ])
+    await act(async () => buttons[['github', 'gitee', 'gitlab', 'gitea'].indexOf(provider)].click())
+    const server = host.querySelector<HTMLInputElement>(
+      '[aria-label="' + repositoryText('en', '服务地址') + '"]',
+    )
+    if (provider === 'gitlab' || provider === 'gitea') {
+      expect(server).not.toBeNull()
+      expect(new URL(server!.placeholder).pathname).toBe(provider === 'gitlab' ? '/' : '/gitea')
+      await act(async () => setInput(server!, 'https://' + hostName))
+    } else expect(server).toBeNull()
+    expect(request).not.toHaveBeenCalled()
+    await act(async () => setInput(authPassword(), 'new-only-token'))
+    const test = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === t('git.auth.test'),
+    )!
+    await act(async () => test.click())
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      'test',
+      { account: { provider, host: hostName, login: '', source: 'keychain' } },
+      expect.any(AbortSignal),
+      'new-only-token',
+    )
+    expect(write).not.toHaveBeenCalled()
+    expect(onLinked).not.toHaveBeenCalled()
+    await act(async () => save().click())
+    expect(request).toHaveBeenLastCalledWith(
+      'connect',
+      { account: { provider, host: hostName, login: '', source: 'keychain' } },
+      expect.any(AbortSignal),
+      'new-only-token',
+    )
+    const saved = write.mock.calls[0][0].accounts
+    expect(saved).toHaveLength(existing ? 2 : 1)
+    if (existing) expect(saved).toContainEqual(prior)
+    expect(saved.at(-1)).toMatchObject({ provider, host: hostName, login: 'new-user' })
+    expect(onLinked).toHaveBeenCalledWith(saved.at(-1)!.id)
+    expect(saveGit).not.toHaveBeenCalled()
+  },
+)
+
+it.each(['gitlab', 'gitea'] as const)(
+  'clears token drafts when a new %s destination changes',
+  async (provider) => {
+    const app = await import('../../hosted/api')
+    vi.spyOn(app, 'readHosted').mockResolvedValue({ revision: 0, accounts: [], groups: [] })
+    const request = vi.spyOn(app, 'hosted')
+    vi.spyOn(api, 'gitAuthentication').mockResolvedValue({
+      accounts: [],
+      helpers: [],
+      globalHelpers: [],
+    })
+    vi.spyOn(api, 'gitSshAccounts').mockResolvedValue([])
+    await act(async () =>
+      renderer.render(
+        <GitSettings
+          root={null}
+          authentication={{ account: { provider, host: '', login: '' }, onLinked: vi.fn() }}
+          onClose={() => {}}
+        />,
+      ),
+    )
+    const server = host.querySelector<HTMLInputElement>(
+      '[aria-label="' + repositoryText('en', '服务地址') + '"]',
+    )!
+    await act(async () => setInput(server, 'https://git.lab:8443'))
+    await act(async () => setInput(authPassword(), 'first-host-only'))
+    const current = host.querySelector<HTMLButtonElement>(
+      '[role=group][aria-label="' + repositoryText('en', '平台账号') + '"] [aria-pressed=true]',
+    )!
+    await act(async () => current.click())
+    expect(authPassword().value).toBe('first-host-only')
+    await act(async () => setInput(server, 'https://GIT.LAB:8443/'))
+    expect(authPassword().value).toBe('first-host-only')
+    await act(async () => setInput(server, 'https://other.lab:8443'))
+    expect(authPassword().value).toBe('')
+    await act(async () => setInput(authPassword(), 'second-host-only'))
+    const github = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.trim() === 'GitHub',
+    )!
+    await act(async () => github.click())
+    expect(authPassword().value).toBe('')
+    expect(request).not.toHaveBeenCalled()
+  },
+)
 
 it('lets the user resolve an ambiguous git.* credential as Gitea across HTTPS and platform authentication', async () => {
   const app = await import('../../hosted/api')

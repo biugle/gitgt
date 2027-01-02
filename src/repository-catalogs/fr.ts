@@ -4,7 +4,6 @@ export const catalog: RepositoryCatalog = {
   展示列表: 'Dépôts affichés',
   待授权: 'Accès API requis',
   前往授权: 'Autoriser',
-  点击配置认证: 'Aucun compte. Ouvrir les réglages Git',
   隐藏远程确认:
     'Masquer cet onglet ? Pour le rouvrir, cochez le dépôt dans Dépôts affichés du groupe.',
   移除远程确认: 'Seuls le groupe et ses onglets seront retirés. Les dépôts seront conservés.',
@@ -30,8 +29,8 @@ export const catalog: RepositoryCatalog = {
   组织单点登录: 'Certaines organisations manquent. Autorisez le jeton pour le SSO.',
   仓库授权范围: 'Certains dépôts sont masqués. Vérifiez les droits d’accès du jeton aux dépôts.',
   访问令牌: 'Jeton d’accès',
-  添加Gitea账号: 'Ajouter un compte Gitea',
-  Gitea服务地址: 'Adresse du serveur Gitea',
+  添加平台账号: 'Ajouter un compte',
+  服务地址: 'Adresse du serveur',
   平台账号: 'Compte',
   经典令牌: 'Jeton classique',
   管理令牌: 'Gérer les jetons',

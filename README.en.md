@@ -49,12 +49,12 @@ Prefer voice input? In an open office, **Blame** saves you from asking “Who wr
 
 Want to check a couple of commits in a teammate’s repository? Choose **+ → Add remote group…** in the tab bar and select a GitHub, Gitee, GitLab or Gitea account. GitGT loads the graph, diffs and issues on demand. Browsing leaves no clone, history or diffs on disk.
 
-Ready to edit? Choose **Open local copy** for a repository you’ve already imported or **Clone locally** to get a copy.
+Ready to edit? Choose **Open local copy** for a repository you’ve already imported or **Clone locally** to get a copy. With the built-in editor enabled, the local workspace footer also offers text comparison and file editing immediately after Stashes. Hover for the action names.
 
 <details>
 <summary>Choose an account, add projects and open a local copy (screenshot)</summary>
 
-1. **Choose an account.** Name your remote group, choose an existing identity and click **Find repositories**. GitGT reuses saved Git accounts and detects SSH identities on trusted official hosts. Each combination of platform, host and login appears once. If you see **API access needed**, click **Authorize**.
+1. **Choose an account.** Name your remote group, choose an existing identity and click **Find repositories**. To add one, click **Add account**, choose GitHub, Gitee, GitLab or Gitea, then get, test and save its platform token in the shared form. GitLab accepts a self-managed HTTPS host; Gitea also supports ports and installation subpaths. Cancelling preserves the group draft and project selections for the same identity. GitGT reuses saved Git accounts and detects SSH identities on trusted official hosts. Each combination of platform, host and login appears once. If you see **API access needed**, click **Authorize**.
 2. **Pick projects.** On GitHub, filter by **Owned**, **Shared** or **Org**. GitGT looks up memberships when you open **Org**. Choose an organization to see its public repositories and any others your token can read. Select all applies to the current filter. Your selections carry over to the next page. Click **Create** when you’re done.
 3. **Open the group.** Home shows the platform, account and a searchable project list. Click the window title to switch between visible repositories in the group. Look for the pin icon on groups and tabs you’ve pinned. Closing a remote tab asks for confirmation. To restore it, click **Visible repositories** beside Home and check the project again.
 4. **Switch to local work.** **Visible repositories** marks local copies you’ve imported. GitGT matches the host and full project path against fetch and push URLs. Choose **Open local copy** when there’s a match, then pick a path if several copies match. **Clone locally** is always available. It fills in the address and waits for confirmation.
@@ -123,7 +123,7 @@ The new worktree opens in its own tab with a separate working directory. Your or
 
 The merge target defaults to the current branch. Choose a local or remote-tracking branch beside the highlighted path to clear selections and check which tips it contains. The upstream column counts commits ahead and behind each branch’s own upstream using local tracking data.
 
-Right-click the sidebar branch heading or choose **Organize branches** in branch management. Filter by name, commit ID or upstream. Select all toggles every matching branch except retained ones and preserves selections outside the filter. Each button counts its own local targets. With a mixed selection, Delete removes only merged branches and Force delete covers the entire selection. Remote deletion starts off. Confirm tracked targets when enabling it and review the action’s exact list before execution. Changing the selection or merge target turns it off.
+Open **Organize branches** from four places: right-click the sidebar branch heading, **All branches**, or the current branch at the lower left, or use the button at the upper right of the Branch dialog. Filter by name, commit ID or upstream. Select all toggles every matching branch except retained ones and preserves selections outside the filter. Each button counts its own local targets. With a mixed selection, Delete removes only merged branches and Force delete covers the entire selection. Remote deletion starts off. Confirm tracked targets when enabling it and review the action’s exact list before execution. Changing the selection or merge target turns it off.
 
 Right-click a linked worktree to lock or unlock it. Locked rows show a padlock and block ordinary, forced and batch removal. **Clean up merged worktrees** previews clean, closed, unlocked directories merged into the primary checkout’s current branch. Confirm the paths to remove the directories and keep their branches. Detached and unverifiable worktrees are skipped.
 
@@ -394,4 +394,4 @@ Commercial use such as selling GitGT or a fork, integrating it into commercial p
 
 See the [GitGT License](LICENSE). Earlier MIT grants remain valid. Third-party sources and required notices are in [NOTICE.md](NOTICE.md).
 
-![GitGT poster, Rust × Tauri 2 for macOS and Windows](site/public/brand/gitgt.webp)
+![GitGT poster, Rust × Tauri 2](site/public/brand/gitgt.webp)

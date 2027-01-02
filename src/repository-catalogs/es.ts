@@ -4,7 +4,6 @@ export const catalog: RepositoryCatalog = {
   展示列表: 'Repositorios visibles',
   待授权: 'Falta autorizar',
   前往授权: 'Autorizar',
-  点击配置认证: 'Sin cuentas. Abrir ajustes de Git',
   隐藏远程确认:
     '¿Ocultar la pestaña? Para volver a abrirla, marca el proyecto en Repositorios visibles del grupo.',
   移除远程确认: 'Solo se quitarán el grupo y sus pestañas. Los repositorios se conservarán.',
@@ -30,8 +29,8 @@ export const catalog: RepositoryCatalog = {
   组织单点登录: 'Faltan organizaciones. Autoriza el token para SSO.',
   仓库授权范围: 'Faltan repositorios. Revisa a qué repositorios tiene acceso tu token.',
   访问令牌: 'Token de acceso',
-  添加Gitea账号: 'Añadir cuenta de Gitea',
-  Gitea服务地址: 'Dirección del servidor Gitea',
+  添加平台账号: 'Añadir cuenta',
+  服务地址: 'Dirección del servidor',
   平台账号: 'Cuenta',
   经典令牌: 'Token clásico',
   管理令牌: 'Gestionar tokens',

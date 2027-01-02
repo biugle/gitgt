@@ -34,6 +34,8 @@ The desktop uses local SVG geometry, ordinary CSS, installed UI fonts and packag
 Git rendering domain separate from the platform shell and load it only for an active repository.
 Website presentation has its own [design record](site/DESIGN.md).
 
+With the editor enabled, place icon-only Manual text comparison followed by Edit file immediately after the footer Stashes icon. Use the existing 24px footer control frames and 12px split/edit symbols, complete accessible names and shared hover/focus tooltips. Reuse the shell actions.
+
 ## Quick file editing
 
 Manual comparison opens two equal-width scratch editors. Add one optional third column. Keep the baseline on the left and align the three previews by source line. Clicking outside the dialog keeps drafts open. Returning to edit preserves selection and undo history.
@@ -421,6 +423,8 @@ The title menu's final red Quit completely action is separated from regular acti
 second confirmation. It closes all app windows through their normal save and Git-idle lifecycle before
 native exit cleanup.
 
+Organize branches has four entry points: the sidebar branch-heading context menu, All branches context menu, lower-left current-branch context menu and the Branch dialog’s upper-right button. Share the context-menu action and availability, retaining the heading’s Flat/Grouped choices.
+
 In branch, tag and stash browsers, bulk cleanup sits beside the header close action. Row context menus
 separate destructive actions below a divider. The stash browser opens on the requested sidebar entry when available, otherwise the first row. With no selection Apply is disabled. Apply previous stash stays at the footer's leading edge. A confirmation can carry one explicit, unchecked destructive-scope option; its chosen
 value is returned with the user's confirmation and rendered with the shared theme-aware checkbox.
@@ -794,6 +798,8 @@ confirmation; unmerged branch inclusion is a separate choice.
 
 ## Remote groups
 
+In Auth → HTTPS, align the GitLab/Gitea choices with the left edge of the Host and Username fields. Allow the choices to wrap within the form. Add remote group has one Add account action beside the account heading, including when discovery finds no account. It opens the shared platform token form with GitHub, Gitee, GitLab and Gitea choices aligned to the form’s left edge. Show the service address only for GitLab and Gitea. Use that same flow from the token account picker and empty state. Returning preserves the group name and the selected projects for the same identity.
+
 Place Add remote group last in the tab add menu with accent text. Use a cloud and the platform name for a group, a distinct remote icon for its tabs and the namespace for duplicate names. Show saved Git accounts and detected SSH identities in one selector, once per platform login. Keep the detection action next to the account. Git Configuration → Auth groups HTTPS, Platform access token and SSH in one tab strip. Underline the active tab in the accent color. Arrow keys, Home and End move selection and focus. Preserve separate drafts across tabs. When credentials are missing, link to that same surface and preserve the draft group name on return. Authorize opens the selected identity and the provider’s token page in the system browser. Get token reopens the page. Match both authentication menus to their trigger widths. Keep saved credentials masked. The eye reveals only an explicitly selected GitGT platform token or the current draft. Hide the saved value after 30 seconds, on blur, navigation or an account change. It is read-only and separate from the draft.
 
 Show loaded and selected counts separately. Keep the verified login in the status area. Put compact counts alongside the GitHub filters for loaded, owned, shared, organization and selected repositories. Distinguish a paged window from the account total. Offer the organization selector only within the organization filter. Prioritize actionable authorization warnings. Exact path lookup stays optional. Select all applies to filtered results. A centered dash indicates a partial selection. Open new and returning groups on their searchable home with the host, platform identity and visible project paths. Match local list density and number alignment. Replace the normal group or tab icon with the local pin when pinned. Keep the home tab and the Visible repositories icon immediately after it fixed at the left as project tabs scroll. The title bar switcher searches only the current group’s visible repositories. Distinguish a pending lookup from an empty result. Git configuration has one Test connection action with feedback in its own header. Keep selections across pages within one identity. Confirm closing from the tab, context menu and native menu. The group and its Visible repositories action remain accessible after the last tab is hidden. Never auto-open a neighbor.
@@ -829,3 +835,5 @@ Keep the icon hidden by default and unpressed for each new preview. Show it alon
 Preserve image controls. Right-align the optional Three-way comparison switch in the
 conflict toolbar. Keep it off by default. Show synchronized read-only Base, Ours and
 Theirs columns with change navigation above the existing resolver.
+
+Truncated current-branch labels, empty preview titles and missing-remote messages retain their full text in the shared tooltip layer.

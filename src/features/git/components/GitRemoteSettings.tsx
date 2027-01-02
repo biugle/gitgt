@@ -395,22 +395,7 @@ function RemoteInfo({
       )}
       <Tracking names={details.tracking} />
       {!details.editable && <p className="text-warning">{t('复杂远端配置只读')}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          className={settingsButton}
-          aria-busy={running}
-          disabled={disabled && !running}
-          onClick={() =>
-            setProbe(
-              running
-                ? null
-                : () => (id: string) => api.gitTestRemote(root, name, details.snapshot, id),
-            )
-          }
-        >
-          {running ? t('common.cancel') : t('测试读取')}
-        </button>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <span
           role="status"
           className={
@@ -429,6 +414,21 @@ function RemoteInfo({
                 ? t('获取地址可读取')
                 : ''}
         </span>
+        <button
+          type="button"
+          className={settingsButton}
+          aria-busy={running}
+          disabled={disabled && !running}
+          onClick={() =>
+            setProbe(
+              running
+                ? null
+                : () => (id: string) => api.gitTestRemote(root, name, details.snapshot, id),
+            )
+          }
+        >
+          {running ? t('common.cancel') : t('测试读取')}
+        </button>
       </div>
     </>
   )

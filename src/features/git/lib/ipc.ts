@@ -4,7 +4,7 @@ import { normalizeGitActions } from './gitActionTriggers'
 export type PreviewFormat = { encoding?: string; eol?: 'LF' | 'CRLF' | 'CR' | 'mixed' }
 export type GitFile = { originalPath?: string | null; path: string; status: string }
 
-export type LineHistorySource =
+type LineHistorySource =
   | { kind: 'commit'; sha: string }
   | { kind: 'working'; expected?: string; original?: string }
   | { kind: 'index'; expected?: string }

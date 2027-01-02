@@ -1,14 +1,14 @@
 # GitGT
 
 GitGT is a desktop Git GUI for people working across multiple repositories and parallel worktrees. The
-target platforms are macOS and Windows. The implementation uses a lightweight Tauri
+target platforms are macOS, Windows x64 and Linux x64. Linux uses AppImage or DEB packages and manual upgrades. The implementation uses a lightweight Tauri
 platform shell and an isolated Git rendering domain, with one shared desktop visual system.
 
 ## Operating context
 
 The default window opens a welcome page with the product version and recent repositories. Repository groups occupy the first row; repository tabs occupy the second. Most repositories share one window; an explicit context action opens a separate window. File status is a dedicated staging/diff/commit surface; history uses a commit graph and details.
 
-Remote groups use the GitHub, Gitee or GitLab identity from Git configuration. Open a project
+Remote groups use a GitHub, Gitee, GitLab or Gitea identity managed in Git configuration. Open a project
 to load its history, changes and collaboration data on demand. Keep only the group and selected
 project configuration on disk. Platform access is separate from Git push and pull credentials.
 A matching imported repository opens locally, and cloning stays available.

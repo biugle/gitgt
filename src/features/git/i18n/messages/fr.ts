@@ -21,6 +21,7 @@ export const fr: Record<string, string> = {
   查看文件: 'Voir le fichier',
   更新: 'Mettre à jour',
   打开编辑: 'Ouvrir dans l’éditeur intégré',
+  编辑文件: 'Modifier un fichier',
   手动文本对比: 'Comparaison manuelle de textes',
   对比文本编号: 'Texte {n}',
   移除第三份文本: 'Retirer le troisième texte',

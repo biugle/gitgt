@@ -1476,6 +1476,19 @@ describe('Git file status workflow', () => {
     expect(tracked.closest('label')?.querySelector('.text-warning')).toBeNull()
     expect(host.textContent).not.toContain('/backup.git')
   })
+  it('exposes the complete missing-remote message and blocks first push without a destination', async () => {
+    const { refs, repositoryRefs, commit, pushSelection, push } = await prepareFirstPush()
+    repositoryRefs.mockResolvedValue({ ...refs, remotes: [], defaultPushRemote: '' })
+    await act(async () => push.click())
+    await vi.waitFor(() =>
+      expect(host.querySelector(`[title="${t('error.git.noRemote')}"]`)).not.toBeNull(),
+    )
+    const message = host.querySelector(`[title="${t('error.git.noRemote')}"]`)!
+    expect(message.textContent).toBe(t('error.git.noRemote'))
+    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true)
+    expect(commit).not.toHaveBeenCalled()
+    expect(pushSelection).not.toHaveBeenCalled()
+  })
   it.each(['upstream', 'checkout'] as const)(
     'restores a usable mixed checkbox without reusing an earlier preview after a change of %s',
     async (change) => {

@@ -2,7 +2,7 @@ import type { Key } from '../i18n'
 export const catalog: Record<Key, string> = {
   远程仓库: 'Repositorios remotos',
   仓库分组说明:
-    'Agrupa, busca y fija repos de GitHub, Gitee, GitLab y Gitea propio. Se cargan al abrirlos sin clonar. Para editar o usar Blame en Gitea, abre una copia local o clona.',
+    'Añade cuentas de GitHub, Gitee, GitLab y Gitea propio desde una entrada. Agrupa, busca y fija sin clonar. Edita o usa Blame de Gitea en una copia local.',
   远程协作: 'Colaboración',
   远程协作说明:
     'Elige repositorios de GitHub personales, compartidos o de organizaciones. GitGT recuerda la lista por cuenta. Gestiona ramas, etiquetas y PR/MR según tus permisos. Lee incidencias y comentarios del fork o del original. Abre o copia la URL abajo a la derecha.',
@@ -23,13 +23,13 @@ export const catalog: Record<Key, string> = {
     'Detecta conflictos antes de fusionar. Recorre los archivos y conserva uno o ambos lados. Activa las columnas Base/Ours/Theirs en la barra de herramientas. Un commit nuevo comprueba submódulos y ejecuta hooks por defecto. Al reescribir, se omiten solo esa vez.',
   并行工作区: 'Worktrees paralelos',
   并行工作区说明:
-    'Agrupa proyectos y cambia la base. Selecciona resultados salvo ramas protegidas. Borra las fusionadas o fuerza toda la selección. Borrado remoto desactivado, con doble confirmación. Bloquea con clic derecho. Revisa los árboles limpios fusionados antes de borrarlos. Conserva las ramas.',
+    'Organiza desde el lateral, Todas las ramas, el pie o Rama. Elige base y resultados sin protegidas. Borra fusionadas o fuerza la selección. Borrado remoto desactivado, confirma dos veces. Bloquea con clic derecho. Revisa árboles limpios fusionados; conserva ramas.',
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
     'IA desactivada por defecto. Elige por tarea Claude Code, Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode o Pi. Modelos Codex según la CLI y la cuenta. Tab acepta el mensaje basado en el índice. Revisa riesgos, resuelve conflictos o redacta scripts de Actions. Autoriza cada escritura. En Windows, repite la detección tras instalar la CLI.',
   轻量设计: 'Menor uso de memoria',
   轻量设计说明:
-    'WebView nativa, salida Rust limitada. Arrastra repos o texto. Editor opcional (16 MiB): multicursor, regex, formato y compresión JSON, historial de línea y archivo, comparación de 2 o 3 textos. Codificación opcional. Aviso de cambios externos al guardar o descartar.',
+    'Rust + WebView del sistema. Arrastra repos o texto. Editor opcional 16 MiB: edición/comparación al pie, multicursor, regex, formato/compresión JSON, historial de líneas/archivos y 2–3 textos. Oculta la codificación. Revisa cambios externos al guardar/descartar.',
   个性外观: 'Apariencia',
   个性外观说明:
     '21 paletas, temas claro y oscuro, 8 idiomas, fuentes distintas para interfaz y diferencias y opción de reducir el movimiento.',

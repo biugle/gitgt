@@ -1221,6 +1221,8 @@ All mutation paths retain actual status/ref refresh and checkout-follow synchron
 
 ## Explicit local cleanup
 
+Organize branches has exactly four entry points: the sidebar branch-heading context menu, the All branches context menu, the lower-left current-branch context menu, and the Branch dialog’s upper-right button. The three menus share availability and open the same organizer as the dialog button. Keep sidebar Flat/Grouped choices in the heading menu and retain Delete other local branches as a separate destructive action.
+
 Git, sidebar section menus and footer shortcuts expose Clear stashes, Clear local tags and Delete
 other local branches. Stash/tag browsers expose their cleanup controls; stash actions also expose
 Apply previous stash, which applies the latest stash without deleting it. Every cleanup opens a red

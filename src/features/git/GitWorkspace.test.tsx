@@ -80,6 +80,60 @@ it('opens the shared project list from the footer path and keeps the full path a
   await act(async () => path.click())
   expect(openRepositories).toHaveBeenCalledOnce()
 })
+
+it.each(['main', 'feature/' + 'long-branch-'.repeat(12), '修复/需要完整展示的分支名称'])(
+  'keeps the complete footer branch available for %s',
+  async (branch) => {
+    const status = useGit.getState().statuses[root]!
+    useGit.setState({ statuses: { [root]: { ...status, branch } } })
+    await act(async () =>
+      renderer.render(
+        <GitWorkspace root={root} name="Demo" onWorktree={() => {}} onSettings={() => {}} />,
+      ),
+    )
+    const picker = host.querySelector<HTMLButtonElement>(
+      `button[aria-label="${t('branch.searchPlaceholder')}"]`,
+    )!
+    expect(picker.textContent).toBe(branch)
+    expect(picker.dataset.tip).toBe(branch)
+  },
+)
+
+it.each([false, true])(
+  'shows shared footer editor actions only when enabled=%s',
+  async (enabled) => {
+    const prior = useSettings.getState().builtinTextEditor
+    useSettings.setState({ builtinTextEditor: enabled })
+    try {
+      await act(async () =>
+        renderer.render(
+          <GitWorkspace root={root} name="Demo" onWorktree={() => {}} onSettings={() => {}} />,
+        ),
+      )
+      const actions = () => [
+        ...host.querySelectorAll<HTMLButtonElement>('[data-manual-compare],[data-edit-file]'),
+      ]
+      expect(actions()).toHaveLength(enabled ? 2 : 0)
+      await act(async () => useSettings.setState({ builtinTextEditor: true }))
+      const [compare, edit] = actions()
+      expect(compare.previousElementSibling?.getAttribute('aria-label')).toBe(t('git.stashes'))
+      expect(compare.getAttribute('aria-label')).toBe(t('手动文本对比'))
+      expect(edit.getAttribute('aria-label')).toBe(t('编辑文件'))
+      for (const button of [compare, edit]) {
+        expect(button.textContent).toBe('')
+        expect(button.querySelector('svg')).not.toBeNull()
+        expect(button.dataset.tip).toBe(button.getAttribute('aria-label'))
+      }
+      await act(async () => useGit.setState({ busy: 'fetch' }))
+      expect(compare.disabled).toBe(false)
+      expect(edit.disabled).toBe(false)
+      await act(async () => useSettings.setState({ builtinTextEditor: false }))
+      expect(actions()).toHaveLength(0)
+    } finally {
+      await act(async () => useSettings.setState({ builtinTextEditor: prior }))
+    }
+  },
+)
 it.each(['commit', 'head', 'ai', 'blame'])(
   'restores the page reached via %s after releasing the repository view',
   async (entry) => {
@@ -988,7 +1042,7 @@ it.each(['sidebar title', 'lower-left tag icon'])(
   },
 )
 
-it('keeps All branches context actions limited to deleting other local branches', async () => {
+it('keeps All branches context actions focused on organizing and deleting other local branches', async () => {
   await act(async () =>
     renderer.render(
       <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
@@ -1011,12 +1065,59 @@ it('keeps All branches context actions limited to deleting other local branches'
   const items = [...menu.querySelectorAll<HTMLButtonElement>('button')].map((button) =>
     button.textContent?.trim(),
   )
-  expect(items).toEqual(['Delete other local branches'])
+  expect(items).toEqual([t('分支整理'), 'Delete other local branches'])
   expect(menu.querySelector('button svg')).toBeNull()
-  await act(async () => menu.querySelector<HTMLButtonElement>('button')!.click())
+  await act(async () => [...menu.querySelectorAll<HTMLButtonElement>('button')].at(-1)!.click())
   await vi.waitFor(() =>
     expect(host.querySelector('[data-cleanup-kind="branches"]')).not.toBeNull(),
   )
+})
+
+it.each(
+  (['sidebar heading', 'all branches', 'footer branch'] as const).flatMap((surface) =>
+    (['ready', 'busy', 'not a repository'] as const).map((state) => ({ surface, state })),
+  ),
+)('shares branch organization from $surface while $state', async ({ surface, state }) => {
+  const status = useGit.getState().statuses[root]!
+  useGit.setState({
+    busy: state === 'busy' ? 'fetch' : null,
+    statuses: { [root]: { ...status, isRepo: state !== 'not a repository' } },
+  })
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const sidebar = [...host.querySelectorAll<HTMLButtonElement>('aside button')]
+  const trigger =
+    surface === 'sidebar heading'
+      ? sidebar.find((button) => button.textContent?.trim() === t('git.branches'))!
+      : surface === 'all branches'
+        ? sidebar.find((button) => button.textContent?.trim() === t('git.allBranches'))!
+        : host.querySelector<HTMLButtonElement>(
+            `button[aria-label="${t('branch.searchPlaceholder')}"]`,
+          )!
+  await act(async () =>
+    trigger.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 30, clientY: 40 }),
+    ),
+  )
+  const menu = document.querySelector<HTMLElement>('[data-context-menu]')!
+  const choices = [...menu.querySelectorAll<HTMLButtonElement>('button')]
+  const organize = choices.filter((button) => button.textContent?.trim() === t('分支整理'))
+  expect(organize).toHaveLength(1)
+  expect(organize[0].disabled).toBe(state !== 'ready')
+  expect(menu.textContent?.includes(t('git.sidebar.flatBranches'))).toBe(
+    surface === 'sidebar heading',
+  )
+  expect(choices.at(-1)?.textContent).toBe(t('git.clearBranches'))
+  if (state === 'ready') expect(choices.at(-1)?.className).toContain('text-danger')
+  await act(async () => organize[0].click())
+  if (state === 'ready') {
+    await vi.waitFor(() =>
+      expect(host.querySelector('[data-cleanup-kind="organize"]')).not.toBeNull(),
+    )
+  } else expect(host.querySelector('[data-cleanup-kind]')).toBeNull()
 })
 
 it('opens the active project folder rather than its Git metadata directory', async () => {

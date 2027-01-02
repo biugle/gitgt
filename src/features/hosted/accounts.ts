@@ -8,12 +8,13 @@ export const hosts = {
   gitlab: 'gitlab.com',
   gitea: 'gitea.com',
 }
-export const newGitea: Account = { provider: 'gitea', host: '', login: '' }
+export const newPlatformAccount: Account = { provider: 'github', host: '', login: '' }
 const reserved = /(?:^|\.)(?:github|gitee|gitlab)\.com(?:\.|$)/
 
 // Accept the server base URL, not an API endpoint. Never let URL normalization
 // erase path boundaries, credentials or an explicitly insecure scheme.
-export function giteaHost(address: string) {
+export function platformHost(provider: Account['provider'], address: string) {
+  if (provider === 'github' || provider === 'gitee') return hosts[provider]
   const raw = address
     .trim()
     .replace(/^https:\/\//i, '')
@@ -26,7 +27,13 @@ export function giteaHost(address: string) {
     return ''
   try {
     const url = new URL('https://' + raw)
-    if (!url.hostname || url.port === '0' || reserved.test(url.hostname)) return ''
+    if (
+      !url.hostname ||
+      url.port === '0' ||
+      (provider === 'gitlab' && url.pathname !== '/') ||
+      (reserved.test(url.hostname) && !(provider === 'gitlab' && url.host === hosts.gitlab))
+    )
+      return ''
     const result = url.host + (url.pathname === '/' ? '' : url.pathname)
     return result.length <= 260 ? result : ''
   } catch {

@@ -25,9 +25,9 @@ update/restart, native chrome and application lifetime. Load the Git workspace o
 | `src-tauri/src/native_menu.rs`             | Application, input, window and real Git/workspace menu actions                   |
 | `src-tauri/src/native_menu/status_menu.rs` | Native macOS menu bar, project action routing and icon lifecycle                 |
 | `site/`                                    | Independent product website; bounded public release/Stars APIs, no native bridge |
-| `.github/workflows/`                       | Selected tag-only two-platform release                                           |
+| `.github/workflows/`                       | Selected tag-only macOS, Windows and Linux release                               |
 | `vercel.json`                              | Main-only Vercel website build/deployment configuration                          |
-| `templates/github/`                        | Inactive two-platform check/release/deployment examples                          |
+| `templates/github/`                        | Inactive check/release/deployment examples with Linux packaging                  |
 
 The Git history graph's line, lane-color and reference-display contract is documented in
 [the standalone graph specification](git-graph.md).

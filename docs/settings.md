@@ -416,6 +416,8 @@ With only one remote the editor opens its details directly. Collapse identical f
 addresses only when they really match. Always show separate push targets when present. The branch
 context menu can edit an upstream independently of Push without changing the push override.
 
+Right-align Test read access and its Cancel state in each remote card, with the read result immediately to the left. Keep the row wrapping within the card.
+
 A simple local remote can use one fetch URL for both directions or up to 16 distinct push URLs of
 at most 4096 bytes each. Multiple fetch URLs, inherited or rewritten values and addresses with
 concealed credentials remain protected from editing. A read-only view shows effective destinations.
@@ -444,15 +446,16 @@ Validate the API login against the selected identity before storing a platform t
 
 `hosted.json` is local to the app profile and excluded from settings transfers. It holds up to 32 accounts, 32 groups, 64 visible tabs and 256 selected or hidden project records. Writes validate fields, check the previous revision and notify other windows after atomic save. Never store secrets, commit data, patches or API responses there.
 
+When the built-in editor is enabled, the local workspace footer places Manual text comparison and Edit file immediately after Stashes. Both are icon-only buttons with the shared tooltip and accessible names, and reuse the shell’s existing delegated actions. Disabling the preference removes them immediately. Merely enabling it loads neither editor nor comparison content.
+
 ## Preview controls and Gitea
+
+In Auth → HTTPS, the GitLab/Gitea choices align with the Host and Username fields and wrap within the available form width.
 
 Git settings → Preview stores `gitSyntaxHighlight` as a boolean, default false. It controls
 button visibility only. Each preview starts with syntax coloring off. Hiding the button also
 cancels active highlighting. Enabling the preference never starts a worker by itself.
 
-Add a Gitea account from the remote group dialog or platform token tab. Scope credentials
-to the installation, including port and case-sensitive subpath. Use the installation’s own
-token page. For ambiguous git.* hosts let the user choose GitLab or Gitea before probing.
-Git transport and API credentials remain independent.
+Remote groups and the platform token tab share one Add account flow. Choose GitHub, Gitee, GitLab or Gitea with left-aligned, wrapping controls. GitHub and Gitee use their official hosts. GitLab defaults to gitlab.com and accepts a custom HTTPS host and port; Gitea also accepts a case-sensitive deployment subpath. Changing the platform or normalized server clears the token draft and cancels token-page discovery. Nothing is probed or saved just by selecting a platform. Get token opens that platform’s page; Test verifies without saving, and Save verifies the login before binding the account. Cancelling returns to the group name, selected identity and project selections; a different saved identity starts with no selected projects. Do not add a second empty-account setup link. For ambiguous git.* Git credentials let the user choose GitLab or Gitea before probing. Git transport and API credentials remain independent.
 
 Editor saves recheck the disk content version, including configuration and standalone text files. A changed disk version keeps the draft available. When declining to save a draft, the editor rechecks the disk before closing and asks again on an external change.

@@ -221,8 +221,7 @@
   .hosted-form .hosted-account > .hosted-row:first-child {
     flex-wrap: wrap;
   }
-  .hosted-form [data-gitea],
-  .hosted-form [data-auth] {
+  .hosted-form [data-add-account] {
     font-size: var(--text-xs);
     color: var(--c-accent);
     padding: 0;

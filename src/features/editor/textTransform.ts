@@ -14,7 +14,7 @@ export type TextTask =
       endpoints: number[]
     })
 
-export type TaskFailure = 'invalidRegex' | 'invalidJson' | 'timeout' | 'tooLarge' | 'tooManyLines'
+type TaskFailure = 'invalidRegex' | 'invalidJson' | 'timeout' | 'tooLarge' | 'tooManyLines'
 export type TaskResult =
   | { error: TaskFailure }
   | { text: string; edit?: Range; count?: number; endpoints?: number[]; selection?: Range }

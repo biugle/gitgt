@@ -5,7 +5,7 @@ import { useT } from '../i18n'
 import type { GitFile, PreviewFormat } from '../lib/ipc'
 
 /** Highlight a real suffix, or the basename for dotfiles and extensionless files. */
-export function fileTitleParts(path: string) {
+function fileTitleParts(path: string) {
   const filenameStart = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1
   const dot = path.lastIndexOf('.')
   const start = dot > filenameStart && dot < path.length - 1 ? dot : filenameStart
@@ -25,7 +25,12 @@ export function GitFilePreviewTitle({
   fallback?: string
   previousPath?: string | null
 }) {
-  if (!file) return <span className="min-w-0 flex-1 truncate text-muted">{fallback}</span>
+  if (!file)
+    return (
+      <span className="min-w-0 flex-1 truncate text-muted" title={fallback}>
+        {fallback}
+      </span>
+    )
   const { path, status } = file
   const { prefix, accent } = fileTitleParts(path)
   const title = previousPath ? `${previousPath} → ${path}` : path

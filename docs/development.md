@@ -70,12 +70,12 @@ macOS Universal 需要 `aarch64-apple-darwin` 和 `x86_64-apple-darwin` Rust tar
 
 ## 版本发布与更新
 
-推送 `vX.Y.Z` 标签或显式恢复未发布标签触发两端打包和发版；分支、PR、定时不发包。推送 main 通过 Vercel Git 集成部署官网，bot 只回写已发布日志和快照，不改版本或标签。
+推送 `vX.Y.Z` 标签或显式恢复未发布标签触发 macOS、Windows、Linux 打包和发版；分支、PR、定时不发包。推送 main 通过 Vercel Git 集成部署官网，bot 只回写已发布日志和快照，不改版本或标签。
 
 1. 维护 `changes/unreleased.md`，运行 `rtk proxy pnpm release:prepare X.Y.Z` 同步版本与发布说明。
 2. 运行 `rtk proxy pnpm verify:local`，审阅与 `clean:local` 后提交并推送 main。
 3. 推送已审阅的 `vX.Y.Z` 标签。
-4. Actions 先在独立只读验证工作流运行前端/脚本与两端 Rust 门禁。校验通过后从同一标签 SHA 的全新 checkout 独立构建 macOS Universal、Windows x64 NSIS；两端齐全且验签成功后才公开 Release。
+4. Actions 先在独立只读验证工作流运行前端/脚本与两端 Rust 门禁。校验通过后从同一标签 SHA 的全新 checkout 独立构建 macOS Universal、Windows x64 NSIS 和 Linux x64 AppImage、DEB；三平台齐全，校验和与 macOS/Windows 更新签名通过后才公开 Release。
 5. 同一任务自动核验公开下载、更新清单、校验和及中英文日志。GitHub Actions bot 自动回写日志与官网快照，下次发布自动恢复已有公开历史，无需手动提交归档。
 
 更新密钥在项目外生成并安全备份。`GITGT_UPDATER_PUBLIC_KEY` 是公钥，`TAURI_SIGNING_PRIVATE_KEY` 是私钥，可选密码使用 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；后两者只能放入 Actions Secrets。更新签名与 Apple Developer ID、Windows Authenticode 证书是两套独立配置。当前生产配置已接入公钥；开发版不初始化更新器。

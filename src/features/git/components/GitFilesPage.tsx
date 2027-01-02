@@ -1895,7 +1895,10 @@ export function GitFilesPage({ root }: { root: string }) {
                   className="h-6 w-[132px] shrink-0"
                 />
               ) : activeFirstPushPlan && !invalidFirstPush ? (
-                <span className="shrink-0 truncate text-2xs text-danger">
+                <span
+                  className="shrink-0 truncate text-2xs text-danger"
+                  title={t('error.git.noRemote')}
+                >
                   {t('error.git.noRemote')}
                 </span>
               ) : null

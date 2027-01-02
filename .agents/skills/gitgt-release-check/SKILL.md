@@ -22,7 +22,7 @@ or stale product descriptions before tagging and verify the site build and langu
 
 Review both `changes/unreleased.md` and `changes/unreleased.zh.md` against the actual change range.
 Require meaningful Chinese and English notes, correct product/repository/updater metadata, and the
-existing tag-only two-target draft/signature/public-metadata workflow. Do not print signing secrets
+existing tag-only macOS/Windows/Linux draft, signature and public-metadata workflow. Do not print signing secrets
 or require private signing material for local source verification.
 
 On an explicit local preflight/release request, run `rtk proxy pnpm check:ai`, then complete

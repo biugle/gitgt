@@ -7,7 +7,7 @@ import {
   uniqueAccounts,
   hosts,
   platforms,
-  newGitea,
+  newPlatformAccount,
   helperSuffix,
   type SshAccount,
 } from './features/hosted/accounts'
@@ -58,7 +58,13 @@ function status(form: HTMLFormElement) {
   }
 }
 const projectLimit = 256
-type Draft = { name: string; account?: string; stale?: boolean; ssh?: SshAccount }
+type Draft = {
+  name: string
+  account?: string
+  stale?: boolean
+  ssh?: SshAccount
+  projects?: Project[]
+}
 export function manage(controller: HostedShell, id?: string, draft?: Draft) {
   const { state, shell, t } = controller
   const group = state.groups.find((g) => g.id === id)
@@ -91,14 +97,14 @@ export function manage(controller: HostedShell, id?: string, draft?: Draft) {
     reading?.abort()
     reading = undefined
   }
-  const savedProjects = new Map((group?.projects ?? []).map((p) => [p.id, p]))
+  const savedProjects = new Map((draft?.projects ?? group?.projects ?? []).map((p) => [p.id, p]))
   const selected = new Map(savedProjects)
   const form = shell.show(
     group ? t('展示列表') : t('添加远程分组'),
     `
   <label>${h(t('分组名称'))}<input class="text-input" name="group" autofocus maxlength="100" required value="${h(current?.name ?? '')}"></label>
   <div class="hosted-account">
-    <div class="hosted-row"><span>${h(t('平台账号'))}</span>${group ? '' : `<small role="status" data-probing>SSH · ${h(t('加载中'))}</small><button type="button" class="text-button" data-gitea>${h(t('添加Gitea账号'))}</button>`}</div>
+    <div class="hosted-row"><span>${h(t('平台账号'))}</span>${group ? '' : `<small role="status" data-probing>SSH · ${h(t('加载中'))}</small><button type="button" class="text-button" data-add-account>${h(t('添加平台账号'))}</button>`}</div>
     <div class="hosted-row" data-choices>
       <select name="account" aria-label="${h(t('平台账号'))}" ${!available.length || group ? 'disabled' : ''}>${choices(current?.account) || option('', t('读取认证'))}</select>
       <button type="button" class="button secondary" data-load ${available.length ? '' : 'hidden'}>${icon('refresh', 14)}${h(group ? t('同步仓库') : t('检测仓库'))}</button>
@@ -181,20 +187,21 @@ export function manage(controller: HostedShell, id?: string, draft?: Draft) {
   const rows = form.querySelector<HTMLElement>('.hosted-projects')!
   const catalog = form.querySelector<HTMLElement>('[data-catalog]')!
   const identity = () => available.find((a) => a.id === account.value)
-  const openSettings = (createGitea = false) => {
+  const openSettings = (createAccount = false) => {
     const name = field(form, 'group').value
     const chosen = identity()
     const target = chosen && !chosen.login ? (sshMatch(chosen) ?? chosen) : chosen
-    void controller.settings(createGitea ? newGitea : target, (saved) => {
+    void controller.settings(createAccount ? newPlatformAccount : target, (saved) => {
       if (group) return manage(controller, group.id, { name, account: group.account })
       manage(controller, undefined, {
         name,
         account: saved ?? chosen?.id,
         ssh: !saved && chosen ? sshMatch(chosen) : undefined,
+        projects: !saved || saved === chosen?.id ? [...selected.values()] : undefined,
       })
     })
   }
-  if (!group) button('gitea').onclick = () => openSettings(true)
+  if (!group) button('add-account').onclick = () => openSettings(true)
   const currentRevision = () => {
     if (controller.state.revision === state.revision) return true
     // Never carry project IDs over to another user's account after a window edit.
@@ -242,7 +249,7 @@ export function manage(controller: HostedShell, id?: string, draft?: Draft) {
   const isChosen = (p: Project) => selected.has(p.id) && !selected.get(p.id)?.hidden
   const count = () => {
     const busy = !!reading
-    if (!group) button('gitea').disabled = busy
+    if (!group) button('add-account').disabled = busy
     const blockEdits = locked()
     const n = visible.filter(isChosen).length
     all.checked = n > 0 && n === visible.length
@@ -395,15 +402,6 @@ export function manage(controller: HostedShell, id?: string, draft?: Draft) {
     account.innerHTML = choices(account.value || current?.account) || option('', t('缺少认证'))
     form.querySelector<HTMLElement>('[data-choices]')!.hidden = !available.length
     load.hidden = !available.length
-    if (!available.length) {
-      const setup = document.createElement('button')
-      setup.type = 'button'
-      setup.className = 'text-button'
-      setup.dataset.auth = ''
-      setup.textContent = t('点击配置认证')
-      form.querySelector('.hosted-account .hosted-row')!.append(setup)
-      setup.onclick = () => openSettings()
-    }
     count()
   }
   const describeList = (list: Catalog, login: string) => {

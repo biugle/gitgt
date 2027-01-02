@@ -4,7 +4,6 @@ export const catalog: RepositoryCatalog = {
   展示列表: 'Visible repositories',
   待授权: 'API access needed',
   前往授权: 'Authorize',
-  点击配置认证: 'No account found. Open Git settings',
   隐藏远程确认:
     'Hide this tab? Select the repository in the group’s Visible repositories to reopen it.',
   移除远程确认:
@@ -31,8 +30,8 @@ export const catalog: RepositoryCatalog = {
   组织单点登录: 'Some organizations are missing. Authorize the token for SSO.',
   仓库授权范围: 'Some repositories are hidden. Check which repositories your token can access.',
   访问令牌: 'Platform access token',
-  添加Gitea账号: 'Add Gitea account',
-  Gitea服务地址: 'Gitea server URL',
+  添加平台账号: 'Add account',
+  服务地址: 'Server URL',
   平台账号: 'Account',
   经典令牌: 'Classic token',
   管理令牌: 'Manage tokens',

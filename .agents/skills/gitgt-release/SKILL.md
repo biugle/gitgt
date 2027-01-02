@@ -52,7 +52,7 @@ any new edits before proceeding. Do not amend other commits or use `--no-verify`
 
 Recheck the target tag remotely, create only `v<version>` on the tested commit, and push `main` and
 that one tag atomically using explicit refspecs. Never use force, `--tags`, `--follow-tags`, move/delete
-tags or create a GitHub Release manually. The selected workflow owns draft, both target builds,
+tags or create a GitHub Release manually. The selected workflow owns draft, all three target builds,
 signature checks, publication and metadata archival. If the tag workflow fails before creating a
 draft, a user-authorized manual dispatch on the fixed main workflow may start or resume that existing
 unpublished tag after the same preflight. It builds the exact immutable tag commit and refuses

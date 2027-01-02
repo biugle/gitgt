@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { giteaHost, gitAccounts, helperSuffix, newGitea } from './accounts'
+import { platformHost, gitAccounts, helperSuffix } from './accounts'
 
 it.each([
   ['git.example.net', 'git.example.net'],
@@ -7,7 +7,7 @@ it.each([
   ['https://NAS:8443/Gitea/Company/', 'nas:8443/Gitea/Company'],
   ['127.0.0.1:3000/', '127.0.0.1:3000'],
 ])('normalizes Gitea server %s while preserving the installation prefix', (address, canonical) => {
-  expect(giteaHost(address)).toBe(canonical)
+  expect(platformHost('gitea', address)).toBe(canonical)
 })
 it.each([
   'http://git.example.net',
@@ -22,13 +22,51 @@ it.each([
   'github.com:8443/path',
   'gitee.com/fork',
 ])('rejects ambiguous or invalid Gitea bases before making a request to %s', (address) => {
-  expect(giteaHost(address)).toBe('')
+  expect(platformHost('gitea', address)).toBe('')
 })
+
+it.each(['github', 'gitee'] as const)(
+  'keeps %s tokens on the official host regardless of stale instance input',
+  (provider) => {
+    for (const address of ['', 'git.other.test', 'http://host', 'https://user:secret@host']) {
+      expect(platformHost(provider, address)).toBe(provider + '.com')
+    }
+  },
+)
+
+it.each([
+  ['gitlab.com', 'gitlab.com'],
+  ['https://GitLab.Example.net:443/', 'gitlab.example.net'],
+  ['git.lab:8443', 'git.lab:8443'],
+])('normalizes GitLab instance %s without an installation path', (address, canonical) => {
+  expect(platformHost('gitlab', address)).toBe(canonical)
+})
+
+it.each(['gitlab', 'gitea'] as const)(
+  'rejects unsafe %s server input before using a token',
+  (provider) => {
+    for (const address of [
+      '',
+      'http://git.lab',
+      'user:secret@host',
+      'host?x',
+      'host#x',
+      'host:0',
+      'host/../x',
+      'github.com',
+      'gitee.com',
+    ]) {
+      expect(platformHost(provider, address)).toBe('')
+    }
+    expect(platformHost('gitlab', 'git.lab/Team')).toBe('')
+    expect(platformHost('gitea', 'git.lab/Team')).toBe('git.lab/Team')
+  },
+)
 
 it('resolves scoped helpers only within the most specific verified installation', () => {
   const host = 'git.example.org:8443'
   const known = ['/Group', '/Group/sub'].map((suffix) => ({
-    ...newGitea,
+    provider: 'gitea' as const,
     host: host + suffix,
     login: 'alice',
   }))

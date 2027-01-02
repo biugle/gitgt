@@ -182,6 +182,7 @@ export function GitWorkspace({
     actionExecution = useGit((s) => s.actionExecution)
   const autoRefresh = useSettings((s) => s.gitAutoRefresh),
     refreshInterval = useSettings((s) => s.gitRefreshIntervalSeconds),
+    editorEnabled = useSettings((s) => s.builtinTextEditor),
     branchTreeView = useSettings((s) => s.gitRepositoryViews[root]?.branchTree === true)
   const branches = useGit((s) => s.branches[root]),
     [sidebarWidth, setSidebarWidth] = useState(savedSidebar?.width ?? 216),
@@ -806,7 +807,6 @@ export function GitWorkspace({
     y: number
     kind: GitCleanupKind
     branchView?: boolean
-    scope?: 'all-branches'
   } | null>(null)
   const clearLabel = (kind: GitCleanupKind) =>
     t(
@@ -1720,15 +1720,7 @@ export function GitWorkspace({
             <button
               className="mt-4 flex h-8 w-full items-center gap-2 px-3 text-left text-xs font-semibold text-muted hover:text-fg"
               aria-haspopup="dialog"
-              onContextMenu={(event) => {
-                event.preventDefault()
-                setUtilityMenu({
-                  kind: 'branches',
-                  scope: 'all-branches',
-                  x: event.clientX,
-                  y: event.clientY,
-                })
-              }}
+              onContextMenu={(event) => showUtility(event, 'branches')}
               onClick={(event) => {
                 branchTrigger.current = event.currentTarget
                 setBranchPicker('all')
@@ -1835,6 +1827,7 @@ export function GitWorkspace({
         <button
           className="flex h-full min-w-0 items-center gap-1.5 rounded px-1 hover:bg-hover hover:text-fg"
           aria-label={t('branch.searchPlaceholder')}
+          data-tip={status?.branch ?? name}
           onContextMenu={(event) => showUtility(event, 'branches')}
           aria-haspopup="dialog"
           onClick={(event) => {
@@ -1873,6 +1866,28 @@ export function GitWorkspace({
         >
           <Icon name="git-stash" size={12} />
         </button>
+        {editorEnabled && (
+          <>
+            <button
+              type="button"
+              data-manual-compare=""
+              aria-label={t('手动文本对比')}
+              data-tip={t('手动文本对比')}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover hover:text-fg"
+            >
+              <Icon name="split-right" size={12} />
+            </button>
+            <button
+              type="button"
+              data-edit-file=""
+              aria-label={t('编辑文件')}
+              data-tip={t('编辑文件')}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-hover hover:text-fg"
+            >
+              <Icon name="edit" size={12} />
+            </button>
+          </>
+        )}
         <div className="ml-auto flex min-w-0 items-center gap-1">
           <button
             type="button"
@@ -1923,70 +1938,63 @@ export function GitWorkspace({
       {utilityMenu ? (
         <ContextMenu
           {...utilityMenu}
-          items={
-            utilityMenu.scope === 'all-branches'
+          items={[
+            ...(utilityMenu.kind === 'branches'
               ? [
                   {
-                    label: clearLabel('branches'),
-                    danger: true,
+                    label: t('分支整理'),
                     disabled: Boolean(busy || !status?.isRepo),
-                    onClick: () => setCleanup('branches'),
+                    onClick: () => setCleanup('organize'),
                   },
+                  { type: 'separator' as const },
                 ]
-              : [
-                  ...(utilityMenu.kind === 'branches' && utilityMenu.branchView
-                    ? [
-                        {
-                          label: t('分支整理'),
-                          disabled: Boolean(busy),
-                          onClick: () => setCleanup('organize'),
-                        },
-                        { type: 'separator' as const },
-                        {
-                          label: t('git.sidebar.flatBranches'),
-                          icon: 'list' as const,
-                          checked: !branchTreeView,
-                          checkOnly: true,
-                          onClick: () => setBranchTreeView(false),
-                        },
-                        {
-                          label: t('git.sidebar.groupBranches'),
-                          icon: 'folder-tree' as const,
-                          checked: branchTreeView,
-                          checkOnly: true,
-                          onClick: () => setBranchTreeView(true),
-                        },
-                        { type: 'separator' as const },
-                      ]
-                    : []),
-                  ...(utilityMenu.kind === 'tags'
-                    ? [
-                        {
-                          label: t('git.tags.sync'),
-                          icon: 'refresh' as const,
-                          disabled: Boolean(busy || !status?.isRepo),
-                          onClick: () => setTagSync(true),
-                        },
-                        { type: 'separator' as const },
-                      ]
-                    : []),
-                  ...(utilityMenu.kind === 'stashes'
-                    ? [
-                        {
-                          label: t('git.stash.previous'),
-                          disabled: Boolean(busy),
-                          onClick: () => void applyPreviousStash(root),
-                        },
-                      ]
-                    : []),
+              : []),
+            ...(utilityMenu.kind === 'branches' && utilityMenu.branchView
+              ? [
                   {
-                    label: clearLabel(utilityMenu.kind),
-                    danger: true,
+                    label: t('git.sidebar.flatBranches'),
+                    icon: 'list' as const,
+                    checked: !branchTreeView,
+                    checkOnly: true,
+                    onClick: () => setBranchTreeView(false),
+                  },
+                  {
+                    label: t('git.sidebar.groupBranches'),
+                    icon: 'folder-tree' as const,
+                    checked: branchTreeView,
+                    checkOnly: true,
+                    onClick: () => setBranchTreeView(true),
+                  },
+                  { type: 'separator' as const },
+                ]
+              : []),
+            ...(utilityMenu.kind === 'tags'
+              ? [
+                  {
+                    label: t('git.tags.sync'),
+                    icon: 'refresh' as const,
+                    disabled: Boolean(busy || !status?.isRepo),
+                    onClick: () => setTagSync(true),
+                  },
+                  { type: 'separator' as const },
+                ]
+              : []),
+            ...(utilityMenu.kind === 'stashes'
+              ? [
+                  {
+                    label: t('git.stash.previous'),
                     disabled: Boolean(busy),
-                    onClick: () => setCleanup(utilityMenu.kind),
+                    onClick: () => void applyPreviousStash(root),
                   },
                 ]
-          }
+              : []),
+            {
+              label: clearLabel(utilityMenu.kind),
+              danger: true,
+              disabled: Boolean(busy || !status?.isRepo),
+              onClick: () => setCleanup(utilityMenu.kind),
+            },
+          ]}
           onClose={() => setUtilityMenu(null)}
         />
       ) : null}

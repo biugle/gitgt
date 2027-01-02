@@ -2,7 +2,7 @@ import type { Key } from '../i18n'
 export const catalog: Record<Key, string> = {
   远程仓库: 'Dépôts distants',
   仓库分组说明:
-    'Groupez, cherchez et épinglez les dépôts GitHub, Gitee, GitLab et Gitea auto-hébergé. Chargement à l’ouverture sans clonage. Pour modifier ou utiliser Blame sur Gitea, ouvrez une copie locale ou clonez.',
+    'Ajout de compte commun à GitHub, Gitee, GitLab et Gitea auto-hébergé. Groupez, cherchez, épinglez sans cloner. Modifications et Blame Gitea dans une copie locale.',
   远程协作: 'Collaboration',
   远程协作说明:
     'Retrouvez par compte vos dépôts GitHub personnels, partagés ou d’organisation. Gérez branches, tags et PR/MR selon vos droits. Lisez les tickets et commentaires du fork ou du dépôt amont. Ouvrez ou copiez le lien en bas à droite.',
@@ -23,13 +23,13 @@ export const catalog: Record<Key, string> = {
     'Anticipez les conflits avant la fusion. Passez entre fichiers et gardez un côté ou les deux. Activez les colonnes Base/Ours/Theirs dans la barre d’outils. Par défaut, un nouveau commit vérifie les sous-modules et lance les hooks. La réécriture les ignore une fois.',
   并行工作区: 'Worktrees parallèles',
   并行工作区说明:
-    'Groupez les projets et changez de cible. Sélection filtrée hors branches protégées. Supprimez les branches fusionnées ou forcez toute la sélection. Suppression distante désactivée, à confirmer deux fois. Verrouillez par clic droit. Vérifiez les arbres propres fusionnés avant retrait. Les branches restent.',
+    'Organisez via volet, Toutes les branches, pied ou fenêtre Branche. Base au choix, sélection filtrée hors protégées. Supprimez les fusionnées ou forcez la sélection. Suppression distante désactivée, deux confirmations. Clic droit pour verrouiller. Vérifiez les arbres propres fusionnés; gardez les branches.',
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
     'IA désactivée par défaut. Choisissez par tâche Claude Code, Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode ou Pi. Modèles Codex selon le CLI et le compte. Tab accepte le message tiré de l’index. Vérifiez les risques, résolvez les conflits ou rédigez des scripts Actions. Confirmez chaque écriture. Sous Windows, relancez la détection après installation du CLI.',
   轻量设计: 'Une empreinte mémoire réduite',
   轻量设计说明:
-    'WebView système, sortie Rust bornée. Déposez un dépôt ou du texte. Éditeur facultatif (16 Mio) : multicurseur, regex, formatage et minification JSON, historique des lignes et fichiers, comparaison de 2 ou 3 textes. Encodage masquable. Alerte en cas de modification externe avant enregistrement ou abandon.',
+    'Rust + WebView système. Déposez dépôts ou texte. Éditeur optionnel 16 Mio : édition/comparaison en bas, multicurseur, regex, format/compression JSON, historique ligne/fichier et 2–3 textes. Masquez l’encodage pour économiser. Vérification externe avant sauvegarde/abandon.',
   个性外观: 'Apparence',
   个性外观说明:
     '21 palettes, thèmes clair et sombre, 8 langues, polices distinctes pour l’interface et les différences, animations réduites.',

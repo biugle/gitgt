@@ -174,7 +174,11 @@ remains available for manual macOS, Windows or Linux choice. Without a verified 
 control is a disabled button with an explanatory tooltip and no fallback URL; choosing a platform
 with an available asset restores its real download link. Selecting platforms does not refetch metadata.
 
+Branch organization descriptions name its four entries consistently: the sidebar branch-heading, All branches and footer branch context menus, plus the Branch dialog header. Preserve the merge-target, selection, confirmation and worktree protection descriptions in all eight languages.
+
 ## Hosted workspaces
+
+The eight group descriptions use one Add account entry for GitHub, Gitee, GitLab and Gitea. Keep self-hosted instance support, on-demand loading and the local-only Gitea Blame limitation consistent with the shared authentication form.
 
 All eight catalogs describe the searchable group home, saved Git and SSH identities and on-demand project loading without cloning. Explain that Git configuration opens the platform’s token page and the user pastes the token back into GitGT. The eye icon can temporarily show a saved platform token. Local push and pull need no extra platform token. Show that users can select GitHub personal, collaborator and organization repositories from the list without entering individual paths. Public GitHub browsing is read-only. Private repositories require token access. Mention opening and copying the web address in the footer, retaining the graph position when changing density and exporting ZIPs from the commit menu.
 

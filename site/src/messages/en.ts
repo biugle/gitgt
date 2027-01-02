@@ -1,7 +1,7 @@
 export const catalog = {
   远程仓库: 'Remote repositories',
   仓库分组说明:
-    'Group, search and pin GitHub, Gitee, GitLab and self-hosted Gitea repos. Open to load without cloning. For edits or Gitea Blame, open a local copy or clone.',
+    'One Add account entry for GitHub, Gitee, GitLab and self-hosted Gitea. Group, search and pin; load without cloning. Edit or use Gitea Blame in a local copy.',
   远程协作: 'Remote collaboration',
   远程协作说明:
     'Select personal, shared or organization repos on GitHub. Recent results are per account. Manage branches, tags and PRs/MRs with permission. Read issues and comments on forks or upstream. Open or copy the URL at bottom right.',
@@ -22,13 +22,13 @@ export const catalog = {
     'Predict conflicts before merging. Track counts, jump between files and keep one side or both. Toggle Base/Ours/Theirs on the toolbar. New commits check submodules and run hooks by default. Rewrites skip hooks once.',
   并行工作区: 'Parallel worktrees',
   并行工作区说明:
-    'Group projects and switch merge targets. Select filtered branches except retained ones. Delete merged picks or force all picks. Remote deletion is off and needs two confirmations. Right-click to lock worktrees. Preview clean merged trees before removal. Branches stay.',
+    'Organize from sidebar, All branches, footer or Branch dialog. Choose a base; select filtered, unprotected branches. Delete merged or force all picks. Remote delete is off; confirm twice. Right-click locks worktrees. Preview clean merged trees, keeping branches.',
   '本地 AI Agent': 'Local AI Agent',
   本地AI说明:
     'AI is off by default. Pick Claude Code, Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models depend on CLI and account. Tab accepts drafts based on staged changes. Review risks, resolve conflicts or draft Actions scripts. Approve each write. Rescan on Windows after installing a CLI.',
   轻量设计: 'A smaller memory footprint',
   轻量设计说明:
-    'System WebView, capped Rust output. Drop repos or text. Optional editor (16 MiB): multiple cursors, regex, JSON format/minify, line and file history, 2–3 text comparison. Hide encoding to save resources. Saving and discarding warn on external edits.',
+    'Rust + System WebView. Drop repos/text. Optional 16 MiB editor: footer edit/compare, multi-cursor, regex, JSON format/minify, line/file history and 2–3 text panes. Hide encoding to save resources. Check external edits before save/discard.',
   个性外观: 'Appearance',
   个性外观说明:
     'Choose from 21 palettes, light and dark themes and 8 languages. Set separate UI and diff fonts or reduce motion.',
