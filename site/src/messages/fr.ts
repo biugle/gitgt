@@ -23,13 +23,13 @@ export const catalog: Record<Key, string> = {
     'Anticipez les conflits avant la fusion. Passez entre fichiers et gardez un côté ou les deux. Activez les colonnes Base/Ours/Theirs dans la barre d’outils. Par défaut, un nouveau commit vérifie les sous-modules et lance les hooks. La réécriture les ignore une fois.',
   并行工作区: 'Worktrees parallèles',
   并行工作区说明:
-    'Groupes en haut, dépôts en bas. Un bug urgent ? Ouvrez un autre worktree sans toucher à vos modifications. Fermer un onglet garde les fichiers. La suppression normale protège les fichiers ignorés. Git-flow, onglets déplaçables et fenêtres par groupe. Réduire la fenêtre garde le brouillon. Projets, terminaux et dossiers dans le menu macOS.',
+    'Groupez les projets et changez de cible. Sélection filtrée hors branches protégées. Supprimez les branches fusionnées ou forcez toute la sélection. Suppression distante désactivée, à confirmer deux fois. Verrouillez par clic droit. Vérifiez les arbres propres fusionnés avant retrait. Les branches restent.',
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
     'IA désactivée par défaut. Choisissez par tâche Claude Code, Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode ou Pi. Modèles Codex selon le CLI et le compte. Tab accepte le message tiré de l’index. Vérifiez les risques, résolvez les conflits ou rédigez des scripts Actions. Confirmez chaque écriture. Sous Windows, relancez la détection après installation du CLI.',
   轻量设计: 'Une empreinte mémoire réduite',
   轻量设计说明:
-    'WebView système, sortie Rust bornée. Déposez un dépôt ou du texte. Éditeur facultatif (16 Mio) : multicurseur, regex, formatage et minification JSON, historique des lignes et fichiers, comparaison de 2 ou 3 textes. Encodage masquable.',
+    'WebView système, sortie Rust bornée. Déposez un dépôt ou du texte. Éditeur facultatif (16 Mio) : multicurseur, regex, formatage et minification JSON, historique des lignes et fichiers, comparaison de 2 ou 3 textes. Encodage masquable. Alerte en cas de modification externe avant enregistrement ou abandon.',
   个性外观: 'Apparence',
   个性外观说明:
     '21 palettes, thèmes clair et sombre, 8 langues, polices distinctes pour l’interface et les différences, animations réduites.',

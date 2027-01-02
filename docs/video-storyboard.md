@@ -1540,3 +1540,10 @@ Windows 安装完成后、Linux 观众看完构建说明后，均可跳到 **03:
 | 33   | 00:49.900 | 运行测试     | 切镜                   |
 | 34   | 00:51.233 | 一张小票     | 图解                   |
 | 35   | 00:55.000 | 五秒下载海报 | 定格 5 秒              |
+
+### 分支和工作树补拍 · Optional 18 s insert
+
+0–6 s：右键分支标题打开分支整理，从当前分支切换到 origin/main，展示更新后的合并状态和上游提交数。中文「切换基准重新检查合并，查看领先和落后几个提交。」 English “Switch targets to recheck merges and see how many commits ahead or behind you are.”
+6–13 s：筛选后全选，保留行跳过。混选两条已合并和一条未合并，展示普通删除 (2)、强制删除 (3) 和默认关闭的远端删除。勾选后核对远端，最终确认时取消。中文「全选跳过保留分支。普通删已合并，强制删全部勾选。远端要确认两次。」 English “Skip retained branches. Delete merged picks or force all picks. Confirm remote deletion twice.”
+13–20 s：创建工作树下点清理，展示已锁定行的亮色锁和清理预览，取消。中文「锁定常用工作树，清理前核对目录，分支会保留。」 English “Lock long-lived worktrees. Review folders before cleanup. Branches stay.”
+20–25 s：示例文件在确认期间被编辑，展示停止提示。中文「文件变了，先检查再丢弃。」 English “The file changed. Review it before discarding.”

@@ -397,6 +397,16 @@
   .form-error.danger {
     color: var(--c-danger);
   }
+  .worktree-candidates {
+    max-height: 36vh;
+    overflow: auto;
+    padding: 0;
+    list-style: none;
+  }
+  .worktree-candidates li {
+    padding: 6px 0;
+    overflow-wrap: anywhere;
+  }
   .worktree-path {
     font-family: var(--font-mono);
     overflow-wrap: anywhere;

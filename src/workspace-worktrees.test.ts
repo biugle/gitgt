@@ -267,7 +267,7 @@ it.each([
       isWorktree: true,
       openedAt: 1,
     })
-    menus[0].items[1].onContext?.()
+    menus[0].items[2].onContext?.()
     const deletion = menus[1].items.find((item) => item.label === label)!
     expect(deletion.disabled).toBe(false)
     deletion.action()
@@ -310,7 +310,7 @@ it.each([
       groupId: 'default',
       isWorktree: true,
     })
-    menus[0].items[1].onContext?.()
+    menus[0].items[2].onContext?.()
     menus[1].items.find((item) => item.label === 'Delete')!.action()
     vi.mocked(nativeCall).mockRejectedValueOnce({ code, params: {} })
     await expect(submitCurrent(currentForm())).rejects.toThrow(repositoryText('en', key))
@@ -344,7 +344,7 @@ it.each(['Delete', 'Force delete'])(
       if (command === 'git_worktree_remove') throw new Error('Worktree has local changes')
       return undefined as never
     })
-    menus[0].items[1].onContext?.()
+    menus[0].items[2].onContext?.()
     const deletion = menus[1].items.find((item) => item.label === label)!
     expect(deletion.disabled).toBe(false)
     deletion.action()
@@ -355,3 +355,52 @@ it.each(['Delete', 'Force delete'])(
     expect(workspace.tabs.some((tab) => tab.root === '/worktree')).toBe(true)
   },
 )
+
+it('checks merged worktrees before confirmation and never forces the batch', async () => {
+  const { menus, submitCurrent, currentForm } = await setup('main', true)
+  const cleanup = menus[0].items[1]
+  expect(cleanup.icon).toBe('worktreeClear')
+  const head = 'b'.repeat(40)
+  const base = { base: 'main', head: 'a'.repeat(40) }
+  vi.mocked(nativeCall).mockResolvedValueOnce({
+    ...base,
+    items: [{ branch: 'feature', path: '/worktree', head }],
+  } as never)
+  await cleanup.action()
+  await vi.waitFor(() => expect(currentForm().textContent).toContain('/worktree'))
+  expect(nativeCall).not.toHaveBeenCalledWith('git_worktree_remove', expect.anything())
+  await submitCurrent(currentForm())
+  expect(nativeCall).toHaveBeenCalledWith('git_worktree_remove', {
+    root: '/repo',
+    path: '/worktree',
+    expectedHead: head,
+    force: false,
+    merged: { ...base, branch: 'feature' },
+  })
+})
+
+it('offers lock on the context menu and refreshes after Git accepts the lock', async () => {
+  const { menus } = await setup('main', true)
+  menus[0].items[2].onContext?.()
+  const lock = menus[1].items.find((item) => item.icon === 'worktreeLock')!
+  vi.mocked(nativeCall)
+    .mockResolvedValueOnce(undefined as never)
+    .mockResolvedValueOnce([
+      { path: '/repo', isMain: true },
+      { path: '/worktree', branch: 'feature', head: 'b'.repeat(40), locked: true },
+    ] as never)
+  lock.action()
+  await vi.waitFor(() => expect(menus[2]?.items[2].icon).toBe('worktreeLock'))
+  expect(nativeCall).toHaveBeenCalledWith('git_worktree_lock', {
+    root: '/repo',
+    path: '/worktree',
+    expectedHead: 'b'.repeat(40),
+    locked: true,
+  })
+  menus[2].items[2].onContext?.()
+  expect(menus[3].items.find((item) => item.icon === 'worktreeUnlock')?.label).toBe(
+    'Unlock worktree',
+  )
+  for (const label of ['Delete', 'Force delete'])
+    expect(menus[3].items.find((item) => item.label === label)?.disabled).toBe(true)
+})

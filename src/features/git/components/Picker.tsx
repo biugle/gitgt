@@ -32,6 +32,7 @@ export type PickerProps = {
   selectedFirst?: boolean
   /** Override the current value color when it represents a not-yet-created reference. */
   valueClassName?: string
+  align?: 'start' | 'end'
   minMenuWidth?: number
   maxMenuWidth?: number
   menuLayer?: number
@@ -91,6 +92,7 @@ export function Picker({
   searchable = false,
   selectedFirst = false,
   valueClassName,
+  align,
   minMenuWidth = 190,
   maxMenuWidth = 240,
   menuLayer,
@@ -161,6 +163,7 @@ export function Picker({
       </button>
       {menu ? (
         <ContextMenu
+          align={align}
           x={menu.x}
           layer={menuLayer}
           y={menu.y}

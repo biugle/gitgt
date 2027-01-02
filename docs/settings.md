@@ -454,3 +454,5 @@ Add a Gitea account from the remote group dialog or platform token tab. Scope cr
 to the installation, including port and case-sensitive subpath. Use the installation’s own
 token page. For ambiguous git.* hosts let the user choose GitLab or Gitea before probing.
 Git transport and API credentials remain independent.
+
+Editor saves recheck the disk content version, including configuration and standalone text files. A changed disk version keeps the draft available. When declining to save a draft, the editor rechecks the disk before closing and asks again on an external change.

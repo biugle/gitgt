@@ -34,7 +34,7 @@ export type EditorProps = {
   onSaved: () => void
 }
 type Answer = 'cancel' | 'save' | 'discard' | 'compact' | 'pretty'
-type Question = 'close' | 'reload' | 'json'
+type Question = 'close' | 'reload' | 'json' | 'changed'
 
 export function useEditorSession({
   root,
@@ -232,7 +232,8 @@ export function useEditorSession({
   }
 
   async function close() {
-    if (decision.current || view.current?.compositionStarted) return false
+    if (decision.current || (reading.current && modified()) || view.current?.compositionStarted)
+      return false
     if (writing.current && !(await writing.current)) return false
     cancelFormat()
     if (modified()) {
@@ -240,6 +241,31 @@ export function useEditorSession({
       const choice = await ask('close')
       if (choice === 'cancel' || view.current?.state.doc !== doc) return false
       if (choice === 'save' && !(await save())) return false
+      if (choice === 'discard' && !stale) {
+        const controller = new AbortController()
+        reading.current = controller
+        setLoading(true)
+        let changed = false
+        try {
+          const disk = await api.open(root, path, controller.signal)
+          changed = disk.version !== baseline.current?.version
+        } catch (error) {
+          if (controller.signal.aborted) return false
+          report(error, false)
+          changed = true
+        } finally {
+          if (reading.current === controller) {
+            reading.current = undefined
+            setLoading(false)
+          }
+        }
+        if (controller.signal.aborted || view.current?.state.doc !== doc) return false
+        if (changed) {
+          setStale(true)
+          setFailure(t('编辑器外部修改'))
+          if ((await ask('changed')) !== 'discard' || view.current?.state.doc !== doc) return false
+        }
+      }
     }
     reading.current?.abort()
     onClose()

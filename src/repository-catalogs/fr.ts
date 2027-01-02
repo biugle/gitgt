@@ -177,6 +177,13 @@ export const catalog: RepositoryCatalog = {
   操作失败: 'Échec de l’opération',
   复制错误: 'Copier l’erreur',
   工作树: 'Worktree',
+  清理已合入的工作树: 'Nettoyer les arbres de travail fusionnés',
+  锁定工作树: 'Verrouiller cet arbre',
+  解锁工作树: 'Déverrouiller cet arbre',
+  工作树清理预览:
+    'Supprimer les dossiers propres, fermés et déverrouillés intégrés à la branche principale. Les branches sont conservées.',
+  无可清理工作树: 'Aucun arbre fusionné ne peut être supprimé en toute sécurité.',
+  清理完成: 'Terminé',
   创建工作树: 'Créer un worktree',
   没有工作树: 'Aucun worktree supplémentaire',
   工作树名称: 'Nom du worktree',

@@ -1001,9 +1001,9 @@ describe('repository shell interactions', () => {
       throw new Error(`Unexpected ${command}`)
     })
     shell.handleMenu('shell:worktree')
-    await vi.waitFor(() => expect(document.querySelector('[data-menu="1"]')).not.toBeNull())
+    await vi.waitFor(() => expect(document.querySelector('[data-menu="2"]')).not.toBeNull())
     document
-      .querySelector('[data-menu="1"]')!
+      .querySelector('[data-menu="2"]')!
       .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
     const remove = Array.from(
       document.querySelectorAll<HTMLButtonElement>('.repository-menu button'),

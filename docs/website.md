@@ -188,3 +188,5 @@ Each preview requires manual activation.
 
 The localized footer links to the repository LICENSE and distinguishes free workplace
 use of the official client from commercial reuse requiring written permission.
+
+The worktree feature explains branch organization, worktree locking and confirmed merged worktree cleanup. The staging section describes external changes during save and discard. Keep all eight catalogs aligned.

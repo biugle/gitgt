@@ -98,7 +98,7 @@ export function GitRepositoryDialog({
   const [tab, setTab] = useState<'create' | 'delete'>('create'),
     [name, setName] = useState(''),
     [checkout, setCheckout] = useState(true)
-  const [cleanup, setCleanup] = useState(false)
+  const [cleanup, setCleanup] = useState<'branches' | 'organize' | null>(null)
   const [branchWorkflow, setBranchWorkflow] = useState<GitDialog | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({}),
     [selected, setSelected] = useState(new Map<string, GitRepositoryRef>()),
@@ -360,7 +360,7 @@ export function GitRepositoryDialog({
   useEffect(() => {
     if (mode === 'push') return watchRemoteChanges(root, choice, load)
   }, [mode, root, choice, load])
-  const nested = cleanup || !!branchWorkflow || !!comparison.dialog
+  const nested = !!cleanup || !!branchWorkflow || !!comparison.dialog
   const dismiss = useDialogDismiss(onClose, locked || nested)
   useLayoutEffect(() => {
     const dropped = branchPages.removed - previousRemoved.current
@@ -689,14 +689,23 @@ export function GitRepositoryDialog({
             {title}
           </h2>
           {mode === 'branches' ? (
-            <button
-              className={`${settingsButton} mr-2 text-danger`}
-              disabled={locked}
-              onClick={() => setCleanup(true)}
-              title={t('git.clearBranches')}
-            >
-              {t('git.clearBranches')}
-            </button>
+            <>
+              <button
+                className={settingsButton + ' mr-2'}
+                disabled={locked}
+                onClick={() => setCleanup('organize')}
+              >
+                {t('分支整理')}
+              </button>
+              <button
+                className={`${settingsButton} mr-2 text-danger`}
+                disabled={locked}
+                onClick={() => setCleanup('branches')}
+                title={t('git.clearBranches')}
+              >
+                {t('git.clearBranches')}
+              </button>
+            </>
           ) : null}
           <button
             className="shrink-0 rounded p-1 hover:bg-hover"
@@ -1268,8 +1277,8 @@ export function GitRepositoryDialog({
         <Suspense fallback={null}>
           <GitCleanupDialog
             root={root}
-            kind="branches"
-            onClose={() => setCleanup(false)}
+            kind={cleanup}
+            onClose={() => setCleanup(null)}
             onChanged={() => {
               onChanged()
               branchPages.refresh()

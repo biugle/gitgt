@@ -427,7 +427,7 @@ export default function EditorDialog(props: EditorProps) {
           title={
             question === 'json'
               ? t('保存 JSON')
-              : question === 'close'
+              : question === 'close' || question === 'changed'
                 ? t('未保存的更改')
                 : t('git.actions.reloadEnvironment')
           }
@@ -452,7 +452,9 @@ export default function EditorDialog(props: EditorProps) {
                   className={settingsButton + ' text-danger'}
                   onClick={() => answer('discard')}
                 >
-                  {question === 'close' ? t('不保存') : t('git.actions.reloadEnvironment')}
+                  {question === 'close' || question === 'changed'
+                    ? t('不保存')
+                    : t('git.actions.reloadEnvironment')}
                 </button>
               )}
               {question === 'close' && (
@@ -470,9 +472,11 @@ export default function EditorDialog(props: EditorProps) {
           <p className="break-words text-sm">
             {question === 'json'
               ? t('选择 JSON 保存格式')
-              : question === 'close'
-                ? t('编辑器未保存', { path })
-                : t('编辑器重新加载确认')}
+              : question === 'changed'
+                ? t('编辑器外部修改')
+                : question === 'close'
+                  ? t('编辑器未保存', { path })
+                  : t('编辑器重新加载确认')}
           </p>
         </GitToolDialog>
       )}

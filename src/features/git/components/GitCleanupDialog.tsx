@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { BranchReview } from './BranchReview'
 import { api, errorCode, type GitCleanupKind, type GitCleanupPreview } from '../lib/ipc'
 import { branchMutation, useGit } from '../store/git'
 import { useT } from '../i18n'
@@ -15,7 +16,7 @@ export default function GitCleanupDialog({
   onChanged,
 }: {
   root: string
-  kind: GitCleanupKind
+  kind: GitCleanupKind | 'organize'
   onClose: () => void
   onChanged?: () => void
 }) {
@@ -24,22 +25,41 @@ export default function GitCleanupDialog({
   const [preview, setPreview] = useState<GitCleanupPreview | null>(null)
   const [force, setForce] = useState(false),
     [loading, setLoading] = useState(true)
+  const [target, setTarget] = useState('')
+  const [revision, refresh] = useState(0)
   const [running, setRunning] = useState(false)
-  const title = t(
-    kind === 'stashes' ? 'git.clearStash' : kind === 'tags' ? 'git.clearTags' : 'git.clearBranches',
-  )
+  const title =
+    kind === 'organize'
+      ? t('分支整理')
+      : t(
+          kind === 'stashes'
+            ? 'git.clearStash'
+            : kind === 'tags'
+              ? 'git.clearTags'
+              : 'git.clearBranches',
+        )
   useEffect(() => {
     const id = `cleanup:${crypto.randomUUID()}`
     let alive = true
     setLoading(true)
     setPreview(null)
     void api
-      .gitCleanupPreview(root, kind, force, id)
+      .gitCleanupPreview(
+        root,
+        kind === 'organize' ? 'branches' : kind,
+        force,
+        id,
+        kind === 'organize',
+        target || undefined,
+      )
       .then((value) => {
         if (alive) setPreview(value)
       })
       .catch((error) => {
-        if (alive && errorCode(error) !== 'git.readCancelled') reportGitError(error, root)
+        if (alive && errorCode(error) !== 'git.readCancelled') {
+          reportGitError(error, root)
+          if (target) setTarget('')
+        }
       })
       .finally(() => {
         if (alive) setLoading(false)
@@ -48,7 +68,7 @@ export default function GitCleanupDialog({
       alive = false
       void api.gitCancelRead(id).catch(() => {})
     }
-  }, [root, kind, force])
+  }, [root, kind, force, target, revision])
   const execute = async () => {
     if (!preview || loading || running || busy) return
     setRunning(true)
@@ -61,6 +81,42 @@ export default function GitCleanupDialog({
       setRunning(false)
     }
   }
+  if (kind === 'organize')
+    return (
+      <BranchReview
+        key={revision}
+        onBase={setTarget}
+        root={root}
+        title={title}
+        onClose={onClose}
+        preview={preview}
+        loading={loading}
+        busy={busy || running}
+        execute={async (selected, force, deleteRemote) => {
+          if (!preview || busy || running) return
+          setRunning(true)
+          try {
+            const plan = { ...preview, branches: undefined, remoteBases: undefined }
+            if (
+              await branchMutation(
+                root,
+                title,
+                () => api.gitCleanupExecute(root, { ...plan, selected, force, deleteRemote }),
+                true,
+              )
+            ) {
+              onChanged?.()
+              onClose()
+            } else {
+              onChanged?.()
+              refresh(revision + 1)
+            }
+          } finally {
+            setRunning(false)
+          }
+        }}
+      />
+    )
   return (
     <GitToolDialog
       title={title}

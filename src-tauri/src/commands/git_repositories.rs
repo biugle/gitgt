@@ -632,6 +632,10 @@ pub fn git_worktree_list(state: State<'_, AppState>, root: String) -> AppResult<
     let root = state.authorize(&root)?;
     worktree_list(&root.to_string_lossy())
 }
+#[path = "git_worktree_cleanup.rs"]
+mod cleanup;
+pub use cleanup::*;
+
 #[tauri::command(async)]
 pub fn git_worktree_maintain(
     state: State<'_, AppState>,
@@ -816,10 +820,15 @@ pub fn git_worktree_remove(
     path: String,
     expected_head: String,
     force: Option<bool>,
+    merged: Option<cleanup::MergeCheck>,
 ) -> AppResult<()> {
     let _write = state.begin_git_write()?;
     let root = state.authorize(&root)?;
-    remove_worktree(&state, &root, &path, &expected_head, force.unwrap_or(false))?;
+    if let Some(check) = merged {
+        remove_checked(&state, &root, &path, &expected_head, false, Some(&check))?;
+    } else {
+        remove_worktree(&state, &root, &path, &expected_head, force.unwrap_or(false))?;
+    }
     crate::preferences::forget_removed_worktree(&app, &path).map_err(AppError::new)
 }
 pub(super) fn remove_worktree(
@@ -828,6 +837,16 @@ pub(super) fn remove_worktree(
     path: &str,
     expected_head: &str,
     force: bool,
+) -> AppResult<()> {
+    remove_checked(state, root, path, expected_head, force, None)
+}
+fn remove_checked(
+    state: &AppState,
+    root: &Path,
+    path: &str,
+    expected_head: &str,
+    force: bool,
+    merged: Option<&cleanup::MergeCheck>,
 ) -> AppResult<()> {
     let root_string = root.to_string_lossy();
     let requested = Path::new(path);
@@ -856,8 +875,14 @@ pub(super) fn remove_worktree(
     if item.prunable {
         return Err(AppError::c("git.worktreeStale"));
     }
-    let _removal =
-        state.reserve_worktree_removal(&canonical, WorktreeReservation::ConfirmedRemoval)?;
+    let _removal = state.reserve_worktree_removal(
+        &canonical,
+        if merged.is_some() {
+            WorktreeReservation::Maintenance
+        } else {
+            WorktreeReservation::ConfirmedRemoval
+        },
+    )?;
     validate_worktree_directory(root, requested, expected_head)?;
     if !force {
         git_removal::protect(&canonical, Removal::Directory)?;
@@ -877,6 +902,14 @@ pub(super) fn remove_worktree(
     } else {
         root_string.as_ref()
     };
+    if let Some(check) = merged {
+        let fresh = worktree_list(&root_string)?;
+        let target = fresh
+            .iter()
+            .find(|row| row.path == item.path && row.head == expected_head)
+            .ok_or_else(|| AppError::c("git.cleanupChanged"))?;
+        cleanup::verify(&fresh, target, check, root)?;
+    }
     bounded(cwd, &args, 64 * 1024, None)?;
     state.forget_repository(&canonical);
     Ok(())
@@ -930,9 +963,13 @@ pub fn git_resolve_conflict(
     rel: String,
     strategy: String,
     region: Option<super::git_conflicts::Selection>,
+    snapshot: Option<String>,
 ) -> AppResult<()> {
     let _write = state.begin_git_write()?;
     let root = state.authorize(&root)?;
+    if let Some(expected) = snapshot {
+        git::check_snapshot(&root, std::slice::from_ref(&rel), &expected)?;
+    }
     resolve_conflict_region(&root, &rel, &strategy, region.as_ref())
 }
 #[cfg(test)]

@@ -171,6 +171,13 @@ export const catalog: RepositoryCatalog = {
   操作失败: 'Operation failed',
   复制错误: 'Copy error',
   工作树: 'Worktree',
+  清理已合入的工作树: 'Clean up merged worktrees',
+  锁定工作树: 'Lock worktree',
+  解锁工作树: 'Unlock worktree',
+  工作树清理预览:
+    'Remove these clean, closed, unlocked worktree folders merged into the primary checkout. Branches are kept.',
+  无可清理工作树: 'No merged worktrees are safe to remove.',
+  清理完成: 'Done',
   创建工作树: 'Create worktree',
   没有工作树: 'No additional worktrees',
   工作树名称: 'Worktree name',

@@ -106,6 +106,14 @@ export const commitIdentity = (root: string): GitIdentity | null =>
 export const waitForIndexQueue = async (root: string) => {
   await (indexQueues.get(root) ?? Promise.resolve())
 }
+export async function discardSnapshot(root: string, paths: string[]) {
+  try {
+    return await api.gitDiscardSnapshot(root, paths)
+  } catch (error) {
+    reportGitError(error, root)
+    return undefined
+  }
+}
 export async function branchMutation(
   root: string,
   action: string,
@@ -689,9 +697,18 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   discardAllChanges: async (root, files, title) => {
     if (get().busy || get().isIndexPending(root) || !files.length || !files.every(canBatchFile))
       return
-    if (!(await useUi.getState().confirm(discardConfirmation(files, title, t)))) return
     const tracked = files.filter((file) => file.status !== '?')
     const untracked = files.filter((file) => file.status === '?')
+    const snapshot = await discardSnapshot(
+      root,
+      [...tracked, ...untracked].map((file) => file.path),
+    )
+    if (
+      !snapshot ||
+      !open(root) ||
+      !(await useUi.getState().confirm(discardConfirmation(files, title, t)))
+    )
+      return
     await branchMutation(
       root,
       'discard',
@@ -701,6 +718,7 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
           tracked.map((file) => file.path),
           untracked.map((file) => file.path),
           tracked,
+          snapshot,
         )
         if (result.error) throw result.error
       },
@@ -729,6 +747,8 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
   },
   applyLines: async (root, rel, staged, action, patch, lines) => {
     let success = false
+    const snapshot = action === 'discard' ? await discardSnapshot(root, [rel]) : undefined
+    if (action === 'discard' && (!snapshot || !open(root))) return false
     if (
       action === 'discard' &&
       !(await useUi
@@ -737,7 +757,15 @@ export const useGit: UseBoundStore<StoreApi<State>> = create<State>((set, get) =
     )
       return false
     await indexMutation(root, action, async () => {
-      await api.gitApplyLines(root, rel, staged, action, patch, lines)
+      await api.gitApplyLines(
+        root,
+        rel,
+        staged,
+        action,
+        patch,
+        lines,
+        ...(snapshot ? [snapshot] : []),
+      )
       success = true
     })
     return success

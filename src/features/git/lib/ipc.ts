@@ -353,7 +353,26 @@ export type GitActionEnvironments = {
 }
 export type GitActionEnvironmentScopeName = 'project' | 'global'
 export type GitCleanupKind = 'stashes' | 'tags' | 'branches'
+export type BranchReviewRow = {
+  remote?: string | null
+  name: string
+  tip: string
+  upstream: string
+  ahead: number
+  behind: number
+  gone: boolean
+  date: string
+  merged: boolean
+  protected: boolean
+}
 export type GitCleanupPreview = {
+  deleteRemote?: boolean
+  remoteFingerprint?: string
+  mergeBase?: string
+  baseRef?: string
+  remoteBases?: string[]
+  branches?: BranchReviewRow[]
+  selected?: string[]
   kind: GitCleanupKind
   count: number
   names: string[]
@@ -787,7 +806,17 @@ export const api = {
     action: 'stage' | 'unstage' | 'discard',
     expectedPatch: string,
     selected: { oldLine: number | null; newLine: number | null }[],
-  ) => invoke<void>('git_apply_lines', { root, rel, staged, action, expectedPatch, selected }),
+    snapshot?: string,
+  ) =>
+    invoke<void>('git_apply_lines', {
+      root,
+      rel,
+      staged,
+      action,
+      expectedPatch,
+      selected,
+      snapshot,
+    }),
   gitBranchTip: (root: string, name: string, requestId: string, kind?: 'local' | 'remote') =>
     invoke<string>('git_branch_tip', { root, name, requestId, ...(kind ? { kind } : {}) }),
   gitGraphLocate: (root: string, requestId: string, query: GitGraphQuery, sha: string) =>
@@ -1029,13 +1058,17 @@ export const api = {
     invoke<void>('git_stage', { root, paths, expectedChanges }),
   gitUnstage: (root: string, paths: string[], expectedChanges?: GitFile[]) =>
     invoke<void>('git_unstage', { root, paths, expectedChanges }),
+  gitDiscardSnapshot: (root: string, paths: string[]) =>
+    invoke<string>('git_discard_snapshot', { root, paths }),
   gitDiscardChanges: (
     root: string,
     trackedPaths: string[],
     untrackedPaths: string[],
-    expectedChanges?: GitFile[],
+    expectedChanges: GitFile[],
+    snapshot: string,
   ) =>
     invoke<GitDiscardResult>('git_discard_changes', {
+      snapshot,
       root,
       trackedPaths,
       untrackedPaths,
@@ -1099,8 +1132,22 @@ export const api = {
   gitStashList: (root: string, offset = 0) =>
     invoke<GitStashPage>('git_stash_list', { root, offset }),
   gitClearStash: (root: string) => invoke<void>('git_stash_clear', { root }),
-  gitCleanupPreview: (root: string, kind: GitCleanupKind, force: boolean, requestId: string) =>
-    invoke<GitCleanupPreview>('git_cleanup_preview', { root, kind, force, requestId }),
+  gitCleanupPreview: (
+    root: string,
+    kind: GitCleanupKind,
+    force: boolean,
+    requestId: string,
+    organize?: boolean,
+    baseRef?: string,
+  ) =>
+    invoke<GitCleanupPreview>('git_cleanup_preview', {
+      root,
+      kind,
+      force,
+      requestId,
+      organize,
+      baseRef,
+    }),
   gitCleanupExecute: (root: string, preview: GitCleanupPreview) =>
     invoke<void>('git_cleanup_execute', { root, preview }),
   gitForcePush: (root: string, retrySnapshot?: string) =>
@@ -1203,5 +1250,6 @@ export const api = {
     rel: string,
     strategy: 'ours' | 'theirs' | 'both',
     region?: GitConflictSelection,
-  ) => invoke<void>('git_resolve_conflict', { root, rel, strategy, region }),
+    snapshot?: string,
+  ) => invoke<void>('git_resolve_conflict', { root, rel, strategy, region, snapshot }),
 }

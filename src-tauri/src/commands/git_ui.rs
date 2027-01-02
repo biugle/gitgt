@@ -1085,7 +1085,7 @@ pub(super) fn oid(root: &str, full: &str) -> AppResult<String> {
     }
     Ok(value.trim().to_owned())
 }
-fn require_branch_write_target(root: &str, remote: &str) -> AppResult<()> {
+pub(super) fn require_branch_write_target(root: &str, remote: &str) -> AppResult<()> {
     // A branch rename/delete confirms one target. Unlike a regular Push, there
     // is no confirmation of additional push URLs. Keep separate read/write URLs.
     if super::git_remote::push_targets(root, remote, None)?
@@ -1141,12 +1141,12 @@ pub(super) fn remote_branch<'a>(root: &str, full: &'a str) -> AppResult<(String,
     validate_name(root, branch)?;
     Ok((remote.to_owned(), branch))
 }
-struct Upstream {
-    tracking: String,
-    remote: String,
-    destination: String,
+pub(super) struct Upstream {
+    pub tracking: String,
+    pub remote: String,
+    pub destination: String,
 }
-fn upstream(root: &str, name: &str) -> AppResult<Upstream> {
+pub(super) fn upstream(root: &str, name: &str) -> AppResult<Upstream> {
     let (ok, text) = run_text_with_timeout(
         root,
         &[
@@ -1554,34 +1554,44 @@ pub(super) fn delete_branch(
         result.local_deleted = true;
     }
     if let Some((source, expected)) = remote {
-        let Upstream {
-            remote,
-            destination: dest,
-            tracking,
-        } = source;
-        if let Err(error) = run(
-            root,
-            vec![
-                "push".into(),
-                format!("--force-with-lease={dest}:{expected}"),
-                remote.clone(),
-                format!(":{dest}"),
-            ],
-        ) {
-            result.error = Some(error);
-            return Ok(result);
-        }
-        result.remote_deleted = true;
-        if run_text_with_timeout(root, &["show-ref", "--verify", "--quiet", &tracking])?.0 {
-            if let Err(error) = run(
-                root,
-                vec!["update-ref".into(), "-d".into(), tracking, expected],
-            ) {
-                result.error = Some(error);
-            }
-        }
+        delete_upstream(root, source, expected, &mut result)?;
     }
     Ok(result)
+}
+
+pub(super) fn delete_upstream(
+    root: &str,
+    source: Upstream,
+    expected: String,
+    result: &mut BranchDeleteResult,
+) -> AppResult<()> {
+    let Upstream {
+        remote,
+        destination: dest,
+        tracking,
+    } = source;
+    if let Err(error) = run(
+        root,
+        vec![
+            "push".into(),
+            format!("--force-with-lease={dest}:{expected}"),
+            remote.clone(),
+            format!(":{dest}"),
+        ],
+    ) {
+        result.error = Some(error);
+        return Ok(());
+    }
+    result.remote_deleted = true;
+    if run_text_with_timeout(root, &["show-ref", "--verify", "--quiet", &tracking])?.0 {
+        if let Err(error) = run(
+            root,
+            vec!["update-ref".into(), "-d".into(), tracking, expected],
+        ) {
+            result.error = Some(error);
+        }
+    }
+    Ok(())
 }
 #[tauri::command(async)]
 pub fn git_delete_branch(

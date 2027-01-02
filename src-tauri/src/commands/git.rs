@@ -2381,6 +2381,11 @@ pub fn git_ignore_files(
     ignore_source_files(&root, &paths)
 }
 
+#[path = "git_discard_snapshot.rs"]
+mod discard_snapshot;
+pub(super) use discard_snapshot::check_snapshot;
+pub use discard_snapshot::*;
+
 #[tauri::command(async)]
 pub fn git_discard_changes(
     state: State<'_, AppState>,
@@ -2388,9 +2393,16 @@ pub fn git_discard_changes(
     tracked_paths: Vec<String>,
     untracked_paths: Vec<String>,
     expected_changes: Option<Vec<GitFile>>,
+    snapshot: String,
 ) -> AppResult<GitDiscardResult> {
     let _write = crate::state::begin_git_write()?;
     let root_path = state.authorize(&root)?;
+    let paths = tracked_paths
+        .iter()
+        .chain(&untracked_paths)
+        .cloned()
+        .collect::<Vec<_>>();
+    check_snapshot(&root_path, &paths, &snapshot)?;
     discard_selection(
         &root_path,
         &tracked_paths,

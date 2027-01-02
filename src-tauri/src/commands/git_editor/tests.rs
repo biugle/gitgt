@@ -68,6 +68,8 @@ fn rejects_external_edits_deleted_and_unrelated_files_without_overwriting() {
             .code,
         "git.graphChanged"
     );
+    repo.write("file", "abc");
+    assert_eq!(original.info.version, open(&target).unwrap().info.version);
     repo.write("file", "xyz");
     assert_eq!(
         target

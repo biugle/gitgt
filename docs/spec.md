@@ -706,3 +706,11 @@ The root LICENSE governs GitGT. Individuals and businesses may run the official 
 free of charge, including for paid work. Noncommercial reuse of substantial portions
 requires attribution and preservation of notices. Commercial exploitation beyond
 ordinary client use requires prior written authorization. See NOTICE.md for exceptions.
+
+## 分支整理与本地修改保护
+
+分支整理顶部以主题强调色显示项目路径。合并基准默认取当前分支，分离 HEAD 显示提交短号。下拉可搜索本地和远程跟踪分支，切换后清空勾选并重新检查合并状态。上游列根据本地跟踪引用分别显示领先和落后的提交数。
+
+分支标题右键菜单和分支管理弹窗提供「分支整理」。按所选基准显示合并状态、上游、最近提交和受保护分支；点击背景关闭。当前分支、工作树占用分支和本地基准受保护。全选和取消全选作用于搜索和状态筛选共同命中的全部可选分支，跳过保留项，保留其他筛选下的选择。普通删除仅处理已勾选的已合并分支，选中未合并分支时可用红色强制删除处理全部已选。按钮数量、确认清单和同步删除目标按各自操作范围计算。同步删除远端默认关闭，勾选先确认实际跟踪目标，更改选择后关闭。执行前再次确认本次目标。工作树菜单支持原生锁定与解锁。清理已合入的工作树以主工作树当前分支为基准，列出候选后确认，保留分支并跳过已打开、锁定、游离、有本地文件改动或无法验证的工作树。
+
+编辑器保存和丢弃草稿核对磁盘内容。文件及选行丢弃在确认前和写入前校验目标内容与索引，内容变化时停止并提示。

@@ -660,6 +660,18 @@ it('keeps clean and dirty editors and their pending decisions open and focused a
   expect(view.state.doc.toString()).toBe('draft' + base.text)
 })
 
+it('keeps the draft when disk content changed before discard', async () => {
+  const { api, onClose, view } = await renderEditor()
+  await insert('draft')
+  api.open.mockResolvedValueOnce({ ...base, version: 'external', text: 'external' })
+  await key('Escape')
+  await click(t('不保存'))
+  expect(host.textContent).toContain(t('编辑器外部修改'))
+  await click(t('common.cancel'))
+  expect(onClose).not.toHaveBeenCalled()
+  expect(view.state.doc.toString()).toBe('draft' + base.text)
+  expect(api.save).not.toHaveBeenCalled()
+})
 it.each(['header', 'footer', 'Escape'])(
   'protects unsaved text when closing from %s',
   async (entry) => {

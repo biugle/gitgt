@@ -119,6 +119,16 @@ The new worktree opens in its own tab with a separate working directory. Your or
 
 **Closing the tab leaves the worktree on disk.** Reopen it whenever you need it. Deletion is a separate action. Normal deletion checks for ignored files and edits hidden by Git index flags. A separately confirmed force deletion removes these files too.
 
+### Organize merged branches and worktrees
+
+The merge target defaults to the current branch. Choose a local or remote-tracking branch beside the highlighted path to clear selections and check which tips it contains. The upstream column counts commits ahead and behind each branch’s own upstream using local tracking data.
+
+Right-click the sidebar branch heading or choose **Organize branches** in branch management. Filter by name, commit ID or upstream. Select all toggles every matching branch except retained ones and preserves selections outside the filter. Each button counts its own local targets. With a mixed selection, Delete removes only merged branches and Force delete covers the entire selection. Remote deletion starts off. Confirm tracked targets when enabling it and review the action’s exact list before execution. Changing the selection or merge target turns it off.
+
+Right-click a linked worktree to lock or unlock it. Locked rows show a padlock and block ordinary, forced and batch removal. **Clean up merged worktrees** previews clean, closed, unlocked directories merged into the primary checkout’s current branch. Confirm the paths to remove the directories and keep their branches. Detached and unverifiable worktrees are skipped.
+
+Saving or discarding editor drafts checks disk contents. GitGT stops if selected file contents change during discard confirmation.
+
 ## Stage, commit and merge
 
 Fixed the date format but still need the debug logs? In a unified or split diff, stage just the lines that fix the date or stage a whole hunk. Check the staging area before committing. **A commit includes every staged file**, even if a filter hides some of them.

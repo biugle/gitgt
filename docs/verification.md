@@ -4,6 +4,20 @@ GitGT checks its own implementation. Prior results from source projects do not e
 acceptance. This record separates source gates, actual Git behavior, OS UI and package integrity
 from unrun installation and upgrade checks.
 
+## Branch organization deletion
+
+Disposable repositories cover force-only unmerged selection, protection of the current checkout, local-only defaults, a differently named upstream and a moved tracking tip. Dialog tests cover filtered selection beyond the first 100 rows, retained rows, mixed counts, distinct local and upstream payloads for both actions, backdrop dismissal, cancelled remote consent, reset on selection changes and a separate final confirmation.
+
+## Branch review layout
+
+The dialog regression checks the default checkout, target changes, cleared selections, upstream counts in both directions and protected rows. Disposable repositories cover local and remote-tracking targets and reject changed tips before deletion.
+
+## Discard checks, branch organization and worktree locks
+
+On Apple Silicon, disposable Git repositories covered equally sized same-status edits, index-only changes, protected branch selection and intervening tip changes. A linked checkout was locked, unlocked, edited, advanced, integrated and removed. The locked, dirty, changed-base and unmerged cases refused cleanup. The final normal removal kept its branch. Component tests exercised selected branch confirmation, a refreshed lock menu, disabled removal choices and preserving the draft on an external edit. The local source run passed 1,555 frontend cases, 64 script cases and 585 Rust cases with six ignored. A website catalog size failure was resolved by shortening feature descriptions, then rechecking the website tests and production budgets. Windows and Intel Mac interaction were not exercised in this run.
+
+The bundled GitGT Dev app opened on macOS. The sidebar context menu and branch manager exposed the same organizer. Filtering merged branches with an empty result left deletion disabled. The worktree menu placed cleanup directly below creation. A linked row offered lock in its context menu. A real candidate preview displayed the base, directory and count, then Cancel dismissed it. Destructive and lock writes were exercised only in disposable repositories.
+
 ## File status focus during drag
 
 A regression test adds the missing mouse-down between pointer-down and movement. Changing focus from the end of a Shift range to its middle or between nonadjacent selections on either side reproduced three failures before the fix. The same cases pass with the blur listener scoped to the window. Equivalent status refreshes and another pointer losing capture keep the batch. A changed status, loss of the active capture, window blur, Escape and pointer cancellation clear the gesture. The release does not collapse the selection and an ordinary click afterward still selects one file.

@@ -1,5 +1,8 @@
 # Unreleased
 
+- In Organize branches, switch the merge target and see upstream counts. Select all skips retained branches and follows your filters. Delete counts and removes merged picks. Force delete covers the full selection. Remote deletion is off by default and requires two confirmations.
+- Lock linked worktrees or preview and confirm removal of clean, closed merged worktrees while keeping their branches. Recheck disk contents before saving or discarding edits.
+
 - Drag selected files between Unstaged and Staged, including onto the destination header or empty space. Changing focus between rows or refreshing an identical file list keeps the drag active. Multi-file drags show a stack and the exact number of files being moved. Drop an unselected row to move it alone. Escape cancels and conflicts stay put.
 
 - Enable the built-in editor to compare two or three texts from General or File status. General wraps the two file tools so both labels remain readable. Each pane has its own highlighting switch, on by default. Comparison and history titles retain the file suffix. Identical drafts show a larger accent message.

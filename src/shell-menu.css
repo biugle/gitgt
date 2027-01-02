@@ -70,6 +70,9 @@
     justify-content: flex-start;
     gap: 8px;
   }
+  .repository-menu-items button.danger .repository-menu-icon {
+    color: inherit;
+  }
   .repository-menu-icon {
     display: inline-flex;
     flex: 0 0 auto;

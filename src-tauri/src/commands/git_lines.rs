@@ -276,9 +276,17 @@ pub fn git_apply_lines(
     action: String,
     expected_patch: String,
     selected: Vec<SelectedLine>,
+    snapshot: Option<String>,
 ) -> AppResult<()> {
     let _write = crate::state::begin_git_write()?;
     let path = state.authorize(&root)?;
+    if action == "discard" {
+        git::check_snapshot(
+            &path,
+            std::slice::from_ref(&rel),
+            snapshot.as_deref().unwrap_or_default(),
+        )?;
+    }
     apply_lines(&path, &rel, staged, &action, &expected_patch, &selected)
 }
 pub(super) fn apply_lines(

@@ -9,6 +9,36 @@ import { loadShellCatalog } from './src/i18n.ts'
 import { loadRepositoryCatalog } from './src/repository-copy.ts'
 import { LOCALES } from './src/features/git/i18n/types.ts'
 
+// Keep catalogs independently lazy. A single delimited block avoids one JS literal per label.
+function textBlock(values: string[]) {
+  const separator = ['^', '~', '\u001f'].find((delimiter) =>
+    values.every((value) => !value.includes(delimiter)),
+  )
+  if (!separator) return JSON.stringify(values)
+  return JSON.stringify(values.join(separator)) + '.split(' + JSON.stringify(separator) + ')'
+}
+
+const englishCatalogs = new Map(
+  (
+    [
+      [
+        './src/features/git/i18n/messages/en.ts',
+        {
+          name: 'en',
+          load: async () => (await import('./src/features/git/i18n/messages/en.ts')).en,
+        },
+      ],
+      ['./src/i18n-catalogs/en.ts', { name: 'catalog', load: () => loadShellCatalog('en') }],
+      [
+        './src/repository-catalogs/en.ts',
+        { name: 'catalog', load: () => loadRepositoryCatalog('en') },
+      ],
+    ] as const
+  ).map(
+    ([path, entry]) =>
+      [normalizePath(fileURLToPath(new URL(path, import.meta.url))), entry] as const,
+  ),
+)
 const translations = new Map(
   LOCALES.filter((locale) => locale !== 'en').map((locale) => [
     normalizePath(
@@ -71,12 +101,19 @@ export default defineConfig({
       name: 'gitgt-git-translations',
       apply: 'build',
       async load(id) {
+        const english = englishCatalogs.get(id)
+        if (english) {
+          const source = await english.load()
+          // Preserve property order so optional catalogs can rebuild against these exact keys.
+          return `const keys=${textBlock(Object.keys(source))}, values=${textBlock(Object.values(source))}
+            export const ${english.name} = Object.fromEntries(keys.map((key,i)=>[key,values[i]]))`
+        }
         const shell = shellTranslations.get(id)
         if (shell) {
           const values = packValues(await shell.load('en'), await shell.load(shell.locale))
           return `import { catalog as en } from './en'
             import { unpackValues } from '../shared/catalog'
-            export const catalog = unpackValues(en, ${JSON.stringify(values)})`
+            export const catalog = unpackValues(en, ${textBlock(values)})`
         }
         const locale = translations.get(id)
         if (!locale) return
@@ -85,7 +122,7 @@ export default defineConfig({
         if (entries.length !== 1) throw new Error(`Expected one Git catalog in ${id}`)
         const [name, catalog] = entries[0]
         return `import { unpackCatalog } from '../catalogs'
-          export const ${name} = unpackCatalog(${JSON.stringify(packCatalog(catalog))})`
+          export const ${name} = unpackCatalog(${textBlock(packCatalog(catalog))})`
       },
     },
     {

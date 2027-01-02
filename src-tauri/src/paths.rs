@@ -52,8 +52,13 @@ pub(crate) fn plain_file(metadata: &std::fs::Metadata) -> bool {
 }
 
 pub(crate) fn no_follow_write() -> std::fs::OpenOptions {
+    let mut options = no_follow_read();
+    options.read(false).write(true);
+    options
+}
+pub(crate) fn no_follow_read() -> std::fs::OpenOptions {
     let mut options = std::fs::OpenOptions::new();
-    options.write(true);
+    options.read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;

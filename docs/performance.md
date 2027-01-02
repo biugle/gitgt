@@ -579,3 +579,7 @@ Only the worker loads Prism and the selected local grammar dependencies. Skip in
 or token output over 160 spans per line or 24000 total (12000 in light mode). Terminate
 the worker on completion, error, cancellation or a two-second timeout. Only the active
 preview retains offsets. Render visible rows as text, with no additional Git or HTTP reads.
+
+The production build stores each locale as a delimiter-checked block in its own lazy chunk. Source-key translations reuse the existing key. Development and the website retain their normal dictionaries.
+
+Branch organization reads bounded refs on demand and cancels the read on dismissal. Worktree cleanup checks the bounded registration list only on request. Discard confirmation streams selected files through a fixed 64 KiB buffer, with a 1 GiB aggregate limit and a read deadline per pass. Only the digest crosses IPC.

@@ -76,6 +76,7 @@ it('reloads edited conflict context without replacing the unchanged status snaps
   expect(api.gitConflictPreview).toHaveBeenCalledTimes(previousReads + 1)
 })
 beforeEach(() => {
+  vi.spyOn(api, 'gitDiscardSnapshot').mockResolvedValue('snapshot')
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
     'ResizeObserver',
@@ -927,8 +928,8 @@ describe('Git file status workflow', () => {
     await click(menuButton('Discard · keep current side'))
     await act(async () => useUi.getState().answerConfirm(true))
     await vi.waitFor(() => expect(resolve).toHaveBeenCalledTimes(2))
-    expect(resolve).toHaveBeenNthCalledWith(1, repository, paths[0], 'ours')
-    expect(resolve).toHaveBeenNthCalledWith(2, repository, paths[1], 'ours')
+    expect(resolve).toHaveBeenNthCalledWith(1, repository, paths[0], 'ours', undefined, 'snapshot')
+    expect(resolve).toHaveBeenNthCalledWith(2, repository, paths[1], 'ours', undefined, 'snapshot')
 
     await openMenu()
     await click(menuButton('Remove selected files'))
@@ -1841,6 +1842,7 @@ describe('file section batch menus', () => {
         [added.path],
         ['new.txt'],
         [added],
+        'snapshot',
       )
     })
 
@@ -1969,6 +1971,7 @@ describe('file section batch menus', () => {
         tracked.map((file) => file.path),
         newFiles.map((file) => file.path),
         tracked,
+        'snapshot',
       )
       discard.mockClear()
     }
@@ -2108,9 +2111,10 @@ describe('file section batch menus', () => {
     const row = host.querySelectorAll('[role="option"]')[1]
     await act(async () => row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
     await click(option('git.discardChanges'))
+    expect(api.gitDiscardSnapshot).toHaveBeenCalledWith(repository, [file.path])
     expect(useUi.getState().confirmReq?.message).toBe(t('确认丢弃未暂存改动', { count: 1 }))
     await act(async () => useUi.getState().answerConfirm(true))
-    expect(discard).toHaveBeenCalledExactlyOnceWith(repository, [file.path], [], [file])
+    expect(discard).toHaveBeenCalledExactlyOnceWith(repository, [file.path], [], [file], 'snapshot')
     expect(useGit.getState().statuses[repository]).toMatchObject({ staged: [file], changes: [] })
     expect(trigger(false).disabled).toBe(true)
     expect(useUi.getState().gitFailure?.message).toContain(file.path)
@@ -2144,7 +2148,7 @@ describe('file section batch menus', () => {
     status = { ...status, untracked: [{ path: 'late.txt', status: '?' }] }
     await act(async () => useGit.setState({ statuses: { [repository]: status } }))
     await act(async () => useUi.getState().answerConfirm(true))
-    expect(discard).toHaveBeenCalledExactlyOnceWith(repository, [], ['new.txt'], [])
+    expect(discard).toHaveBeenCalledExactlyOnceWith(repository, [], ['new.txt'], [], 'snapshot')
     await click(button)
     await act(async () =>
       useGit.setState({ statuses: { [repository]: { ...status, untracked: [] } } }),

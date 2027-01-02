@@ -800,7 +800,7 @@ export function GitWorkspace({
       alive = false
     }
   }, [root, sections.stashes, status?.head, stashRevision])
-  const [cleanup, setCleanup] = useState<GitCleanupKind | null>(null)
+  const [cleanup, setCleanup] = useState<GitCleanupKind | 'organize' | null>(null)
   const [utilityMenu, setUtilityMenu] = useState<{
     x: number
     y: number
@@ -1936,6 +1936,12 @@ export function GitWorkspace({
               : [
                   ...(utilityMenu.kind === 'branches' && utilityMenu.branchView
                     ? [
+                        {
+                          label: t('分支整理'),
+                          disabled: Boolean(busy),
+                          onClick: () => setCleanup('organize'),
+                        },
+                        { type: 'separator' as const },
                         {
                           label: t('git.sidebar.flatBranches'),
                           icon: 'list' as const,

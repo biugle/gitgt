@@ -75,25 +75,9 @@ fn fingerprint(path: &Path, metadata: Option<&Metadata>) -> Sha256 {
     digest.update([0]);
     if let Some(metadata) = metadata {
         digest.update([1]);
-        if let Ok(modified) = metadata.modified().and_then(|time| {
-            time.duration_since(std::time::UNIX_EPOCH)
-                .map_err(io::Error::other)
-        }) {
-            digest.update(modified.as_nanos().to_le_bytes());
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            digest.update(metadata.dev().to_le_bytes());
-            digest.update(metadata.ino().to_le_bytes());
-            digest.update(metadata.mode().to_le_bytes());
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::MetadataExt;
-            digest.update(metadata.creation_time().to_le_bytes());
-            digest.update(metadata.file_attributes().to_le_bytes());
-        }
+        // The same bytes may have been touched or atomically replaced by another editor.
+        // validate() still checks file type and writability on every snapshot.
+        digest.update(metadata.len().to_le_bytes());
     }
     digest
 }
@@ -256,8 +240,7 @@ impl Target {
                 exists: false,
             });
         }
-        let file = paths::no_follow_write()
-            .read(true)
+        let file = paths::no_follow_read()
             .open(&self.path)
             .map_err(file_error)?;
         let metadata = file.metadata()?;

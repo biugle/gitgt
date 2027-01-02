@@ -22,13 +22,13 @@ export const catalog = {
     'Predict conflicts before merging. Track counts, jump between files and keep one side or both. Toggle Base/Ours/Theirs on the toolbar. New commits check submodules and run hooks by default. Rewrites skip hooks once.',
   并行工作区: 'Parallel worktrees',
   并行工作区说明:
-    'Groups on top, repositories below. Urgent fix? Open a worktree and leave your edits in place. Closing a tab keeps files. Normal removal protects ignored files. Use Git-flow, drag tabs or open groups in separate windows. Minimize without losing drafts. Open projects, terminals and folders from the macOS menu bar.',
+    'Group projects and switch merge targets. Select filtered branches except retained ones. Delete merged picks or force all picks. Remote deletion is off and needs two confirmations. Right-click to lock worktrees. Preview clean merged trees before removal. Branches stay.',
   '本地 AI Agent': 'Local AI Agent',
   本地AI说明:
     'AI is off by default. Pick Claude Code, Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models depend on CLI and account. Tab accepts drafts based on staged changes. Review risks, resolve conflicts or draft Actions scripts. Approve each write. Rescan on Windows after installing a CLI.',
   轻量设计: 'A smaller memory footprint',
   轻量设计说明:
-    'System WebView, capped Rust output. Drop repos or text. Optional editor (16 MiB): multiple cursors, regex, JSON format/minify, line and file history, 2–3 text comparison. Hide encoding to save resources.',
+    'System WebView, capped Rust output. Drop repos or text. Optional editor (16 MiB): multiple cursors, regex, JSON format/minify, line and file history, 2–3 text comparison. Hide encoding to save resources. Saving and discarding warn on external edits.',
   个性外观: 'Appearance',
   个性外观说明:
     'Choose from 21 palettes, light and dark themes and 8 languages. Set separate UI and diff fonts or reduce motion.',

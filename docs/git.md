@@ -145,7 +145,7 @@ discard uses the same confirmation and restore rules for its selected paths. Con
 keep their separate resolution actions.
 
 Confirmation fixes the list of paths, their status and any rename source. It does not snapshot
-file contents. A later edit with the same status at a confirmed path will also be discarded.
+file contents in the dialog. Before confirmation and again under the write guard, GitGT compares selected worktree bytes and index entries. A same-status edit invalidates confirmation. Selected line operations also revalidate the displayed patch.
 For long batches, send NUL-delimited pathspecs on standard input to keep each index update in
 one Git command. Reject directory and nested-repository collisions before restoring files.
 
@@ -297,6 +297,14 @@ locks, and keep editor prompts non-interactive. They preserve the configured cre
 unless a history-operation policy applies, repository hooks. Do not hard-code a helper name or bypass
 hooks on an ordinary new commit to work around a missing hook dependency in the GUI process
 environment; report the hook's actual failure and leave recovery available.
+
+## Branch review and worktree protection
+
+The accent path identifies the project. The target defaults to the checked-out branch, or the short HEAD ID when detached. Selecting a local or remote-tracking branch clears selections and recomputes reachability against its tip without checkout. Protect the selected local target and revalidate the full ref and tip before deletion. Git’s normal safe deletion rules still apply. Upstream counts compare each local tip with its own locally recorded upstream, including both counts when diverged. A branch behind its upstream may still be merged locally.
+
+Organize branches opens from the branch heading context menu and the branch management header. It reads local tips, upstream and tracking direction, tip date, and merge status relative to the selected target. Current and checked-out branches are protected. The larger dialog dismisses on backdrop press. The header toggles every eligible match across pages and preserves checks outside the active search and status filter. Each action counts its own local targets. Normal deletion submits the merged subset. When any selection is unmerged, the red force action covers all selected rows. Scope confirmation, remote targets and execution to the chosen action. Protect the selected local target, HEAD and occupied tips in both modes. Remote deletion starts off and resets on selection or target changes. Confirm eligible configured upstream destinations when enabling it, then confirm the applicable local and remote names before execution. Rebuild the plan and verify tracking tips and mappings before local removal. Push each distinct upstream deletion with its reviewed lease after local success. Missing upstreams and the remote comparison target are excluded. Remote refusal can leave completed local deletions in place, so refresh on partial failure. A merged worktree is independent of a merged branch deletion.
+
+Worktree lock and unlock use Git’s persistent lock. A locked directory cannot be removed even with the separate force command. Clean up merged worktrees previews closed, clean, attached linked worktrees whose tips are reachable from the primary checkout’s named branch. Skip detached, stale, occupied, locked and unverifiable targets. Confirm directories and branch names, then recheck the base name and tip, each branch, tip, reachability, write reservation and local file protection for each normal removal. Stop on failure, keeping completed removals and branches.
 
 ## Worktrees
 

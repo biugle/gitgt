@@ -71,6 +71,7 @@ type Worktree = {
   prunable?: boolean
   isMain?: boolean
 }
+type MergedTrees = { base: string; head: string; items: Worktree[] }
 type Item = {
   label: string
   action: () => void
@@ -108,6 +109,7 @@ const removalErrors = new Map<string, RepositoryKey>([
   ['git.worktreeStillOpen', '工作树内仍有打开的项目'],
   ['git.worktreeLocked', '工作树锁定说明'],
   ['git.worktreeStale', '工作树失效说明'],
+  ['git.cleanupChanged', '工作树状态已更改'],
   ['git.graphChanged', '工作树状态已更改'],
   ['git.readTimeout', '检查工作区超时'],
   ['git.worktreeCheckFailed', '无法验证工作区'],
@@ -132,7 +134,12 @@ export class Worktrees {
   private openWorktree(repo: Repository, w: Worktree) {
     return this.host.open(this.repositoryForWorktree(repo, w))
   }
-  private async removeWorktree(repo: Repository, w: Worktree, force: boolean) {
+  private async removeWorktree(
+    repo: Repository,
+    w: Worktree,
+    force: boolean,
+    merged?: Pick<MergedTrees, 'base' | 'head'>,
+  ) {
     await this.host.waitForIdle()
     if (this.host.disposed()) return
     try {
@@ -141,6 +148,7 @@ export class Worktrees {
         path: w.path,
         force,
         expectedHead: w.head,
+        ...(merged ? { merged: { ...merged, branch: w.branch } } : {}),
       })
     } catch (error) {
       if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
@@ -160,6 +168,34 @@ export class Worktrees {
         this.host.receiveWorkspace(forgetRepository(workspace, w.path))
     }
   }
+  private async cleanup(repo: Repository) {
+    const epoch = this.host.epoch()
+    const t = (key: RepositoryKey) => this.host.t(key)
+    const title = t('清理已合入的工作树')
+    const { base, head, items } = await nativeCall<MergedTrees>('git_worktree_candidates', {
+      root: repo.root,
+    })
+    if (this.host.disposed() || epoch !== this.host.epoch() || this.host.activeRoot() !== repo.root)
+      return
+    if (!items.length) {
+      this.host.show(title, `<p>${h(t('无可清理工作树'))}</p>`, async () => {}, t('清理完成'))
+      return
+    }
+    const body = `<p>${h(t('工作树清理预览'))}</p><p class="worktree-path">${h(base)} · ${h(head.slice(0, 10))}</p><ol class="worktree-candidates">${items.map((w) => `<li><strong>${h(w.branch)}</strong><div class="worktree-path">${h(w.path)}</div></li>`).join('')}</ol>`
+    this.host.show(
+      title,
+      body,
+      async () => {
+        for (const tree of items) {
+          if (this.host.disposed()) return
+          await this.removeWorktree(repo, tree, false, { base, head })
+        }
+      },
+      `${title} (${items.length})`,
+      true,
+    )
+  }
+
   async worktrees(repo: Repository, anchor?: PopupAnchor) {
     const epoch = this.host.epoch()
     try {
@@ -183,7 +219,14 @@ export class Worktrees {
                 list.find((worktree) => worktree.path === repo.root)?.branch,
               ),
           },
+          {
+            label: this.host.t('清理已合入的工作树'),
+            icon: 'worktreeClear',
+            danger: true,
+            action: () => void this.cleanup(repo).catch((error) => this.host.error(error)),
+          },
           ...extras.map((w) => ({
+            icon: w.locked ? ('worktreeLock' as const) : undefined,
             label: `${w.name || w.branch || w.head.slice(0, 8)} · ${w.path}`,
             action: () => void this.openWorktree(repo, w),
             onContext: () =>
@@ -191,6 +234,20 @@ export class Worktrees {
                 {
                   label: this.host.t('打开'),
                   action: () => void this.openWorktree(repo, w),
+                },
+                {
+                  label: this.host.t(w.locked ? '解锁工作树' : '锁定工作树'),
+                  icon: w.locked ? 'worktreeUnlock' : 'worktreeLock',
+                  disabled: !!w.prunable && !w.locked,
+                  action: () =>
+                    void nativeCall('git_worktree_lock', {
+                      root: repo.root,
+                      path: w.path,
+                      expectedHead: w.head,
+                      locked: !w.locked,
+                    })
+                      .then(() => this.worktrees(repo, anchor))
+                      .catch((error) => this.host.error(error)),
                 },
                 {
                   label: this.host.t('修复清理登记'),

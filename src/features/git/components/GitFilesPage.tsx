@@ -42,6 +42,7 @@ import {
 } from '../lib/ipc'
 import { useGit, branchMutation, pushSelection, updateIndexFiles } from '../store/git'
 import { useTabs } from '../store/tabs'
+import { discardSnapshot } from '../store/git'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { useT, useLocale } from '../i18n'
@@ -781,6 +782,12 @@ export function GitFilesPage({ root }: { root: string }) {
   const discardConflictFiles = async (files: GitFile[]) => {
     const paths = files.map((file) => file.path)
     if (!paths.length) return
+    const snapshots: string[] = []
+    for (const path of paths) {
+      const snapshot = await discardSnapshot(root, [path])
+      if (!snapshot) return
+      snapshots.push(snapshot)
+    }
     const side = t(rebasing ? 'git.conflictTargetShort' : 'git.conflictCurrentShort')
     if (
       !(await useUi.getState().confirm({
@@ -794,7 +801,8 @@ export function GitFilesPage({ root }: { root: string }) {
       root,
       'resolve-conflict',
       async () => {
-        for (const path of paths) await api.gitResolveConflict(root, path, 'ours')
+        for (const [i, path] of paths.entries())
+          await api.gitResolveConflict(root, path, 'ours', undefined, snapshots[i])
       },
       true,
     )
