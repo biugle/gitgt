@@ -93,7 +93,7 @@ async function write(path, value) {
   writeFileSync(destination + '.tmp', content)
   renameSync(destination + '.tmp', destination)
 }
-// Manual Linux packages have no signed feed. Keep signing and updater metadata
+// Linux installers have no signed update feed. Keep signing and updater metadata
 // for the existing publication targets independent of that host.
 export function bundleSettings(platform, signedUpdates) {
   if (platform === 'linux')

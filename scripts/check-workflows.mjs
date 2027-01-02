@@ -24,10 +24,18 @@ export function checkWorkflowTriggers(
   if (website.buildCommand !== 'pnpm site:build' || website.outputDirectory !== 'site-dist')
     throw new Error('Vercel must deploy the independent website output')
   if (
-    !release.includes('needs: [prepare, build]') ||
+    !release.includes('needs: [prepare, build, linux]') ||
+    !release.includes('uses: ./.github/workflows/linux.yml') ||
+    !release.includes('source_sha: ${{ needs.prepare.outputs.source_sha }}') ||
+    !release.includes('name: GitGT-linux-x64-${{ needs.prepare.outputs.source_sha }}') ||
+    !release.includes(
+      'gh release upload "v${VERSION}" linux-packages/*.deb linux-packages/*.AppImage',
+    ) ||
     !release.includes('node scripts/verify-updater-assets.mjs release-assets')
   )
-    throw new Error('Publication must await every build and verify updater signatures')
+    throw new Error(
+      'Publication requires all three platform builds and verified updater signatures',
+    )
   if (
     release.includes('uploadUpdaterJson:') ||
     !release.includes('includeUpdaterJson: false') ||
@@ -79,7 +87,7 @@ export function checkWorkflowTriggers(
     throw new Error('macOS must build app and DMG to emit the signed updater archive')
   const windows = release.match(/- name: Windows x64\n([\s\S]*?)(?=\n    name:)/)?.[1]
   if (!windows || !/^\s+bundles: nsis\s*$/m.test(windows) || release.includes('- name: Linux'))
-    throw new Error('Releases require exactly macOS Universal and Windows x64 installers')
+    throw new Error('The signed updater matrix must stay macOS Universal and Windows x64')
   if (
     !release.includes('group: release-publication') ||
     !release.includes('node scripts/select-release-latest.mjs') ||
@@ -90,7 +98,7 @@ export function checkWorkflowTriggers(
     throw new Error('Release history must use non-forced bot API updates')
   const source = verify.match(/^  source:\n([\s\S]*?)(?=^  native:)/m)?.[1] ?? ''
   const native = verify.match(/^  native:\n([\s\S]*)/m)?.[1] ?? ''
-  const build = release.match(/^  build:\n([\s\S]*?)(?=^  publish:)/m)?.[1] ?? ''
+  const build = release.match(/^  build:\n([\s\S]*?)(?=^  linux:)/m)?.[1] ?? ''
   const runners = (workflow) =>
     [...workflow.matchAll(/^\s+(?:- )?os: (.+)$/gm)]
       .map((match) => match[1])

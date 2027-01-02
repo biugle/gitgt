@@ -51,7 +51,7 @@ export const catalog: Record<Key, string> = {
     'Transférez préférences, groupes locaux et réglages Git facultatifs en JSON. Les scripts exigent le même système. Projets, identifiants et clés restent sur place.',
   如何更新软件: 'Comment mettre à jour ?',
   软件更新说明:
-    'Par défaut, GitGT vérifie et télécharge au lancement. Après vérification de la signature, confirmez l’installation et le redémarrage. Contrôle manuel dans Réglages → À propos.',
+    'Mac et Windows vérifient au démarrage. Confirmez après vérification de la signature. Sur Linux, téléchargez le nouveau paquet ici.',
   配置数据保存在哪里: 'Où sont mes réglages ?',
   本地配置说明:
     'Stockage local distinct pour les versions de développement et stable. Chats conservés 3 jours par worktree par défaut. Les groupes ne gardent que la sélection.',
@@ -91,8 +91,7 @@ export const catalog: Record<Key, string> = {
   深色: 'Sombre',
   选择平台: 'Choisissez votre OS',
   选择下载平台: 'Choisir une plateforme',
-  下载介绍:
-    'Les captures peuvent montrer des fonctions en développement. Consultez les notes de la version disponible.',
+  下载介绍: 'Les captures peuvent anticiper la version. Consultez les notes.',
   未提供平台包: 'Aucun paquet pour cette plateforme',
   未标注架构: 'Architecture non précisée',
   下载加载中: 'Chargement des versions…',
@@ -101,6 +100,6 @@ export const catalog: Record<Key, string> = {
   复制校验值: 'Copier le SHA-256',
   已复制: 'Copié',
   复制失败: 'Copie impossible. Copiez manuellement.',
-  系统要求: 'macOS 12+ et Windows avec WebView2.',
+  系统要求: 'macOS 12+ · Windows avec WebView2 · Linux x64 (mise à jour manuelle).',
   未配置仓库: 'Configurez un dépôt pour charger sa dernière version.',
 }

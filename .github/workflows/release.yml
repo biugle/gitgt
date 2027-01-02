@@ -240,13 +240,20 @@ jobs:
           releaseDraft: true
           includeUpdaterJson: false
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} ${{ steps.winsign.outputs.args }}
+  linux:
+    needs: prepare
+    permissions:
+      contents: read
+    uses: ./.github/workflows/linux.yml
+    with:
+      source_sha: ${{ needs.prepare.outputs.source_sha }}
   publish:
     concurrency:
       group: release-publication
       cancel-in-progress: false
     permissions:
       contents: write
-    needs: [prepare, build]
+    needs: [prepare, build, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -259,6 +266,19 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
+      - uses: actions/download-artifact@v7
+        with:
+          name: GitGT-linux-x64-${{ needs.prepare.outputs.source_sha }}
+          path: linux-packages
+      - name: Verify Linux installers from the same tag
+        working-directory: linux-packages
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          test -s "GitGT_${VERSION}_amd64.deb"
+          test -s "GitGT_${VERSION}_amd64.AppImage"
       - run: sudo apt-get update && sudo apt-get install -y minisign
       - env:
           GH_TOKEN: ${{ github.token }}
@@ -268,10 +288,11 @@ jobs:
         run: |
           set -euo pipefail
           gh release download "v${VERSION}" --dir release-assets
+          cp -- linux-packages/*.deb linux-packages/*.AppImage release-assets/
           node scripts/updater-manifest.mjs release-assets
           node scripts/verify-updater-assets.mjs release-assets
           node scripts/make-downloads.mjs release-assets
-          gh release upload "v${VERSION}" latest.json downloads.json SHA256SUMS.txt changes/releases.json CHANGELOG.md CHANGELOG.en.md CHANGELOG.zh.md release-notes.en.md release-notes.zh.md release-fragment.md release-fragment.zh.md --clobber
+          gh release upload "v${VERSION}" linux-packages/*.deb linux-packages/*.AppImage latest.json downloads.json SHA256SUMS.txt changes/releases.json CHANGELOG.md CHANGELOG.en.md CHANGELOG.zh.md release-notes.en.md release-notes.zh.md release-fragment.md release-fragment.zh.md --clobber
           latest=false
           if [[ "${VERSION}" = *-* ]]; then
             gh release edit "v${VERSION}" --draft=false --prerelease --notes-file release-notes.md

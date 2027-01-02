@@ -1,7 +1,7 @@
 # 仓库自动化
 
-当前选定 `.github/workflows/release.yml` 与仅被调用的 `.github/workflows/verify.yml`。推送 `v*` 标签或显式恢复未发布标签时，先以只读权限验证该标签源码，随后在独立 runner 打包 macOS Universal 与 Windows x64、验签并发布。
-独立的 `.github/workflows/linux.yml` 仅在 Actions 手动选择 **Linux packages → Run workflow** 后打包 x64 DEB 与 AppImage。两份安装包和校验文件保存在当次运行的 Artifacts，保留 14 天。工作流只有仓库读取权限，不使用签名密钥，不接入标签发布、自动更新或官网清单。
+当前选定 `.github/workflows/release.yml` 与仅被调用的 `.github/workflows/verify.yml`。推送 `v*` 标签或显式恢复未发布标签时，先以只读权限验证该标签源码，随后在各自的 runner 打包 macOS Universal、Windows x64、Linux x64。三平台产物齐备且通过校验后才发布。
+标签发布和手动验收共用只读的 `.github/workflows/linux.yml`。正式发布按相同提交构建 Linux x64 的 DEB 与 AppImage，经校验后由发布任务写入同一版本的 Release、下载清单与 SHA-256。手动构建仅保留 14 天的验收产物。Linux 任务不读取签名密钥，手动升级。
 
 本目录保留一致参考副本。`workflows/ci.yml` 和 `dependabot.yml` 未启用；如启用 Check，它只调用共用验证工作流。
 

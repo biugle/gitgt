@@ -155,6 +155,8 @@ test('release and verification jobs cannot share test state or publishing author
   checkWorkflowTriggers(release, website, verify)
   for (const changed of [
     release.replace('needs: [resolve, verify]', 'needs: resolve'),
+    release.replace('needs: [prepare, build, linux]', 'needs: [prepare, build]'),
+    release.replace('source_sha: ${{ needs.prepare.outputs.source_sha }}', 'source_sha: main'),
     release.replace('needs: prepare', 'needs: resolve'),
     release.replace('key: release-', 'key: verify-'),
     release.replace('      - run: pnpm install --frozen-lockfile', '      - run: pnpm test:rust'),

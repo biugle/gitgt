@@ -1,6 +1,6 @@
 # Product website
 
-Linux x64 links to the manual Actions workflow next to the system requirements. Only the existing signed targets appear in the release feed. Each platform card exposes one installer: Universal DMG for macOS and x64 EXE for Windows.
+Desktop Linux users get a direct x64 AppImage download in the hero and the third platform card. The other cards prefer macOS Universal DMG and Windows x64 EXE. Releases also carry DEB with its own checksum. Skip automatic platform selection for mobile and unsupported Linux architectures. If a version has no Linux installer, keep the unavailable state. The website reads the public release feed, independent of the signed updater.
 Historical releases with multiple formats keep their original assets, while the
 website selects only the preferred format. Update archives, signatures and metadata are not manual
 installer choices.
@@ -170,7 +170,7 @@ responses release their bodies. The Stars endpoint returns 503 on timeout even i
 arrives and never writes after disconnection.
 
 Android, iOS and unknown systems start without an automatic desktop selection. The platform selector
-remains available for manual macOS/Windows choice. Without a verified package, the main download
+remains available for manual macOS, Windows or Linux choice. Without a verified package, the main download
 control is a disabled button with an explanatory tooltip and no fallback URL; choosing a platform
 with an available asset restores its real download link. Selecting platforms does not refetch metadata.
 

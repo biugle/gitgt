@@ -23,7 +23,17 @@ for (const name of readdirSync(directory)) {
     url: `https://github.com/${repository}/releases/download/v${version}/${encodeURIComponent(name)}`,
   })
 }
-if (!assets.length) throw new Error('No user-facing release installers')
+// Fail while the release is still a draft, before uploading metadata or promoting latest.
+const expected = ['DMG', 'EXE', 'AppImage', 'DEB']
+const formats = new Set(assets.map((asset) => asset.format))
+if (
+  assets.length !== expected.length ||
+  expected.some((format) => !formats.has(format)) ||
+  assets.some(
+    (asset) => !asset.size || (asset.platform === 'linux' && asset.architecture !== 'x64'),
+  )
+)
+  throw new Error('Expected a DMG, an EXE, an x64 AppImage and an amd64 DEB')
 writeFileSync(
   'downloads.json',
   JSON.stringify(

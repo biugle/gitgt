@@ -2,7 +2,7 @@
 
 ## 运行与开发
 
-Linux x64 可在安装依赖后用 `pnpm app:build --bundles deb,appimage` 构建 DEB 和 AppImage。手动打包与签名发布相互独立，安装包和校验文件位置见[构建说明](releases.md#linux-packages-manual-independent)。
+Linux x64 直接从官网获取 AppImage，也可在正式发布页下载 DEB。安装依赖后用 `pnpm app:build --bundles deb,appimage` 本地构建。校验与手动升级见[构建说明](releases.md#linux-packages)。
 
 验收版与正式版使用不同的应用标识。macOS 清理按标识和应用文件名识别 Dev。Windows 打包的验收版使用独立的 `GitGT Dev.exe`，卸载前检查安装位置和产品名称，遇到同名异路径进程时停止。源码开发模式仍使用 Cargo 的默认程序名。Windows 更新临时文件仅由启用正式更新器的版本按安装器名称和目录内容清理。
 

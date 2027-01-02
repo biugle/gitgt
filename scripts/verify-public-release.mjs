@@ -35,12 +35,12 @@ if (
 if (
   update.version !== version ||
   downloads.version !== version ||
-  downloads.assets.length !== 2 ||
-  !['macos', 'windows'].every((platform) =>
-    downloads.assets.some((asset) => asset.platform === platform),
+  downloads.assets.length !== 4 ||
+  !['DMG', 'EXE', 'AppImage', 'DEB'].every((format) =>
+    downloads.assets.some((asset) => asset.format === format),
   )
 )
-  throw new Error('Public downloads must contain one installer per platform')
+  throw new Error('Public downloads must contain macOS, Windows and both Linux packages')
 for (const language of ['en', 'zh']) {
   const notes = await metadata(`release-notes.${language}.md`)
   if (

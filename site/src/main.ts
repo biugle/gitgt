@@ -77,6 +77,7 @@ const image = (value: string) => new URL(value, document.baseURI).href
 const platformLabels: Record<Platform, string> = {
   macos: 'macOS',
   windows: 'Windows',
+  linux: 'Linux',
 }
 const t = (key: Key, values?: Record<string, string>) => pageTranslator(locale)(key, values)
 const downloadFocus = ['data-primary-download', 'data-installer', 'data-checksum']
@@ -242,7 +243,7 @@ function selectShowcase(video: boolean): void {
   player.title = name + ' · ' + t('演示视频')
 }
 function downloads(): string {
-  const platforms: Platform[] = ['macos', 'windows']
+  const platforms = Object.keys(platformLabels) as Platform[]
   return `<section id="download" class="downloads" aria-labelledby="download-title"><div class="section-heading"><h2 id="download-title">${h(t('选择平台'))}</h2><p>${h(t('下载介绍'))}</p></div><div class="release-state" role="status">${h(releaseStatus())}${downloadState === 'error' ? `<button class="text-link" data-retry>${h(t('重试'))}</button>` : ''}</div><div class="platforms">${platforms
     .map((value) => {
       const asset = preferredAsset(manifest, value)
@@ -252,9 +253,7 @@ function downloads(): string {
           : `<p class="unavailable">${h(t('未提供平台包'))}</p>`
       }</div>`
     })
-    .join(
-      '',
-    )}</div><p class="requirements">${h(t('系统要求'))}${repository ? ` · <a class="text-link" href="https://github.com/${h(repository)}/actions/workflows/linux.yml">Linux x64 · Actions</a>` : ''}</p></section>`
+    .join('')}</div><p class="requirements">${h(t('系统要求'))}</p></section>`
 }
 function changelog(): string {
   const date = new Date(manifest.date)

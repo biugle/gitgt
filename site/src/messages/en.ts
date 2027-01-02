@@ -50,7 +50,7 @@ export const catalog = {
     'Transfer preferences, local groups and optional Git settings as JSON. Scripts require the same OS. Projects, credentials and keys stay local.',
   如何更新软件: 'How do I update?',
   软件更新说明:
-    'By default, GitGT checks and downloads on launch. Confirm installation and restart after signature verification. Check manually in Settings → About.',
+    'Mac and Windows check on launch. Confirm installation after signature verification. On Linux, download the new package here.',
   配置数据保存在哪里: 'Where is data stored?',
   本地配置说明:
     'Development and stable builds keep data separate on your device. Chats are kept for 3 days per worktree by default. Remote groups save your selections without storing repository contents.',
@@ -90,7 +90,7 @@ export const catalog = {
   深色: 'Dark',
   选择平台: 'Choose your platform',
   选择下载平台: 'Choose a platform',
-  下载介绍: 'Screenshots may preview upcoming features. See the release notes for what’s included.',
+  下载介绍: 'Screenshots may preview changes. See release notes.',
   未提供平台包: 'No package for this platform yet',
   未标注架构: 'Unknown architecture',
   下载加载中: 'Loading release information…',
@@ -99,6 +99,6 @@ export const catalog = {
   复制校验值: 'Copy SHA-256',
   已复制: 'Copied',
   复制失败: 'Could not copy. Copy it manually.',
-  系统要求: 'macOS 12+ and Windows with WebView2.',
+  系统要求: 'macOS 12+ · Windows with WebView2 · Linux x64 (manual updates).',
   未配置仓库: 'Configure a repository to load its latest release.',
 }

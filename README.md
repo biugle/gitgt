@@ -27,9 +27,9 @@
 
 ## 开始使用
 
-**Linux x64** 可从 [Linux packages](https://github.com/biugle/gitgt/actions/workflows/linux.yml) 手动构建，下载该次运行的 DEB 或 AppImage。Linux 包需手动升级，详见[构建说明](docs/releases.md#linux-packages-manual-independent)。
+**Linux x64** 在官网下载 AppImage，或从 [Releases](https://github.com/biugle/gitgt/releases/latest) 选择 DEB。先核对 SHA-256，AppImage 需添加执行权限。Linux 版本手动升级，详见[安装与校验](docs/releases.md#linux-packages)。
 
-1. **安装 Git 和 GitGT。** GitGT 使用系统 Git。从 [Releases](https://github.com/biugle/gitgt/releases/latest) 下载 macOS 通用版 DMG 或 Windows x64 EXE。项目用到 Git LFS 时再安装并启用它。
+1. **安装 Git 和 GitGT。** GitGT 使用系统 Git。从 [Releases](https://github.com/biugle/gitgt/releases/latest) 下载 macOS 通用版 DMG、Windows x64 EXE 或 Linux x64 AppImage / DEB。项目用到 Git LFS 时再安装并启用它。
 2. **打开手头的项目。** 在欢迎页打开已有仓库、克隆或新建仓库。之前用 Sourcetree、GitKraken 或命令行开发的项目，直接打开原目录就行。
 3. **把相关仓库放在一起。** 上排建一个「订单系统」分组，下排放前端、后端和公共组件。两排都能拖动排序、固定标签，也能把本地项目或整组仓库放进独立窗口。
 

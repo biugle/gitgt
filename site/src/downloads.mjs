@@ -1,7 +1,8 @@
 import { releaseNotesLanguages } from '../../src/shared/release-notes.mjs'
 export const EMPTY_DOWNLOADS = { version: null, notes: '', date: '', assets: [], local: false }
 export function platformFromUserAgent(value) {
-  if (/android|iphone|ipad|ipod/i.test(value)) return null
+  if (/android|iphone|ipad|ipod|cros|mobile/i.test(value)) return null
+  if (/linux/i.test(value)) return /arm|aarch64|i[3-6]86|ppc|riscv/i.test(value) ? null : 'linux'
   return /windows/i.test(value)
     ? 'windows'
     : /macintosh|mac os|macintel|macos/i.test(value)
@@ -19,6 +20,9 @@ export function classifyAsset(name) {
   } else if (/\.(exe|msi)$/i.test(name)) {
     platform = 'windows'
     format = name.split('.').pop().toUpperCase()
+  } else if (/\.(AppImage|deb|rpm)$/i.test(name)) {
+    platform = 'linux'
+    format = /\.appimage$/i.test(name) ? 'AppImage' : name.split('.').pop().toUpperCase()
   } else return null
   const architecture = /universal/i.test(name)
     ? 'Universal'
@@ -90,7 +94,7 @@ export function githubRelease(value, repository) {
   }
 }
 export function preferredAsset(manifest, platform) {
-  const preferred = { macos: 'DMG', windows: 'EXE' }
+  const preferred = { macos: 'DMG', windows: 'EXE', linux: 'AppImage' }
   return (
     manifest.assets.find(
       (asset) => asset.platform === platform && asset.format === preferred[platform],

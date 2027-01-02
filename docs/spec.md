@@ -664,7 +664,7 @@ developer's global Git defaults.
 
 ## 0.1.7 交互与交付收口
 
-- 正式发布仍只构建 macOS Universal 和 Windows x64；Linux x64 通过独立的手动工作流构建 DEB 和 AppImage，产物留在 Actions，不写入正式下载清单。
+- 标签发版以同一提交构建 macOS Universal DMG、Windows x64 EXE、Linux x64 AppImage 和 DEB。官网首页识别 Linux 桌面，选择器和下载区提供三平台直链，Linux 优先 AppImage。四个包均列入下载清单和 SHA-256。Linux 手动更新，签名更新仍覆盖 macOS 与 Windows。
 - 圆角外框、Windows 三个窗口按钮与 F11 全屏；定位当前按钮放在搜索框后。标题右键整合主页、设置、重启、仓库与 Git 入口。
 - 应用和独立弹窗各自使用左上角消息区。普通提示 4 秒后消失，加载提示由所属任务结束，旧任务不得清除新消息。
 - 打开/克隆归属操作开始时选中的分组；删除分组将项目转回不可删除的默认分组。项目/分组可重命名，移至分组是多级菜单，分组工具按真实项目路径运行。

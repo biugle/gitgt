@@ -43,6 +43,10 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## Linux release downloads
+
+The v0.1.26 standalone Linux x64 workflow built DEB and AppImage. The downloaded artifact digest and both installer SHA-256 checks passed. Website tests cover direct Linux downloads, unsupported visitors, missing assets and historical fallback. Linux desktop installation remains unverified.
+
 ## Three-column comparison and Linux packaging
 
 On Apple Silicon, an isolated Dev instance opened the file picker and manual comparison via the macOS menu bar icon. The picker cancelled successfully. Three native WebView text areas received distinct drafts. Compare displayed all three in the same result. Edit restored them, a backdrop click left them intact, and Close prompted for confirmation. The isolated profile was removed afterward. File and comparison editor regressions verified that Select All, Cut, Copy and Paste form one ordered group and that Select All selects the active document. Website checks distinguish the Linux Actions link from the two release installer links. The final web build used 49,041 of 49,152 bytes gzip.

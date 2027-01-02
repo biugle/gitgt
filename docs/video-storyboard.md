@@ -29,25 +29,25 @@
 - **随身素材。** 准备两个未登记的 Brew 副本，演示从菜单打开和拖入各用一份，后者落在默认组后再移到门店组。练习分支先保持干净；拍完编辑时保留文案，切至带上限、判断和清理姓名空格的练习副本，再演示按行暂存。作者揭晓前裁掉提交人列。
 - **三份菜单。** 先比较「免费续杯」与「会员免费续杯」，再把「免费续一杯」粘进第三栏。三份保持同屏，第三份最后试写「会员免费续一杯」。英文录屏依次用 “Free refills”, “Free refills for members”, “One free refill”，再补 “for members”。素材只放草稿；合并冲突那一镜另用真实的共同版本和两个分支。
 - **店外文件。** 在临时目录放 UTF-8 的 `kiosk.json`，内容是 `{"member":{"limit":2},"guest":{"limit":0},"price":18}`。替换演示属于废稿，撤销后恢复原值。全局配置与日志用独立账号和虚构路径，开拍前清除令牌和剪贴板。
-- **Linux 取景。** 对照[构建说明](releases.md#linux-packages-manual-independent)和[独立工作流](../.github/workflows/linux.yml)。在 Ubuntu 22.04 x86-64 实机或虚拟机拍摄。装依赖后执行 `pnpm install --frozen-lockfile`，再执行 `pnpm app:build --bundles deb,appimage`。手动工作流对应同一提交的 `GitGT-linux-x64-<SHA>`，解压后运行 `sha256sum -c SHA256SUMS.txt`，运行 AppImage 前执行 `chmod +x ./*.AppImage`。包未签名，保留期按工作流，更新需手动换包。不要拍密钥、发布工作流或演示上传。
+- **Linux 取景。** 对照[构建说明](releases.md#linux-packages)和[Linux 构建工作流](../.github/workflows/linux.yml)。在 Ubuntu 22.04 x86-64 实机或虚拟机拍摄。装依赖后执行 `pnpm install --frozen-lockfile`，再执行 `pnpm app:build --bundles deb,appimage`。手动工作流对应同一提交的 `GitGT-linux-x64-<SHA>`，解压后运行 `sha256sum -c SHA256SUMS.txt`，运行 AppImage 前执行 `chmod +x ./*.AppImage`。包未签名，保留期按工作流，更新需手动换包。不要拍密钥、发布工作流或演示上传。
 - **取证条件。** 从可信源码和对应的构建记录取材。没有 Linux 实机或运行记录时，只拍仓库说明、终端命令和工作流定义，保留「构建演示」字卡。产物镜换成清单示意，启动镜换成架构图，不使用模拟成功画面。只有在 Linux 实际完成安装、启动和打开仓库后，才加入对应的实拍。其他系统也按[已验证范围](verification.md)标明实拍和示意。
 - **录音与字幕。** 每次新增画面同时核对中英两列；先试听「续杯」「打印机」、Gitea、AppImage 和 Git 术语。命令、正则、文件路径及校验值按原样上屏，不逐字符念。动作字幕让开文件名后的控件、三栏表头和行号。
 
-| 教学版取材点         | 新时间轴            | 新镜号  | 接回原片   |
-| -------------------- | ------------------- | ------- | ---------- |
-| Linux 本地与独立打包 | 00:56.900–01:49.900 | 12–25   | Mac DMG    |
-| 仓库拖入             | 04:55.733–05:02.733 | 68–69   | 创建与克隆 |
-| 编码与高亮           | 06:18.166–06:34.666 | 112–116 | 历史筛选   |
-| 行历史               | 07:26.300–07:42.800 | 146–151 | 作者揭晓   |
-| 编辑项目文件         | 07:57.066–08:29.066 | 162–172 | 暂存原理   |
-| 双击与工作区历史     | 08:41.833–09:07.333 | 177–185 | 状态筛选   |
-| 差异视图             | 10:34.066–10:59.066 | 232–239 | 按行暂存   |
-| 版本对比视图         | 17:02.100–17:09.100 | 423–424 | 两端差异   |
-| 三方冲突预览         | 17:48.333–18:04.333 | 443–447 | 剩余冲突   |
-| Gitea                | 22:23.866–22:39.866 | 568–572 | 凭据管理   |
-| AI 右键入口          | 26:03.466–26:11.466 | 664–666 | 并发风险   |
-| 编辑器和三份文案     | 29:08.833–30:55.333 | 750–785 | 外观设置   |
-| Linux 手动更新       | 32:14.933–32:21.933 | 818–819 | 分支查找   |
+| 教学版取材点     | 新时间轴            | 新镜号  | 接回原片   |
+| ---------------- | ------------------- | ------- | ---------- |
+| Linux 下载与打包 | 00:56.900–01:49.900 | 12–25   | Mac DMG    |
+| 仓库拖入         | 04:55.733–05:02.733 | 68–69   | 创建与克隆 |
+| 编码与高亮       | 06:18.166–06:34.666 | 112–116 | 历史筛选   |
+| 行历史           | 07:26.300–07:42.800 | 146–151 | 作者揭晓   |
+| 编辑项目文件     | 07:57.066–08:29.066 | 162–172 | 暂存原理   |
+| 双击与工作区历史 | 08:41.833–09:07.333 | 177–185 | 状态筛选   |
+| 差异视图         | 10:34.066–10:59.066 | 232–239 | 按行暂存   |
+| 版本对比视图     | 17:02.100–17:09.100 | 423–424 | 两端差异   |
+| 三方冲突预览     | 17:48.333–18:04.333 | 443–447 | 剩余冲突   |
+| Gitea            | 22:23.866–22:39.866 | 568–572 | 凭据管理   |
+| AI 右键入口      | 26:03.466–26:11.466 | 664–666 | 并发风险   |
+| 编辑器和三份文案 | 29:08.833–30:55.333 | 750–785 | 外观设置   |
+| Linux 手动更新   | 32:14.933–32:21.933 | 818–819 | 分支查找   |
 
 Windows 安装完成后、Linux 观众看完构建说明后，均可跳到 **03:07 软件架构**；已有软件从 **03:37 只加一个字** 进入案例。
 
@@ -55,7 +55,7 @@ Windows 安装完成后、Linux 观众看完构建说明后，均可跳到 **03:
 
 | 镜号    | 可用素材与剪法                                                                                                                  | 中文备用旁白                                                     | Alternate English                                                               |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| 18–20   | 没有权限运行工作流时，用仓库里的工作流文件，圈出手动触发条件与产物名称，不展示成功标记                                          | 管理员可以手动打包。下载时，请核对构建记录里的提交编号。         | Maintainers can run this build manually. Check the commit before downloading.   |
+| 18–20   | 从同一版本发布页比对 AppImage、DEB 和 SHA256SUMS.txt；只有实测完成后演示安装。                                                  | 不用登录就能下载安装包，核对版本和校验值。                       | Download the installer without signing in. Match its version and checksum.      |
 | 21–23   | 没有 Linux 桌面实拍时，只用已记录的包格式、校验命令和架构信息。图角保留「安装示意」                                             | 下载后先核对校验值。可以选 deb，也可以给 AppImage 加上执行权限。 | Verify the download. Choose the Debian package or make the AppImage executable. |
 | 750–754 | 缺 Mac 菜单栏素材时切到应用「文件」菜单，点编辑文件后取消。若仅录此平台，后半段进入手动文本对比，两栏出现后关闭，整段保持 16 秒 | 项目没打开，也可以从文件菜单选编辑文件或手动文本对比。           | Even without a repository, open a file or compare text from the File menu.      |
 
@@ -77,32 +77,32 @@ Windows 安装完成后、Linux 观众看完构建说明后，均可跳到 **03:
 
 ### 00:00　认识 GitGT / Meet GitGT
 
-| 时段                | 镜头 | 画面与动作                                                                                                              | 中文                                                                | English                                                                                    |
-| ------------------- | ---- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| 00:00.000–00:06.633 | 1    | 认识 GitGT · 应用图标展开为 Git Turbo 标题，右侧出现示例点单项目的提交图                                                | 今天给大家介绍 GitGT，一款免费的 Git 图形客户端。                   | Today I’ll show you GitGT, a free desktop app for Git.                                     |
-| 00:06.633–00:13.700 | 2–5  | 看历史，挑选要提交的行 · 从真实提交图切入选中行与暂存结果，先给观众一个具体用法                                         | 看图就知道分支在哪里合并。一个文件里，也能只挑这几行提交。          | Follow the graph to see where branches merge. Then pick just the lines you want to commit. |
-| 00:13.700–00:21.166 | 6    | 三种桌面入口 · 三张字卡分开标 macOS 通用版、Windows x64、Linux x64 独立构建；角标官方客户端免费自用和办公，私有仓库可用 | GitGT 也叫 Git Turbo。Mac 和 Windows 有安装包，Linux 也能单独打包。 | GitGT stands for Git Turbo. Download it for Mac or Windows, or build a Linux package.      |
+| 时段                | 镜头 | 画面与动作                                                                      | 中文                                                       | English                                                                                    |
+| ------------------- | ---- | ------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 00:00.000–00:06.633 | 1    | 认识 GitGT · 应用图标展开为 Git Turbo 标题，右侧出现示例点单项目的提交图        | 今天给大家介绍 GitGT，一款免费的 Git 图形客户端。          | Today I’ll show you GitGT, a free desktop app for Git.                                     |
+| 00:06.633–00:13.700 | 2–5  | 看历史，挑选要提交的行 · 从真实提交图切入选中行与暂存结果，先给观众一个具体用法 | 看图就知道分支在哪里合并。一个文件里，也能只挑这几行提交。 | Follow the graph to see where branches merge. Then pick just the lines you want to commit. |
+| 00:13.700–00:21.166 | 6    | 三种桌面入口 · macOS 通用版、Windows x64、Linux x64                             | GitGT 也叫 Git Turbo，三个平台都能从官网直接下载。         | GitGT stands for Git Turbo. Download it directly for all three platforms.                  |
 
 ### 00:21　下载与安装 / Download and install
 
 | 时段                | 镜头 | 画面与动作                                                                                     | 中文                                                                | English                                                                                            |
 | ------------------- | ---- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| 00:21.166–00:27.966 | 7    | 官网下载 · 实拍官网导航，指向 Mac 与 Windows 下载；角标 Linux x64 → GitHub Actions             | Mac 和 Windows 用户打开官网，选自己的系统，再点下载。               | On Mac or Windows, choose your system on the website and click Download.                           |
-| 00:27.966–00:35.166 | 8    | 选择安装包 · 官网安装卡片一一对应 macOS Universal DMG 与 Windows x64 EXE，放大校验值           | Mac 选通用版磁盘映像，Windows 选六十四位安装程序。                  | Pick the universal disk image for Mac or the x64 installer for Windows.                            |
+| 00:21.166–00:27.966 | 7    | 官网下载 · 展示平台自动识别，依次选择 macOS、Windows、Linux                                    | 官网会识别系统，也可以手动选平台。                                  | The website detects your system. You can also pick a platform.                                     |
+| 00:27.966–00:35.166 | 8    | 三张下载卡片 · DMG、EXE、AppImage，指向 SHA-256                                                | Mac 选 DMG，Windows 选 EXE，Linux 选 AppImage。                     | Choose DMG for Mac, EXE for Windows or AppImage for Linux.                                         |
 | 00:35.166–00:43.166 | 9    | 检查系统 Git · 终端中逐字输入 git --version，给出版本回显示例，标注已安装可跳过                | 先看看电脑上有没有 Git。打开终端，输入这条命令。看到版本号就行。    | Let’s check for Git first. Run this in your terminal. Look for a version number.                   |
 | 00:43.166–00:50.633 | 10   | 安装系统 Git · 分别显示 Mac 的安装命令和 Windows 官方下载地址，提醒重开终端再检查              | 没装 Git 的话，在 Mac 上装命令行工具，Windows 用户从 Git 官网下载。 | If Git is missing, install Command Line Tools on Mac, or get Git for Windows from the Git website. |
 | 00:50.633–00:56.900 | 11   | 在 Windows 安装 GitGT · 在 Windows x64 上运行已核对的安装程序，完成后标注可跳至 03:07 软件架构 | 在 Windows 上，双击刚下载的安装程序，跟着向导完成安装。             | On Windows, double-click the GitGT installer and follow the setup wizard.                          |
 
 ### 00:56　Linux 构建与安装 / Linux packages
 
-| 时段                | 镜头  | 画面与动作                                                                                                                                        | 中文                                                                 | English                                                                                              |
-| ------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| 00:56.900–01:04.900 | 12–13 | 两条获取路线 · 从平台卡片切到仓库的 Actions → Linux packages。无执行记录时改拍工作流文件；角标 x86-64、非签名构建                                 | 用 Linux 的朋友，先看这里。这一版可以单独构建 Linux 包。             | On Linux, head to Actions. This version can build Linux packages separately.                         |
-| 01:04.900–01:13.400 | 14–15 | 先看环境 · 实拍 Linux 终端核对架构和系统 Git；字幕注明 Ubuntu 22.04 x86-64、WebKitGTK 4.1、凭据存储需 Secret Service                              | 我在 Ubuntu 上打包。先检查电脑架构、系统 Git 和桌面依赖。            | I’m building on Ubuntu. Check your CPU architecture, Git and desktop dependencies.                   |
-| 01:13.400–01:22.400 | 16–17 | 本机打包 · 从对应提交的源码目录拍摄，先按开发文档准备工具链和锁定依赖，再运行 `pnpm app:build --bundles deb,appimage`                             | 想自己打包？在源码目录运行这条命令，会生成两种安装文件。             | To build locally, run this command in the source directory. It produces two package formats.         |
-| 01:22.400–01:31.900 | 18–20 | 独立构建 · 从维护者视角选择分支并触发 Linux packages；剪去等待，在同一提交的 Artifacts 下找 `GitGT-linux-x64-<SHA>`。没有权限时直接从已有构建演示 | 维护者能在 GitHub 手动打包。打开对应提交的构建记录，下载压缩包。     | Maintainers can start a build on GitHub. Find the matching commit and download its artifact.         |
-| 01:31.900–01:41.900 | 21–23 | 选一种安装 · 解压运行校验命令。拍一台测试机安装 deb；AppImage 角标显示先加执行权限。缺实测时用下方备选台词                                        | 先核对校验值。这里选 deb。也可以给 AppImage 加上执行权限，直接运行。 | Check the hashes. I’ll use the Debian package. You can also make the AppImage executable and run it. |
-| 01:41.900–01:49.900 | 24–25 | 更新渠道 · 并排卡片标明 Linux 手动换包、Mac 和 Windows 签名更新；画面角标提示非 Mac 观众可跳至 03:07                                              | Linux 更新时重新取包。接下来的首次打开提示，只讲 Mac。               | Get a fresh package to update Linux. The next first-launch steps are for Mac only.                   |
+| 时段                | 镜头  | 画面与动作                                                                                                            | 中文                                                      | English                                                                                      |
+| ------------------- | ----- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 00:56.900–01:04.900 | 12–13 | 官网 Linux 卡片下载 AppImage，在同版本 Releases 展示 DEB                                                              | Linux 可以直接下载 AppImage。用 Debian 的朋友也可选 DEB。 | Download the Linux AppImage directly or pick the Debian package from the same release.       |
+| 01:04.900–01:13.400 | 14–15 | 先看环境 · 实拍 Linux 终端核对架构和系统 Git；字幕注明 Ubuntu 22.04 x86-64、WebKitGTK 4.1、凭据存储需 Secret Service  | 我在 Ubuntu 上打包。先检查电脑架构、系统 Git 和桌面依赖。 | I’m building on Ubuntu. Check your CPU architecture, Git and desktop dependencies.           |
+| 01:13.400–01:22.400 | 16–17 | 本机打包 · 从对应提交的源码目录拍摄，先按开发文档准备工具链和锁定依赖，再运行 `pnpm app:build --bundles deb,appimage` | 想自己打包？在源码目录运行这条命令，会生成两种安装文件。  | To build locally, run this command in the source directory. It produces two package formats. |
+| 01:22.400–01:31.900 | 18–20 | 正式下载 · 从同一版本发布页取 DEB、AppImage 和 SHA256SUMS.txt                                                         | 正式发布会同时打包。下载后，按文件名对照校验值。          | Each release builds both files. Check the hash for the package you downloaded.               |
+| 01:31.900–01:41.900 | 21–23 | 选一种安装 · 对照官网校验值，展示 DEB 安装与 AppImage 执行权限                                                        | 可以安装 DEB，也可以给 AppImage 加上执行权限，直接运行。  | Install the DEB or make the AppImage executable and launch it.                               |
+| 01:41.900–01:49.900 | 24–25 | 更新渠道 · 并排卡片标明 Linux 手动换包、Mac 和 Windows 签名更新；画面角标提示非 Mac 观众可跳至 03:07                  | Linux 更新时重新取包。接下来的首次打开提示，只讲 Mac。    | Get a fresh package to update Linux. The next first-launch steps are for Mac only.           |
 
 ### 01:49　Mac 首次打开 / First launch on Mac
 
@@ -472,9 +472,9 @@ Windows 安装完成后、Linux 观众看完构建说明后，均可跳到 **03:
 
 ### 33:22　官网与源码仓库 / Website and source
 
-| 时段                | 镜头 | 画面与动作                                                                              | 中文                                                     | English                                                                                   |
-| ------------------- | ---- | --------------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| 33:22.600–33:29.800 | 842  | 官网与源码仓库 · 官网 Mac / Windows 与仓库 Linux 构建说明并排，五秒海报沿用两个文字链接 | 到官网选安装包。Linux 打包说明和源码都在 GitHub 仓库里。 | Visit the website for installers. Find the Linux build instructions and source on GitHub. |
+| 时段                | 镜头 | 画面与动作                                                                       | 中文                                                     | English                                                                                   |
+| ------------------- | ---- | -------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 33:22.600–33:29.800 | 842  | 官网与源码仓库 · 官网三平台下载卡片与发布页的 DEB 并排，五秒海报沿用两个文字链接 | 到官网选安装包。Linux 打包说明和源码都在 GitHub 仓库里。 | Visit the website for installers. Find the Linux build instructions and source on GitHub. |
 
 片尾 33:29.800 至 33:34.800　静态海报展示官网和源码仓库地址，共 150 帧。
 
@@ -1330,7 +1330,7 @@ Windows 安装完成后、Linux 观众看完构建说明后，均可跳到 **03:
 
 | 时段                | 镜头  | 画面与动作                                                                              | 中文                                                           | English                                                                                                   |
 | ------------------- | ----- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 00:00.000–00:06.633 | 1     | 认识 GitGT · 实拍提交图，底部保留「macOS · Windows · Linux x64 单独打包」               | 这是 GitGT，免费的 Git 图形客户端。Linux 也能单独打包了。      | Meet GitGT, a free Git desktop app. You can now build it for Linux too.                                   |
+| 00:00.000–00:06.633 | 1     | 认识 GitGT · 实拍提交图，底部保留「macOS · Windows · Linux x64」                        | 这是 GitGT，免费的 Git 图形客户端。Linux 也能从官网直接下载。  | Meet GitGT, a free Git desktop app. You can now build it for Linux too.                                   |
 | 00:06.633–00:11.500 | 2     | 还需要图形界面吗？ · 光标和分支线同时入场，提问，留下切分支的任务                       | 代码都能让 AI 写了，还需要图形界面吗？                         | AI can write code. Who still needs a Git app?                                                             |
 | 00:11.500–00:19.200 | 3–9   | 提示词还没打完 · 在真实对话框分段输入草稿，停在 fix/or，没有发送                        | 比如，我正打字。帮我切到订单导出，昨天修过的那个分支，名字叫…… | I start typing. Switch to the branch that fixed order exports yesterday. It’s called…                     |
 | 00:19.200–00:24.366 | 10–13 | 双击切换本地分支 · 在干净的示例仓库双击本地分支，核对当前分支的圆点和提交图             | 分支名还没打完，左边双击，切好了。                             | Two clicks on the left. I’m there before I finish typing the name.                                        |

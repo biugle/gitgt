@@ -123,12 +123,17 @@ it('uses real platform downloads and retains the selected OS when the wall is in
     ),
   )
   const select = document.querySelector<HTMLSelectElement>('[data-platform]')!
+  select.value = 'linux'
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+  expect(document.querySelector('[data-primary-download]')?.hasAttribute('href')).toBe(false)
+  expect(document.querySelector('.platform[data-os="linux"] .unavailable')).not.toBeNull()
   select.value = 'windows'
   select.dispatchEvent(new Event('change', { bubbles: true }))
   expect(document.querySelector<HTMLButtonElement>('[data-primary-download]')?.disabled).toBe(true)
   expect(document.querySelector('[data-primary-download]')?.hasAttribute('href')).toBe(false)
 })
 it.each([
+  'X11; Linux aarch64',
   'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile',
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
   'Unknown operating system',
@@ -343,6 +348,7 @@ it('separates release notes from downloads, escapes remote notes and exposes the
   expect(document.querySelectorAll('#qa details')).toHaveLength(6)
 })
 it('shows only one preferred installer per platform even for historical multi-format releases', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('X11; Linux x86_64')
   const names = [
     'GitGT_universal.dmg',
     'GitGT.app.zip',
@@ -370,14 +376,20 @@ it('shows only one preferred installer per platform even for historical multi-fo
   )
   dispose = (await import('./main')).disposeWebsite
   await vi.waitFor(() =>
-    expect(document.querySelectorAll('#download .download-file')).toHaveLength(2),
+    expect(document.querySelectorAll('#download .download-file')).toHaveLength(3),
   )
-  const linux = document.querySelector<HTMLAnchorElement>(
-    '.requirements a[href$="/actions/workflows/linux.yml"]',
-  )!
-  expect(linux.textContent).toContain('Linux x64')
-  expect(linux.hasAttribute('data-installer')).toBe(false)
-  expect(linux.hasAttribute('download')).toBe(false)
+  expect(document.querySelector('a[href*="/actions/workflows/linux.yml"]')).toBeNull()
+  expect(document.querySelector('.platform[data-os="linux"] small')?.textContent).toContain('x64')
+  expect(document.querySelector('.platform[data-current-platform] h3')?.textContent).toBe('Linux')
+  expect(document.querySelectorAll('.platforms [data-os]')).toHaveLength(3)
+  expect(document.querySelector('[data-installer="linux"]')?.getAttribute('href')).toMatch(
+    /\.AppImage$/,
+  )
+  expect(document.querySelector('[data-installer="linux"]')?.hasAttribute('download')).toBe(true)
+  expect(document.querySelector<HTMLSelectElement>('select[data-platform]')!.value).toBe('linux')
+  expect(document.querySelector('[data-primary-download]')?.getAttribute('href')).toBe(
+    document.querySelector('[data-installer="linux"]')?.getAttribute('href'),
+  )
   const links = Array.from(
     document.querySelectorAll<HTMLAnchorElement>('#download .download-link'),
     (node) => node.href,
@@ -385,6 +397,7 @@ it('shows only one preferred installer per platform even for historical multi-fo
   expect(links.map((url) => url.split('/').pop())).toEqual([
     'GitGT_universal.dmg',
     'GitGT_x64-setup.exe',
+    'GitGT_amd64.AppImage',
   ])
 })
 it('opens wall images in the shared detail view, pauses the flow and restores a visible return target', async () => {
@@ -583,7 +596,7 @@ it('preserves open screenshots, focus and FAQ state while downloads arrive and t
   document.querySelector<HTMLButtonElement>('[data-close-zoom]')!.click()
   const select = document.querySelector<HTMLSelectElement>('select[data-platform]')!
   const requests = fetch.mock.calls.length
-  for (const platform of ['windows', 'macos']) {
+  for (const platform of ['windows', 'macos', 'linux']) {
     select.value = platform
     select.dispatchEvent(new Event('change', { bubbles: true }))
     expect(document.querySelector('[data-primary-download]')?.hasAttribute('href')).toBe(

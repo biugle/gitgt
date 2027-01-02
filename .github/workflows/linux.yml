@@ -1,6 +1,11 @@
 name: Linux packages
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      source_sha:
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -10,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@v5
       - uses: actions/setup-node@v6
@@ -47,13 +52,17 @@ jobs:
             echo "::error::Both installers must target x86-64"
             exit 1
           fi
+          version=$(node -p "require(process.env.GITHUB_WORKSPACE+'/app.config.json').version")
+          [[ "$(dpkg-deb --field "${deb[0]}" Version)" == "$version" ]]
+          [[ "${image[0]}" == *"_${version}_amd64.AppImage" ]]
           mkdir packages
           cp -- "${deb[0]}" "${image[0]}" packages/
           cd packages
           sha256sum -- *.deb *.AppImage > SHA256SUMS.txt
       - uses: actions/upload-artifact@v6
         with:
-          name: GitGT-linux-x64-${{ github.sha }}
+          name: GitGT-linux-x64-${{ inputs.source_sha || github.sha }}
+          overwrite: true
           path: src-tauri/target/release/bundle/packages/
           if-no-files-found: error
           compression-level: 0

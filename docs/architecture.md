@@ -114,7 +114,7 @@ normal output stay in the separate per-repository store under the application co
 
 ## Platforms
 
-Linux uses the system WebKitGTK 4.1 view and desktop Secret Service. A separate manual workflow produces unsigned x64 DEB and AppImage artifacts. It has no release or updater permissions. macOS uses WKWebView and native traffic lights. Windows uses WebView2 and platform caption controls. Configure regenerates native metadata for the current host. Closing the last window exits the application; no hidden tray service remains. Separate repository windows share the same product settings namespace.
+Linux uses the system WebKitGTK 4.1 view and desktop Secret Service. Release and manual runs share a read-only Linux x64 builder. The publication job verifies and uploads DEB and AppImage installers alongside macOS and Windows downloads. Linux upgrades are manual. macOS uses WKWebView and native traffic lights. Windows uses WebView2 and platform caption controls. Configure regenerates native metadata for the current host. Closing the last window exits the application; no hidden tray service remains. Separate repository windows share the same product settings namespace.
 
 The macOS Dock context menu is a flat list with localized Opened and Recently opened section
 headers; it does not nest recent projects in a submenu. Open repository tabs appear first, followed

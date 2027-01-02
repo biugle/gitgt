@@ -27,9 +27,9 @@ Prefer voice input? In an open office, **Blame** saves you from asking “Who wr
 
 ## Get started
 
-**Linux x64** builds are available via the manual [Linux packages workflow](https://github.com/biugle/gitgt/actions/workflows/linux.yml). Download the DEB or AppImage from the run’s artifacts. Install upgrades manually. See [Linux packaging](docs/releases.md#linux-packages-manual-independent).
+**Linux x64** users can download the AppImage directly from the website or get a DEB from [Releases](https://github.com/biugle/gitgt/releases/latest). Check the SHA-256 and make the AppImage executable. Install upgrades manually. See [Linux packages](docs/releases.md#linux-packages).
 
-1. **Install Git and GitGT.** GitGT uses your system Git. Download the universal macOS DMG or Windows x64 EXE from [Releases](https://github.com/biugle/gitgt/releases/latest). Install and enable Git LFS if your project uses it.
+1. **Install Git and GitGT.** GitGT uses your system Git. Download the universal macOS DMG, Windows x64 EXE or Linux x64 AppImage or DEB from [Releases](https://github.com/biugle/gitgt/releases/latest). Install and enable Git LFS if your project uses it.
 2. **Open a project.** Open, clone or create a repository from Welcome. Already using Sourcetree, GitKraken or the command line? Open the same folder.
 3. **Group related repositories.** Create an Orders group in the top row and put the frontend, API and shared components in the row below. Reorder or pin tabs in either row. Open a local project or a whole group in its own window.
 
@@ -345,7 +345,7 @@ Opening a project or settings from the menu affects only the targeted window. Mi
 - **On-demand loading** — Welcome loads no repository views. Image comparisons skip the text diff. Reads can be cancelled. Writes retain Git’s checks and locks.
 - **Safeguards** — When a file and directory replace each other, Stage and Unstage identify additional paths you must select. Switching to a missing branch leaves same-name files alone. Undo stops at a missing parent in a shallow clone and keeps the branch intact.
 - **Preferences** — Transfer preferences, saved text, local groups and scripts for the same OS. Clear the Git settings checkbox to exclude your Git name and email. Project paths, remote groups, SSH settings, credentials and signing keys stay local.
-- **Updates** — By default, GitGT checks for updates at launch, downloads them and verifies signatures. You confirm installation and can turn off automatic downloads.
+- **Updates (macOS and Windows)** — By default, GitGT checks for updates at launch, downloads them and verifies signatures. You confirm installation and can turn off automatic downloads.
 
 </details>
 

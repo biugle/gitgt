@@ -101,7 +101,7 @@ test('standalone build and full verification each typecheck the desktop once bef
   )
 })
 
-test('manual Linux installers never sign or change the existing release targets', () => {
+test('Linux release packages stay outside the signed updater feed', () => {
   for (const signed of [true, false]) {
     const linux = bundleSettings('linux', signed)
     assert.deepEqual(linux.targets, ['deb', 'appimage'])
