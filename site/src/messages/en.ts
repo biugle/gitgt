@@ -28,7 +28,7 @@ export const catalog = {
     'AI is off by default. Pick Claude Code, Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models depend on CLI and account. Tab accepts drafts based on staged changes. Review risks, resolve conflicts or draft Actions scripts. Approve each write. Rescan on Windows after installing a CLI.',
   轻量设计: 'A smaller memory footprint',
   轻量设计说明:
-    'Tauri 2 system WebView, bounded Rust output, paged history. Project switches free views while writes finish. Optional on-demand multi-cursor editor with find and replace for code (16 MiB), settings and error logs.',
+    'System WebView, bounded Rust output. Drop repos or text. Multi-cursor editing (16 MiB), regex, JSON formatting and minification, line and file history. Compare 2 or 3 texts.',
   个性外观: 'Appearance',
   个性外观说明:
     'Choose from 21 palettes, light and dark themes and 8 languages. Set separate UI and diff fonts or reduce motion.',

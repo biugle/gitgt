@@ -4,10 +4,8 @@ import { editorApi, editorReason, type EditorDocument } from '../lib/editorApi'
 import { editorReasonLabel } from '../lib/editorReasonLabel'
 import { reportGitError } from '../lib/gitErrors'
 import { errorCode } from '../lib/ipc'
-import { editorOpenEvent, type EditorRequest } from '../lib/worktreeEditor'
-import { useGit } from '../store/git'
+import { editorOpenEvent, refreshEditedWorktree, type EditorRequest } from '../lib/worktreeEditor'
 import { useSettings } from '../store/settings'
-import { useTabs } from '../store/tabs'
 import { useUi } from '../store/ui'
 
 type OpenEditor = {
@@ -29,10 +27,7 @@ export function WorkspaceEditor({ root }: { root: string }) {
     setEditor(undefined)
     releaseSession()
   }, [releaseSession])
-  const saved = useCallback(() => {
-    useTabs.getState().bump(root)
-    void useGit.getState().refresh(root, true, false)
-  }, [root])
+  const saved = useCallback(() => refreshEditedWorktree(root), [root])
   useEffect(() => {
     // Once mounted, the dialog owns the text. Don't retain the original after a reload.
     if (editor?.initialDocument) setEditor({ path: editor.path, Dialog: editor.Dialog })

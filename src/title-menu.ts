@@ -101,6 +101,9 @@ export async function titleMenu(host: {
     entry('shell:open', repositoryText(host.locale, '打开本地仓库'), !host.native),
     entry('shell:clone', repositoryText(host.locale, '克隆仓库'), !host.native),
     entry('shell:scan', repositoryText(host.locale, '扫描目录'), !host.native),
+    separator,
+    entry('shell:edit-file', t('编辑文件'), !host.native),
+    entry('shell:manual-diff', t('手动文本对比'), !host.native),
     ...(host.git
       ? [
           separator,

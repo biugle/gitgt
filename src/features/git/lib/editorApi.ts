@@ -18,6 +18,13 @@ export type EditorDocument = {
 export type EditorConfig =
   'global' | 'global-ignore' | 'local' | 'ignore' | 'ssh' | 'preferences' | 'error-log'
 
+export type SelectedFile = {
+  id: string
+  path: string
+  scope: EditorConfig | null
+  historyFile?: { root: string; path: string } | null
+}
+
 const reasons = [
   'editor.invalidPath',
   'editor.invalidConfig',
@@ -37,9 +44,11 @@ export function editorReason(error: unknown): EditorReason | null {
 }
 
 async function read<T extends EditorDocument | null>(
-  command: 'git_editor_read' | 'git_editor_open_config',
+  command: 'git_editor_read' | 'git_editor_open_config' | 'git_editor_open_selected',
   args:
-    { root: string; rel: string; inspect: boolean } | { root: string | null; scope: EditorConfig },
+    | { root: string; rel: string; inspect: boolean }
+    | { root: string | null; scope: EditorConfig }
+    | { id: string },
   signal?: AbortSignal,
 ) {
   const cancelled = { code: 'git.readCancelled' }
@@ -58,7 +67,7 @@ async function read<T extends EditorDocument | null>(
 
 // Save only returns metadata. The verified editor text already lives in the WebView.
 async function save(
-  command: 'git_editor_save' | 'git_editor_save_config',
+  command: 'git_editor_save' | 'git_editor_save_config' | 'git_editor_save_selected',
   args: Record<string, unknown> & { text: string },
 ): Promise<EditorDocument> {
   const metadata = await nativeCall<Omit<EditorDocument, 'text'>>(command, args)
@@ -88,5 +97,16 @@ export const editorApi = {
     text: string,
     rawLog?: boolean,
   ) => save('git_editor_save_config', { root, scope, version, text, rawLog }),
+  select: (ticket?: string) => nativeCall<SelectedFile | null>('git_editor_select', { ticket }),
+  finishSelection: (id: string, activate: boolean) =>
+    nativeCall<void>('git_editor_finish_selection', { id, activate }),
+  openSelected: (id: string, signal?: AbortSignal) =>
+    read<EditorDocument>('git_editor_open_selected', { id }, signal),
+  saveSelected: (id: string, version: string, text: string, rawLog?: boolean) =>
+    save('git_editor_save_selected', { id, version, text, rawLog }),
+  revealConfig: (scope: EditorConfig, root: string | null) =>
+    nativeCall<void>('git_editor_reveal', { scope, root }),
+  revealSelected: (id: string) => nativeCall<void>('git_editor_reveal', { id }),
+  reveal: (root: string, rel: string) => api.gitRevealFile(root, rel),
   choose: (root: string) => nativeCall<string | null>('git_editor_choose', { root }),
 }

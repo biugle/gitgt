@@ -2,6 +2,8 @@ export const catalog = {
   查看设置文件: 'View settings file',
   双击显示设置文件所在位置: 'Double-click to show the settings file in its folder',
   请先关闭文本编辑器: 'Close the text editor before restarting.',
+  编辑文件: 'Edit file',
+  手动文本对比: 'Manual text comparison',
   内置文本编辑器: 'Built-in text editor',
   任务模型配置: 'Task models',
   继承全局: 'Use global settings',

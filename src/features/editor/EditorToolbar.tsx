@@ -6,7 +6,15 @@ import { useT } from '../git/i18n'
 export const iconButton =
   'flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted enabled:hover:bg-hover enabled:hover:text-fg disabled:cursor-not-allowed disabled:opacity-40'
 
-export function EditorTitle({ path, dirty }: { path: string; dirty: boolean }) {
+export function EditorTitle({
+  path,
+  dirty,
+  reveal,
+}: {
+  path: string
+  dirty: boolean
+  reveal?: () => void
+}) {
   const t = useT()
   const { prefix, accent, hasExtension } = fileTitleParts(path)
   // Let CSS shorten the middle on resize. Keep both text runs in logical order
@@ -28,18 +36,30 @@ export function EditorTitle({ path, dirty }: { path: string; dirty: boolean }) {
   }
   return (
     <>
-      <FileIcon name={path} size={16} standalone />
       <span
-        className="git-file-name flex min-w-0 cursor-text select-text whitespace-nowrap"
-        title={path}
+        role={reveal ? 'button' : undefined}
+        tabIndex={reveal ? 0 : undefined}
+        className="flex min-w-0 cursor-pointer items-center gap-1"
+        data-tip={path + (reveal ? '\n' + t('git.revealFile') : '')}
+        aria-label={reveal ? t('git.revealFile') + ' · ' + path : undefined}
+        onDoubleClick={reveal}
+        onKeyDown={(event) => {
+          if (reveal && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault()
+            if (!event.repeat) reveal()
+          }
+        }}
       >
-        <span className="min-w-0 truncate" data-tip={path}>
-          {part(0, cut)}
+        <FileIcon name={path} size={16} standalone />
+        <span className="git-file-name flex min-w-0 select-text whitespace-nowrap" title={path}>
+          <span className="min-w-0 truncate" data-tip={path}>
+            {part(0, cut)}
+          </span>
+          <span dir="rtl" className="min-w-0 overflow-hidden" style={{ flexShrink: 0.1 }}>
+            <bdi dir="ltr">{part(cut, stem.length)}</bdi>
+          </span>
+          {hasExtension && <span className="shrink-0 text-accent">{accent}</span>}
         </span>
-        <span dir="rtl" className="min-w-0 overflow-hidden" style={{ flexShrink: 0.1 }}>
-          <bdi dir="ltr">{part(cut, stem.length)}</bdi>
-        </span>
-        {hasExtension && <span className="shrink-0 text-accent">{accent}</span>}
       </span>
       {dirty && (
         <span
@@ -54,26 +74,29 @@ export function EditorTitle({ path, dirty }: { path: string; dirty: boolean }) {
 }
 
 type Action = { label: string; shortcut: string; disabled: boolean; onClick: () => void }
-export function EditorToolbar({
-  save,
-  undo,
-  redo,
-  find,
-  searching,
-}: {
-  save: Action
-  undo: Action
-  redo: Action
-  find: Action
-  searching: boolean
-}) {
-  const t = useT()
-  const props = (action: Action) => ({
+function actionProps(action: Action) {
+  return {
     'aria-label': action.label,
     'data-tip': action.label + ' (' + action.shortcut + ')',
     disabled: action.disabled,
     onClick: action.onClick,
-  })
+  }
+}
+
+export function EditorFindButton({ find, searching }: { find: Action; searching: boolean }) {
+  return (
+    <button
+      className={iconButton + ' aria-expanded:bg-row-selected aria-expanded:text-accent'}
+      {...actionProps(find)}
+      onMouseDown={(event) => event.preventDefault()}
+      aria-expanded={searching}
+    >
+      <Icon name="search" size={15} />
+    </button>
+  )
+}
+export function EditorToolbar({ save, undo, redo }: { save?: Action; undo: Action; redo: Action }) {
+  const t = useT()
   return (
     <div
       role="group"
@@ -81,22 +104,17 @@ export function EditorToolbar({
       className="flex shrink-0 items-center gap-1"
       onMouseDown={(event) => event.preventDefault()}
     >
-      <button className={iconButton} {...props(undo)}>
+      <button className={iconButton} {...actionProps(undo)}>
         <Icon name="undo" size={15} />
       </button>
-      <button className={iconButton} {...props(redo)}>
+      <button className={iconButton} {...actionProps(redo)}>
         <Icon name="undo" size={15} style={{ transform: 'scaleX(-1)' }} />
       </button>
-      <button
-        className={iconButton + ' aria-expanded:bg-row-selected aria-expanded:text-accent'}
-        {...props(find)}
-        aria-expanded={searching}
-      >
-        <Icon name="search" size={15} />
-      </button>
-      <button className={iconButton} {...props(save)}>
-        <Icon name="save" size={15} />
-      </button>
+      {save && (
+        <button className={iconButton} {...actionProps(save)}>
+          <Icon name="save" size={15} />
+        </button>
+      )}
     </div>
   )
 }

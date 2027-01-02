@@ -194,7 +194,14 @@ export function renderSettings(context: Context): string {
     content = renderAiSettings(p)
   } else if (section === 'general') {
     content = `<div class="settings-group">${row(h(t('语言')), `<select data-language aria-label="${h(t('语言'))}">${LOCALES.map((locale) => `<option value="${locale.id}" ${p.locale === locale.id ? 'selected' : ''}>${locale.label}</option>`).join('')}</select>`)}${row(h(t('日期格式')), `<select data-date-format aria-label="${h(t('日期格式'))}">${DATE_FORMATS.map((format) => `<option value="${format.id}" ${p.dateFormat === format.id ? 'selected' : ''}>${h(format.id === 'system' ? t('跟随系统') : format.label)}</option>`).join('')}</select>`)}${row(h(t('启动时检查更新')), toggle('checkUpdatesOnLaunch', '启动时检查更新', !info.updatesReady || loadFailed))}</div>`
-    content += card('', row(h(t('内置文本编辑器')), toggle('builtinTextEditor', '内置文本编辑器')))
+    const editFile =
+      p.builtinTextEditor && native && !loadFailed
+        ? ` <button class="button secondary" data-edit-file>${h(t('编辑文件'))}</button>`
+        : ''
+    content += card(
+      '',
+      row(h(t('内置文本编辑器')) + editFile, toggle('builtinTextEditor', '内置文本编辑器')),
+    )
     if (native && info.platform === 'macos') {
       const selected = menuBarIcons.find(({ id }) => id === p.menuBarIcon)?.id ?? 'logo'
       const choices = menuBarIcons

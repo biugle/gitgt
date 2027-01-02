@@ -1,5 +1,6 @@
 import { isolateHistory } from '@codemirror/commands'
 import { EditorSelection, type ChangeSpec, type EditorState } from '@codemirror/state'
+import { runTextTask, textLimits } from './textTask'
 import { SearchCursor, SearchQuery } from '@codemirror/search'
 import { EditorView } from '@codemirror/view'
 import { MAX_EDITOR_BYTES, MAX_EDITOR_LINES, type EditorDocument } from '../git/lib/editorApi'
@@ -8,10 +9,12 @@ export type SearchOptions = {
   search: string
   caseSensitive: boolean
   wholeWord: boolean
+  regex?: boolean
   replace: string
 }
 export type SearchAction = 'next' | 'previous' | 'replace' | 'replaceAll'
-export type SearchResult = 'found' | 'none' | 'cancelled' | 'tooLarge' | 'tooManyLines' | number
+export type SearchResult =
+  'found' | 'none' | 'cancelled' | 'tooLarge' | 'tooManyLines' | 'timeout' | 'invalidRegex' | number
 type Match = { from: number; to: number }
 const BLOCK = 8192
 
@@ -179,6 +182,78 @@ export async function selectEditorOccurrences(
     view.dispatch({ selection: EditorSelection.create(found, main), userEvent: 'select.search' })
 }
 
+// Identify an empty match across successive Find/Replace clicks without mistaking
+// an ordinary caret at the same offset for a previously selected match.
+const emptyMatches = new WeakMap<EditorState, string>()
+
+async function runRegex(
+  view: EditorView,
+  options: SearchOptions,
+  action: SearchAction,
+  signal: AbortSignal,
+  file: EditorDocument,
+): Promise<SearchResult> {
+  const state = view.state
+  const { doc, selection } = state
+  const { from, to } = selection.main
+  const key = JSON.stringify([options.search, options.caseSensitive, options.wholeWord])
+  const writing = action === 'replace' || action === 'replaceAll'
+  const result = await runTextTask(
+    {
+      kind: 'regex',
+      options,
+      action,
+      text: doc.toString(),
+      selected: { from, to },
+      skipEmpty: emptyMatches.get(state) === key,
+      endpoints: selection.ranges.flatMap(({ anchor, head }) => [anchor, head]),
+      ...textLimits(file),
+    },
+    signal,
+  )
+  if (
+    !result ||
+    signal.aborted ||
+    view.state.doc !== doc ||
+    !view.state.selection.eq(selection) ||
+    view.compositionStarted ||
+    (writing && view.state.readOnly)
+  )
+    return 'cancelled'
+  if ('error' in result) return result.error === 'invalidJson' ? 'invalidRegex' : result.error
+  if ('text' in result) {
+    const endpoints = result.endpoints
+    const next = endpoints
+      ? EditorSelection.create(
+          selection.ranges.map((_, i) =>
+            EditorSelection.range(endpoints[i * 2], endpoints[i * 2 + 1]),
+          ),
+          selection.mainIndex,
+        )
+      : result.selection && EditorSelection.single(result.selection.from, result.selection.to)
+    const edit = result.edit ?? { from: 0, to: doc.length }
+    const tr = view.state.update({
+      changes: { ...edit, insert: result.text },
+      selection: next,
+      annotations: isolateHistory.of('full'),
+      userEvent: 'input.replace',
+      scrollIntoView: action === 'replace',
+    })
+    if (!tr.docChanged && (edit.from !== edit.to || result.text.length)) return 'tooLarge'
+    view.dispatch(tr)
+    if (action === 'replace' && next?.main.empty) emptyMatches.set(view.state, key)
+    return result.count ?? 0
+  }
+  if (!result.match) return 'none'
+  view.dispatch({
+    selection: EditorSelection.single(result.match.from, result.match.to),
+    scrollIntoView: true,
+    userEvent: 'select.search',
+  })
+  if (result.match.from === result.match.to) emptyMatches.set(view.state, key)
+  return 'found'
+}
+
 export async function runEditorSearch(
   view: EditorView,
   options: SearchOptions,
@@ -187,6 +262,8 @@ export async function runEditorSearch(
   file: EditorDocument,
 ): Promise<SearchResult> {
   if (!options.search) return 'none'
+  if (options.regex) return runRegex(view, options, action, signal, file)
+  emptyMatches.delete(view.state)
   const writing = action === 'replace' || action === 'replaceAll'
   const scan = scanDocument(view, options, signal, writing)
   const { state, current, wrapped, blockSize } = scan

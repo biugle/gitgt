@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/icon.svg" width="80" height="80" alt="GitGT"></p>
 <h1 align="center">GitGT</h1>
 <p align="center">
-  <strong>A lightweight Git client for macOS and Windows</strong><br>
+  <strong>A lightweight Git client for macOS, Windows and Linux</strong><br>
   Git Turbo · Rust + Tauri 2 · <a href="LICENSE">License</a> · Free for personal and business work
 </p>
 <p align="center">
@@ -26,6 +26,8 @@ Prefer voice input? In an open office, **Blame** saves you from asking “Who wr
 </picture>
 
 ## Get started
+
+**Linux x64** builds are available via the manual [Linux packages workflow](https://github.com/biugle/gitgt/actions/workflows/linux.yml). Download the DEB or AppImage from the run’s artifacts. Install upgrades manually. See [Linux packaging](docs/releases.md#linux-packages-manual-independent).
 
 1. **Install Git and GitGT.** GitGT uses your system Git. Download the universal macOS DMG or Windows x64 EXE from [Releases](https://github.com/biugle/gitgt/releases/latest). Install and enable Git LFS if your project uses it.
 2. **Open a project.** Open, clone or create a repository from Welcome. Already using Sourcetree, GitKraken or the command line? Open the same folder.
@@ -302,9 +304,16 @@ Choose from 21 local palettes, light and dark themes, separate UI and diff fonts
 
 **Quickly edit one file.** Turn on **Settings → General → Built-in text editor**. It defaults off and loads the first time you open a file. Double-click a text file in File status or use its context menu. Choose **Edit project file** beside the filter to open an unchanged or ignored file, even when the working tree is clean. Project files and supported Git and SSH configuration files must be UTF-8 text up to 16 MiB and 500,000 lines. App preferences have a 128 KiB limit and the error log has a 2 MiB limit.
 
-- Use Cmd/Ctrl+D to add matching selections and Option/Alt-click for extra cursors. Toggle syntax highlighting beside the file format in the lower left. Highlighting pauses for large files or very long lines. Editing and search remain available.
+- Use Cmd/Ctrl+D to add matching selections and Option/Alt-click for extra cursors. Toggle syntax highlighting beside the file format at the lower left. Highlighting pauses for large files or very long lines. Editing and search remain available.
 - Press Cmd/Ctrl+F to find, then click the arrow beside the search field to expand Replace. Open it directly with Cmd+Option+F on macOS or Ctrl+H on Windows. Match case or whole words and choose **Replace current** or **Replace all**. An empty replacement deletes matches. Cancel a scan in progress or undo all replacements in one step.
 - Press Cmd/Ctrl+S, click the toolbar’s save icon or choose **Save** beside **Close** in the footer. Clicking the backdrop keeps the editor open. Closing with unsaved changes offers **Save**, **Don’t save** and **Cancel**.
+
+- Find and Replace support regular expressions. JSON files show Format and Minify. Format offers a layout choice on the next save. Minify compacts the draft in one undoable edit and saves it as shown.
+- Choose **Edit file** in General or drop a text file into GitGT to edit it outside a project. Double-click the editor title to reveal the file. Drop a new repository folder to open it in the default group.
+- In local history, **Open in built-in editor** opens the file currently on disk. Right-click a code line in the graph preview or repository editor to see its changing commits on the left and the selected patch on the right. File status and commit history show encoding, line endings and the optional highlight control after the filename. The editor keeps Find beside the name and encoding, line endings and highlighting at the lower left.
+- Use the comparison icon before **Edit project file** to open or paste two texts. Add a third for a synchronized three-column view. Swap the first column to change the baseline. Find, replace, undo and JSON formatting operate on temporary copies.
+
+Open a file or compare texts from the application menu, macOS menu bar icon or Dock, even without a project. Right-click in the editor to reveal the file or copy its absolute or available repository-relative path. The editor, File status and commit graph share file and line history for repository files.
 
 Click a Git configuration name, ignore file or active SSH configuration path marked with an eye to edit it. **Update** opens the file picker. In **Settings → About**, click the preferences path or `error.log` marked with an eye. With the editor off, Git files open in the system editor. Double-click the preferences path or click **View error log** to reveal the file in its folder.
 

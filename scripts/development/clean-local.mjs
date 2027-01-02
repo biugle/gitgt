@@ -48,7 +48,7 @@ function quitMacDev({ identifier, name }) {
   )
 }
 
-function nativeBinary(root) {
+export function nativeBinary(root) {
   const binary = readFileSync(resolve(root, 'src-tauri/Cargo.toml'), 'utf8').match(
     /^name = "([^"]+)"$/m,
   )?.[1]

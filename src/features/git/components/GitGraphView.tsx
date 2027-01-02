@@ -1,3 +1,10 @@
+import {
+  chooseHistoryLine,
+  previewHistory,
+  revisionSnapshot,
+  type HistorySide,
+} from '../lib/previewHistory'
+import { useLineHistory } from './useLineHistory'
 import { usePreviewSyntax } from './usePreviewSyntax'
 import { GitDiffPicker, useDiffLayout, type DiffView } from './GitDiffPicker'
 import { GraphLayer } from './GraphLayer'
@@ -113,7 +120,8 @@ import type { AiScope } from '../../ai/api'
 import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitPatchPreview } from './GitPatchPreview'
 import { useGitWhitespace } from './useGitWhitespace'
-import { GitFilePreviewTitle } from './GitFilePreviewTitle'
+import type { PreviewFormat } from '../lib/ipc'
+import { GitPreviewHeading } from './GitFilePreviewTitle'
 import { GitBlameView } from './GitBlameView'
 import { GitHistoryDialogs, type GitHistoryDialog } from './GitHistoryDialogs'
 import { RefVisibilityCheckbox } from './RefVisibilityCheckbox'
@@ -331,6 +339,7 @@ export function GitGraphView({
       parent: null,
     }),
     [patch, setPatch] = useState(''),
+    [format, setFormat] = useState<PreviewFormat>(),
     [diffError, setDiffError] = useState(''),
     [diffKey, setDiffKey] = useState('')
   const parent = parentSelection.sha === selected ? parentSelection.parent : null
@@ -480,6 +489,32 @@ export function GitGraphView({
     selectedFilesKey,
     view,
   )
+  const lineHistory = useLineHistory()
+  const graphSnapshot = (file: GitFile, side: HistorySide) =>
+    revisionSnapshot(file, selected === '*' ? null : selected, selectedParent, graphHead, side)
+  const historyActions = previewHistory(
+    root,
+    (side) => visibleFileEntry && graphSnapshot(visibleFileEntry, side),
+    lineHistory.open,
+  )
+  const aiPreview =
+    aiEnabled && selected && selected !== '*'
+      ? {
+          label: aiSummary,
+          run: (selection: string) =>
+            explainAiExcerpt(
+              root,
+              {
+                kind: 'commit',
+                revision: selected,
+                parent: selectedParent ?? '',
+                paths: visibleFile ? [visibleFile] : [],
+              },
+              aiSummary,
+              selection,
+            ),
+        }
+      : undefined
   const filesLoading = Boolean(
     selected && selected !== '*' && (!selectedDetail || filesKey !== selectedFilesKey),
   )
@@ -1912,17 +1947,27 @@ export function GitGraphView({
     setPatch('')
     setDiffError('')
     setDiffKey('')
+    setFormat(undefined)
     if (suspended || !visibleFile || !selected || image) return
     let alive = true
     const id = `diff:${crypto.randomUUID()}`
     const read =
       selected === '*'
         ? api.gitDiffFull(root, visibleFile, false, true, true, id, whitespace.enabled)
-        : api.gitGraphDiff(root, id, selected, selectedParent, visibleFile, whitespace.enabled)
+        : api.gitGraphDiff(
+            root,
+            id,
+            selected,
+            selectedParent,
+            visibleFile,
+            whitespace.enabled,
+            true,
+          )
     void read
       .then((diff) => {
         if (alive) {
           setPatch(diff.patch)
+          setFormat({ encoding: diff.encoding, eol: diff.eol })
           setDiffKey(selectedDiffKey)
           if (diff.truncated) setDiffError(t('diff.previewTooLarge'))
           else if (diff.binary) setDiffError(t('diff.binary'))
@@ -2124,6 +2169,7 @@ export function GitGraphView({
     ? scopedCommits.length > 1
       ? scopedCommits.length === 2
         ? [
+            ...aiMenu,
             {
               label: t('git.compare.selected'),
               onClick: () =>
@@ -2132,7 +2178,6 @@ export function GitGraphView({
                   { kind: 'commit', name: scopedCommits[1] },
                 ),
             },
-            ...aiMenu,
           ]
         : aiMenu
       : [
@@ -3134,6 +3179,10 @@ export function GitGraphView({
             </div>
             <GitGraphFiles
               files={visibleFiles}
+              onChooseHistoryLine={(file) => {
+                const target = graphSnapshot(file, file.status === 'D' ? 'old' : 'new')
+                if (target) void chooseHistoryLine(root, target, lineHistory.open)
+              }}
               revision={selected === '*' ? null : selected}
               parent={selectedParent ?? ''}
               mode={fileMode}
@@ -3222,9 +3271,17 @@ export function GitGraphView({
             )
           }
         />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex h-7 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3 text-xs">
-            <GitFilePreviewTitle file={visibleFileEntry} />
+            <GitPreviewHeading
+              file={visibleFileEntry}
+              format={
+                !suspended && visibleFile && !image && diffKey === selectedDiffKey
+                  ? format
+                  : undefined
+              }
+              syntax={syntax.control}
+            />
             {selectedDetail && selectedDetail.parents.length > 1 ? (
               <Picker
                 label={t('git.graph.parent')}
@@ -3238,7 +3295,6 @@ export function GitGraphView({
                 }))}
               />
             ) : null}
-            {syntax.control}
             {whitespace.control}
             {!image ? (
               <GitDiffPicker direction={diffLayout.direction} value={view} onPick={setView} />
@@ -3260,14 +3316,18 @@ export function GitGraphView({
               root={root}
               rel={visibleFile}
               sha={
-                selected === '*'
-                  ? null
-                  : visibleFileEntry?.status === 'D'
-                    ? selectedParent
+                visibleFileEntry?.status === 'D'
+                  ? selected === '*'
+                    ? graphHead || null
+                    : selectedParent
+                  : selected === '*'
+                    ? null
                     : selected
               }
               patch={diffKey === selectedDiffKey && !visibleDiffError ? patch : ''}
-              changedSide={visibleFileEntry?.status === 'D' && selected !== '*' ? 'old' : 'new'}
+              {...historyActions}
+              aiExplain={aiPreview}
+              changedSide={visibleFileEntry?.status === 'D' ? 'old' : 'new'}
               epoch={selected === '*' ? epoch : undefined}
             />
           ) : filesLoading ? (
@@ -3278,25 +3338,8 @@ export function GitGraphView({
             <div className="p-4 text-xs text-danger">{visibleDiffError}</div>
           ) : (
             <GitPatchPreview
-              aiExplain={
-                aiEnabled && selected && selected !== '*'
-                  ? {
-                      label: aiSummary,
-                      run: (selection) =>
-                        explainAiExcerpt(
-                          root,
-                          {
-                            kind: 'commit',
-                            revision: selected,
-                            parent: selectedParent ?? '',
-                            paths: visibleFile ? [visibleFile] : [],
-                          },
-                          aiSummary,
-                          selection,
-                        ),
-                    }
-                  : undefined
-              }
+              aiExplain={aiPreview}
+              {...historyActions}
               patch={diffKey === selectedDiffKey ? patch : ''}
               onShowWhitespace={whitespace.showAll}
               highlightPath={syntax.path}
@@ -3305,6 +3348,7 @@ export function GitGraphView({
           )}
         </div>
       </div>
+      {!suspended && lineHistory.dialog}
       {extraRefs && refs.has(extraRefs.sha) ? (
         <ContextMenu
           {...extraRefs}

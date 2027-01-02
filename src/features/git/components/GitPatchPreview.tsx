@@ -1,3 +1,4 @@
+import { previewMenuItems, type PreviewMenuActions } from '../lib/previewMenu'
 import { createLayoutObserver } from '../../../shared/layout-observer'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -68,7 +69,9 @@ export function GitPatchPreview({
   locateLine,
   onLocated,
   aiExplain,
-}: {
+  onLineHistory,
+  onFileHistory,
+}: PreviewMenuActions & {
   initialScrollTop?: number
   onScrollPosition?: (top: number) => void
   patch: string
@@ -85,7 +88,6 @@ export function GitPatchPreview({
   onShowWhitespace?: () => void
   locateLine?: number
   onLocated?: () => void
-  aiExplain?: { label: string; run: (selection: string) => void }
   hunkActions?: {
     staged: boolean
     disabled: boolean
@@ -159,7 +161,14 @@ export function GitPatchPreview({
     setViewport((current) => ({ ...current, top: panes[0].scrollTop }))
   }, [rows.length, initialScrollTop, layout])
   const pointer = useRef<{ x: number; y: number } | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number; text: string } | null>(null)
+  const [menu, setMenu] = useState<{
+    x: number
+    y: number
+    text: string
+    side: 'old' | 'new'
+    line: number | null
+    content: string
+  } | null>(null)
   useEffect(() => {
     if (!locateLine || !rows.length) return
     const index = rows.findIndex((row) => row.newLine === locateLine || row.oldLine === locateLine)
@@ -446,7 +455,7 @@ export function GitPatchPreview({
                   copySide.current =
                     side ??
                     (event.target instanceof Element &&
-                    event.target.closest<HTMLElement>('[data-diff-text]')?.dataset.diffSide ===
+                    event.target.closest<HTMLElement>('[data-cell-side]')?.dataset.cellSide ===
                       'old'
                       ? 'old'
                       : 'new')
@@ -454,7 +463,15 @@ export function GitPatchPreview({
                     selectionText() ||
                     (copySide.current === 'old' ? row.oldText : row.newText) ||
                     ''
-                  setMenu({ x: event.clientX, y: event.clientY, text })
+                  const old = copySide.current === 'old'
+                  setMenu({
+                    x: event.clientX,
+                    y: event.clientY,
+                    text,
+                    side: copySide.current,
+                    line: old ? row.oldLine : row.newLine,
+                    content: (old ? row.oldText : row.newText) ?? '',
+                  })
                 }}
                 onKeyDown={(event) => {
                   if (event.key === ' ' || event.key === 'Enter') {
@@ -604,17 +621,13 @@ export function GitPatchPreview({
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
-            ...(aiExplain
-              ? [
-                  {
-                    label: aiExplain.label,
-                    tone: 'ai' as const,
-                    icon: 'sparkle' as const,
-                    disabled: !menu.text,
-                    onClick: () => aiExplain.run(menu.text),
-                  },
-                ]
-              : []),
+            ...previewMenuItems(
+              { aiExplain, onLineHistory, onFileHistory },
+              menu.side,
+              menu.line,
+              menu.content,
+              menu.text,
+            ),
             {
               label: t('diff.copy'),
               disabled: !menu.text,
@@ -667,6 +680,7 @@ const PatchCells = memo(function PatchCells({
           : 'text-fg/90'
     return (
       <div
+        data-cell-side={side}
         data-change={flow ? flowChange(row) : undefined}
         className={`diff-cell flex min-w-0 ${tone} ${selected ? 'diff-row-selected' : ''}`}
         style={{ minHeight: rowHeight, lineHeight: `${rowHeight}px` }}

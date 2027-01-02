@@ -16,7 +16,8 @@ import {
   gitFileRowPadding,
   gitFileTreeMinWidth,
 } from '../lib/gitGraphFiles'
-import { currentLocale } from '../i18n'
+import { currentLocale, t } from '../i18n'
+import { isImagePath } from '../lib/gitImages'
 import { Icon } from './Icon'
 import { FileIcon, FileStatusMark } from './FileIcon'
 import { selectListedRows } from '../lib/gitLineSelection'
@@ -31,6 +32,7 @@ export function GitGraphFiles({
   parent = '',
   readOnly = false,
   revealSelected = false,
+  onChooseHistoryLine,
 }: {
   files: GitFile[]
   mode?: FileViewMode
@@ -40,6 +42,7 @@ export function GitGraphFiles({
   parent?: string
   readOnly?: boolean
   revealSelected?: boolean
+  onChooseHistoryLine?: (file: GitFile) => void
 }) {
   const aiEnabled = useAiAvailable()
   const [multi, setMulti] = useState<string[]>([])
@@ -126,6 +129,7 @@ export function GitGraphFiles({
     !readOnly && menuPaths.length === 1 ? menu?.path : undefined,
     revision === null ? 'working' : 'history',
   )
+  const menuFile = menu && files.find((file) => file.path === menu.path)
   const scope = {
     kind: revision ? ('commit' as const) : ('changes' as const),
     revision: revision ?? '',
@@ -212,7 +216,6 @@ export function GitGraphFiles({
                     if (
                       row.file &&
                       !readOnly &&
-                      revision === null &&
                       useSettings.getState().builtinTextEditor &&
                       !event.ctrlKey &&
                       !event.metaKey &&
@@ -299,7 +302,22 @@ export function GitGraphFiles({
               : []),
             ...(menuPaths.length > 1 && aiEnabled
               ? []
-              : gitFileMenu(root, menu.path, revision, false, exists, editor)),
+              : gitFileMenu(
+                  root,
+                  menu.path,
+                  revision,
+                  false,
+                  exists,
+                  editor,
+                  onChooseHistoryLine && menuFile && menuPaths.length === 1
+                    ? {
+                        label: t('行历史'),
+                        disabled: isImagePath(menuFile.path),
+                        onClick: () => onChooseHistoryLine(menuFile),
+                      }
+                    : undefined,
+                  revision ? menu.path : menuFile?.originalPath || menu.path,
+                )),
           ]}
           onClose={() => setMenu(null)}
         />

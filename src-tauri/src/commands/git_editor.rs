@@ -14,6 +14,7 @@ use tauri::{Emitter, Manager, State, Window};
 use tauri_plugin_dialog::DialogExt;
 
 mod file;
+pub mod selection;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -36,7 +37,7 @@ pub struct EditorMetadata {
     max_bytes: usize,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum EditorConfig {
     Local,
@@ -48,6 +49,7 @@ pub enum EditorConfig {
     ErrorLog,
 }
 
+#[derive(Clone)]
 struct Target {
     path: PathBuf,
     worktree: Option<PathBuf>,
@@ -263,19 +265,40 @@ pub fn git_editor_save_config(
     text: String,
     raw_log: Option<bool>,
 ) -> AppResult<EditorMetadata> {
-    let _write = (!matches!(scope, EditorConfig::Preferences | EditorConfig::ErrorLog))
-        .then(|| state.begin_git_write())
-        .transpose()?;
     let target = Target::config(&state, &window, scope, root.as_deref(), None)?;
-    if scope == EditorConfig::Preferences {
-        return preferences::save_edited(window.app_handle(), &text, || {
-            target.save(&version, &text)
-        });
+    save_target(
+        &state,
+        &window,
+        target,
+        &version,
+        &text,
+        raw_log.unwrap_or(false),
+    )
+}
+
+fn save_target(
+    state: &AppState,
+    window: &Window,
+    target: Target,
+    version: &str,
+    text: &str,
+    raw_log: bool,
+) -> AppResult<EditorMetadata> {
+    let _write = (!matches!(
+        target.config,
+        Some(EditorConfig::Preferences | EditorConfig::ErrorLog)
+    ))
+    .then(|| state.begin_git_write())
+    .transpose()?;
+    if target.config == Some(EditorConfig::Preferences) {
+        return preferences::save_edited(window.app_handle(), text, || target.save(version, text));
     }
-    if scope == EditorConfig::ErrorLog {
-        return target.save_document(&version, &text, raw_log.unwrap_or(false));
+    if target.config == Some(EditorConfig::ErrorLog) {
+        return target.save_document(version, text, raw_log);
     }
-    let saved = target.save(&version, &text)?;
-    let _ = window.app_handle().emit("git:config-changed", ());
+    let saved = target.save(version, text)?;
+    if target.config.is_some() {
+        let _ = window.app_handle().emit("git:config-changed", ());
+    }
     Ok(saved)
 }

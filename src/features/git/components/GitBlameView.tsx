@@ -1,3 +1,5 @@
+import { previewMenuItems, type PreviewMenuActions } from '../lib/previewMenu'
+import { ContextMenu } from './ContextMenu'
 import { createLayoutObserver } from '../../../shared/layout-observer'
 import { sanitizeGitText } from '../../../lib/redact'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -49,8 +51,11 @@ export function GitBlameView({
   epoch,
   disabled = false,
   onNavigate,
+  onLineHistory,
+  onFileHistory,
+  aiExplain,
   patchTruncated = false,
-}: {
+}: PreviewMenuActions & {
   highlight?: boolean
   root: string
   rel: string
@@ -111,6 +116,10 @@ export function GitBlameView({
     )
   return (
     <GitBlameLines
+      key={[root, rel, sha, staged, epoch].join('\0')}
+      onLineHistory={onLineHistory}
+      onFileHistory={onFileHistory}
+      aiExplain={aiExplain}
       path={highlight ? rel : undefined}
       data={data}
       patch={patch}
@@ -134,7 +143,10 @@ export function GitBlameLines({
   disabled,
   patchTruncated,
   onJump,
-}: {
+  onLineHistory,
+  onFileHistory,
+  aiExplain,
+}: PreviewMenuActions & {
   path?: string
   data: DisplayBlame
   patch?: string
@@ -144,6 +156,7 @@ export function GitBlameLines({
   onJump: (target: string) => void
 }) {
   const t = useT()
+  const [menu, setMenu] = useState<{ x: number; y: number; line: number; text: string }>()
   const highlight = useBlameHighlight(data.lines, path)
   const fontSize = useSettings((s) => s.fontSize),
     rowHeight = Math.max(24, Math.ceil(fontSize * 1.6))
@@ -220,6 +233,15 @@ export function GitBlameLines({
               return (
                 <div
                   key={index}
+                  onContextMenu={
+                    onLineHistory || onFileHistory || aiExplain
+                      ? (event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          setMenu({ x: event.clientX, y: event.clientY, line: index + 1, text })
+                        }
+                      : undefined
+                  }
                   className={`flex items-center ${highlighted ? 'git-blame-changed' : 'hover:bg-hover'}`}
                   data-blame-changed={highlighted || undefined}
                   style={{ height: rowHeight }}
@@ -256,6 +278,19 @@ export function GitBlameLines({
           </div>
         </div>
       </div>
+      {menu && (
+        <ContextMenu
+          {...menu}
+          onClose={() => setMenu(undefined)}
+          items={previewMenuItems(
+            { onLineHistory, onFileHistory, aiExplain },
+            changedSide,
+            menu.line,
+            menu.text,
+            menu.text,
+          )}
+        />
+      )}
     </div>
   )
 }

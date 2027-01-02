@@ -72,9 +72,30 @@ Preserve the app or installer needed for review, remove obsolete exported copies
 acceptance archives, and retain compiler caches only as local tooling. Do not remove a user repository
 or worktree as build cleanup.
 
+## Linux packages (manual, independent)
+
+On GitHub, choose **Actions → Linux packages → Run workflow** and select the branch or tag to
+package. The runner checks out the selected commit by SHA. Download `GitGT-linux-x64-<SHA>` from
+that run’s **Artifacts** within 14 days. Extract it and run `sha256sum -c SHA256SUMS.txt` in the
+extracted directory. Choose either the amd64 Debian package or the x86-64 AppImage. After extraction,
+restore the AppImage executable bit with `chmod +x ./*.AppImage`. These checksums detect file
+corruption. The packages are unsigned and require manual upgrades.
+
+To reproduce on Ubuntu 22.04 x86-64, install the system packages listed in
+[linux.yml](../.github/workflows/linux.yml), Rust stable and the Node/pnpm versions specified by
+`package.json`. Run `pnpm install --frozen-lockfile`, then `pnpm app:build --bundles deb,appimage`.
+Look in `src-tauri/target/release/bundle/deb/` and `src-tauri/target/release/bundle/appimage/`.
+A desktop session with a Secret Service provider is needed for stored credentials. Verify both
+installers on Linux before claiming hardware acceptance.
+
+The read-only Linux workflow has no push, tag, pull request or reusable-workflow trigger. It runs
+without release secrets and uploads only those two packages and their checksums as a run artifact.
+It cannot update a GitHub Release, the stable feed or the website download manifest. Its result is
+independent of the macOS/Windows signing, publication and recovery jobs below.
+
 ## Automated pipeline
 
-Manual downloads use one installer for each platform: macOS Universal DMG, Windows x64 NSIS EXE. Local builds default to those same formats. macOS also builds the application
+GitHub Releases publish one installer for each signed-update target: macOS Universal DMG, Windows x64 NSIS EXE. Local builds on these platforms default to the same formats. macOS also builds the application
 bundle because its signed `.app.tar.gz` is required by the updater. Windows updates using
 its EXE directly. The `.sig` files and JSON/history/checksum metadata support verification
 and updates; they are not additional installers. Historical published packages remain unchanged.

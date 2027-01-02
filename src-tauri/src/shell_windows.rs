@@ -41,7 +41,6 @@ pub async fn shell_new_window(
     let relative = format!("index.html?{}", url.query().unwrap_or_default());
     let config = crate::config();
     let mut builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(relative.into()))
-        .disable_drag_drop_handler()
         .title(app.config().product_name.as_deref().unwrap_or("GitGT"))
         .inner_size(
             config["window"]["width"].as_f64().unwrap_or(1440.0),
@@ -57,6 +56,10 @@ pub async fn shell_new_window(
         builder = builder
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        builder = builder.decorations(false);
     }
     #[cfg(target_os = "windows")]
     {

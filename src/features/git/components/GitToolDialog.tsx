@@ -39,7 +39,7 @@ export function GitToolDialog({
   footer?: ReactNode
   fill?: boolean
   scroll?: boolean
-  size?: 'default' | 'list'
+  size?: 'default' | 'list' | 'comparison'
 }) {
   const t = useT(),
     dialog = useRef<HTMLDivElement>(null)
@@ -80,7 +80,8 @@ export function GitToolDialog({
         aria-label={title}
         className="flex max-h-[85vh] max-w-full flex-col overflow-hidden rounded-popup border border-line bg-panel shadow-popup"
         style={{
-          width: wide ? 960 : size === 'list' ? 760 : 620,
+          width:
+            size === 'comparison' ? 'min(94vw, 1440px)' : wide ? 960 : size === 'list' ? 760 : 620,
           height: fill ? '85vh' : size === 'list' ? 540 : undefined,
         }}
         onKeyDown={(event) => {

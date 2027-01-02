@@ -114,18 +114,20 @@ normal output stay in the separate per-repository store under the application co
 
 ## Platforms
 
-macOS uses WKWebView and native traffic lights. Windows uses WebView2 and platform caption controls. Configure regenerates native metadata for the current host. Closing the last window exits the application; no hidden tray service remains. Separate repository windows share the same product settings namespace.
+Linux uses the system WebKitGTK 4.1 view and desktop Secret Service. A separate manual workflow produces unsigned x64 DEB and AppImage artifacts. It has no release or updater permissions. macOS uses WKWebView and native traffic lights. Windows uses WebView2 and platform caption controls. Configure regenerates native metadata for the current host. Closing the last window exits the application; no hidden tray service remains. Separate repository windows share the same product settings namespace.
 
 The macOS Dock context menu is a flat list with localized Opened and Recently opened section
 headers; it does not nest recent projects in a submenu. Open repository tabs appear first, followed
 by up to ten newest unique recent repositories that are not already open. Long names are shortened
 for the native row and retain the complete name as a tooltip. Selecting an open project activates its
 owning window; selecting a recent project uses the preferred existing window or creates a repository
-window when none remains. New Window appears after the project sections, followed by Enter/Exit Full
+window when none remains. New Window, Edit file and Manual text comparison follow the project sections, then Enter/Exit Full
 Screen and Restart. Full-screen toggles the preferred window; Restart goes through the shell's normal
 confirmation, save and Git-idle path. The menu refreshes from startup, recent-workspace changes and
 foreground synchronization; it adds no polling or background service. Windows keeps its native taskbar
 behavior.
+
+Edit file and Manual text comparison share shell actions across the application menu, title menu, Dock and status item. They work without a repository. The editor preference gates file selection. The comparison dialog loads on demand and releases its buffers on close.
 
 Single-window commands from the native menu, Dock and menu bar use the target window's label
 at both emission and subscription. Minimize and focus notifications use the same route.

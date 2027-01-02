@@ -1,7 +1,24 @@
 import { nativeCall as invoke } from '../../../lib/api'
 import { hasMessage, t } from '../i18n'
 import { normalizeGitActions } from './gitActionTriggers'
+export type PreviewFormat = { encoding?: string; eol?: 'LF' | 'CRLF' | 'CR' | 'mixed' }
 export type GitFile = { originalPath?: string | null; path: string; status: string }
+
+export type LineHistorySource =
+  | { kind: 'commit'; sha: string }
+  | { kind: 'working'; expected?: string; original?: string }
+  | { kind: 'index'; expected?: string }
+  | { kind: 'draft'; text: string }
+export type LineHistoryQuery = {
+  root: string
+  rel: string
+  line: number
+  source: LineHistorySource
+}
+export type LineHistoryResult = {
+  commits: { sha: string; author: string; time: number; subject: string; patch: string }[]
+  truncated: boolean
+}
 
 export type GitFileHistoryEntry = GitGraphCommit & {
   path: string
@@ -814,15 +831,22 @@ export const api = {
     parent: string | null,
     rel: string,
     ignoreWhitespace = false,
+    includeEncoding = false,
   ) =>
-    invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_graph_diff', {
-      root,
-      requestId,
-      sha,
-      parent,
-      rel,
-      ignoreWhitespace,
-    }),
+    invoke<PreviewFormat & { patch: string; binary: boolean; truncated: boolean }>(
+      'git_graph_diff',
+      {
+        root,
+        requestId,
+        sha,
+        parent,
+        rel,
+        ignoreWhitespace,
+        includeEncoding,
+      },
+    ),
+  gitLineHistory: (query: LineHistoryQuery, requestId: string) =>
+    invoke<LineHistoryResult>('git_line_history', { ...query, requestId }),
   gitGraphBlame: (
     root: string,
     requestId: string,
@@ -973,6 +997,8 @@ export const api = {
     invoke<string>('git_execute_rebase', { root, plan }),
   gitStatus: (root: string, requestId?: string) =>
     invoke<GitStatus>('git_status', { root, requestId }),
+  compareText: (left: string, right: string, requestId: string) =>
+    invoke<string | null>('git_compare_text', { left, right, requestId }),
   gitDiff: (root: string, rel: string, staged: boolean) =>
     invoke<string>('git_diff', { root, rel, staged }),
   /** For side-by-side diff: patch with the whole file as context */
@@ -985,15 +1011,18 @@ export const api = {
     requestId?: string,
     ignoreWhitespace = false,
   ) =>
-    invoke<{ patch: string; binary: boolean; truncated: boolean }>('git_diff_full', {
-      root,
-      rel,
-      staged,
-      againstHead,
-      preview,
-      requestId,
-      ignoreWhitespace,
-    }),
+    invoke<PreviewFormat & { patch: string; binary: boolean; truncated: boolean }>(
+      'git_diff_full',
+      {
+        root,
+        rel,
+        staged,
+        againstHead,
+        preview,
+        requestId,
+        ignoreWhitespace,
+      },
+    ),
   gitStage: (root: string, paths: string[], expectedChanges?: GitFile[]) =>
     invoke<void>('git_stage', { root, paths, expectedChanges }),
   gitUnstage: (root: string, paths: string[], expectedChanges?: GitFile[]) =>

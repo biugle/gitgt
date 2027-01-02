@@ -56,3 +56,29 @@ fn resident_bytes() -> Result<u64, String> {
     }
     Ok(counters.working as u64)
 }
+
+#[cfg(target_os = "linux")]
+fn resident_bytes() -> Result<u64, String> {
+    let stat = std::fs::read_to_string("/proc/self/statm").map_err(|e| e.to_string())?;
+    let pages = stat
+        .split_whitespace()
+        .nth(1)
+        .and_then(|value| value.parse::<u64>().ok())
+        .ok_or("Memory measurement unavailable")?;
+    let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    if page_size <= 0 {
+        return Err("Memory page size unavailable".into());
+    }
+    Ok(pages.saturating_mul(page_size as u64))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn native_process_uses_a_positive_page_aligned_resident_size() {
+    let bytes = resident_bytes().unwrap();
+    assert!(bytes > 0);
+    assert_eq!(
+        bytes % unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64,
+        0
+    );
+}

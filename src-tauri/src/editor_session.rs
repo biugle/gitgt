@@ -14,6 +14,10 @@ impl EditorSession {
         Ok(())
     }
 
+    pub fn owns(&self, label: &str) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(label)
+    }
+
     pub fn release(&self, label: &str) {
         let mut owner = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if owner.as_deref() == Some(label) {
@@ -49,6 +53,8 @@ pub fn editor_claim(window: WebviewWindow, app: AppHandle) -> bool {
 
 #[tauri::command]
 pub fn editor_release(window: WebviewWindow, app: AppHandle) {
+    app.state::<crate::commands::git_editor::selection::Selections>()
+        .release(window.label());
     app.state::<EditorSession>().release(window.label());
 }
 

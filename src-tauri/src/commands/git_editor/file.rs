@@ -46,6 +46,16 @@ pub(super) fn validate_project(root: &Path) -> AppResult<()> {
     Ok(())
 }
 
+/// Git metadata can live outside a directory named .git (bare repositories,
+/// linked worktrees and --separate-git-dir).
+pub(super) fn metadata_directory(dir: &Path) -> bool {
+    dir.file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case(".git"))
+        || (dir.join("HEAD").is_file()
+            && (dir.join("commondir").is_file()
+                || (dir.join("objects").is_dir() && dir.join("refs").is_dir())))
+}
+
 fn regular(metadata: &Metadata, limit: usize) -> AppResult<()> {
     if !paths::plain_file(metadata) {
         return Err(invalid());
@@ -194,6 +204,17 @@ impl Target {
                 }
                 Err(e) => return Err(file_error(e)),
             }
+            if self.worktree.is_none()
+                && metadata_directory(dir)
+                && !(self.config == Some(EditorConfig::Local)
+                    && dir == parent
+                    && self
+                        .path
+                        .file_name()
+                        .is_some_and(|name| name.eq_ignore_ascii_case("config")))
+            {
+                return Err(invalid());
+            }
             if self
                 .worktree
                 .as_ref()
@@ -204,11 +225,7 @@ impl Target {
                     Err(e) if e.kind() == io::ErrorKind::NotFound => false,
                     Err(e) => return Err(file_error(e)),
                 };
-                if nested
-                    || (dir.join("HEAD").exists()
-                        && dir.join("objects").is_dir()
-                        && dir.join("refs").is_dir())
-                {
+                if nested || metadata_directory(dir) {
                     return Err(invalid());
                 }
             }

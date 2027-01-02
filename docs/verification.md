@@ -11,6 +11,30 @@ Intel Mac and Windows. These are user-executed functional acceptance results. Hi
 below retain the checks performed at their recorded revisions. They do not supersede this update.
 Specific OS versions, processor models and two-version signed-upgrade details were not supplied.
 
+## Three-column comparison and Linux packaging
+
+On Apple Silicon, an isolated Dev instance opened the file picker and manual comparison via the macOS menu bar icon. The picker cancelled successfully. Three native WebView text areas received distinct drafts. Compare displayed all three in the same result. Edit restored them, a backdrop click left them intact, and Close prompted for confirmation. The isolated profile was removed afterward. File and comparison editor regressions verified that Select All, Cut, Copy and Paste form one ordered group and that Select All selects the active document. Website checks distinguish the Linux Actions link from the two release installer links. The final web build used 49,041 of 49,152 bytes gzip.
+
+Local source verification passed 1,539 frontend tests, 64 script tests and 581 native tests. The six opt-in cases also passed separately against an isolated real-history fixture with 7,611 refs and 1,983 tags and a disposable GnuPG keyring. Startup JS/CSS measured 54,774 bytes gzip, total runtime measured 1,277,973 bytes. Two editable documents open by default. Tests add one third document, check aligned patches and undo after a round trip to the preview, reject oversize input, and leave drafts intact on backdrop clicks. Native fixtures distinguish the index from disk bytes and check line endings against committed snapshots.
+
+Linux coverage on Apple Silicon comprised a Rust target check with temporary dependency metadata and workflow tests. The check did not link a Linux executable. DEB and AppImage installation, Secret Service access and a live Ubuntu Actions run are outstanding.
+
+## Editor and standalone menu tools
+
+The combined source run passed 1,534 frontend tests, 61 script tests and 579 native tests (six opt-in cases skipped). Temporary Git fixtures exercised index history after a worktree deletion and a renamed path. Desktop startup and total JS/CSS measured 54,694 and 1,270,814 bytes gzip. The website initially exceeded its JS/CSS limit. After shortening its feature descriptions, site build passed at 48,988 bytes gzip, followed by type checking and all 21 website tests. Budgets were unchanged.
+
+Targeted tests covered the editor header controls, file actions, history header encoding, and a standalone comparison session on a page without a repository. Repeating the comparison command retained the same inputs. Escape and window disposal each released the standalone dialog.
+
+## Editor, line history and manual comparison on Apple Silicon
+
+The full local gate passed 1,519 frontend tests, 61 script tests and 577 Rust tests. All six opt-in native cases passed separately with an isolated real-history repository, local origin and GnuPG keyring. Production startup JS/CSS measured 54,252 bytes gzip and total desktop JS/CSS measured 1,263,479 bytes. Website JS/CSS measured 49,082 bytes. These results use the existing budgets.
+
+Chrome 159 exercised the actual CodeMirror view and text worker against temporary files through a simulated native bridge. Two cursors edited two occurrences. The tests saved JSON in compact and formatted form, cancelled the save choice and closed a modified draft. Reading the saved file confirmed its UTF-8 BOM, CRLF, duplicate keys and 19-digit integer. Cancelling a slow regular expression returned control in 24 ms during this run. A second run reached the three-second timeout, after which capture-group replacement succeeded.
+
+A browser pointer dragged a modified file in the real status-list component. A click selected it, a drop staged it, and a double-click unstaged it while retaining the working edit. Each state was checked against the temporary Git repository. Native tests covered the OS selection grant, candidate cancellation, disk validation and protected configuration paths. On the restarted macOS Dev build, a native AppKit drag session delivered a temporary file URL. The editor displayed its known text and double-clicking the title selected that file in Finder. Escape closed the editor and returned focus to Dev. Windows WebView2 and an OS-level repository-folder drop were not exercised in this run.
+
+Real Git fixtures checked renamed files, parent revisions, moved lines and unsaved replacements. Frontend tests checked the selected side and line, the two-column dialog, its cancellation and the encoding overlay. Manual comparison tests covered explicit comparison, switching pairs, preserving five text inputs, matching texts, long pastes and cancelled results. Native tests covered additions, deletions, Unicode and a missing final newline.
+
 ## File actions in settings and the editor
 
 The final frontend gate passed 1,491 tests across 162 files and all 61 script tests. The native gate passed 571 tests. Its six opt-in cases also passed separately with an isolated Git and GnuPG environment. Production desktop JS/CSS used 53,734 bytes gzip at startup and 1,276,936 bytes in total. The website used 49,069 bytes gzip for JS/CSS. Windows WebView2 was not exercised in this run.

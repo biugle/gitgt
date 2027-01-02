@@ -1,3 +1,5 @@
+import { isolateHistory } from '@codemirror/commands'
+import { useJsonFormat } from './useJsonFormat'
 import type { Text } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -10,6 +12,7 @@ import { errorCode } from '../git/lib/ipc'
 import { hasEditor, registerEditor } from './guard'
 
 export type EditorProps = {
+  historyFile?: { root: string; path: string }
   syntaxLanguage?: import('../git/lib/syntax').Language
   temporarySyntax?: boolean
   suppressErrorLog?: boolean
@@ -17,6 +20,7 @@ export type EditorProps = {
   path: string
   initialDocument?: EditorDocument
   api?: {
+    reveal?: typeof editorApi.reveal
     open: typeof editorApi.open
     save: (
       root: string,
@@ -29,7 +33,8 @@ export type EditorProps = {
   onClose: () => void
   onSaved: () => void
 }
-type Answer = 'cancel' | 'save' | 'discard'
+type Answer = 'cancel' | 'save' | 'discard' | 'compact' | 'pretty'
+type Question = 'close' | 'reload' | 'json'
 
 export function useEditorSession({
   root,
@@ -46,9 +51,10 @@ export function useEditorSession({
   const reading = useRef<AbortController | undefined>(undefined)
   const writing = useRef<Promise<boolean> | undefined>(undefined)
   const decision = useRef<((answer: Answer) => void) | undefined>(undefined)
-  const [question, setQuestion] = useState<'close' | 'reload'>()
+  const [question, setQuestion] = useState<Question>()
   const [file, setFile] = useState(initialDocument)
   const [dirty, setDirty] = useState(false)
+  const [formatted, setFormatted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(!initialDocument)
   const [failure, setFailure] = useState('')
@@ -61,6 +67,8 @@ export function useEditorSession({
         ? { kind: 'error', message: failure }
         : undefined,
   )
+
+  const { formatting, jsonText, applyJson, cancelFormat } = useJsonFormat(file, view, showNotice)
 
   function report(error: unknown, saving: boolean) {
     const reason = editorReason(error)
@@ -98,6 +106,7 @@ export function useEditorSession({
       )
         return
       // Reload intentionally creates a fresh editor even for a cached snapshot.
+      setFormatted(false)
       setFile({ ...next })
       setStale(false)
       setFailure('')
@@ -116,6 +125,24 @@ export function useEditorSession({
     return !!(view.current && baseline.current && !view.current.state.doc.eq(baseline.current.doc))
   }
 
+  const canFormat = !!file && /\.json$/i.test(file.path ?? path)
+
+  async function formatJson(compact: boolean) {
+    const target = view.current
+    if (
+      !target ||
+      loading ||
+      stale ||
+      writing.current ||
+      decision.current ||
+      target.compositionStarted ||
+      target.state.readOnly
+    )
+      return
+    if (!canFormat || !(await applyJson(target, compact))) return
+    setFormatted(!compact)
+  }
+
   function save(): Promise<boolean> {
     if (writing.current) return writing.current
     const target = view.current
@@ -126,33 +153,54 @@ export function useEditorSession({
       target.state.readOnly ||
       target.compositionStarted ||
       reading.current ||
+      formatting ||
+      decision.current ||
       stale
     )
       return Promise.resolve(false)
-    if (!modified()) return Promise.resolve(true)
+    if (!modified() && !formatted) return Promise.resolve(true)
     const { doc } = target.state
     const rawLog: [true] | [] = file?.eol === 'raw' ? [true] : []
-    setSaving(true)
-    dismissNotice()
-    const request = Promise.resolve()
-      .then(() => api.save(root, path, base.version, doc.toString(), ...rawLog))
-      .then(
-        (saved) => {
-          if (view.current !== target) return false
-          // Keep undo history, selection and any edits made while this write was pending.
-          baseline.current = { doc, version: saved.version }
-          const changed = modified()
-          setDirty(changed)
-          setFailure('')
-          if (!changed) showNotice(t('git.actions.notice.saved'), 'success')
-          onSaved()
-          return !changed
-        },
-        (error) => {
-          if (view.current === target) report(error, true)
+    const write = async () => {
+      let savedDoc = doc
+      if (formatted) {
+        const choice = await ask('json')
+        if (
+          (choice !== 'pretty' && choice !== 'compact') ||
+          view.current !== target ||
+          target.state.doc !== doc
+        )
           return false
-        },
-      )
+        const json = await jsonText(target, choice === 'compact')
+        if (json === undefined) return false
+        if (json !== doc.toString()) savedDoc = target.state.toText(json)
+      }
+      setSaving(true)
+      dismissNotice()
+      const saved = await api.save(root, path, base.version, savedDoc.toString(), ...rawLog)
+      if (view.current !== target) return false
+      setFormatted(false)
+      // Only synchronize a compact/formatted result after a successful write.
+      // Concurrent typing keeps its own draft against the exact on-disk baseline.
+      baseline.current = { doc: savedDoc, version: saved.version }
+      if (target.state.doc === doc && savedDoc !== doc)
+        target.dispatch({
+          changes: { from: 0, to: doc.length, insert: savedDoc },
+          annotations: isolateHistory.of('full'),
+          userEvent: 'input.format',
+        })
+      const changed = modified()
+      setDirty(changed)
+      setFailure('')
+      if (!changed) showNotice(t('git.actions.notice.saved'), 'success')
+      onSaved()
+      return !changed
+    }
+    const request = write()
+      .catch((error) => {
+        if (view.current === target) report(error, true)
+        return false
+      })
       .finally(() => {
         writing.current = undefined
         if (view.current === target) setSaving(false)
@@ -161,7 +209,7 @@ export function useEditorSession({
     return request
   }
 
-  function ask(kind: 'close' | 'reload') {
+  function ask(kind: Question) {
     return new Promise<Answer>((resolve) => {
       decision.current = resolve
       setQuestion(kind)
@@ -177,6 +225,7 @@ export function useEditorSession({
   async function reload() {
     if (decision.current || writing.current || reading.current || view.current?.compositionStarted)
       return
+    cancelFormat()
     const doc = view.current?.state.doc
     if (modified() && (await ask('reload')) !== 'discard') return
     if (view.current?.state.doc === doc) await load()
@@ -185,6 +234,7 @@ export function useEditorSession({
   async function close() {
     if (decision.current || view.current?.compositionStarted) return false
     if (writing.current && !(await writing.current)) return false
+    cancelFormat()
     if (modified()) {
       const doc = view.current?.state.doc
       const choice = await ask('close')
@@ -208,6 +258,7 @@ export function useEditorSession({
     if (!file) void load()
     return () => {
       release()
+      cancelFormat()
       reading.current?.abort()
       reading.current = undefined
       decision.current?.('cancel')
@@ -220,8 +271,12 @@ export function useEditorSession({
     baseline,
     file,
     dirty,
+    formatted,
     loading,
     saving,
+    formatting,
+    canFormat,
+    formatJson,
     stale,
     notice,
     showNotice,

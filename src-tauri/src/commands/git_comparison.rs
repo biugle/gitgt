@@ -439,6 +439,7 @@ impl Preview<'_> {
         let path = self.absolute()?;
         let (from, to) = self.pair.endpoints()?;
         let truncated = || GitDiffFull {
+            format: None,
             patch: String::new(),
             binary: false,
             truncated: true,
@@ -463,7 +464,7 @@ impl Preview<'_> {
                 from.is_none(),
                 preview.bytes,
                 self.cancel,
-                ignore_whitespace,
+                git::preview_patch_options(ignore_whitespace),
             )?
         } else {
             let [file, descendants] = git::file_pathspecs(self.rel);
@@ -501,6 +502,7 @@ impl Preview<'_> {
             }
         }
         Ok(GitDiffFull {
+            format: None,
             patch,
             binary,
             truncated: false,

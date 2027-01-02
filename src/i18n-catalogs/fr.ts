@@ -3,6 +3,8 @@ export const catalog = {
   双击显示设置文件所在位置:
     'Double-cliquez pour afficher le fichier de paramètres dans son dossier',
   请先关闭文本编辑器: 'Fermez l’éditeur de texte avant de redémarrer.',
+  编辑文件: 'Modifier un fichier',
+  手动文本对比: 'Comparaison manuelle de textes',
   内置文本编辑器: 'Éditeur de texte intégré',
   任务模型配置: 'Modèles par tâche',
   继承全局: 'Réglages globaux',

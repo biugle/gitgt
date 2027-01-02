@@ -93,6 +93,21 @@ async function write(path, value) {
   writeFileSync(destination + '.tmp', content)
   renameSync(destination + '.tmp', destination)
 }
+// Manual Linux packages have no signed feed. Keep signing and updater metadata
+// for the existing publication targets independent of that host.
+export function bundleSettings(platform, signedUpdates) {
+  if (platform === 'linux')
+    return {
+      targets: ['deb', 'appimage'],
+      createUpdaterArtifacts: false,
+      linux: { deb: { depends: ['libwebkit2gtk-4.1-0', 'libgtk-3-0', 'git', 'xdg-utils'] } },
+    }
+  return {
+    targets: platform === 'darwin' ? ['app', 'dmg'] : ['nsis'],
+    createUpdaterArtifacts: signedUpdates,
+  }
+}
+
 export async function configure(args = []) {
   const config = JSON.parse(readFileSync(resolve(root, 'app.config.json'), 'utf8'))
   for (let i = 0; i < args.length; i++) {
@@ -155,6 +170,7 @@ export async function configure(args = []) {
     ),
   )
   const mac = process.platform === 'darwin'
+  const bundle = bundleSettings(process.platform, config.updates.enabled)
   const window = {
     label: 'main',
     title: config.name,
@@ -162,8 +178,8 @@ export async function configure(args = []) {
     center: true,
     resizable: true,
     decorations: mac,
-    ...(!mac ? { transparent: true, backgroundColor: '#00000000' } : {}),
-    dragDropEnabled: false,
+    ...(process.platform === 'win32' ? { transparent: true, backgroundColor: '#00000000' } : {}),
+    dragDropEnabled: true,
     ...(mac
       ? { titleBarStyle: 'Overlay', hiddenTitle: true, trafficLightPosition: { x: 16, y: 16 } }
       : {}),
@@ -187,8 +203,7 @@ export async function configure(args = []) {
     },
     bundle: {
       active: true,
-      targets: mac ? ['app', 'dmg'] : ['nsis'],
-      createUpdaterArtifacts: config.updates.enabled,
+      ...bundle,
       icon: [
         'icons/32x32.png',
         'icons/128x128.png',
@@ -201,7 +216,7 @@ export async function configure(args = []) {
       macOS: { minimumSystemVersion: '12.0' },
       windows: { nsis: { installMode: 'currentUser' } },
     },
-    plugins: config.updates.enabled
+    plugins: bundle.createUpdaterArtifacts
       ? {
           updater: {
             pubkey: config.updates.publicKey,
@@ -216,7 +231,7 @@ export async function configure(args = []) {
   // Generated, host-specific native chrome; configure again after moving to another platform.
   await write('src-tauri/tauri.conf.json', tauri)
   console.log(
-    `Configured ${config.name} ${config.version} (${process.platform}); signed updates ${config.updates.enabled ? 'enabled' : 'off'}`,
+    `Configured ${config.name} ${config.version} (${process.platform}); signed updates ${bundle.createUpdaterArtifacts ? 'enabled' : 'off'}`,
   )
 }
 if (isMain(import.meta)) await configure(process.argv.slice(2))

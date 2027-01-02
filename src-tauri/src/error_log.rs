@@ -169,7 +169,7 @@ pub fn reveal_error_log(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-fn reveal_selected(path: &Path) -> Result<(), String> {
+pub(crate) fn reveal_selected(path: &Path) -> Result<(), String> {
     use std::process::Command;
     if !Command::new("open")
         .arg("-R")
@@ -184,7 +184,7 @@ fn reveal_selected(path: &Path) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn reveal_selected(path: &Path) -> Result<(), String> {
+pub(crate) fn reveal_selected(path: &Path) -> Result<(), String> {
     // explorer /select,"path" selects the file. It returns a non-zero status even on success,
     // so only spawn failure is treated as an error (same rule as open_directory).
     let mut arg = std::ffi::OsString::from("/select,");
@@ -197,13 +197,16 @@ fn reveal_selected(path: &Path) -> Result<(), String> {
 }
 
 #[cfg(target_os = "linux")]
-fn reveal_selected(path: &Path) -> Result<(), String> {
+pub(crate) fn reveal_selected(path: &Path) -> Result<(), String> {
     // xdg-open cannot select a file; open the containing folder instead.
     let folder = path.parent().unwrap_or(path);
-    crate::proc::command("xdg-open")
+    let status = crate::proc::command("xdg-open")
         .arg(folder)
         .status()
         .map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err(format!("xdg-open: {status}"));
+    }
     Ok(())
 }
 

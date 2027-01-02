@@ -8,6 +8,7 @@ import { gitOperationLabel } from './lib/gitOperationLabel'
 import { FileIconSprite } from './components/FileIcon'
 import { useSettings } from './store/settings'
 import { useTabs } from './store/tabs'
+import { refreshEditedWorktree } from './lib/worktreeEditor'
 import { confirmAndRunGitAction, gitActionMenuTone, runGitAction } from './lib/gitActions'
 import {
   gitActionOperationEvent,
@@ -641,6 +642,7 @@ export function GitWorkspace({
       activeWindow = isWindowForeground(),
       pendingRefresh = false,
       pendingStashes = false,
+      pendingEdit = false,
       initialVisibility = true
     const git = useGit.getState()
     const fetchIfDue = () => {
@@ -683,6 +685,17 @@ export function GitWorkspace({
         )
           refreshWhenActive()
       }
+    // An explicitly saved editor file updates its repository even with auto-refresh off.
+    void listen<string>('gitgt:repository-changed', ({ payload }) => {
+      if (!alive || payload !== root) return
+      if (activeWindow) refreshEditedWorktree(root)
+      else pendingEdit = true
+    })
+      .then((stop) => {
+        if (alive) stops.push(stop)
+        else stop()
+      })
+      .catch(() => {})
     void listen('git:refs-changed', () => {
       if (alive) {
         refreshWhenActive(true)
@@ -709,6 +722,10 @@ export function GitWorkspace({
       }
       if (!active || !alive) return
       void config().then(fetchIfDue)
+      if (pendingEdit) {
+        pendingEdit = false
+        refreshEditedWorktree(root)
+      }
       if (pendingRefresh) {
         if (pendingStashes) setStashRevision((value) => value + 1)
         pendingRefresh = false

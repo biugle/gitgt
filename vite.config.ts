@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import product from './app.config.json' with { type: 'json' }
+import { packValues } from './src/shared/catalog.ts'
+import { loadShellCatalog } from './src/i18n.ts'
+import { loadRepositoryCatalog } from './src/repository-copy.ts'
 import { LOCALES } from './src/features/git/i18n/types.ts'
 
 const translations = new Map(
@@ -15,6 +18,20 @@ const translations = new Map(
   ]),
 )
 
+// Pack the optional shell and repository catalogs exactly like the Git catalogs.
+// The fallback is already loaded whenever the corresponding surface is active.
+const shellTranslations = new Map(
+  LOCALES.filter((locale) => locale !== 'en').flatMap((locale) =>
+    (['i18n-catalogs', 'repository-catalogs'] as const).map(
+      (folder) =>
+        [
+          normalizePath(fileURLToPath(new URL(`./src/${folder}/${locale}.ts`, import.meta.url))),
+          { locale, load: folder === 'i18n-catalogs' ? loadShellCatalog : loadRepositoryCatalog },
+        ] as const,
+    ),
+  ),
+)
+
 export default defineConfig({
   plugins: [
     react(),
@@ -23,7 +40,7 @@ export default defineConfig({
       name: 'gitgt-editor-load-boundary',
       apply: 'build',
       generateBundle(_, bundle) {
-        // Walk ordinary app and lazy Git/settings entry points. The editor's two
+        // Walk ordinary app and lazy Git/settings entry points. The editor’s
         // explicit open actions are the only dynamic edges allowed to load CodeMirror.
         const chunks = Object.values(bundle).filter((chunk) => chunk.type === 'chunk')
         const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]))
@@ -40,7 +57,7 @@ export default defineConfig({
             if (!next) continue
             if (
               chunk.dynamicImports.includes(name) &&
-              /\/features\/editor\/(EditorDialog|config-entry)\.tsx$/.test(
+              /\/features\/editor\/(EditorDialog|config-entry|CompareEditor)\.tsx$/.test(
                 normalizePath(next.facadeModuleId ?? ''),
               )
             )
@@ -54,6 +71,13 @@ export default defineConfig({
       name: 'gitgt-git-translations',
       apply: 'build',
       async load(id) {
+        const shell = shellTranslations.get(id)
+        if (shell) {
+          const values = packValues(await shell.load('en'), await shell.load(shell.locale))
+          return `import { catalog as en } from './en'
+            import { unpackValues } from '../shared/catalog'
+            export const catalog = unpackValues(en, ${JSON.stringify(values)})`
+        }
         const locale = translations.get(id)
         if (!locale) return
         const { catalogLoaders, packCatalog } = await import('./src/features/git/i18n/catalogs.ts')

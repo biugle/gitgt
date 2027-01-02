@@ -112,6 +112,8 @@ beforeEach(() => {
     },
   })
   vi.spyOn(api, 'gitDiffFull').mockResolvedValue({
+    encoding: 'UTF-8',
+    eol: 'LF',
     patch: '@@ -1 +1 @@\n-old\n+new\n',
     binary: false,
     truncated: false,
@@ -455,12 +457,15 @@ describe('Git file status workflow', () => {
       const chooser = () =>
         [...host.querySelectorAll('button')].find((item) => item.textContent === t('编辑项目文件'))
       expect(chooser()).toBeUndefined()
-      await act(async () => useSettings.setState({ builtinTextEditor: true }))
-      expect(chooser()?.querySelector('svg')).toBeTruthy()
+      const manual = host.querySelector('button[aria-label="' + t('手动文本对比') + '"]')
+      expect(manual).not.toBeNull()
       if (!clean)
-        expect(chooser()?.previousElementSibling?.getAttribute('aria-label')).toBe(
+        expect(manual?.previousElementSibling?.getAttribute('aria-label')).toBe(
           t('git.filterFiles'),
         )
+      await act(async () => useSettings.setState({ builtinTextEditor: true }))
+      expect(chooser()?.querySelector('svg')).toBeTruthy()
+      expect(chooser()?.previousElementSibling).toBe(manual)
       await click(chooser()!)
       expect(dispatch).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -2500,6 +2505,9 @@ it.each([
       )
     await render()
     expect(toggle().getAttribute('aria-pressed')).toBe('false')
+    const format = host.querySelector('[data-preview-encoding]')!
+    expect(format.textContent).toBe('UTF-8 · LF')
+    expect(format.previousElementSibling?.querySelector('[data-file-preview-title]')).toBeTruthy()
     expect(hunk()).not.toBeNull()
     await click(host.querySelector('[data-diff-side="new"]'))
     read.mockResolvedValueOnce({
@@ -2990,3 +2998,62 @@ it('distinguishes missing index sides from empty files and drops unsafe stage sn
   expect(host.textContent).toContain(t('diff.previewSkipped'))
   expect(host.querySelector('[data-conflict-block]')).not.toBeNull()
 })
+
+it.each([true, false])(
+  'opens file and line history from either workspace diff side (staged %s)',
+  async (staged) => {
+    const rel = 'file.ts'
+    status = { ...blank(), [staged ? 'staged' : 'changes']: [{ path: rel, status: 'M' }] }
+    const read = vi
+      .spyOn(api, 'gitLineHistory')
+      .mockResolvedValue({ commits: [], truncated: false })
+    const fileTool = vi.fn()
+    window.addEventListener('gitgt:file-tool', fileTool)
+    const context = async (target: Element) =>
+      act(async () => target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+    const action = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')].find(
+        (el) => el.textContent === name,
+      )!
+    await import('./LineHistoryDialog')
+    try {
+      await render()
+      for (const side of ['old', 'new']) {
+        const cell = host.querySelector(`[data-diff-text][data-diff-side="${side}"]`)!
+        await context(cell)
+        await click(action(t('文件历史')))
+        expect(fileTool.mock.calls.at(-1)?.[0].detail).toMatchObject({
+          root: repository,
+          rel,
+          revision: staged && side === 'old' ? status.head : null,
+        })
+        await context(cell)
+        await click(action(t('行历史')))
+        const source =
+          staged && side === 'old'
+            ? { kind: 'commit', sha: status.head }
+            : { kind: staged || side === 'old' ? 'index' : 'working', expected: side }
+        expect(read).toHaveBeenLastCalledWith(
+          { root: repository, rel, line: 1, source },
+          expect.any(String),
+        )
+        await click(host.querySelector('[role=dialog] header button'))
+      }
+      await context(fileRow(host.querySelectorAll('[role=listbox]')[staged ? 0 : 1], rel))
+      const prompt = vi.spyOn(useUi.getState(), 'prompt').mockResolvedValue('12')
+      await click(action(t('行历史')))
+      expect(prompt).toHaveBeenCalledWith(expect.objectContaining({ value: '1' }))
+      expect(read).toHaveBeenLastCalledWith(
+        {
+          root: repository,
+          rel,
+          line: 12,
+          source: { kind: staged ? 'index' : 'working', expected: undefined },
+        },
+        expect.any(String),
+      )
+    } finally {
+      window.removeEventListener('gitgt:file-tool', fileTool)
+    }
+  },
+)

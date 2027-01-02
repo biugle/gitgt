@@ -24,7 +24,7 @@ export function cleanGenerated(root) {
 
   // Only supported Cargo targets may own platform bundles under this checkout.
   const nativeTarget =
-    /^(?:(?:universal|aarch64|x86_64)-apple-darwin|(?:aarch64|x86_64|i686)-pc-windows-(?:msvc|gnu|gnullvm))$/
+    /^(?:(?:universal|aarch64|x86_64)-apple-darwin|(?:aarch64|x86_64)-unknown-linux-gnu|(?:aarch64|x86_64|i686)-pc-windows-(?:msvc|gnu|gnullvm))$/
   const removeBundles = (base) => {
     for (const profile of ['debug', 'release']) {
       const output = resolve(base, profile)

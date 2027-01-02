@@ -1,3 +1,4 @@
+import { api as historyApi } from '../git/lib/ipc'
 import { EditorSelection, EditorState, StateEffect } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { act } from 'react'
@@ -11,6 +12,8 @@ import EditorDialog from './EditorDialog'
 import { hasEditor, requestEditorClose } from './guard'
 import { editConfigFile } from './config-entry'
 import * as search from './search'
+import { transformText } from './textTransform'
+import * as tasks from './textTask'
 
 const base: EditorDocument = {
   text: 'foo bar foo\nfoo\n',
@@ -118,6 +121,57 @@ function setInput(target: HTMLInputElement, value: string) {
 
 const searchField = (label: '查找' | '替换为') =>
   host.querySelector<HTMLInputElement>(`[role=search] input[aria-label="${t(label)}"]`)!
+
+it.each([
+  ['/repo', 'src/例子.ts', undefined, undefined, '/repo/src/例子.ts', 'src/例子.ts'],
+  ['C:\\repo', 'src/sub/a.txt', undefined, undefined, 'C:\\repo\\src\\sub\\a.txt', 'src/sub/a.txt'],
+  ['/repo', 'local', '/repo/.git/config', undefined, '/repo/.git/config', '.git/config'],
+  ['/linked', 'local', '/main/.git/config', undefined, '/main/.git/config', undefined],
+  ['', '/picked/a.txt', undefined, { root: '/picked', path: 'a.txt' }, '/picked/a.txt', 'a.txt'],
+  ['', '/outside/log', undefined, undefined, '/outside/log', undefined],
+  ['', 'preferences', '/app/preferences.json', undefined, '/app/preferences.json', undefined],
+] as const)(
+  'uses the disk path for editor menu actions in %s / %s',
+  async (repo, path, filePath, historyFile, absolute, relative) => {
+    const reveal = vi.spyOn(editorApi, 'reveal').mockResolvedValue(undefined)
+    const documentFile = { ...base, path: filePath }
+    const api = filePath || !repo ? { open: vi.fn(), reveal, save: vi.fn() } : undefined
+    await act(async () =>
+      root.render(
+        <EditorDialog
+          root={repo}
+          path={path}
+          initialDocument={documentFile}
+          historyFile={historyFile}
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+          api={api}
+        />,
+      ),
+    )
+    await menu(t('git.copyAbsolutePath'))
+    expect(clipboard.writeText).toHaveBeenCalledWith(absolute)
+    if (relative) {
+      await menu(t('git.copyRelativePath'))
+      expect(clipboard.writeText).toHaveBeenLastCalledWith(relative)
+    } else {
+      await act(async () => {
+        activeView().contentDOM.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+        )
+      })
+      expect(
+        [...document.querySelectorAll('[data-menu-index]')].some((item) =>
+          [t('git.copyRelativePath'), t('文件历史')].includes(item.getAttribute('title') ?? ''),
+        ),
+      ).toBe(false)
+      await key('Escape', {}, document.querySelector<HTMLElement>('[data-context-menu]')!)
+    }
+    await menu(t('git.revealFile'))
+    expect(reveal).toHaveBeenCalledWith(repo, path)
+    expect(activeView().state.doc.toString()).toBe(base.text)
+  },
+)
 
 it('uses real CodeMirror ranges, history, local search, IME guards and saves the unformatted text', async () => {
   const { view, api } = await renderEditor()
@@ -611,7 +665,11 @@ it.each(['header', 'footer', 'Escape'])(
 it('shows the file title and keeps the toolbar save icon and footer save button in sync', async () => {
   const path = 'C:\\example\\' + 'a🎨目录'.repeat(45) + '\\component.tsx'
   const file = { ...base, path }
-  const api = { open: vi.fn(), save: vi.fn().mockResolvedValue({ ...file, version: 'saved' }) }
+  const api = {
+    open: vi.fn(),
+    reveal: vi.fn().mockResolvedValue(undefined),
+    save: vi.fn().mockResolvedValue({ ...file, version: 'saved' }),
+  }
   await act(async () =>
     root.render(
       <EditorDialog
@@ -628,7 +686,12 @@ it('shows the file title and keeps the toolbar save icon and footer save button 
   expect(heading.getAttribute('title')).toBe(path)
   expect(heading.querySelector('svg path')).not.toBeNull()
   expect(heading.querySelector('.git-file-name')?.textContent).toBe(path)
-  expect(heading.querySelector('.git-file-name .truncate')?.getAttribute('data-tip')).toBe(path)
+  const reveal = heading.querySelector<HTMLElement>('[role="button"]')!
+  expect(reveal.dataset.tip).toContain(path)
+  reveal.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  expect(api.reveal).not.toHaveBeenCalled()
+  reveal.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  expect(api.reveal).toHaveBeenCalledWith('', 'placeholder')
   expect(heading.querySelector('.text-accent')?.textContent).toBe('.tsx')
   expect(
     host.querySelector(`footer button[aria-label="${t('语法高亮')}"]`)?.previousElementSibling
@@ -752,4 +815,264 @@ it('keeps both ends selectable and accents the entire basename when a long file 
     expect(label.querySelector('.truncate')?.textContent?.startsWith('repo.v1/')).toBe(true)
     expect(label.querySelector('bdi')?.textContent).toBe(name.slice(-12))
   }
+})
+
+it('formats only on request, preserves a cancelled JSON draft and uses the same format choice on dirty close', async () => {
+  vi.spyOn(tasks, 'runTextTask').mockImplementation(async (task) => transformText(task))
+  const source = '{"a":1,"a":99999999999999999}'
+  const api = { open: vi.fn(), save: vi.fn().mockResolvedValue({ ...base, version: 'saved' }) }
+  const onClose = vi.fn()
+  await act(async () =>
+    root.render(
+      <EditorDialog
+        root="/demo"
+        path="sample.JSON"
+        initialDocument={{ ...base, text: source }}
+        onSaved={vi.fn()}
+        onClose={onClose}
+        api={api}
+      />,
+    ),
+  )
+  await insert('  ')
+  await key('s', mod)
+  expect(api.save).toHaveBeenLastCalledWith('/demo', 'sample.JSON', 'first', '  ' + source)
+  await click(t('格式化 JSON'))
+  const formatted = activeView().state.doc.toString()
+  expect(formatted).toContain('\n  "a": 99999999999999999')
+  await key('s', mod)
+  await click(t('common.cancel'))
+  expect(api.save).toHaveBeenCalledTimes(1)
+  expect(activeView().state.doc.toString()).toBe(formatted)
+  await act(async () => {
+    void requestEditorClose()
+  })
+  await click(t('common.save'), document.querySelectorAll('[role=dialog]')[1])
+  await click(t('common.cancel'))
+  expect(onClose).not.toHaveBeenCalled()
+  expect(activeView().state.doc.toString()).toBe(formatted)
+  await click(t('common.save'))
+  await click(t('压缩保存'))
+  expect(api.save).toHaveBeenLastCalledWith('/demo', 'sample.JSON', 'saved', source)
+  expect(activeView().state.doc.toString()).toBe(source)
+  await click(t('格式化 JSON'))
+  await act(async () => {
+    void requestEditorClose()
+  })
+  await click(t('common.save'), document.querySelectorAll('[role=dialog]')[1])
+  await click(t('格式化保存'))
+  expect(api.save).toHaveBeenLastCalledWith('/demo', 'sample.JSON', 'saved', formatted)
+  expect(onClose).toHaveBeenCalledTimes(1)
+})
+
+it('can explicitly minify already formatted JSON without marking unchanged content dirty', async () => {
+  vi.spyOn(tasks, 'runTextTask').mockImplementation(async (task) => transformText(task))
+  const source = '{\n  "a": 1\n}'
+  const api = { open: vi.fn(), save: vi.fn().mockResolvedValue(base) }
+  await act(async () =>
+    root.render(
+      <EditorDialog
+        root="/demo"
+        path="same.json"
+        api={api}
+        initialDocument={{ ...base, text: source }}
+        onSaved={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    ),
+  )
+  await click(t('格式化 JSON'))
+  expect(document.querySelector('[aria-label="' + t('未保存的更改') + '"]')).toBeNull()
+  await click(t('common.save'))
+  await click(t('压缩保存'))
+  expect(api.save).toHaveBeenLastCalledWith('/demo', 'same.json', 'first', '{"a":1}')
+})
+
+it('never enables JSON save conversion after a failed format or for other file types', async () => {
+  vi.spyOn(tasks, 'runTextTask').mockImplementation(async (task) => transformText(task))
+  const api = { open: vi.fn(), save: vi.fn().mockResolvedValue(base) }
+  for (const path of ['sample.json', 'sample.jsonc', 'sample.js']) {
+    await act(async () =>
+      root.render(
+        <EditorDialog
+          key={path}
+          root="/demo"
+          path={path}
+          initialDocument={base}
+          onSaved={vi.fn()}
+          onClose={vi.fn()}
+          api={api}
+        />,
+      ),
+    )
+    const button = document.querySelector('button[aria-label="' + t('格式化 JSON') + '"]')
+    expect(!!button).toBe(path.endsWith('.json'))
+    if (button) await click(t('格式化 JSON'))
+    await insert(' ')
+    await key('s', mod)
+    expect(api.save).toHaveBeenLastCalledWith('/demo', path, 'first', ' ' + base.text)
+  }
+})
+
+it('runs regex through the search UI with invalid input recovery, wrap and capture replacement', async () => {
+  vi.spyOn(tasks, 'runTextTask').mockImplementation(async (task) => transformText(task))
+  const { view } = await renderEditor()
+  await key('f', mod)
+  await click(t('正则表达式'))
+  await setInput(searchField('查找'), '[')
+  await click(t('下一个匹配项'))
+  expect(document.querySelector('[role=alert]')?.textContent).toBe(t('无效的正则表达式'))
+  await setInput(searchField('查找'), '^')
+  await click(t('下一个匹配项'))
+  expect(view.state.selection.main.from).toBe(0)
+  await click(t('下一个匹配项'))
+  expect(view.state.selection.main.from).toBe(12)
+  await click(t('替换'))
+  await setInput(searchField('查找'), '(f)oo')
+  await setInput(searchField('替换为'), '$1x')
+  await click(t('全部替换'))
+  expect(view.state.doc.toString()).toBe('fx bar fx\nfx\n')
+  await key('z', mod)
+  expect(view.state.doc.toString()).toBe(base.text)
+})
+
+it('opens the clicked editor line at its current draft position and cancels the read when dismissed', async () => {
+  const read = vi
+    .spyOn(historyApi, 'gitLineHistory')
+    .mockImplementation(() => new Promise(() => {}))
+  const cancel = vi.spyOn(historyApi, 'gitCancelRead').mockResolvedValue(undefined)
+  await act(async () =>
+    root.render(
+      <EditorDialog
+        root="/demo"
+        path="file.ts"
+        initialDocument={base}
+        onClose={() => {}}
+        onSaved={() => {}}
+      />,
+    ),
+  )
+  await insert('inserted\n')
+  const view = activeView()
+  const cell = [...view.contentDOM.querySelectorAll('.cm-line')][2]
+  await act(async () => cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+  await import('../git/components/LineHistoryDialog')
+  await click(t('行历史'), document.querySelector('[data-context-menu]')!)
+  await vi.waitFor(() =>
+    expect(read).toHaveBeenCalledWith(
+      {
+        root: '/demo',
+        rel: 'file.ts',
+        line: 3,
+        source: { kind: 'draft', text: view.state.doc.toString() },
+      },
+      expect.any(String),
+    ),
+  )
+  const nested = host.querySelector<HTMLElement>('[role=dialog][aria-label*="file.ts:3"]')!
+  await click(t('common.close'), nested)
+  expect(cancel).toHaveBeenCalledWith(read.mock.calls[0][1])
+  expect(view.state.doc.toString()).toContain('inserted')
+  expect(host.querySelectorAll('[role=dialog]')).toHaveLength(1)
+})
+
+it.each([false, true])(
+  'opens worktree history from the editor without saving the draft (picker=%s)',
+  async (picker) => {
+    const read = vi.spyOn(historyApi, 'gitFileHistory').mockReturnValue(new Promise(() => {}))
+    const cancel = vi.spyOn(historyApi, 'gitCancelRead').mockResolvedValue(undefined)
+    const save = vi.spyOn(editorApi, 'save')
+    const file = { root: '/demo', path: 'lib/file.ts' }
+    await act(async () =>
+      root.render(
+        <EditorDialog
+          root={picker ? '' : file.root}
+          path={picker ? '/demo/lib/file.ts' : file.path}
+          initialDocument={base}
+          api={picker ? { open: vi.fn(), save } : undefined}
+          historyFile={picker ? file : undefined}
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />,
+      ),
+    )
+    await insert('draft')
+    expect(read).not.toHaveBeenCalled()
+    await import('../git/components/GitFileHistoryDialog')
+    await menu(t('文件历史'))
+    await vi.waitFor(() =>
+      expect(read).toHaveBeenCalledWith('/demo', 'lib/file.ts', null, 0, expect.any(String)),
+    )
+    const nested = host.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="' + t('文件历史') + '"]',
+    )!
+    expect(nested.textContent).toContain('lib/file.ts')
+    await click(t('common.close'), nested)
+    expect(cancel).toHaveBeenCalledWith(read.mock.calls[0][4])
+    expect(host.querySelectorAll('[role=dialog]')).toHaveLength(1)
+    expect(activeView().state.doc.toString()).toContain('draft')
+    expect(save).not.toHaveBeenCalled()
+  },
+)
+
+it('places find beside the name and encoding in the footer and offers reversible minification only for JSON documents', async () => {
+  vi.spyOn(tasks, 'runTextTask').mockImplementation(async (task) => transformText(task))
+  const source = '{\n  "number": 9007199254740993,\n  "nested": [ true, false ]\n}'
+  const api = { open: vi.fn(), save: vi.fn().mockResolvedValue({ ...base, version: 'saved' }) }
+  const render = (path: string) =>
+    act(async () =>
+      root.render(
+        <EditorDialog
+          key={path}
+          root="/repo"
+          path={path}
+          initialDocument={{ ...base, text: source }}
+          api={api}
+          onClose={vi.fn()}
+          onSaved={vi.fn()}
+        />,
+      ),
+    )
+  const control = (name: string) => host.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)
+  await render('input.jsonc')
+  expect(control(t('压缩 JSON'))).toBeNull()
+  expect(control(t('格式化 JSON'))).toBeNull()
+  await render('input.json')
+  const syntax = control(t('语法高亮'))!
+  expect(syntax.closest('footer')).toBeTruthy()
+  expect(control(t('查找'))?.closest('header')?.querySelector('button')).toBe(control(t('查找')))
+  expect(syntax.nextElementSibling).toBe(control(t('格式化 JSON')))
+  expect(control(t('格式化 JSON'))?.nextElementSibling).toBe(control(t('压缩 JSON')))
+  await click(t('压缩 JSON'))
+  const compact = '{"number":9007199254740993,"nested":[true,false]}'
+  expect(activeView().state.doc.toString()).toBe(compact)
+  expect(api.save).not.toHaveBeenCalled()
+  await key('z', mod)
+  expect(activeView().state.doc.toString()).toBe(source)
+  await click(t('重做'))
+  expect(activeView().state.doc.toString()).toBe(compact)
+  await key('s', mod)
+  expect(api.save).toHaveBeenCalledWith('/repo', 'input.json', 'first', compact)
+})
+
+it('keeps Select All, Cut, Copy and Paste together on the clicked editor', async () => {
+  await renderEditor()
+  const target = activeView()
+  await act(async () =>
+    target.contentDOM.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    ),
+  )
+  const entries = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')]
+  const start = entries.findIndex((el) => el.title === t('全选'))
+  expect(start).toBeGreaterThanOrEqual(0)
+  expect(entries.slice(start, start + 4).map((el) => el.title)).toEqual([
+    t('全选'),
+    t('剪切'),
+    t('diff.copy'),
+    t('粘贴'),
+  ])
+  await act(async () => entries[start].click())
+  expect(target.state.selection.main.from).toBe(0)
+  expect(target.state.selection.main.to).toBe(target.state.doc.length)
 })

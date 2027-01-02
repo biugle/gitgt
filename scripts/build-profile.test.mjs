@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import pkg from '../package.json' with { type: 'json' }
 import { buildProfile } from './build-profile.mjs'
+import { bundleSettings } from './configure.mjs'
 const product = {
   name: 'GitGT',
   identifier: 'dev.gitgt.desktop',
@@ -98,4 +99,21 @@ test('standalone build and full verification each typecheck the desktop once bef
     steps('verify').filter((step) => desktop.includes(step)),
     desktop,
   )
+})
+
+test('manual Linux installers never sign or change the existing release targets', () => {
+  for (const signed of [true, false]) {
+    const linux = bundleSettings('linux', signed)
+    assert.deepEqual(linux.targets, ['deb', 'appimage'])
+    assert.equal(linux.createUpdaterArtifacts, false)
+    assert.ok(linux.linux.deb.depends.includes('git'))
+    assert.deepEqual(bundleSettings('darwin', signed), {
+      targets: ['app', 'dmg'],
+      createUpdaterArtifacts: signed,
+    })
+    assert.deepEqual(bundleSettings('win32', signed), {
+      targets: ['nsis'],
+      createUpdaterArtifacts: signed,
+    })
+  }
 })

@@ -1,3 +1,6 @@
+import { selectAll } from '@codemirror/commands'
+import type { TFunction } from '../git/i18n'
+import type { MenuItem } from '../git/components/ContextMenu'
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { writeClipboard } from '../../lib/clipboard'
@@ -101,6 +104,15 @@ export function editorClipboard(
         return true
       },
     }),
+    async copyPath(path: string) {
+      const target = view()
+      try {
+        await writeClipboard(path)
+        linewise = undefined
+      } catch {
+        if (target && target === view()) failed()
+      }
+    },
     async run(action: 'copy' | 'cut' | 'paste') {
       const target = view()
       if (!target || target.compositionStarted) return
@@ -126,4 +138,20 @@ export function editorClipboard(
       }
     },
   }
+}
+
+/** Keep native editing commands contiguous, including for read-only snapshots. */
+export function textMenu(
+  t: TFunction,
+  target: EditorView,
+  clipboard: ReturnType<typeof editorClipboard>,
+  mod: string,
+): MenuItem[] {
+  const disabled = target.state.readOnly
+  return [
+    { label: t('全选'), shortcut: mod + 'A', onClick: () => selectAll(target) },
+    { label: t('剪切'), shortcut: mod + 'X', disabled, onClick: () => void clipboard.run('cut') },
+    { label: t('diff.copy'), shortcut: mod + 'C', onClick: () => void clipboard.run('copy') },
+    { label: t('粘贴'), shortcut: mod + 'V', disabled, onClick: () => void clipboard.run('paste') },
+  ]
 }

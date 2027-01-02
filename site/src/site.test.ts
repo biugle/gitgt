@@ -372,6 +372,12 @@ it('shows only one preferred installer per platform even for historical multi-fo
   await vi.waitFor(() =>
     expect(document.querySelectorAll('#download .download-file')).toHaveLength(2),
   )
+  const linux = document.querySelector<HTMLAnchorElement>(
+    '.requirements a[href$="/actions/workflows/linux.yml"]',
+  )!
+  expect(linux.textContent).toContain('Linux x64')
+  expect(linux.hasAttribute('data-installer')).toBe(false)
+  expect(linux.hasAttribute('download')).toBe(false)
   const links = Array.from(
     document.querySelectorAll<HTMLAnchorElement>('#download .download-link'),
     (node) => node.href,

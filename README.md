@@ -1,7 +1,7 @@
 <p align="center"><img src="assets/icon.svg" width="80" height="80" alt="GitGT"></p>
 <h1 align="center">GitGT</h1>
 <p align="center">
-  <strong>适用于 macOS 和 Windows 的轻量 Git 图形客户端</strong><br>
+  <strong>适用于 macOS、Windows 和 Linux 的轻量 Git 图形客户端</strong><br>
   Git Turbo · Rust + Tauri 2 · <a href="LICENSE">使用许可</a> · 个人和企业办公均免费
 </p>
 <p align="center">
@@ -26,6 +26,8 @@
 </picture>
 
 ## 开始使用
+
+**Linux x64** 可从 [Linux packages](https://github.com/biugle/gitgt/actions/workflows/linux.yml) 手动构建，下载该次运行的 DEB 或 AppImage。Linux 包需手动升级，详见[构建说明](docs/releases.md#linux-packages-manual-independent)。
 
 1. **安装 Git 和 GitGT。** GitGT 使用系统 Git。从 [Releases](https://github.com/biugle/gitgt/releases/latest) 下载 macOS 通用版 DMG 或 Windows x64 EXE。项目用到 Git LFS 时再安装并启用它。
 2. **打开手头的项目。** 在欢迎页打开已有仓库、克隆或新建仓库。之前用 Sourcetree、GitKraken 或命令行开发的项目，直接打开原目录就行。
@@ -305,6 +307,13 @@ GitGT 提供 21 套本地配色、浅深色主题和独立的界面与差异字�
 - 按 `⌘/Ctrl+D` 逐个选择相同文本，按住 `Option/Alt` 点击可添加光标。左下角文件格式旁可切换语法高亮。遇到大文件或超长行时，高亮会自动暂停，仍可编辑和查找。
 - 按 `⌘/Ctrl+F` 查找，点击查找框左侧的箭头展开替换。也可按 `⌘+Option+F`（macOS）或 `Ctrl+H`（Windows）直接展开。可区分大小写、匹配全词，选择「替换当前」或「全部替换」。将替换框留空可删除匹配文本。扫描期间可以取消，全部替换后点击工具栏的「撤销」即可一次恢复。
 - 按 `⌘/Ctrl+S` 保存，也可以点击工具栏的保存图标或底部「关闭」左侧的「保存」。点击背景会保留弹窗。关闭有改动的文件前可选「保存」「不保存」或「取消」。
+
+- 查找和替换都支持正则表达式。只有 JSON 文件显示「格式化」和「压缩」按钮。点击格式化后，下次保存时可选择压缩或格式化输出。直接压缩可撤销，保存时沿用当前内容。
+- 设置里的「编辑文件」可选择项目外的文本，也可以直接把文件拖进 GitGT。双击编辑器标题可在文件夹中定位。拖入新仓库目录会在默认分组打开它。
+- 在本地提交历史中选择「打开编辑」会打开当前磁盘文件。右键代码行可查看行历史，左侧选提交，右侧看该行改动；编辑仓库文件时也有此入口。工作区和提交图在文件名后显示编码、换行格式和高亮开关。编辑器的查找图标紧跟文件名，编码、换行、高亮和 JSON 操作在左下角。
+- 文件状态页「编辑项目文件」前的对比图标可手动比较文本。默认两份，可增加到三份同屏对比。选择文件或粘贴文本后可以查找替换、撤销和格式化 JSON。左栏作为基准，可与其他栏交换，原文件不会被改写。
+
+从应用菜单、macOS 菜单栏图标或 Dock 也可以编辑文件或手动对比文本。编辑器里右键可复制绝对路径、仓库相对路径或在文件夹中定位文件。编辑器、文件状态和提交图都可查看仓库文件的文件历史和行历史。
 
 开启后，单击带眼睛图标的 Git 配置文件名、忽略文件名或 SSH 配置路径即可编辑。「更新」用于重新选择文件。在「设置 → 关于」单击带眼睛图标的设置文件路径或 `error.log` 即可编辑。关闭后，Git 文件仍用系统编辑器打开。双击设置文件路径或单击「查看错误日志」可定位到文件。
 

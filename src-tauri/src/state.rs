@@ -275,6 +275,16 @@ impl AppState {
             Err(AppError::c("workspace.notAuthorized"))
         }
     }
+    pub fn owning_root(&self, owner: &str, path: &Path) -> Option<PathBuf> {
+        self.grants
+            .lock()
+            .owners
+            .get(owner)?
+            .iter()
+            .filter(|root| paths::is_inside(root, path))
+            .max_by_key(|root| root.components().count())
+            .cloned()
+    }
     pub fn open_roots(&self) -> Vec<PathBuf> {
         let mut roots: Vec<PathBuf> = self
             .grants

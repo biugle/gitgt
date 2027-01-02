@@ -2,6 +2,8 @@ export const catalog = {
   查看设置文件: 'Ver archivo de ajustes',
   双击显示设置文件所在位置: 'Haz doble clic para mostrar el archivo de ajustes en su carpeta',
   请先关闭文本编辑器: 'Cierra el editor de texto antes de reiniciar.',
+  编辑文件: 'Editar archivo',
+  手动文本对比: 'Comparación manual de texto',
   内置文本编辑器: 'Editor de texto integrado',
   任务模型配置: 'Modelos por tarea',
   继承全局: 'Ajustes globales',

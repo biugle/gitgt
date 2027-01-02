@@ -1118,6 +1118,7 @@ it('shows commit metadata immediately and reads files before the detail body res
           commits[1].parents[0],
           'later.ts',
           false,
+          true,
         ),
       ),
     )
@@ -4436,6 +4437,7 @@ it('refreshes selected commit references across checkout, fetch and manual reloa
       commit.parents[1],
       'merge.txt',
       false,
+      true,
     )
     await act(async () => button(t('忽略空白差异')).click())
     expect(api.gitGraphDiff).toHaveBeenLastCalledWith(
@@ -4444,6 +4446,7 @@ it('refreshes selected commit references across checkout, fetch and manual reloa
       commit.sha,
       commit.parents[1],
       'merge.txt',
+      true,
       true,
     )
     expect(files).toHaveBeenCalledTimes(fileReads)
@@ -4617,5 +4620,98 @@ it('reports measured column widths and reachable keyboard bounds before and afte
     gitGraphNavigation.delete(root)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  }
+})
+
+it('shows encoding beside the preview filename and opens the clicked side at its own commit', async () => {
+  const { host, mount, dispose, commit, root } = setupCopyGraph()
+  const parent = 'b'.repeat(40)
+  const previous = useSettings.getState().gitSyntaxHighlight
+  useSettings.setState({ gitSyntaxHighlight: true })
+  vi.mocked(api.gitGraphDetail).mockResolvedValue({
+    ...commit,
+    parents: [parent],
+    authorTime: 0,
+    labels: [],
+    labelsTruncated: false,
+    body: '',
+  })
+  vi.mocked(api.gitGraphFiles).mockResolvedValue({
+    files: [{ path: 'src/test.ts', status: 'M' }],
+    hasMore: false,
+  })
+  vi.spyOn(api, 'gitGraphDiff').mockResolvedValue({
+    patch: '@@ -3 +6 @@\n-old text\n+shown\n',
+    encoding: 'UTF-8 BOM',
+    eol: 'CRLF',
+    binary: false,
+    truncated: false,
+  })
+  const changes = [commit.sha, parent].map((sha, i) => ({
+    sha,
+    author: 'Author',
+    time: commit.time,
+    subject: 'revision ' + i,
+    patch: `@@ -1 +1 @@\n-before ${i}\n+after ${i}\n`,
+  }))
+  const history = vi
+    .spyOn(api, 'gitLineHistory')
+    .mockResolvedValueOnce({ commits: changes, truncated: false })
+    .mockResolvedValueOnce({ commits: [], truncated: false })
+  try {
+    await mount()
+    await vi.waitFor(() =>
+      expect(host.querySelector('[data-preview-encoding]')?.textContent).toContain(
+        'UTF-8 BOM · CRLF',
+      ),
+    )
+    const control = host.querySelector('[data-preview-encoding]')!
+    expect(
+      control.previousElementSibling?.firstElementChild?.hasAttribute('data-file-preview-title'),
+    ).toBe(true)
+    expect(control.closest('footer')).toBeNull()
+    expect(control.querySelector('button')?.getAttribute('aria-pressed')).toBe('false')
+    expect(history).not.toHaveBeenCalled()
+    await import('./LineHistoryDialog')
+    for (const side of ['new', 'old']) {
+      const line = side === 'new' ? 6 : 3
+      await act(async () =>
+        host
+          .querySelector(`[data-diff-text][data-diff-side="${side}"]`)!
+          .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })),
+      )
+      const item = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')].find(
+        (el) => el.textContent === t('行历史'),
+      )!
+      await act(async () => item.click())
+      await vi.waitFor(() =>
+        expect(history).toHaveBeenLastCalledWith(
+          {
+            root,
+            rel: 'src/test.ts',
+            line,
+            source: { kind: 'commit', sha: side === 'new' ? commit.sha : parent },
+          },
+          expect.any(String),
+        ),
+      )
+      const dialog = host.querySelector<HTMLElement>('[role=dialog]')!
+      if (side === 'new') {
+        await vi.waitFor(() =>
+          expect(dialog.querySelector('[data-diff-text]')?.textContent).toBe('before 0'),
+        )
+        const older = [...dialog.querySelectorAll('button')].find((el) =>
+          el.textContent?.includes('revision 1'),
+        )!
+        await act(async () => older.click())
+        expect(dialog.querySelector('[data-diff-text]')?.textContent).toBe('before 1')
+      } else {
+        await vi.waitFor(() => expect(dialog.textContent).toContain(t('此行没有已提交的历史')))
+      }
+      await act(async () => dialog.querySelector<HTMLButtonElement>('header button')!.click())
+    }
+  } finally {
+    await dispose()
+    useSettings.setState({ gitSyntaxHighlight: previous })
   }
 })

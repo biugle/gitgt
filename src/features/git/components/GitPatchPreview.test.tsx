@@ -592,3 +592,31 @@ it('retains every dense branch while skipping futile intermediate width measurem
   expect(fitted.names.every((name) => name.includes('…'))).toBe(true)
   expect(measurements).toBeLessThan(2000)
 })
+
+it.each([{}, { split: true }, { split: true, stacked: true }, { flow: true }, { word: true }])(
+  'targets the clicked line and side in every layout %j',
+  async (layout) => {
+    const history = vi.fn()
+    await act(async () =>
+      renderer.render(
+        <GitPatchPreview
+          patch={'@@ -7 +12 @@\n-before\n+after\n'}
+          {...layout}
+          onLineHistory={history}
+        />,
+      ),
+    )
+    for (const side of ['old', 'new'] as const) {
+      const cell = host.querySelector(`[data-cell-side="${side}"] .diff-line-no`)!
+      await act(async () => cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+      await act(async () =>
+        document.querySelector<HTMLButtonElement>('[data-context-menu] button')!.click(),
+      )
+      expect(history).toHaveBeenLastCalledWith(
+        side,
+        side === 'old' ? 7 : 12,
+        side === 'old' ? 'before' : 'after',
+      )
+    }
+  },
+)

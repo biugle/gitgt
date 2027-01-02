@@ -1,4 +1,7 @@
 //! Bounded, cancellable Git history reads. No repository index or background history cache.
+#[path = "git_line_history.rs"]
+pub mod line_history;
+
 use super::git;
 use super::git::git_cmd;
 use super::git_command_history::StreamCommand;
@@ -2065,7 +2068,7 @@ fn graph_blob_sizes(
 ) -> AppResult<Vec<Option<usize>>> {
     let specs: Vec<_> = std::iter::once(sha)
         .chain(parent)
-        .map(|revision| format!("{revision}:{rel}"))
+        .map(|revision| format!("{revision}:./{rel}"))
         .collect();
     let mut input = Vec::new();
     for spec in &specs {
@@ -2141,6 +2144,7 @@ pub fn git_graph_diff(
     parent: Option<String>,
     rel: String,
     ignore_whitespace: Option<bool>,
+    include_encoding: Option<bool>,
 ) -> AppResult<super::git::GitDiffFull> {
     let preview = super::git::preview_limits(window.app_handle());
     let root_path = state.authorize(&root)?;
@@ -2152,18 +2156,20 @@ pub fn git_graph_diff(
     if let Some(parent) = &parent {
         valid_sha(parent)?;
     }
-    if graph_blob_sizes(
+    let sizes = graph_blob_sizes(
         &root,
         &sha,
         parent.as_deref(),
         &rel,
         Some(&guard.job.cancel),
-    )?
-    .into_iter()
-    .flatten()
-    .any(|size| size > profile(false).output_bytes)
+    )?;
+    if sizes
+        .iter()
+        .flatten()
+        .any(|size| *size > profile(false).output_bytes)
     {
         return Ok(super::git::GitDiffFull {
+            format: None,
             patch: String::new(),
             binary: false,
             truncated: true,
@@ -2192,6 +2198,7 @@ pub fn git_graph_diff(
         Ok(bytes) => bytes,
         Err(error) if error.code == "git.outputLimit" => {
             return Ok(super::git::GitDiffFull {
+                format: None,
                 patch: String::new(),
                 binary: false,
                 truncated: true,
@@ -2202,6 +2209,7 @@ pub fn git_graph_diff(
     let patch = String::from_utf8_lossy(&bytes).into_owned();
     if super::git::preview_too_large(&patch, &preview) {
         return Ok(super::git::GitDiffFull {
+            format: None,
             patch: String::new(),
             binary: false,
             truncated: true,
@@ -2209,6 +2217,12 @@ pub fn git_graph_diff(
     }
     let binary = patch.lines().any(|line| line.starts_with("Binary files"));
     Ok(super::git::GitDiffFull {
+        format: std::iter::once(sha.as_str())
+            .chain(parent.as_deref())
+            .zip(&sizes)
+            .find_map(|(revision, size)| size.map(|size| (revision, size)))
+            .filter(|(_, size)| include_encoding.unwrap_or(false) && *size <= BLAME_FILE_BYTES)
+            .and_then(|(revision, _)| blob_format(&root, revision, &rel, &guard.job.cancel)),
         patch,
         binary,
         truncated: false,
@@ -2246,6 +2260,192 @@ pub fn git_graph_blame(
 }
 
 const BLAME_FILE_BYTES: usize = 1024 * 1024;
+
+#[derive(Serialize, Debug, Eq, PartialEq)]
+pub struct PreviewFormat {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    encoding: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    eol: Option<&'static str>,
+}
+
+impl PreviewFormat {
+    fn inspect(bytes: &[u8]) -> Self {
+        let encoding = line_history::encoding(bytes);
+        // Scan complete code units, never Git's LF-normalized patch or the bytes of a
+        // different version. A file with no line break has no observable EOL style.
+        let width = match encoding {
+            Some("UTF-32 LE" | "UTF-32 BE") => 4,
+            Some("UTF-16 LE" | "UTF-16 BE") => 2,
+            None if bytes.contains(&0) => {
+                return Self {
+                    encoding,
+                    eol: None,
+                }
+            }
+            _ => 1,
+        };
+        let big = encoding.is_some_and(|name| name.ends_with(" BE"));
+        let mut cr = false;
+        let mut flags: u8 = 0;
+        for unit in bytes.chunks_exact(width) {
+            let (first, rest) = if big {
+                unit.split_last().unwrap()
+            } else {
+                unit.split_first().unwrap()
+            };
+            let code = if rest.iter().all(|b| *b == 0) {
+                *first
+            } else {
+                0
+            };
+            if code == b'\n' {
+                flags |= if cr { 2 } else { 1 };
+            } else if cr {
+                flags |= 4;
+            }
+            cr = code == b'\r';
+            if flags.count_ones() > 1 {
+                break;
+            }
+        }
+        if cr {
+            flags |= 4;
+        }
+        let eol = match flags {
+            0 => None,
+            1 => Some("LF"),
+            2 => Some("CRLF"),
+            4 => Some("CR"),
+            _ => Some("mixed"),
+        };
+        Self { encoding, eol }
+    }
+}
+
+fn blob_format(
+    root: &str,
+    revision: &str,
+    rel: &str,
+    cancel: &AtomicBool,
+) -> Option<PreviewFormat> {
+    let object = format!("{revision}:./{rel}");
+    let bytes = local_bounded(
+        root,
+        &["cat-file", "blob", &object],
+        BLAME_FILE_BYTES,
+        cancel,
+    )
+    .ok()?;
+    Some(PreviewFormat::inspect(&bytes))
+}
+
+pub(super) fn working_preview_format(
+    root: &Path,
+    rel: &str,
+    staged: bool,
+    against_head: bool,
+    cancel: &AtomicBool,
+) -> Option<PreviewFormat> {
+    let path = crate::state::resolve_in_root(root, rel).ok()?;
+    crate::state::assert_preview_inside(root, &path).ok()?;
+    if !staged {
+        match path.symlink_metadata() {
+            Ok(_) => return Some(PreviewFormat::inspect(&blame_worktree_bytes(&path).ok()?)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+    }
+    let root = root.to_str()?;
+    // Empty revision denotes the index. Deletions fall back to the removed side.
+    let revisions: &[&str] = if staged {
+        &["", "HEAD"]
+    } else if against_head {
+        &["HEAD"]
+    } else {
+        &[""]
+    };
+    for revision in revisions {
+        let object = format!("{revision}:./{rel}");
+        let Ok(size) = local_bounded(root, &["cat-file", "-s", &object], 64, cancel) else {
+            continue;
+        };
+        let size: usize = std::str::from_utf8(&size).ok()?.trim().parse().ok()?;
+        if size > BLAME_FILE_BYTES {
+            return None;
+        }
+        return blob_format(root, revision, rel, cancel);
+    }
+    None
+}
+
+#[cfg(test)]
+mod preview_format_tests {
+    use super::*;
+    use crate::commands::git_test_repo::TestRepo;
+
+    #[test]
+    fn line_endings_are_detected_per_code_unit_without_inventing_a_default() {
+        for (content, eol) in [
+            ("", None),
+            ("single line", None),
+            ("a\n", Some("LF")),
+            ("a\r\nb\r\n", Some("CRLF")),
+            ("a\rb\r", Some("CR")),
+            ("a\r\nb\n", Some("mixed")),
+            ("a\nb\r", Some("mixed")),
+            ("a\rb\r\n", Some("mixed")),
+        ] {
+            assert_eq!(PreviewFormat::inspect(content.as_bytes()).eol, eol);
+            for width in [2, 4] {
+                for big in [true, false] {
+                    let mut encoded = vec![];
+                    for ch in ['\u{feff}', '\u{10a}', '\u{10d}']
+                        .into_iter()
+                        .chain(content.chars())
+                    {
+                        let value = ch as u32;
+                        if big {
+                            encoded.extend_from_slice(&value.to_be_bytes()[4 - width..])
+                        } else {
+                            encoded.extend_from_slice(&value.to_le_bytes()[..width])
+                        }
+                    }
+                    assert_eq!(PreviewFormat::inspect(&encoded).eol, eol);
+                }
+            }
+        }
+        assert_eq!(PreviewFormat::inspect(b"abc\0\n").eol, None);
+    }
+
+    #[test]
+    fn preview_format_uses_the_previewed_snapshot_even_when_staged_and_disk_bytes_differ() {
+        let repo = TestRepo::new();
+        let cancel = AtomicBool::new(false);
+        let name = "file with space.txt";
+        repo.write(".gitattributes", "*.txt -text\n");
+        repo.write(name, "committed\n");
+        let sha = repo.commit("old");
+        repo.write(name, "\u{feff}staged\r\n");
+        repo.git(&["add", "--", name]);
+        repo.write(name, "disk\r\nother\n");
+        let format =
+            |staged, head| working_preview_format(&repo.root, name, staged, head, &cancel).unwrap();
+        let index = format(true, false);
+        assert_eq!(index.encoding, Some("UTF-8 BOM"));
+        assert_eq!(index.eol, Some("CRLF"));
+        assert_eq!(format(false, false).eol, Some("mixed"));
+        assert_eq!(
+            blob_format(repo.path(), &sha, name, &cancel).unwrap().eol,
+            Some("LF")
+        );
+        std::fs::remove_file(repo.root.join(name)).unwrap();
+        assert_eq!(format(false, false), index);
+        assert_eq!(format(false, true).eol, Some("LF"));
+        repo.git(&["add", "--", name]);
+        assert_eq!(format(true, false).eol, Some("LF"));
+    }
+}
 
 fn blame_worktree_bytes(path: &Path) -> AppResult<Vec<u8>> {
     if !std::fs::symlink_metadata(path)?.is_file() {

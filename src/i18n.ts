@@ -1,18 +1,18 @@
-import { interpolate, type Locale } from './shared/locale'
-import { catalog as en } from './i18n-catalogs/en'
-import type { catalog as zh } from './i18n-catalogs/zh-CN'
+import { interpolate, type Locale } from './shared/locale.ts'
+import { catalog as en } from './i18n-catalogs/en.ts'
+import type { catalog as zh } from './i18n-catalogs/zh-CN.ts'
 export type Key = keyof typeof zh
 export type ShellCatalog = Record<Key, string>
 /** English fallback is eager; only the system or explicitly selected language is loaded. */
 export const catalogs: Partial<Record<Locale, ShellCatalog>> = { en }
 const loaders: Record<Exclude<Locale, 'en'>, () => Promise<{ catalog: ShellCatalog }>> = {
-  'zh-CN': () => import('./i18n-catalogs/zh-CN'),
-  'zh-TW': () => import('./i18n-catalogs/zh-TW'),
-  ja: () => import('./i18n-catalogs/ja'),
-  ko: () => import('./i18n-catalogs/ko'),
-  ru: () => import('./i18n-catalogs/ru'),
-  fr: () => import('./i18n-catalogs/fr'),
-  es: () => import('./i18n-catalogs/es'),
+  'zh-CN': () => import('./i18n-catalogs/zh-CN.ts'),
+  'zh-TW': () => import('./i18n-catalogs/zh-TW.ts'),
+  ja: () => import('./i18n-catalogs/ja.ts'),
+  ko: () => import('./i18n-catalogs/ko.ts'),
+  ru: () => import('./i18n-catalogs/ru.ts'),
+  fr: () => import('./i18n-catalogs/fr.ts'),
+  es: () => import('./i18n-catalogs/es.ts'),
 }
 const pending = new Map<Locale, Promise<ShellCatalog>>()
 /** Await before painting a locale. Failed imports stay retryable and never replace a loaded catalog. */

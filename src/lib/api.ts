@@ -93,6 +93,7 @@ export const api = {
     fullscreenLabel: string,
     restartLabel: string,
     emptyLabel: string,
+    fileToolLabels: Record<string, string>,
     menuBarLabels?: Record<string, string>,
   ): Promise<void> =>
     nativeCall('sync_dock_recent_projects', {
@@ -104,6 +105,7 @@ export const api = {
       fullscreenLabel,
       restartLabel,
       emptyLabel,
+      fileToolLabels,
       menuBarLabels,
     }),
   newRepositoryWindow: (root: string): Promise<void> => nativeCall('shell_new_window', { root }),

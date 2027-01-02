@@ -35,7 +35,13 @@ vi.mock('./components/GitGraphView', () => ({
 vi.mock('./components/GitFilesPage', () => ({
   GitFilesPage: () => <div data-git-files-view="true" />,
 }))
-vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
+const nativeEvents = vi.hoisted(() => new Map<string, (message: { payload: string }) => void>())
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: async (name: string, callback: (message: { payload: string }) => void) => {
+    nativeEvents.set(name, callback)
+    return () => nativeEvents.delete(name)
+  },
+}))
 let host: HTMLDivElement, renderer: Root
 const root = '/test/interaction',
   head = 'a'.repeat(40)
@@ -707,6 +713,36 @@ it.each(['enabled', 'disabled', 'closed'])(
   },
 )
 
+it('refreshes an explicitly saved file only in the matching workspace, deferring inactive windows', async () => {
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  useSettings.setState({ gitAutoRefresh: false })
+  await act(async () =>
+    renderer.render(
+      <GitWorkspace root={root} name="Repo" onWorktree={() => {}} onSettings={() => {}} />,
+    ),
+  )
+  const refresh = vi.mocked(useGit.getState().refresh)
+  refresh.mockClear()
+  const bump = vi.spyOn(useTabs.getState(), 'bump')
+  const notify = nativeEvents.get('gitgt:repository-changed')!
+  await act(async () => notify({ payload: '/another/repository' }))
+  expect(bump).not.toHaveBeenCalled()
+  expect(refresh).not.toHaveBeenCalled()
+  await act(async () => notify({ payload: root }))
+  expect(bump).toHaveBeenCalledExactlyOnceWith(root)
+  expect(refresh).toHaveBeenCalledExactlyOnceWith(root, true, false)
+  focus.mockReturnValue(false)
+  await act(async () => window.dispatchEvent(new Event('blur')))
+  await act(async () => {
+    notify({ payload: root })
+    notify({ payload: root })
+  })
+  expect(bump).toHaveBeenCalledTimes(1)
+  focus.mockReturnValue(true)
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  expect(bump).toHaveBeenCalledTimes(2)
+  expect(refresh).toHaveBeenCalledTimes(2)
+})
 it('refreshes only the active visible focused project and cancels scheduling on unmount', async () => {
   vi.useFakeTimers()
   const fetch = vi.spyOn(api, 'gitFetch').mockResolvedValue('')

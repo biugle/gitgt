@@ -103,9 +103,16 @@ it('loads the editor only for an eligible local open, refreshing status and diff
     [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')].find((button) =>
       button.textContent?.includes(t('打开编辑')),
     )
-  expect(edit()?.disabled).toBe(true)
-  expect(edit()?.title).toBe(t('仅可编辑当前工作区文件'))
+  expect(edit()?.disabled).toBe(false)
+  expect(editorApi.inspect).toHaveBeenCalledWith(root, rel, expect.any(AbortSignal))
+  expect(loaded).not.toHaveBeenCalled()
   await gesture('dblclick')
+  expect(editorApi.open).toHaveBeenCalledWith(root, rel, expect.any(AbortSignal))
+  await act(async () =>
+    host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')[1].click(),
+  )
+  vi.mocked(editorApi.open).mockClear()
+  vi.mocked(editorApi.inspect).mockClear()
   await render(null, true)
   await gesture('dblclick')
   await gesture('contextmenu')
@@ -120,7 +127,6 @@ it('loads the editor only for an eligible local open, refreshing status and diff
   expect(host.querySelector('[role="dialog"]')).toBeNull()
   await gesture('contextmenu')
   expect(edit()?.disabled).toBe(false)
-  expect(loaded).not.toHaveBeenCalled()
   await act(async () => {
     edit()!.click()
     await vi.dynamicImportSettled()

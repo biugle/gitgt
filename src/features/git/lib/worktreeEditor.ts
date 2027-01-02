@@ -7,6 +7,14 @@ import { editorReasonLabel } from './editorReasonLabel'
 import { reportGitError } from './gitErrors'
 import { errorCode } from './ipc'
 
+import { useTabs } from '../store/tabs'
+import { useGit } from '../store/git'
+
+export function refreshEditedWorktree(root: string) {
+  useTabs.getState().bump(root)
+  void useGit.getState().refresh(root, true, false)
+}
+
 export const editorOpenEvent = 'gitgt:edit-worktree-file'
 export type EditorRequest = { root: string; rel?: string }
 
@@ -15,14 +23,14 @@ export function editWorktreeFile(root: string, rel?: string) {
   window.dispatchEvent(new CustomEvent<EditorRequest>(editorOpenEvent, { detail: { root, rel } }))
 }
 
-/** Only inspect the clicked menu target. Historical paths never refer to an editable version. */
+/** Only inspect the clicked menu target. For every revision, inspect the current on-disk file. */
 export function useEditorMenu(
   root: string,
   rel: string | undefined,
   source: 'working' | 'staged' | 'history',
 ): MenuItem | undefined {
   const enabled = useSettings((state) => state.builtinTextEditor)
-  const path = enabled && source !== 'history' ? rel : undefined
+  const path = enabled ? rel : undefined
   const [result, setResult] = useState<{
     root: string
     path: string
@@ -48,12 +56,7 @@ export function useEditorMenu(
   return {
     label: t(source === 'staged' ? '编辑工作区文件' : '打开编辑'),
     disabled: reason !== null,
-    description:
-      source === 'history'
-        ? t('仅可编辑当前工作区文件')
-        : reason
-          ? editorReasonLabel(reason)
-          : undefined,
+    description: reason ? editorReasonLabel(reason) : undefined,
     onClick: () => editWorktreeFile(root, rel),
   }
 }

@@ -1,5 +1,10 @@
 import { createRoot } from 'react-dom/client'
-import { editorApi, type EditorConfig } from '../git/lib/editorApi'
+import {
+  editorApi,
+  type EditorConfig,
+  type EditorDocument,
+  type SelectedFile,
+} from '../git/lib/editorApi'
 import type { Language } from '../git/lib/syntax'
 import { applyGitButtonColors } from '../git/lib/gitButtonColors'
 import { awaitCatalog } from '../git/i18n'
@@ -57,6 +62,44 @@ export async function editConfigFile(
 ) {
   const release = await reserveEditor()
   if (!release) return
+  return mountFile({ scope, repository, path: fileNames[scope], saved, release })
+}
+
+export function editSelectedFile(
+  selection: SelectedFile,
+  initialDocument: EditorDocument,
+  release: () => void,
+) {
+  return mountFile({
+    scope: selection.scope,
+    repository: null,
+    path: selection.path,
+    id: selection.id,
+    historyFile: selection.historyFile,
+    initialDocument,
+    release,
+  })
+}
+
+async function mountFile({
+  scope,
+  repository,
+  path,
+  id,
+  historyFile,
+  initialDocument,
+  saved,
+  release,
+}: {
+  scope: EditorConfig | null
+  repository: string | null
+  path: string
+  id?: string
+  historyFile?: SelectedFile['historyFile']
+  initialDocument?: EditorDocument
+  saved?: () => void
+  release: () => void
+}) {
   const host = document.createElement('div')
   host.className = 'git-workspace fixed inset-0 z-[100]'
   const root = createRoot(host)
@@ -72,7 +115,9 @@ export async function editConfigFile(
     document.body.append(host)
     const api = {
       open: (_root: string, _path: string, signal?: AbortSignal) =>
-        editorApi.openConfig(scope, repository, signal),
+        id ? editorApi.openSelected(id, signal) : editorApi.openConfig(scope!, repository, signal),
+      reveal: () =>
+        id ? editorApi.revealSelected(id) : editorApi.revealConfig(scope!, repository),
       save: (_root: string, _path: string, version: string, text: string, rawLog?: boolean) => {
         if (scope === 'preferences') {
           if (new TextEncoder().encode(text).length > preferenceLimits.maxBytes)
@@ -82,18 +127,24 @@ export async function editConfigFile(
             }
           validatePreferences(text)
         }
+        if (id) return editorApi.saveSelected(id, version, text, rawLog)
         if (scope === 'error-log' && rawLog)
           return editorApi.saveConfig(scope, repository, version, text, true)
-        return editorApi.saveConfig(scope, repository, version, text)
+        return editorApi.saveConfig(scope!, repository, version, text)
       },
     }
     root.render(
       <EditorDialog
         suppressErrorLog={scope === 'error-log'}
         temporarySyntax={scope === 'preferences'}
-        syntaxLanguage={configSyntax[scope]}
+        syntaxLanguage={scope ? configSyntax[scope] : undefined}
         root={repository ?? ''}
-        path={fileNames[scope]}
+        historyFile={
+          historyFile ??
+          (scope === 'ignore' && repository ? { root: repository, path: '.gitignore' } : undefined)
+        }
+        path={path}
+        initialDocument={initialDocument}
         api={api}
         onClose={close}
         onSaved={() => saved?.()}

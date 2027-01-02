@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api, type GitFileBlame } from '../lib/ipc'
+import { t } from '../i18n'
 import { absoluteTime } from '../lib/format'
 import { GitBlameView } from './GitBlameView'
 
@@ -60,9 +61,15 @@ it('puts a committed line timestamp first in the emphasized shared hover tooltip
       absoluteTime(authorTime),
       'a'.repeat(40),
     ])
+    const lineHistory = vi.fn(),
+      fileHistory = vi.fn(),
+      explain = vi.fn()
     await act(async () =>
       renderer.render(
         <GitBlameView
+          aiExplain={{ label: 'AI', run: explain }}
+          onLineHistory={lineHistory}
+          onFileHistory={fileHistory}
           root="/repo"
           rel="file.ts"
           patch={'@@ -1,3 +1,3 @@\n first\n-before\n+line\n last\n'}
@@ -73,6 +80,16 @@ it('puts a committed line timestamp first in the emphasized shared hover tooltip
     expect(host.querySelector('[data-blame-changed] .diff-selectable')?.textContent).toBe('line')
     expect(host.textContent).toContain('first')
     expect(host.textContent).toContain('last')
+    const changed = host.querySelector('[data-blame-changed] .diff-selectable')!
+    for (const label of ['AI', t('行历史'), t('文件历史')]) {
+      await act(async () => changed.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')]
+      expect(buttons.map((b) => b.textContent)).toEqual(['AI', t('行历史'), t('文件历史')])
+      await act(async () => buttons.find((b) => b.textContent === label)!.click())
+    }
+    expect(explain).toHaveBeenCalledWith('line')
+    expect(lineHistory).toHaveBeenCalledWith('new', 2, 'line')
+    expect(fileHistory).toHaveBeenCalledWith('new')
   } finally {
     await act(async () => renderer.unmount())
   }

@@ -1,17 +1,17 @@
-import type { Locale } from './shared/locale'
-import { catalog as en } from './repository-catalogs/en'
-import type { catalog as zh } from './repository-catalogs/zh-CN'
+import type { Locale } from './shared/locale.ts'
+import { catalog as en } from './repository-catalogs/en.ts'
+import type { catalog as zh } from './repository-catalogs/zh-CN.ts'
 export type RepositoryKey = keyof typeof zh
 export type RepositoryCatalog = Record<RepositoryKey, string>
 export const repositoryCatalogs: Partial<Record<Locale, RepositoryCatalog>> = { en }
 const loaders: Record<Exclude<Locale, 'en'>, () => Promise<{ catalog: RepositoryCatalog }>> = {
-  'zh-CN': () => import('./repository-catalogs/zh-CN'),
-  'zh-TW': () => import('./repository-catalogs/zh-TW'),
-  ja: () => import('./repository-catalogs/ja'),
-  ko: () => import('./repository-catalogs/ko'),
-  ru: () => import('./repository-catalogs/ru'),
-  fr: () => import('./repository-catalogs/fr'),
-  es: () => import('./repository-catalogs/es'),
+  'zh-CN': () => import('./repository-catalogs/zh-CN.ts'),
+  'zh-TW': () => import('./repository-catalogs/zh-TW.ts'),
+  ja: () => import('./repository-catalogs/ja.ts'),
+  ko: () => import('./repository-catalogs/ko.ts'),
+  ru: () => import('./repository-catalogs/ru.ts'),
+  fr: () => import('./repository-catalogs/fr.ts'),
+  es: () => import('./repository-catalogs/es.ts'),
 }
 const pending = new Map<Locale, Promise<RepositoryCatalog>>()
 export function loadRepositoryCatalog(locale: Locale): Promise<RepositoryCatalog> {

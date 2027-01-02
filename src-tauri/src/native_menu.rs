@@ -30,7 +30,7 @@ struct DockOpenedProject {
     project: DockRecentProject,
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 #[derive(Clone, Debug)]
 pub struct DockProjectAction {
     pub root: String,
@@ -303,6 +303,26 @@ pub fn build(
                 true,
                 None,
             )?,
+            &PredefinedMenuItem::separator(app)?,
+            &action(
+                app,
+                labels,
+                "shell:edit-file",
+                "edit_file",
+                "Edit file",
+                true,
+                None,
+            )?,
+            &action(
+                app,
+                labels,
+                "shell:manual-diff",
+                "manual_diff",
+                "Manual text comparison",
+                true,
+                None,
+            )?,
+            &PredefinedMenuItem::separator(app)?,
             &action(
                 app,
                 labels,
@@ -341,10 +361,10 @@ pub fn build(
             &PredefinedMenuItem::undo(app, Some(labels.text("undo", "Undo")))?,
             &PredefinedMenuItem::redo(app, Some(labels.text("redo", "Redo")))?,
             &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::select_all(app, Some(labels.text("select_all", "Select All")))?,
             &PredefinedMenuItem::cut(app, Some(labels.text("cut", "Cut")))?,
             &PredefinedMenuItem::copy(app, Some(labels.text("copy", "Copy")))?,
             &PredefinedMenuItem::paste(app, Some(labels.text("paste", "Paste")))?,
-            &PredefinedMenuItem::select_all(app, Some(labels.text("select_all", "Select All")))?,
         ],
     )?;
     let view = Submenu::with_items(
@@ -820,7 +840,7 @@ pub fn sync_native_menu(
 #[cfg(target_os = "macos")]
 mod macos_dock {
     use super::{
-        dock_menu_title, DockOpenedProject, DockProjectAction, DockRecentProject,
+        dock_menu_title, DockOpenedProject, DockProjectAction, DockRecentProject, MenuLabels,
         DOCK_RECENT_ACTIONS, MAX_DOCK_ACTIONS,
     };
     use objc2::{
@@ -836,13 +856,18 @@ mod macos_dock {
         static DOCK_MENU: RefCell<Option<muda::Submenu>> = const { RefCell::new(None) };
     }
 
+    pub(super) struct Labels {
+        pub opened_label: String,
+        pub recent_label: String,
+        pub new_window_label: String,
+        pub fullscreen_label: String,
+        pub restart_label: String,
+        pub empty_label: String,
+        pub file_tools: MenuLabels,
+    }
+
     fn make_menu(
-        opened_label: &str,
-        recent_label: &str,
-        new_window_label: &str,
-        fullscreen_label: &str,
-        restart_label: &str,
-        empty_label: &str,
+        labels: &Labels,
         opened: &[DockOpenedProject],
         recent: &[DockRecentProject],
     ) -> Result<(muda::Submenu, Vec<(String, DockProjectAction)>), String> {
@@ -884,14 +909,28 @@ mod macos_dock {
         rows.extend(opened_rows);
         rows.extend(recent_rows);
 
-        let opened_heading = PredefinedMenuItem::section_header(opened_label);
-        let recent_heading = PredefinedMenuItem::section_header(recent_label);
-        let empty_item = MenuItem::with_id("dock:recent:empty", empty_label, false, None);
+        let opened_heading = PredefinedMenuItem::section_header(&labels.opened_label);
+        let recent_heading = PredefinedMenuItem::section_header(&labels.recent_label);
+        let empty_item = MenuItem::with_id("dock:recent:empty", &labels.empty_label, false, None);
         let separator = PredefinedMenuItem::separator();
-        let new_window = MenuItem::with_id("dock:new-window", new_window_label, true, None);
-        let fullscreen = MenuItem::with_id("dock:fullscreen", fullscreen_label, true, None);
-        let restart = MenuItem::with_id("dock:restart", restart_label, true, None);
-        let mut items: Vec<&dyn IsMenuItem> = Vec::with_capacity(rows.len() + 7);
+        let new_window = MenuItem::with_id("dock:new-window", &labels.new_window_label, true, None);
+        let edit_file = MenuItem::with_id(
+            "dock:edit-file",
+            labels.file_tools.text("edit_file", "Edit file"),
+            true,
+            None,
+        );
+        let manual_diff = MenuItem::with_id(
+            "dock:manual-diff",
+            labels
+                .file_tools
+                .text("manual_diff", "Manual text comparison"),
+            true,
+            None,
+        );
+        let fullscreen = MenuItem::with_id("dock:fullscreen", &labels.fullscreen_label, true, None);
+        let restart = MenuItem::with_id("dock:restart", &labels.restart_label, true, None);
+        let mut items: Vec<&dyn IsMenuItem> = Vec::with_capacity(rows.len() + 9);
         let mut tooltip_rows = Vec::with_capacity(tooltips.len());
         let mut item_index = 0;
         let opened_count = opened.len().min(rows.len());
@@ -917,6 +956,8 @@ mod macos_dock {
         }
         items.push(&separator);
         items.push(&new_window);
+        items.push(&edit_file);
+        items.push(&manual_diff);
         items.push(&fullscreen);
         items.push(&restart);
 
@@ -938,25 +979,11 @@ mod macos_dock {
     }
 
     fn replace_menu(
-        opened_label: &str,
-        recent_label: &str,
-        new_window_label: &str,
-        fullscreen_label: &str,
-        restart_label: &str,
-        empty_label: &str,
+        labels: &Labels,
         opened: Vec<DockOpenedProject>,
         recent: Vec<DockRecentProject>,
     ) -> Result<(), String> {
-        let (menu, actions) = make_menu(
-            opened_label,
-            recent_label,
-            new_window_label,
-            fullscreen_label,
-            restart_label,
-            empty_label,
-            &opened,
-            &recent,
-        )?;
+        let (menu, actions) = make_menu(labels, &opened, &recent)?;
         {
             let mut recent_actions = DOCK_RECENT_ACTIONS
                 .lock()
@@ -1030,51 +1057,23 @@ mod macos_dock {
     }
 
     pub(super) fn initialize(
-        opened_label: &str,
-        recent_label: &str,
-        new_window_label: &str,
-        fullscreen_label: &str,
-        restart_label: &str,
-        empty_label: &str,
+        labels: &Labels,
         opened: Vec<DockOpenedProject>,
         recent: Vec<DockRecentProject>,
     ) -> Result<(), String> {
-        replace_menu(
-            opened_label,
-            recent_label,
-            new_window_label,
-            fullscreen_label,
-            restart_label,
-            empty_label,
-            opened,
-            recent,
-        )?;
+        replace_menu(labels, opened, recent)?;
         install_delegate_method()
     }
 
     pub(super) fn sync(
         app: &tauri::AppHandle,
-        opened_label: String,
-        recent_label: String,
-        new_window_label: String,
-        fullscreen_label: String,
-        restart_label: String,
-        empty_label: String,
+        labels: Labels,
         opened: Vec<DockOpenedProject>,
         recent: Vec<DockRecentProject>,
     ) -> Result<(), String> {
         let (sender, receiver) = mpsc::channel();
         app.run_on_main_thread(move || {
-            let result = replace_menu(
-                &opened_label,
-                &recent_label,
-                &new_window_label,
-                &fullscreen_label,
-                &restart_label,
-                &empty_label,
-                opened,
-                recent,
-            );
+            let result = replace_menu(&labels, opened, recent);
             let _ = sender.send(result);
         })
         .map_err(|error| error.to_string())?;
@@ -1087,12 +1086,15 @@ pub fn initialize_dock_menu(app: &tauri::AppHandle) -> Result<(), String> {
     {
         let _ = app;
         macos_dock::initialize(
-            "Opened",
-            "Recently opened",
-            "New Window",
-            "Enter/Exit Full Screen",
-            "Restart",
-            "No recent repositories",
+            &macos_dock::Labels {
+                opened_label: "Opened".into(),
+                recent_label: "Recently opened".into(),
+                new_window_label: "New Window".into(),
+                fullscreen_label: "Enter/Exit Full Screen".into(),
+                restart_label: "Restart".into(),
+                empty_label: "No recent repositories".into(),
+                file_tools: MenuLabels::default(),
+            },
             Vec::new(),
             Vec::new(),
         )
@@ -1116,6 +1118,7 @@ pub fn sync_dock_recent_projects(
     fullscreen_label: String,
     restart_label: String,
     empty_label: String,
+    file_tool_labels: Option<MenuLabels>,
     menu_bar_labels: Option<MenuLabels>,
 ) -> Result<(), String> {
     if [
@@ -1131,9 +1134,10 @@ pub fn sync_dock_recent_projects(
     {
         return Err("Invalid Dock menu label".into());
     }
-    if menu_bar_labels
-        .as_ref()
-        .is_some_and(|labels| !valid_native_menu_labels(labels))
+    if [menu_bar_labels.as_ref(), file_tool_labels.as_ref()]
+        .into_iter()
+        .flatten()
+        .any(|labels| !valid_native_menu_labels(labels))
     {
         return Err("Invalid menu bar label".into());
     }
@@ -1168,12 +1172,15 @@ pub fn sync_dock_recent_projects(
         let (opened, recent) = dock_projects_from_preferences(&preferences, &opened_projects);
         let dock_result = macos_dock::sync(
             &app,
-            opened_label,
-            recent_label,
-            new_window_label,
-            fullscreen_label,
-            restart_label,
-            empty_label,
+            macos_dock::Labels {
+                opened_label,
+                recent_label,
+                new_window_label,
+                fullscreen_label,
+                restart_label,
+                empty_label,
+                file_tools: file_tool_labels.unwrap_or_default(),
+            },
             opened,
             recent,
         );
@@ -1193,6 +1200,7 @@ pub fn sync_dock_recent_projects(
             fullscreen_label,
             restart_label,
             empty_label,
+            file_tool_labels,
             menu_bar_labels,
         );
         Ok(())
@@ -1240,7 +1248,7 @@ mod dock_menu_tests {
     };
     use serde_json::json;
 
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     fn root(index: usize) -> String {
         format!("/projects/{index}")
     }

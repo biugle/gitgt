@@ -252,7 +252,9 @@ function downloads(): string {
           : `<p class="unavailable">${h(t('未提供平台包'))}</p>`
       }</div>`
     })
-    .join('')}</div><p class="requirements">${h(t('系统要求'))}</p></section>`
+    .join(
+      '',
+    )}</div><p class="requirements">${h(t('系统要求'))}${repository ? ` · <a class="text-link" href="https://github.com/${h(repository)}/actions/workflows/linux.yml">Linux x64 · Actions</a>` : ''}</p></section>`
 }
 function changelog(): string {
   const date = new Date(manifest.date)

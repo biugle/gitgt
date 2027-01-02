@@ -29,7 +29,7 @@ export const catalog: Record<Key, string> = {
     'IA désactivée par défaut. Choisissez par tâche Claude Code, Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode ou Pi. Modèles Codex selon le CLI et le compte. Tab accepte le message tiré de l’index. Vérifiez les risques, résolvez les conflits ou rédigez des scripts Actions. Confirmez chaque écriture. Sous Windows, relancez la détection après installation du CLI.',
   轻量设计: 'Une empreinte mémoire réduite',
   轻量设计说明:
-    'WebView système Tauri 2, sortie Rust limitée, historique paginé. Changer de projet libère la vue sans interrompre les écritures. Éditeur multicurseur à la demande avec recherche et remplacement dans le code (16 Mio), les réglages et le journal d’erreurs.',
+    'WebView système, sortie Rust bornée. Glissez dépôts et textes. Multicurseur (16 Mio), regex, formatage et minification JSON, historique par ligne ou fichier. Comparez 2 ou 3 textes.',
   个性外观: 'Apparence',
   个性外观说明:
     '21 palettes, thèmes clair et sombre, 8 langues, polices distinctes pour l’interface et les différences, animations réduites.',

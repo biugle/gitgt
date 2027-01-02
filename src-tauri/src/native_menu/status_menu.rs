@@ -235,6 +235,13 @@ fn make_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri::
             &project_menu(app, snapshot, ProjectAction::Terminal)?,
             &project_menu(app, snapshot, ProjectAction::Folder)?,
             &PredefinedMenuItem::separator(app)?,
+            &item("status:edit-file", "edit_file", "Edit file")?,
+            &item(
+                "status:manual-diff",
+                "manual_diff",
+                "Manual text comparison",
+            )?,
+            &PredefinedMenuItem::separator(app)?,
             &item("status:settings", "settings", "Settings…")?,
             &item("status:restart", "restart", "Restart")?,
             &item("status:fullscreen", "fullscreen", "Enter/Exit Full Screen")?,
@@ -493,7 +500,7 @@ pub(crate) fn handle_event(app: &AppHandle, id: &str) -> bool {
             });
         }
         "status:settings" | "status:update" | "status:clone" | "status:open" | "status:restart"
-        | "status:fullscreen" => {
+        | "status:fullscreen" | "status:edit-file" | "status:manual-diff" => {
             if let Some(window) = window_activation::preferred_window(app) {
                 let _ = window_activation::activate(app, window.label());
                 window_activation::emit_to_window(

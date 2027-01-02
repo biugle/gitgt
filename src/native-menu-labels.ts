@@ -1,9 +1,16 @@
 import { repositoryText } from './repository-copy'
 import { translate, type Key } from './i18n'
 import type { Locale } from './lib/settings'
+function fileToolLabels(locale: Locale) {
+  return {
+    edit_file: translate(locale, '编辑文件'),
+    manual_diff: translate(locale, '手动文本对比'),
+  }
+}
 export function nativeMenuLabels(locale: Locale) {
   const t = (key: Key) => translate(locale, key)
   return {
+    ...fileToolLabels(locale),
     file: repositoryText(locale, '文件'),
     repositories: t('主页'),
     manage_groups: repositoryText(locale, '分组管理'),
@@ -44,6 +51,7 @@ export function nativeMenuLabels(locale: Locale) {
 export function dockMenuLabels(locale: Locale, menuBarEnabled: boolean) {
   const t = (key: Key) => translate(locale, key)
   const repository = (key: Parameters<typeof repositoryText>[1]) => repositoryText(locale, key)
+  const tools = fileToolLabels(locale)
   return [
     repository('已打开'),
     repository('最近打开'),
@@ -51,8 +59,10 @@ export function dockMenuLabels(locale: Locale, menuBarEnabled: boolean) {
     t('全屏'),
     repository('重启应用'),
     repository('没有最近仓库'),
+    tools,
     menuBarEnabled
       ? {
+          ...tools,
           show: t('显示 GitGT'),
           new_window: repository('新建窗口'),
           clone: repository('克隆仓库'),

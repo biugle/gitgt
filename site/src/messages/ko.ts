@@ -29,7 +29,7 @@ export const catalog: Record<Key, string> = {
     'AI는 기본적으로 꺼져 있습니다. 작업마다 Claude Code, Gemini CLI, Antigravity CLI(agy acp), DeepSeek Harness, ZCode, Pi 등을 고르세요. Codex 모델은 CLI와 계정에 따릅니다. 스테이징한 내용으로 만든 메시지는 Tab으로 채택하세요. 위험 검토, 충돌 해결과 Actions 작성을 돕습니다. 쓰기는 매번 승인하세요. Windows에서는 CLI 설치 후 다시 감지하세요.',
   轻量设计: '메모리를 아끼는 구조',
   轻量设计说明:
-    'Tauri 2 시스템 WebView, Rust 출력 제한, 기록 페이지 표시. 프로젝트 전환 시 뷰를 해제하고 쓰기는 계속합니다. 필요할 때 로드하는 다중 커서 편집기로 코드(최대 16 MiB), 설정, 오류 로그에서 찾기와 바꾸기를 지원합니다.',
+    '시스템 WebView, Rust 출력 제한. 저장소 및 텍스트 드롭. 선택형 다중 커서 편집기(16 MiB), 정규식, JSON 정렬 및 압축, 줄과 파일 기록. 텍스트 2개 또는 3개 비교.',
   个性外观: '화면 설정',
   个性外观说明:
     '21개 팔레트, 밝고 어두운 테마, 8개 언어, UI와 차이 보기의 글꼴 분리, 동작 줄이기를 지원합니다.',

@@ -1,5 +1,15 @@
-import { redo, redoDepth, selectAll, undo, undoDepth } from '@codemirror/commands'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useLineHistory } from '../git/components/useLineHistory'
+import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import type { EditorState } from '@codemirror/state'
 import { isCompositionKey } from '../../shared/keyboard'
 import { ContextMenu } from '../git/components/ContextMenu'
@@ -9,20 +19,29 @@ import { settingsButton } from '../git/components/SettingsControls'
 import { useT } from '../git/i18n'
 import { syntaxLanguage } from '../git/lib/syntax'
 import { useSettings } from '../git/store/settings'
-import { editorClipboard } from './clipboard'
+import { absoluteGitPath } from '../git/lib/gitFileMenu'
+import { editorApi } from '../git/lib/editorApi'
+import { editorClipboard, textMenu } from './clipboard'
 import { useEditorSearch } from './useEditorSearch'
 import { requestEditorClose } from './guard'
 import { editorHighlight, highlightSupport } from './highlight'
 import { highlighting, mountEditor } from './surface'
 import { type EditorProps, useEditorSession } from './useEditorSession'
-import { EditorTitle, EditorToolbar } from './EditorToolbar'
+import { EditorFindButton, EditorTitle, EditorToolbar, iconButton } from './EditorToolbar'
 import './editor.css'
+
+const GitFileHistoryDialog = lazy(() => import('../git/components/GitFileHistoryDialog'))
 
 export default function EditorDialog(props: EditorProps) {
   const t = useT()
   const host = useRef<HTMLDivElement>(null)
   const [limited, setLimited] = useState(false)
-  const [menu, setMenu] = useState<{ x: number; y: number }>()
+  const lineHistory = useLineHistory()
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const historyFile =
+    props.historyFile ??
+    (!props.api && props.root ? { root: props.root, path: props.path } : undefined)
+  const [menu, setMenu] = useState<{ x: number; y: number; line?: number }>()
   const [updating, setUpdating] = useState(false)
   const [commands, setCommands] = useState({ canUndo: false, canRedo: false, readOnly: false })
   const {
@@ -30,6 +49,7 @@ export default function EditorDialog(props: EditorProps) {
     baseline,
     view,
     dirty,
+    formatted,
     edited,
     stale,
     notice,
@@ -37,12 +57,30 @@ export default function EditorDialog(props: EditorProps) {
     dismissNotice,
     loading,
     saving,
+    formatting,
+    canFormat,
+    formatJson,
     save,
     reload,
     question,
     answer,
   } = useEditorSession(props)
   const path = file?.path ?? props.path
+  const revealFile = (props.api ?? editorApi).reveal
+  const reveal =
+    file && revealFile
+      ? () => {
+          void revealFile(props.root, props.path).catch(() =>
+            showNotice(t('git.actions.notice.failed'), 'error'),
+          )
+        }
+      : undefined
+
+  const absolutePath = historyFile ? absoluteGitPath(historyFile.root, historyFile.path) : path
+  // A linked worktree may keep its config in a different repository directory.
+  const relativePath =
+    historyFile?.path ??
+    (props.root && path === absoluteGitPath(props.root, '.git/config') ? '.git/config' : undefined)
   const preference = useSettings((state) => state.editorSyntaxHighlight)
   const [temporarySyntax, setTemporarySyntax] = useState<boolean>()
   const syntax = temporarySyntax ?? preference
@@ -56,7 +94,7 @@ export default function EditorDialog(props: EditorProps) {
     showNotice,
     dismissNotice,
     mac,
-    blocked: loading || saving || !!question,
+    blocked: loading || saving || formatting || !!question,
     readOnly: commands.readOnly,
   })
   const showLimit = (reason?: 'lines') =>
@@ -152,7 +190,8 @@ export default function EditorDialog(props: EditorProps) {
     event.preventDefault()
   }
 
-  const disabled = !dirty || saving || loading || stale || commands.readOnly
+  const disabled =
+    (!dirty && !formatted) || saving || formatting || loading || stale || commands.readOnly
   const target = view.current
   const historyAction = (redoing: boolean) => ({
     label: t(redoing ? '重做' : '撤销'),
@@ -182,14 +221,18 @@ export default function EditorDialog(props: EditorProps) {
       : t('语法高亮')
   return (
     <>
-      <div data-shortcut-dialog inert={!!question} onKeyDownCapture={shortcuts}>
+      <div
+        data-shortcut-dialog
+        inert={!!question || lineHistory.active || historyOpen}
+        onKeyDownCapture={shortcuts}
+      >
         <GitToolDialog
           wide
           fill
           scroll={false}
           dismissBackdrop={false}
           title={path}
-          titleContent={<EditorTitle path={path} dirty={dirty} />}
+          titleContent={<EditorTitle path={path} dirty={dirty} reveal={reveal} />}
           headerNotice={notice}
           onClose={() => {
             search.cancel()
@@ -197,26 +240,28 @@ export default function EditorDialog(props: EditorProps) {
           }}
           busy={saving}
           headerActions={
-            <EditorToolbar
-              save={saveAction}
-              undo={undoAction}
-              redo={redoAction}
-              find={
-                search.visible ? { ...search.findAction, onClick: search.close } : search.findAction
-              }
-              searching={search.visible}
-            />
+            <>
+              <EditorFindButton
+                find={
+                  search.visible
+                    ? { ...search.findAction, onClick: search.close }
+                    : search.findAction
+                }
+                searching={search.visible}
+              />
+              <EditorToolbar save={saveAction} undo={undoAction} redo={redoAction} />
+            </>
           }
           footer={
             <>
               {file && (
-                <span className="mr-auto flex min-w-0 items-center gap-3 text-xs text-muted">
+                <span className="mr-auto flex min-w-0 items-center gap-1 text-xs text-muted">
                   <span>
                     {file.encoding === 'utf8-bom' ? 'UTF-8 BOM' : 'UTF-8'} ·{' '}
                     {file.eol === 'raw' ? 'LF / CRLF' : file.eol.toUpperCase()}
                   </span>
                   <button
-                    className="flex h-7 shrink-0 items-center gap-1 rounded px-2 enabled:hover:bg-hover aria-pressed:bg-row-selected aria-pressed:text-accent disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded enabled:hover:bg-hover aria-pressed:bg-row-selected aria-pressed:text-accent disabled:cursor-not-allowed disabled:opacity-40"
                     aria-label={t('语法高亮')}
                     data-tip={syntaxHint}
                     aria-pressed={!!language && !limited && syntax}
@@ -225,8 +270,30 @@ export default function EditorDialog(props: EditorProps) {
                     onClick={() => void toggleSyntax()}
                   >
                     <Icon name="code" size={16} />
-                    {t('语法高亮')}
                   </button>
+                  {canFormat &&
+                    (['格式化 JSON', '压缩 JSON'] as const).map((key) => {
+                      const compact = key === '压缩 JSON'
+                      return (
+                        <button
+                          key={key}
+                          className={iconButton}
+                          aria-label={t(key)}
+                          data-tip={t(key)}
+                          disabled={formatting || loading || saving || stale || commands.readOnly}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            search.cancel()
+                            void formatJson(compact)
+                          }}
+                        >
+                          <Icon
+                            name={formatting ? 'spinner' : compact ? 'collapse' : 'format'}
+                            size={16}
+                          />
+                        </button>
+                      )
+                    })}
                 </span>
               )}
               {stale && (
@@ -262,8 +329,19 @@ export default function EditorDialog(props: EditorProps) {
               onContextMenu={(event) => {
                 event.preventDefault()
                 event.stopPropagation()
-                if (view.current && !view.current.compositionStarted)
-                  setMenu({ x: event.clientX, y: event.clientY })
+                const editor = view.current
+                if (!editor || editor.compositionStarted) return
+                const cell = event.target instanceof Element && event.target.closest('.cm-line')
+                const pos = cell ? editor.posAtDOM(cell) : null
+                const line =
+                  pos !== null
+                    ? editor.state.doc.lineAt(pos).number
+                    : event.target instanceof Element && event.target.closest('.cm-gutterElement')
+                      ? editor.state.doc.lineAt(
+                          editor.lineBlockAtHeight(event.clientY - editor.documentTop).from,
+                        ).number
+                      : undefined
+                setMenu({ x: event.clientX, y: event.clientY, line })
               }}
             />
           ) : (
@@ -283,47 +361,97 @@ export default function EditorDialog(props: EditorProps) {
                 target.focus()
               }}
               items={[
+                ...(historyFile
+                  ? [{ label: t('文件历史'), onClick: () => setHistoryOpen(true) }]
+                  : []),
+                ...(historyFile && menu.line
+                  ? [
+                      {
+                        label: t('行历史'),
+                        disabled: target.state.doc.length > 1024 * 1024,
+                        onClick: () =>
+                          lineHistory.open({
+                            root: historyFile.root,
+                            rel: historyFile.path,
+                            line: menu.line!,
+                            source: { kind: 'draft', text: target.state.doc.toString() },
+                          }),
+                      },
+                    ]
+                  : []),
+                ...(historyFile ? [{ type: 'separator' as const }] : []),
                 undoAction,
                 redoAction,
                 { type: 'separator' },
-                {
-                  label: t('剪切'),
-                  shortcut: mod + 'X',
-                  disabled: commands.readOnly,
-                  onClick: () => void clipboard.run('cut'),
-                },
-                {
-                  label: t('diff.copy'),
-                  shortcut: mod + 'C',
-                  onClick: () => void clipboard.run('copy'),
-                },
-                {
-                  label: t('粘贴'),
-                  disabled: commands.readOnly,
-                  shortcut: mod + 'V',
-                  onClick: () => void clipboard.run('paste'),
-                },
-                { label: t('全选'), shortcut: mod + 'A', onClick: () => selectAll(target) },
+                ...textMenu(t, target, clipboard, mod),
                 { type: 'separator' },
                 search.findAction,
                 search.replaceAction,
                 saveAction,
+                { type: 'separator' },
+                ...(relativePath
+                  ? [
+                      {
+                        label: t('git.copyRelativePath'),
+                        onClick: () => void clipboard.copyPath(relativePath),
+                      },
+                    ]
+                  : []),
+                {
+                  label: t('git.copyAbsolutePath'),
+                  onClick: () => void clipboard.copyPath(absolutePath),
+                },
+                ...(reveal ? [{ label: t('git.revealFile'), onClick: reveal }] : []),
               ]}
             />
           )}
         </GitToolDialog>
       </div>
+      {lineHistory.dialog}
+      {historyOpen && historyFile && (
+        <Suspense fallback={null}>
+          <GitFileHistoryDialog
+            root={historyFile.root}
+            rel={historyFile.path}
+            revision={null}
+            onClose={() => setHistoryOpen(false)}
+          />
+        </Suspense>
+      )}
       {question && (
         <GitToolDialog
           dismissBackdrop={false}
-          title={question === 'close' ? t('未保存的更改') : t('git.actions.reloadEnvironment')}
+          title={
+            question === 'json'
+              ? t('保存 JSON')
+              : question === 'close'
+                ? t('未保存的更改')
+                : t('git.actions.reloadEnvironment')
+          }
           onClose={() => answer('cancel')}
           closeLabel={t('common.cancel')}
           footer={
             <>
-              <button className={settingsButton + ' text-danger'} onClick={() => answer('discard')}>
-                {question === 'close' ? t('不保存') : t('git.actions.reloadEnvironment')}
-              </button>
+              {question === 'json' ? (
+                <>
+                  <button className={settingsButton} onClick={() => answer('compact')}>
+                    {t('压缩保存')}
+                  </button>
+                  <button
+                    className={settingsButton + ' git-button-primary'}
+                    onClick={() => answer('pretty')}
+                  >
+                    {t('格式化保存')}
+                  </button>
+                </>
+              ) : (
+                <button
+                  className={settingsButton + ' text-danger'}
+                  onClick={() => answer('discard')}
+                >
+                  {question === 'close' ? t('不保存') : t('git.actions.reloadEnvironment')}
+                </button>
+              )}
               {question === 'close' && (
                 <button
                   className={settingsButton + ' git-button-primary'}
@@ -337,7 +465,11 @@ export default function EditorDialog(props: EditorProps) {
           }
         >
           <p className="break-words text-sm">
-            {question === 'close' ? t('编辑器未保存', { path }) : t('编辑器重新加载确认')}
+            {question === 'json'
+              ? t('选择 JSON 保存格式')
+              : question === 'close'
+                ? t('编辑器未保存', { path })
+                : t('编辑器重新加载确认')}
           </p>
         </GitToolDialog>
       )}

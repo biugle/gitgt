@@ -3,8 +3,21 @@ import { t } from '../i18n'
 import { copyText } from './clipboard'
 import { reportGitError } from './gitErrors'
 import type { MenuItem } from '../components/ContextMenu'
-const absoluteGitPath = (root: string, rel: string) =>
+export const absoluteGitPath = (root: string, rel: string) =>
   `${root.replace(/[\\/]$/, '')}${root.includes('\\') ? '\\' : '/'}${root.includes('\\') ? rel.replaceAll('/', '\\') : rel}`
+export function openFileHistory(
+  root: string,
+  rel: string,
+  revision: string | null,
+  staged = false,
+) {
+  window.dispatchEvent(
+    new CustomEvent('gitgt:file-tool', {
+      detail: { root, rel, revision, staged, action: 'history' },
+    }),
+  )
+}
+
 export function gitFileMenu(
   root: string,
   rel: string,
@@ -12,13 +25,16 @@ export function gitFileMenu(
   staged = false,
   exists = true,
   editor?: MenuItem,
+  lineHistory?: MenuItem,
+  historyRel = rel,
 ): MenuItem[] {
-  const open = (action: 'history' | 'quick-look' | 'open-with') =>
+  const open = (action: 'quick-look' | 'open-with') =>
     window.dispatchEvent(
       new CustomEvent('gitgt:file-tool', { detail: { root, rel, revision, staged, action } }),
     )
   return [
-    { label: t('文件历史'), onClick: () => open('history') },
+    ...(lineHistory ? [lineHistory] : []),
+    { label: t('文件历史'), onClick: () => openFileHistory(root, historyRel, revision, staged) },
     ...(editor ? [editor] : []),
     { label: t('git.openWith'), disabled: !exists, onClick: () => open('open-with') },
     ...(navigator.platform.includes('Mac')

@@ -36,11 +36,15 @@ Website presentation has its own [design record](site/DESIGN.md).
 
 ## Quick file editing
 
+Manual comparison opens two equal-width scratch editors. Add one optional third column. Keep the baseline on the left and align the three previews by source line. Clicking outside the dialog keeps drafts open. Returning to edit preserves selection and undo history.
+
 Place **Edit project file** immediately after the filter field in the File status toolbar. Keep the existing button styling and show the edit icon followed by the full label without a trailing ellipsis. The empty state offers the same action.
 
-The opt-in editor uses a wide, tall dialog within the originating window. The header shows the file-type icon, the path with an accented extension, and Save, Undo, Redo and Find. Use an icon-only Save control with an accessible name and tooltip in the toolbar. Put the text button Save immediately before Close in the footer. Both save controls and the keyboard shortcut share the same availability and write operation. Long paths collapse in the middle and expose the full path in a tooltip. The lower left groups encoding, line endings and the syntax toggle. Show read, save and conflict feedback beside the title. A backdrop click keeps both the editor and its unsaved-changes prompt open. Closing a modified document offers Save, Don’t save and Cancel. Text commands and multiple selections are local to the focused editor.
+The opt-in editor uses a wide, tall dialog within the originating window. The header shows the file-type icon, the path with an accented extension, and Save, Undo, Redo and Find. Use an icon-only Save control with an accessible name and tooltip in the toolbar. Put the text button Save immediately before Close in the footer. Both save controls and the keyboard shortcut share the same availability and write operation. Long paths collapse in the middle and expose the full path in a tooltip. Keep the encoding, line endings and syntax icon at the lower left, then the JSON actions where available. Show read, save and conflict feedback beside the title. A backdrop click keeps both the editor and its unsaved-changes prompt open. Closing a modified document offers Save, Don’t save and Cancel. Text commands and multiple selections are local to the focused editor.
 
-Keep Find in the toolbar and offer Find and Replace in the editor context menu. A disclosure arrow to the left of Find opens a second field below it. Both rows share Match case and Whole word. Put Replace current and Replace all beside the replacement field. The field can stay empty to delete matches. Enter steps to the next match from Find and replaces one match from Replace. Shift+Enter steps back from Find. Escape closes the bar and returns focus to the document. Cmd+Option+F on macOS and Ctrl+H on Windows open Replace only inside the editor.
+Double-click the editor title to reveal its file. Always group Select All, Cut, Copy and Paste in that order in editor and comparison menus. Disable the writing operations on read-only text. Group path copying and reveal actions together in the editor context menu. Show the relative path action for a known worktree. Place Find after the filename. Only JSON files show Format followed by Minify. Only Format asks for a layout on the next save. Place AI actions before history and file actions in code and file context menus. Group the file-status and history preview encoding, line endings and optional syntax button together after the filename. Line history uses a commit list on the left and the selected line change on the right.
+
+Keep Find in the toolbar and offer Find and Replace in the editor context menu. A disclosure arrow to the left of Find opens a second field below it. Both rows share Match case, Whole word and Regular expression. Put Replace current and Replace all beside the replacement field. The field can stay empty to delete matches. Enter steps to the next match from Find and replaces one match from Replace. Shift+Enter steps back from Find. Escape closes the bar and returns focus to the document. Cmd+Option+F on macOS and Ctrl+H on Windows open Replace only inside the editor.
 
 Show progress beside the query and let the user stop an active scan without closing the bar. Report misses, replacement counts and size errors in the dialog header. A single Undo reverses Replace all. Keep Find available in read-only mode and ignore composition keys. When the size or line-length limits pause syntax highlighting, disable its toggle with an explanatory tooltip. Restore the preference automatically once the document fits again.
 
@@ -233,7 +237,7 @@ On macOS, the Dock context menu is a flat list with Opened and Recently opened s
 open project tabs first, then up to ten newest recent projects that are not already open. Keep each
 item on one line; truncate long names and expose the complete name on hover. Selecting an open item
 activates its owning window; selecting a recent item opens it in the preferred existing window or a
-new repository window. Place New Window after the project sections, then provide Enter/Exit Full
+new repository window. Place New Window, Edit file and Manual text comparison after the project sections, then provide Enter/Exit Full
 Screen and Restart. Full-screen targets the preferred window; Restart uses the existing confirmation
 and save flow. Windows keeps its native taskbar menu behavior.
 
@@ -241,7 +245,7 @@ The optional macOS menu bar item uses the system's native text menu and an 18 pt
 flat monochrome presets adapt to system appearance as native templates.
 The icon picker shows ten presets in two rows of five, with the selected choice emphasized and an
 accessible name and tooltip on each icon. Keep Show GitGT, New Window, Clone Repository and
-Open Local Repository above the three project submenus, followed by Settings, Restart, Enter/Exit
+Open Local Repository above the three project submenus, followed by Edit file, Manual text comparison, Settings, Restart, Enter/Exit
 Full Screen, Check for Updates and Quit.
 The three submenus have the same ordering and project identity across windows, including full path
 disambiguation for projects with identical names. Use native menu behavior and immediately honor

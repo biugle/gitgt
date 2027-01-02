@@ -1,3 +1,10 @@
+import {
+  chooseHistoryLine,
+  previewHistory,
+  workspaceSnapshot,
+  type HistorySide,
+} from '../lib/previewHistory'
+import { useLineHistory } from './useLineHistory'
 import { usePreviewSyntax } from './usePreviewSyntax'
 import { GitDiffPicker, useDiffLayout, type DiffView } from './GitDiffPicker'
 import { isCompositionKey } from '../../../shared/keyboard'
@@ -59,7 +66,8 @@ import { GitFileBatchMenu } from './GitFileBatchMenu'
 import { GitStatusFiles } from './GitStatusFiles'
 import { GitPatchPreview } from './GitPatchPreview'
 import { useGitWhitespace } from './useGitWhitespace'
-import { GitFilePreviewTitle } from './GitFilePreviewTitle'
+import type { PreviewFormat } from '../lib/ipc'
+import { GitPreviewHeading } from './GitFilePreviewTitle'
 import { GitBlameView } from './GitBlameView'
 import { GitCommitHistory } from './GitCommitHistory'
 import { GitDialogs, type GitDialog } from './GitDialogs'
@@ -71,6 +79,7 @@ import { Icon } from './Icon'
 import { Splitter } from './Splitter'
 import { settingsInput, settingsButton, compactInput, Toggle } from './SettingsControls'
 import { isImagePath } from '../lib/gitImages'
+const ManualDiffDialog = lazy(() => import('./ManualDiffDialog'))
 const GitConflictStages = lazy(() => import('./GitConflictStages'))
 const GitConflictPreview = lazy(() => import('./GitConflictPreview'))
 const GitImagePreview = lazy(() => import('./GitImagePreview'))
@@ -138,6 +147,7 @@ export function GitFilesPage({ root }: { root: string }) {
       new Set(saved?.conflictIntent ?? []),
     ),
     [patch, setPatch] = useState(''),
+    [format, setFormat] = useState<PreviewFormat>(),
     [previewError, setPreviewError] = useState(''),
     [loadedPreview, setLoadedPreview] = useState(''),
     [skipped, setSkipped] = useState(false),
@@ -288,6 +298,7 @@ export function GitFilesPage({ root }: { root: string }) {
       if (id) void api.gitCancelRead(id).catch(() => {})
     }
   }, [root])
+  const [manualDiff, setManualDiff] = useState(false)
   const [history, setHistory] = useState<{ x: number; y: number; anchor: HTMLElement } | null>(
       null,
     ),
@@ -425,6 +436,48 @@ export function GitFilesPage({ root }: { root: string }) {
     () => new Set(status?.conflicts.map((file) => file.path) ?? []),
     [status?.conflicts],
   )
+  const lineHistory = useLineHistory()
+  const stagedRenames = useMemo(
+    () =>
+      new Map(
+        status?.staged.flatMap((file) =>
+          file.originalPath ? [[file.path, file.originalPath] as const] : [],
+        ),
+      ),
+    [status?.staged],
+  )
+  const snapshotOf = (file: GitFile, staged: boolean, side: HistorySide) =>
+    workspaceSnapshot(
+      file,
+      staged,
+      conflictPaths.has(file.path),
+      status?.head,
+      side,
+      stagedRenames.get(file.originalPath || file.path),
+    )
+  const chosenSide = chosen?.file.status === 'D' ? 'old' : 'new'
+  const blameSnapshot = chosen && snapshotOf(chosen.file, chosen.staged, chosenSide)
+  const historyActions = previewHistory(
+    root,
+    (side) => (chosen ? snapshotOf(chosen.file, chosen.staged, side) : undefined),
+    lineHistory.open,
+  )
+  const aiPreview =
+    aiEnabled && chosen
+      ? {
+          label: aiT('AI 总结'),
+          run: (selection: string) =>
+            explainAiExcerpt(
+              root,
+              {
+                kind: chosen.staged ? 'staged' : 'changes',
+                paths: [chosen.file.path],
+              },
+              aiT('AI 总结'),
+              selection,
+            ),
+        }
+      : undefined
   const [compareRoot, setCompareRoot] = useState<string>()
   const threeWay = compareRoot === root
   useEffect(() => {
@@ -536,6 +589,7 @@ export function GitFilesPage({ root }: { root: string }) {
     const identity = previewKey
     if (loadedPreview !== identity) {
       setPatch('')
+      setFormat(undefined)
       setSkipped(false)
       setPreviewError('')
     }
@@ -561,6 +615,7 @@ export function GitFilesPage({ root }: { root: string }) {
         if (alive) {
           setPreviewError('')
           setPatch(result.patch)
+          setFormat({ encoding: result.encoding, eol: result.eol })
           setSkipped(result.truncated || result.binary)
         }
       })
@@ -889,7 +944,31 @@ export function GitFilesPage({ root }: { root: string }) {
               },
             ]),
         { type: 'separator' },
-        ...gitFileMenu(root, menu.file.path, null, menu.staged, exists, editor),
+        ...gitFileMenu(
+          root,
+          menu.file.path,
+          null,
+          menu.staged,
+          exists,
+          editor,
+          menuPaths.length === 1
+            ? {
+                label: t('行历史'),
+                disabled: isImagePath(menu.file.path),
+                onClick: () => {
+                  const target = snapshotOf(
+                    menu.file,
+                    menu.staged,
+                    menu.file.status === 'D' ? 'old' : 'new',
+                  )
+                  if (target) void chooseHistoryLine(root, target, lineHistory.open)
+                },
+              }
+            : undefined,
+          stagedRenames.get(menu.file.originalPath || menu.file.path) ||
+            menu.file.originalPath ||
+            menu.file.path,
+        ),
       ]
     : []
   const operation = status?.operation,
@@ -1101,6 +1180,17 @@ export function GitFilesPage({ root }: { root: string }) {
     !status.untracked.length &&
     !status.conflicts.length,
   )
+  const compareText = (
+    <button
+      type="button"
+      className="flex shrink-0 items-center justify-center rounded p-1 text-accent hover:bg-hover"
+      aria-label={t('手动文本对比')}
+      data-tip={t('手动文本对比')}
+      onClick={() => setManualDiff(true)}
+    >
+      <Icon name="split-right" size={15} />
+    </button>
+  )
   const editProjectFile = editorEnabled && (
     <button
       type="button"
@@ -1119,7 +1209,7 @@ export function GitFilesPage({ root }: { root: string }) {
     <div
       className="absolute inset-0 flex min-h-0 flex-col bg-bg"
       ref={container}
-      data-git-no-suspend={preventSuspend ? 'true' : undefined}
+      data-git-no-suspend={preventSuspend || manualDiff ? 'true' : undefined}
     >
       {emptyFiles ? (
         <div className="flex min-h-0 flex-1 items-center justify-center bg-bg p-6">
@@ -1127,6 +1217,7 @@ export function GitFilesPage({ root }: { root: string }) {
             <Icon name="git" size={36} className="text-muted/40" />
             <p className="text-md text-muted">{t('git.nothingToCommit')}</p>
             <div className="flex flex-wrap justify-center gap-4 text-sm text-accent">
+              {compareText}
               {editProjectFile}
               <button
                 onClick={() =>
@@ -1158,6 +1249,7 @@ export function GitFilesPage({ root }: { root: string }) {
               placeholder={t('git.filterFiles')}
               aria-label={t('git.filterFiles')}
             />
+            {compareText}
             {editProjectFile}
           </div>
           <div className="flex min-h-0 flex-1">
@@ -1373,15 +1465,16 @@ export function GitFilesPage({ root }: { root: string }) {
             />
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line-soft bg-panel px-3">
-                <GitFilePreviewTitle
+                <GitPreviewHeading
                   file={
                     chosen && conflictPaths.has(chosen.file.path)
                       ? { ...chosen.file, status: 'U' }
                       : chosen?.file
                   }
                   fallback={t('diff.view')}
+                  format={chosen && !image && loadedPreview === previewKey ? format : undefined}
+                  syntax={syntax.control}
                 />
-                {syntax.control}
                 {whitespace.control}
                 {!image ? (
                   <GitDiffPicker
@@ -1543,9 +1636,12 @@ export function GitFilesPage({ root }: { root: string }) {
                 <GitBlameView
                   highlight={!!syntax.path}
                   root={root}
-                  rel={chosen.file.path}
-                  sha={null}
-                  staged={chosen.staged}
+                  rel={blameSnapshot?.rel ?? chosen.file.path}
+                  sha={blameSnapshot?.sha || null}
+                  staged={blameSnapshot?.kind === 'index'}
+                  changedSide={chosenSide}
+                  {...historyActions}
+                  aiExplain={aiPreview}
                   patch={skipped ? '' : patch}
                   epoch={epoch}
                 />
@@ -1559,23 +1655,8 @@ export function GitFilesPage({ root }: { root: string }) {
                   onShowWhitespace={whitespace.showAll}
                   locateLine={aiLine?.path === chosen.file.path ? aiLine.line : undefined}
                   onLocated={() => setAiLine(null)}
-                  aiExplain={
-                    aiEnabled
-                      ? {
-                          label: aiT('AI 总结'),
-                          run: (selection) =>
-                            explainAiExcerpt(
-                              root,
-                              {
-                                kind: chosen.staged ? 'staged' : 'changes',
-                                paths: [chosen.file.path],
-                              },
-                              aiT('AI 总结'),
-                              selection,
-                            ),
-                        }
-                      : undefined
-                  }
+                  aiExplain={aiPreview}
+                  {...historyActions}
                   initialScrollTop={scrollPosition.current.diff}
                   onScrollPosition={(top) => {
                     scrollPosition.current.diff = top
@@ -1877,6 +1958,7 @@ export function GitFilesPage({ root }: { root: string }) {
           </button>
         </div>
       </form>
+      {lineHistory.dialog}
       {menu && menuPaths.length > 0 ? (
         <ContextMenu
           {...menu}
@@ -1943,6 +2025,11 @@ export function GitFilesPage({ root }: { root: string }) {
           onClose={closeHistory}
         />
       ) : null}
+      {manualDiff && (
+        <Suspense fallback={null}>
+          <ManualDiffDialog onClose={() => setManualDiff(false)} />
+        </Suspense>
+      )}
       {dialog ? <GitDialogs dialog={dialog} onClose={() => setDialog(null)} /> : null}
     </div>
   )

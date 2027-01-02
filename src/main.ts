@@ -635,7 +635,7 @@ function render() {
     <header class="titlebar ${info.platform === 'macos' ? 'mac' : ''}" data-tauri-drag-region><button class="window-title" data-title title="${h(repositoryText(preferences.locale, '标题操作'))}">${name}</button>${pageTitle}<span class="operation-title" role="status" aria-live="polite"></span><div class="titlebar-actions"><button class="icon-button" data-home aria-label="${h(t('欢迎'))}" title="${h(t('欢迎'))}">${icon('home', 15)}</button><button class="icon-button" data-restart aria-label="${h(restartLabel)}" title="${h(restartTitle)}" ${native ? '' : 'disabled'}>${icon('restart', 15)}</button><button class="icon-button" data-shell-settings aria-label="${h(t('设置'))}" title="${h(t('设置'))}">${icon('settings', 15)}</button></div>${info.platform !== 'macos' ? `<div class="window-controls">${windowButtons()}</div>` : ''}</header>
     ${repositoryShell.chrome(page)}
     <div class="workspace"><main id="main-content" tabindex="-1" class="${page === 'repository' || page === 'hosted' ? 'repository-main' : ''}">${page === 'hosted' ? '<div id="hosted-host"></div>' : page === 'welcome' ? repositoryShell.welcome() : page === 'repository' ? '<div id="git-host"></div>' : settingsRenderer ? settingsRenderer({ preferences, info, section: settingsPage, loadFailed, updateState, updateVersion, updateDate, updateNotes: updateNotesForLocale(), updateProgress, transferBusy: transfer?.busy ?? false, configurationUrl: transfer?.url ?? '' }) : `<div class="git-loading" role="status">${h(repositoryText(preferences.locale, '加载中'))}</div>`}</main></div>
-    <footer class="statusbar"><div class="statusbar-left"><div id="save-status" role="status" aria-live="polite"></div><span data-ai-mascot-slot></span><button class="button primary" data-install-update ${updateState === 'downloaded' ? '' : 'hidden'}>${h(repositoryText(preferences.locale, '安装更新'))}</button></div><div class="statusbar-right"><span>${info.platform === 'macos' ? 'macOS' : info.platform === 'windows' ? 'Windows' : 'Web'}</span><span data-memory></span></div></footer>${transfer?.dialog() ?? ''}`
+    <footer class="statusbar"><div class="statusbar-left"><div id="save-status" role="status" aria-live="polite"></div><span data-ai-mascot-slot></span><button class="button primary" data-install-update ${updateState === 'downloaded' ? '' : 'hidden'}>${h(repositoryText(preferences.locale, '安装更新'))}</button></div><div class="statusbar-right"><span>${info.platform === 'macos' ? 'macOS' : info.platform === 'windows' ? 'Windows' : info.platform === 'linux' ? 'Linux' : 'Web'}</span><span data-memory></span></div></footer>${transfer?.dialog() ?? ''}`
   renderedSettingsSection = page === 'settings' ? settingsPage : null
   const restoreScroll = () => {
     const scroll = root.querySelector<HTMLElement>('.settings-scroll')
@@ -944,8 +944,48 @@ async function installUpdate() {
   await requestUpdateAction('install')
 }
 
+function openFile(ticket?: string) {
+  const { signal } = lifecycle
+  if (!preferences.builtinTextEditor || signal.aborted) return
+  void import('./features/editor/pick')
+    .then(({ openSelectedFile }) =>
+      openSelectedFile(() => preferences.builtinTextEditor, signal, ticket),
+    )
+    .catch((error) => repositoryShell.error(error))
+}
+
+let comparingText = false
+async function openManualDiff() {
+  if (comparingText || lifecycle.signal.aborted) return
+  comparingText = true
+  try {
+    const { showManualDiff } = await import('./features/git/manual-diff-entry')
+    if (!lifecycle.signal.aborted) await showManualDiff(preferences.locale, lifecycle.signal)
+  } catch (error) {
+    repositoryShell.error(error)
+  } finally {
+    comparingText = false
+  }
+}
+
 function handleMenuAction(action: string) {
   if (updateInstallPreparing) return
+  if (action === 'shell:manual-diff') {
+    void openManualDiff()
+    return
+  }
+  if (action === 'shell:edit-file') {
+    if (preferences.builtinTextEditor) openFile()
+    else {
+      settingsPage = 'general'
+      void navigate('settings').then(async () => {
+        await settingsLoading
+        if (!lifecycle.signal.aborted && page === 'settings' && settingsPage === 'general')
+          root.querySelector<HTMLButtonElement>('[data-switch="builtinTextEditor"]')?.focus()
+      })
+    }
+    return
+  }
   if (action === 'shell:quit-application') {
     void quitApplication()
     return
@@ -1118,6 +1158,11 @@ async function registerWindowListener(subscribe: () => Promise<void>, ready?: ()
 
 async function registerShellEvents() {
   const { signal } = lifecycle
+  void import('./internal-file-drag')
+    .then(({ bindInternalDrag }) => {
+      if (!signal.aborted) bindInternalDrag(signal)
+    })
+    .catch((error) => repositoryShell.error(error))
   const subscribe = windowEvents(signal, await currentWindowTarget())
   const listen = <T>(name: string, handler: EventCallback<T>, ready?: () => void) =>
     registerWindowListener(() => subscribe(name, handler), ready)
@@ -1140,6 +1185,21 @@ async function registerShellEvents() {
   await listen<string | { error: unknown }>('shell-menu', ({ payload }) => {
     if (typeof payload === 'string') handleMenuAction(payload)
     else repositoryShell.error(payload.error)
+  })
+  root.addEventListener(
+    'click',
+    (event) => {
+      if (event.target instanceof Element && event.target.closest('[data-edit-file]')) openFile()
+    },
+    { signal },
+  )
+  await listen<{ repository?: string; ticket?: string }>('shell-file-drop', ({ payload }) => {
+    if (payload.repository) {
+      const known = [...repositoryShell.state.tabs, ...repositoryShell.state.recent].find(
+        (repo) => repo.root === payload.repository,
+      )
+      void repositoryShell.open(known ?? { root: payload.repository, groupId: 'default' })
+    } else if (payload.ticket) openFile(payload.ticket)
   })
   await listen<string>(
     'shell-open-recent',

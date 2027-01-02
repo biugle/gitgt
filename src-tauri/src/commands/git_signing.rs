@@ -36,7 +36,7 @@ pub(super) fn gpg_program(configured: &str) -> String {
         return configured.trim().into();
     }
     let executable = if cfg!(windows) { "gpg.exe" } else { "gpg" };
-    let mut candidates = std::env::var_os("PATH")
+    let candidates = std::env::var_os("PATH")
         .map(|paths| {
             std::env::split_paths(&paths)
                 .take(128)
@@ -44,6 +44,8 @@ pub(super) fn gpg_program(configured: &str) -> String {
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
+    #[cfg(any(target_os = "macos", windows))]
+    let mut candidates = candidates;
     #[cfg(target_os = "macos")]
     candidates.extend(
         [

@@ -1,5 +1,7 @@
 import { FileIcon, FileStatusMark } from './FileIcon'
-import type { GitFile } from '../lib/ipc'
+import type { ReactNode } from 'react'
+import { useT } from '../i18n'
+import type { GitFile, PreviewFormat } from '../lib/ipc'
 
 /** Highlight a real suffix, or the basename for dotfiles and extensionless files. */
 export function fileTitleParts(path: string) {
@@ -40,6 +42,38 @@ export function GitFilePreviewTitle({
         {prefix}
         <span className="text-accent">{accent}</span>
       </span>
+    </div>
+  )
+}
+
+export function GitPreviewHeading({
+  file,
+  fallback,
+  format,
+  syntax,
+}: {
+  file?: GitFile
+  fallback?: string
+  format?: PreviewFormat
+  syntax?: ReactNode
+}) {
+  const t = useT()
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="flex min-w-0">
+        <GitFilePreviewTitle file={file} fallback={fallback} />
+      </div>
+      {(format || syntax) && (
+        <div data-preview-encoding className="flex shrink-0 items-center gap-1 text-xs text-muted">
+          {format && (
+            <span>
+              {format.encoding || t('编码未知')}
+              {format.eol && ' · ' + (format.eol === 'mixed' ? t('混合换行') : format.eol)}
+            </span>
+          )}
+          {syntax}
+        </div>
+      )}
     </div>
   )
 }

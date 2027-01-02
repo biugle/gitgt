@@ -12,15 +12,26 @@ pub(super) fn open_text(path: &Path) -> AppResult<()> {
         .args(["-t", "--"])
         .arg(path)
         .status()?;
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::gio::{self, prelude::AppInfoExt};
+        // Always use the text handler, even for a worktree file marked executable.
+        let editor = gio::AppInfo::default_for_type("text/plain", false)
+            .ok_or_else(|| AppError::c("fs.revealStatus"))?;
+        editor
+            .launch(&[gio::File::for_path(path)], gio::AppLaunchContext::NONE)
+            .map_err(|_| AppError::c("fs.revealStatus"))?;
+        Ok(())
+    }
     #[cfg(windows)]
     {
-        return windows::open_text(path);
+        windows::open_text(path)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     if !status.success() {
         return Err(AppError::c("fs.revealStatus"));
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     Ok(())
 }
 
@@ -66,6 +77,9 @@ pub fn git_open_with(
             permissions.set_readonly(true);
             std::fs::set_permissions(&path, permissions)?;
         }
+        #[cfg(target_os = "linux")]
+        return choose_application(&app, &window, &path, &title);
+        #[cfg(not(target_os = "linux"))]
         choose_application(&app, &path, &title)
     })();
     if let Some(directory) = temporary {
@@ -125,6 +139,48 @@ fn choose_application(app: &AppHandle, path: &Path, title: &str) -> AppResult<bo
 #[cfg(windows)]
 fn choose_application(_app: &AppHandle, path: &Path, _title: &str) -> AppResult<bool> {
     windows::choose(path)
+}
+
+#[cfg(target_os = "linux")]
+fn choose_application(
+    app: &AppHandle,
+    parent: &Window,
+    path: &Path,
+    title: &str,
+) -> AppResult<bool> {
+    use gtk::{gio, prelude::*, AppChooserDialog, DialogFlags, ResponseType};
+
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    let path = path.to_owned();
+    let parent = parent.clone();
+    let title = title.to_owned();
+    app.run_on_main_thread(move || {
+        let result = (|| {
+            let parent = parent
+                .gtk_window()
+                .map_err(|e| AppError::new(e.to_string()))?;
+            let file = gio::File::for_path(path);
+            let dialog = AppChooserDialog::new(
+                Some(&parent),
+                DialogFlags::MODAL | DialogFlags::DESTROY_WITH_PARENT,
+                &file,
+            );
+            dialog.set_title(&title);
+            let selected = dialog.run() == ResponseType::Ok;
+            let application = if selected { dialog.app_info() } else { None };
+            dialog.close();
+            let Some(application) = application else {
+                return Ok(false);
+            };
+            application
+                .launch(&[file], gio::AppLaunchContext::NONE)
+                .map_err(|_| AppError::c("fs.revealStatus"))?;
+            Ok(true)
+        })();
+        let _ = send.send(result);
+    })
+    .map_err(|e| AppError::new(e.to_string()))?;
+    receive.recv().map_err(|_| AppError::c("fs.revealStatus"))?
 }
 
 #[cfg(windows)]

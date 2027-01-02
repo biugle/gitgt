@@ -1,6 +1,14 @@
 # Unreleased
 
+- Build Linux x64 DEB and AppImage packages separately with the manual Linux packages workflow. Linux upgrades are manual.
+
 - GitGT License 1.0 allows free workplace use of the official client and attributed noncommercial reuse. Commercial redistribution and integration require prior written authorization. Earlier MIT grants remain valid.
+
+- Edit a file or compare texts from the application menu, macOS menu bar icon or Dock. Right-click in the editor to copy paths or reveal the file. Open file or line history in File status, the graph and the editor. AI actions appear first. Find follows the editor filename. JSON drafts have separate Format and Minify actions. The editor keeps encoding, line endings, highlighting and JSON tools in the lower left. File status and commit history show encoding, line endings and the same highlighting control after the filename.
+
+- Drop a repository folder to open it. With the editor enabled, choose a text file in General or drop it onto GitGT. Double-click the title to reveal it. Historical file menus can edit the current local file.
+- Find and replace with regular expressions. Format JSON explicitly, then choose compact or formatted output on save. Inspect line history from the editor or the commit graph. The graph preview groups encoding and highlighting after the filename.
+- Open or paste two texts, then add a third for a single aligned three-column comparison. Edit each draft with multi-cursor selection, regex search and replace, undo and JSON tools. Background clicks keep the dialog open.
 
 - Enable the optional single-file editor in General. Choose Edit project file beside the file filter or from the empty status page. Open worktree files and Git, SSH, ignore and application settings in a large dialog. The header shows the file type and extension and provides a save icon, Undo, Redo and Find. The footer keeps Save beside Close. When closing a modified file, choose Save, Don’t save or Cancel. Switch highlighting beside the file format. Clicking the backdrop leaves the editor open. Click the eye and file name or path to edit Git and SSH configuration files. In About, click the preferences path or `error.log` marked with an eye. Turning the editor off restores the original actions. File selection and path changes still work as before. The editor loads on first use and supports multiple cursors.
 - Edit UTF-8 project files and supported Git and SSH configuration files up to 16 MiB and 500,000 lines. The editor pauses highlighting for large files and long lines. App preferences retain their 128 KiB limit and the error log retains its 2 MiB limit.

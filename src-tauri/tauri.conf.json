@@ -21,7 +21,7 @@
         "center": true,
         "resizable": true,
         "decorations": true,
-        "dragDropEnabled": false,
+        "dragDropEnabled": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "trafficLightPosition": { "x": 16, "y": 16 }

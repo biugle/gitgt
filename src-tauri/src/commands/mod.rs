@@ -7,6 +7,7 @@ pub mod git_branch_page;
 pub mod git_cleanup;
 pub mod git_code_search;
 pub mod git_command_history;
+pub mod git_compare_text;
 pub mod git_comparison;
 pub mod git_config;
 pub mod git_editor;

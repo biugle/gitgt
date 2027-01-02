@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-compile_error!("GitGT desktop supports macOS and Windows.");
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+compile_error!("GitGT desktop supports macOS, Windows and Linux.");
 mod commands;
 mod editor_session;
 mod error;
@@ -32,7 +32,8 @@ fn development_build(product: &Value, identifier: &str) -> bool {
 }
 
 fn updates_ready(product: &Value, identifier: &str) -> bool {
-    !cfg!(debug_assertions)
+    cfg!(any(target_os = "macos", target_os = "windows"))
+        && !cfg!(debug_assertions)
         && !development_build(product, identifier)
         && product["updates"]["enabled"] == true
 }
@@ -122,6 +123,12 @@ fn open_repository(destination: Option<String>) -> Result<(), String> {
         c.arg(&url);
         c
     };
+    #[cfg(target_os = "linux")]
+    let mut command = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&url);
+        c
+    };
     #[cfg(target_os = "windows")]
     let mut command = {
         use std::os::windows::process::CommandExt;
@@ -159,6 +166,7 @@ fn main() {
     initialize_tls();
     tauri::Builder::default()
         .manage(editor_session::EditorSession::default())
+        .manage(commands::git_editor::selection::Selections::default())
         .manage(state::AppState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -208,15 +216,14 @@ fn main() {
                 return;
             }
             #[cfg(target_os = "macos")]
-            if action == "dock:fullscreen" || action == "dock:restart" {
+            if matches!(
+                action,
+                "dock:fullscreen" | "dock:restart" | "dock:edit-file" | "dock:manual-diff"
+            ) {
                 if let Some(window) = window_activation::preferred_window(app) {
                     let label = window.label().to_owned();
                     let _ = window_activation::activate(app, &label);
-                    let shell_action = if action == "dock:fullscreen" {
-                        "shell:fullscreen"
-                    } else {
-                        "shell:restart"
-                    };
+                    let shell_action = action.replacen("dock:", "shell:", 1);
                     window_activation::emit_to_window(&window, "shell-menu", shell_action);
                 }
                 return;
@@ -329,6 +336,7 @@ fn main() {
             commands::git::git_status,
             commands::git::git_diff,
             commands::git::git_diff_full,
+            commands::git_compare_text::git_compare_text,
             commands::git::git_stage,
             commands::git::git_unstage,
             commands::git::git_discard,
@@ -409,6 +417,7 @@ fn main() {
             commands::git_comparison::git_comparison_image,
             commands::git_graph::git_graph_diff,
             commands::git_graph::git_graph_blame,
+            commands::git_graph::line_history::git_line_history,
             commands::git_graph_actions::git_checkout_branches,
             commands::git_graph_actions::git_checkout_targets,
             commands::git_graph_actions::git_return_preview,
@@ -481,6 +490,11 @@ fn main() {
             commands::project_tools::git_open_config,
             commands::git_file_open::git_open_with,
             commands::git_editor::git_editor_choose,
+            commands::git_editor::selection::git_editor_select,
+            commands::git_editor::selection::git_editor_finish_selection,
+            commands::git_editor::selection::git_editor_open_selected,
+            commands::git_editor::selection::git_editor_save_selected,
+            commands::git_editor::selection::git_editor_reveal,
             commands::git_editor::git_editor_open_config,
             commands::git_editor::git_editor_save_config,
             commands::git_editor::git_editor_read,
@@ -521,6 +535,15 @@ fn main() {
             }
             tauri::RunEvent::WindowEvent {
                 label,
+                event: tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }),
+                ..
+            } => {
+                if let Some(path) = paths.into_iter().next() {
+                    commands::git_editor::selection::dropped(app, label, path);
+                }
+            }
+            tauri::RunEvent::WindowEvent {
+                label,
                 event: tauri::WindowEvent::Focused(focused),
                 ..
             } => {
@@ -534,6 +557,8 @@ fn main() {
                 ..
             } => {
                 app.state::<editor_session::EditorSession>().release(&label);
+                app.state::<commands::git_editor::selection::Selections>()
+                    .forget(&label);
                 update_coordinator::window_destroyed(app, &label);
                 hosted::cancel_owner(Some(&label));
                 commands::ai::cancel_owner(Some(&label));

@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { titleMenu } from './title-menu'
 import { translate } from './i18n'
+import { nativeMenuLabels, dockMenuLabels } from './native-menu-labels'
 import { repositoryText } from './repository-copy'
 import order from './shared/git-menu-order.json'
 import { readFileSync } from 'node:fs'
@@ -120,6 +121,36 @@ it('uses localized safe labels when a Git view has not published menu strings ye
   expect(allChineseGitLabels.map((item: { label: string }) => item.label)).toContain(
     '重置上一次提交',
   )
+})
+it('offers localized file tools without a repository or an enabled macOS status menu', async () => {
+  const menu = vi.fn()
+  const action = vi.fn()
+  await titleMenu({
+    locale: 'en',
+    name: 'GitGT',
+    native: true,
+    git: false,
+    labels: {},
+    enabled: {},
+    action,
+    menu,
+  })
+  const rows = menu.mock.calls[0][1]
+  const views = nativeMenuLabels('en')
+  const [, , , , , , dock, status] = dockMenuLabels('en', true)
+  expect(dockMenuLabels('en', false)[6]).toEqual(dock)
+  expect(dockMenuLabels('en', false)[7]).toBeUndefined()
+  for (const [key, id] of [
+    ['edit_file', 'shell:edit-file'],
+    ['manual_diff', 'shell:manual-diff'],
+  ] as const) {
+    expect(dock[key]).toEqual(views[key])
+    expect(status?.[key]).toEqual(views[key])
+    const row = rows.find((item: { label: string }) => item.label === views[key])
+    expect(row.disabled).toBe(false)
+    row.action()
+    expect(action).toHaveBeenLastCalledWith(id)
+  }
 })
 it('matches the native Git menu order, including conflict children and separators', () => {
   type Definition = { id: string; separator?: boolean; children?: Definition[] }

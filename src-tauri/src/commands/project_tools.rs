@@ -55,33 +55,13 @@ pub fn project_open_directory(
 pub fn git_reveal_file(state: State<'_, AppState>, root: String, rel: String) -> AppResult<()> {
     let root = state.authorize(&root)?;
     let path = existing_file(&root, &rel)?;
-    if path.is_file() {
-        #[cfg(target_os = "macos")]
-        {
-            if !proc::command("open")
-                .arg("-R")
-                .arg(&path)
-                .status()?
-                .success()
-            {
-                return Err(AppError::c("fs.revealStatus"));
-            }
-            return Ok(());
-        }
-    }
-    let mut directory = if path.is_dir() {
-        path.as_path()
-    } else {
-        path.parent().unwrap_or(&root)
-    };
-    while !directory.is_dir() && directory != root {
-        directory = directory.parent().unwrap_or(&root);
-    }
-    open_directory(directory)
+    crate::error_log::reveal_selected(&path).map_err(AppError::new)
 }
 pub(crate) fn open_directory(root: &Path) -> AppResult<()> {
     #[cfg(target_os = "macos")]
     let status = proc::command("open").arg(root).status();
+    #[cfg(target_os = "linux")]
+    let status = proc::command("xdg-open").arg(root).status();
     #[cfg(windows)]
     let status = proc::command("explorer").arg(root).status();
     let status = status?;
@@ -277,6 +257,8 @@ pub fn git_open_remote(
 pub(crate) fn open_web_url(url: &Url) -> AppResult<()> {
     #[cfg(target_os = "macos")]
     let status = proc::command("open").arg(url.as_str()).status();
+    #[cfg(target_os = "linux")]
+    let status = proc::command("xdg-open").arg(url.as_str()).status();
     #[cfg(windows)]
     let status = proc::command("rundll32.exe")
         .args(["url.dll,FileProtocolHandler", url.as_str()])

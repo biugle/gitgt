@@ -43,6 +43,10 @@ const languages = {
   diff: 'diff patch',
 }
 export type Language = keyof typeof languages
+export const languageOptions = (Object.keys(languages) as Language[]).map((id) => ({
+  id,
+  label: id.toUpperCase(),
+}))
 const extensions = new Map(
   (Object.keys(languages) as Language[]).flatMap((language) =>
     languages[language].split(' ').map((ext) => [ext, language] as const),

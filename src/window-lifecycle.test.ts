@@ -133,6 +133,8 @@ afterEach(() => {
   dispose = undefined
   vi.doUnmock('./lib/api')
   vi.doUnmock('./repository-copy')
+  vi.doUnmock('./features/git/manual-diff-entry')
+  vi.doUnmock('./features/editor/pick')
   vi.doUnmock('@tauri-apps/api/window')
   vi.doUnmock('@tauri-apps/api/event')
   vi.doUnmock('@tauri-apps/plugin-updater')
@@ -149,6 +151,36 @@ async function boot() {
     expect(document.querySelector('[data-section="appearance"]')).not.toBeNull(),
   )
 }
+
+it('routes file tools on the welcome page, directing disabled editor users to its switch', async () => {
+  const showManualDiff = vi.fn()
+  const openSelectedFile = vi.fn()
+  vi.doMock('./features/git/manual-diff-entry', () => ({ showManualDiff }))
+  vi.doMock('./features/editor/pick', () => ({ openSelectedFile }))
+  dispose = (await import('./main')).disposeApplication
+  await vi.waitFor(() => expect(eventHandlers.has('shell-menu')).toBe(true))
+  await vi.waitFor(() => expect(document.querySelector('[data-open-local]')).not.toBeNull())
+  const send = eventHandlers.get('shell-menu')!
+  send({ payload: 'shell:manual-diff' })
+  await vi.waitFor(() => expect(showManualDiff).toHaveBeenCalledOnce())
+  expect(showManualDiff).toHaveBeenCalledWith('zh-CN', expect.any(AbortSignal))
+  expect(openSelectedFile).not.toHaveBeenCalled()
+  send({ payload: 'shell:edit-file' })
+  const selector = '[data-switch="builtinTextEditor"]'
+  await vi.waitFor(() => expect(document.activeElement?.matches(selector)).toBe(true))
+  expect(location.hash).toBe('#/settings/general')
+  expect(openSelectedFile).not.toHaveBeenCalled()
+  document.querySelector<HTMLButtonElement>(selector)!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-edit-file]')).not.toBeNull())
+  send({ payload: 'shell:edit-file' })
+  await vi.waitFor(() => expect(openSelectedFile).toHaveBeenCalledOnce())
+  const [enabled, signal, ticket] = openSelectedFile.mock.calls[0]
+  expect(enabled()).toBe(true)
+  expect(ticket).toBeUndefined()
+  expect(signal).toBe(showManualDiff.mock.calls[0][1])
+  dispose()
+  expect(signal.aborted).toBe(true)
+})
 
 it('routes native menu, Dock and status item commands only to the intended window', async () => {
   dispose = (await import('./main')).disposeApplication

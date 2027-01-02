@@ -35,6 +35,7 @@ export function useEditorSearch({
   const [search, setSearch] = useState('')
   const [replace, setReplace] = useState('')
   const [caseSensitive, setCaseSensitive] = useState(false)
+  const [regex, setRegex] = useState(false)
   const [wholeWord, setWholeWord] = useState(false)
   const [composing, setComposing] = useState(false)
   const active = useRef<AbortController | undefined>(undefined)
@@ -101,7 +102,7 @@ export function useEditorSearch({
     try {
       const result = await runEditorSearch(
         editor,
-        { search, caseSensitive, wholeWord, replace },
+        { search, caseSensitive, wholeWord, regex, replace },
         action,
         controller.signal,
         file,
@@ -110,6 +111,8 @@ export function useEditorSearch({
       if (result === 'none') showNotice(t('未找到匹配项'), 'warning')
       else if (result === 'tooLarge') showNotice(t('编辑器文件过大'), 'error')
       else if (result === 'tooManyLines') showNotice(t('编辑器行数过多'), 'error')
+      else if (result === 'invalidRegex') showNotice(t('无效的正则表达式'), 'error')
+      else if (result === 'timeout') showNotice(t('处理超时'), 'error')
       else if (typeof result === 'number')
         showNotice(t('已替换 {count} 处', { count: result }), 'success')
     } catch {
@@ -237,6 +240,18 @@ export function useEditorSearch({
           }}
         >
           <span className="border-b border-current">ab</span>
+        </button>
+        <button
+          className={modeButton}
+          aria-label={t('正则表达式')}
+          data-tip={t('正则表达式')}
+          aria-pressed={regex}
+          onClick={() => {
+            cancel()
+            setRegex(!regex)
+          }}
+        >
+          .*
         </button>
         <button
           className={iconButton}

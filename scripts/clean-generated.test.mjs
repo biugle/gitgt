@@ -16,6 +16,7 @@ test('removes generated acceptance outputs while preserving caches, sources and 
       'src-tauri/target/release/bundle',
       'src-tauri/target/universal-apple-darwin/release/bundle',
       'src-tauri/target/development/release/bundle',
+      'src-tauri/target/x86_64-unknown-linux-gnu/release/bundle',
       'src-tauri/target/development/x86_64-pc-windows-msvc/release/bundle',
     ]
     const preserved = [

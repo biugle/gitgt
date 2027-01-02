@@ -1161,6 +1161,8 @@ pub fn git_diff(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitDiffFull {
+    #[serde(flatten)]
+    pub format: Option<super::git_graph::PreviewFormat>,
     pub patch: String,
     pub binary: bool,
     /// The patch was limited (large file / byte cap): the frontend only has part of the content
@@ -1559,7 +1561,7 @@ pub fn git_diff_full(
         .as_deref()
         .map(|id| super::git_graph::read_job(&state, &window, &root, id))
         .transpose()?;
-    read_diff_full_with_mode_cancel(
+    let mut diff = read_diff_full_with_mode_cancel(
         &root_path,
         &rel,
         staged,
@@ -1567,7 +1569,19 @@ pub fn git_diff_full(
         preview.unwrap_or(false).then(|| preview_limits(&app)),
         job.as_ref().map(|guard| &guard.job.cancel),
         ignore_whitespace.unwrap_or(false),
-    )
+    )?;
+    if preview == Some(true) && !diff.truncated {
+        if let Some(guard) = job.as_ref() {
+            diff.format = super::git_graph::working_preview_format(
+                &root_path,
+                &rel,
+                staged,
+                against_head.unwrap_or(false),
+                &guard.job.cancel,
+            );
+        }
+    }
+    Ok(diff)
 }
 
 pub(super) fn read_diff_full(root_path: &Path, rel: &str, staged: bool) -> AppResult<GitDiffFull> {
@@ -1691,6 +1705,7 @@ fn read_diff_full_with_mode_cancel(
         .is_some_and(|limits| preview_too_large(&patch, limits))
     {
         return Ok(GitDiffFull {
+            format: None,
             patch: String::new(),
             binary: false,
             truncated: true,
@@ -1708,6 +1723,7 @@ fn read_diff_full_with_mode_cancel(
     let binary = patch.as_bytes().iter().take(8192).any(|b| *b == 0)
         || patch.lines().any(|line| line.starts_with("Binary files"));
     Ok(GitDiffFull {
+        format: None,
         patch,
         binary,
         truncated,
@@ -1723,7 +1739,7 @@ pub(super) fn read_untracked_patch(
     reverse: bool,
     cap: usize,
     cancel: &AtomicBool,
-    ignore_whitespace: bool,
+    options: &[&str],
 ) -> AppResult<Vec<u8>> {
     let file = format!("./{rel}");
     let old = if previous.is_some() { "-" } else { "/dev/null" };
@@ -1740,7 +1756,7 @@ pub(super) fn read_untracked_patch(
         "--no-textconv",
         "--no-index",
     ];
-    args.extend_from_slice(preview_patch_options(ignore_whitespace));
+    args.extend_from_slice(options);
     args.extend(["--", from, to]);
     let (ok, bytes, error, _) = run_command_with_deadline_inner(
         &mut super::git_graph::local_git(root),
@@ -3522,7 +3538,7 @@ const MAX_DIFF_LINES: usize = 2000;
 
 /// Parse "@@ -a[,b] +c[,d] @@ …" into (old_start, old_count, new_start, new_count).
 /// An omitted count means one line; `-0,0` is the empty side of a pure addition.
-fn parse_hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
+pub(super) fn parse_hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
     let rest = line.strip_prefix("@@ ")?;
     let end = rest.find(" @@")?;
     let mut parts = rest[..end].split(' ');

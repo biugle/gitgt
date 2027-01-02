@@ -1,6 +1,6 @@
 # Product website
 
-Each platform card exposes one installer: Universal DMG for macOS and x64 EXE for Windows.
+Linux x64 links to the manual Actions workflow next to the system requirements. Only the existing signed targets appear in the release feed. Each platform card exposes one installer: Universal DMG for macOS and x64 EXE for Windows.
 Historical releases with multiple formats keep their original assets, while the
 website selects only the preferred format. Update archives, signatures and metadata are not manual
 installer choices.
