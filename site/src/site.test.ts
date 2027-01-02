@@ -345,61 +345,80 @@ it('separates release notes from downloads, escapes remote notes and exposes the
   expect(
     Array.from(document.querySelectorAll('.site-header nav a'), (node) => node.textContent),
   ).toEqual(['主页', '下载', '更新日志', '常见问题'])
-  expect(document.querySelectorAll('#qa details')).toHaveLength(6)
+  expect(document.querySelectorAll('#qa details')).toHaveLength(site.faq.length)
 })
-it('shows only one preferred installer per platform even for historical multi-format releases', async () => {
-  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('X11; Linux x86_64')
-  const names = [
-    'GitGT_universal.dmg',
-    'GitGT.app.zip',
-    'GitGT_x64-setup.exe',
-    'GitGT_x64.msi',
-    'GitGT_amd64.AppImage',
-    'GitGT_amd64.deb',
-  ]
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockImplementation(
-      async () =>
-        new Response(
-          JSON.stringify({
-            version: '0.1.0',
-            local: true,
-            assets: names.map((name) => ({
-              name,
-              size: 100,
-              url: `https://github.com/biugle/gitgt/releases/download/v0.1.0/${name}`,
-            })),
-          }),
-        ),
-    ),
-  )
-  dispose = (await import('./main')).disposeWebsite
-  await vi.waitFor(() =>
-    expect(document.querySelectorAll('#download .download-file')).toHaveLength(3),
-  )
-  expect(document.querySelector('a[href*="/actions/workflows/linux.yml"]')).toBeNull()
-  expect(document.querySelector('.platform[data-os="linux"] small')?.textContent).toContain('x64')
-  expect(document.querySelector('.platform[data-current-platform] h3')?.textContent).toBe('Linux')
-  expect(document.querySelectorAll('.platforms [data-os]')).toHaveLength(3)
-  expect(document.querySelector('[data-installer="linux"]')?.getAttribute('href')).toMatch(
-    /\.AppImage$/,
-  )
-  expect(document.querySelector('[data-installer="linux"]')?.hasAttribute('download')).toBe(true)
-  expect(document.querySelector<HTMLSelectElement>('select[data-platform]')!.value).toBe('linux')
-  expect(document.querySelector('[data-primary-download]')?.getAttribute('href')).toBe(
-    document.querySelector('[data-installer="linux"]')?.getAttribute('href'),
-  )
-  const links = Array.from(
-    document.querySelectorAll<HTMLAnchorElement>('#download .download-link'),
-    (node) => node.href,
-  )
-  expect(links.map((url) => url.split('/').pop())).toEqual([
-    'GitGT_universal.dmg',
-    'GitGT_x64-setup.exe',
-    'GitGT_amd64.AppImage',
-  ])
-})
+it.each([false, true])(
+  'exposes every published installer independently of asset ordering (reversed=%s)',
+  async (reversed) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('X11; Linux x86_64')
+    const names = [
+      'GitGT_universal.dmg',
+      'GitGT.app.zip',
+      'GitGT_x64-setup.exe',
+      'GitGT_x64.msi',
+      'GitGT_amd64.AppImage',
+      'GitGT_amd64.deb',
+    ]
+    if (reversed) names.reverse()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(
+        async () =>
+          new Response(
+            JSON.stringify({
+              version: '0.1.0',
+              local: true,
+              assets: names.map((name, index) => ({
+                name,
+                size: 100,
+                url: `https://github.com/biugle/gitgt/releases/download/v0.1.0/${name}`,
+                sha256: String(index).repeat(64),
+              })),
+            }),
+          ),
+      ),
+    )
+    dispose = (await import('./main')).disposeWebsite
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('#download .download-file')).toHaveLength(names.length),
+    )
+    expect(document.querySelector('a[href*="/actions/workflows/linux.yml"]')).toBeNull()
+    expect(document.querySelector('.platform[data-os="linux"] small')?.textContent).toContain('x64')
+    expect(document.querySelector('.platform[data-current-platform] h3')?.textContent).toBe('Linux')
+    expect(document.querySelectorAll('.platforms [data-os]')).toHaveLength(3)
+    const image = document.querySelector<HTMLAnchorElement>(
+      '[data-installer="GitGT_amd64.AppImage"]',
+    )!
+    const deb = document.querySelector<HTMLAnchorElement>('[data-installer="GitGT_amd64.deb"]')!
+    expect(image.getAttribute('href')).toMatch(/\.AppImage$/)
+    expect(image.hasAttribute('download')).toBe(true)
+    expect(deb.href).toMatch(/\.deb$/)
+    expect(image.textContent).toContain('执行权限')
+    expect(deb.textContent).toContain('Ubuntu / Debian')
+    for (const link of [image, deb]) {
+      const checksum = link.parentElement!.querySelector<HTMLElement>('[data-checksum]')!
+      expect(checksum.dataset.checksum).toBe(
+        String(names.indexOf(link.dataset.installer!)).repeat(64),
+      )
+    }
+    expect(document.querySelector<HTMLSelectElement>('select[data-platform]')!.value).toBe('linux')
+    expect(document.querySelector('[data-primary-download]')?.getAttribute('href')).toBe(
+      image.getAttribute('href'),
+    )
+    const links = Array.from(
+      document.querySelectorAll<HTMLAnchorElement>('#download .download-link'),
+      (node) => node.href,
+    )
+    expect(links.map((url) => url.split('/').pop()).sort()).toEqual([...names].sort())
+    deb.focus()
+    const locale = document.querySelector<HTMLSelectElement>('select[data-site-locale]')!
+    locale.value = 'en'
+    locale.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(document.documentElement.lang).toBe('en'))
+    expect((document.activeElement as HTMLAnchorElement).href).toBe(deb.href)
+    expect(document.querySelector('#qa')?.textContent).toContain('AppImage or DEB')
+  },
+)
 it('opens wall images in the shared detail view, pauses the flow and restores a visible return target', async () => {
   vi.stubGlobal(
     'fetch',

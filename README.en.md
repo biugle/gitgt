@@ -7,6 +7,7 @@
 <p align="center">
   <a href="https://github.com/biugle/gitgt/releases/latest"><strong>Download</strong></a> ·
   <a href="#get-started">Get started</a> ·
+  <a href="#frequently-asked-questions">FAQ</a> ·
   <a href="https://gitgt.biugle.cn/">Website</a> ·
   <a href="https://www.bilibili.com/video/BV1UK2YzgExz/">Watch on Bilibili</a> ·
   <a href="https://github.com/biugle/gitgt/releases/latest/download/CHANGELOG.en.md">Changelog</a> ·
@@ -27,7 +28,16 @@ Prefer voice input? In an open office, **Blame** saves you from asking “Who wr
 
 ## Get started
 
-**Linux x64** users can download the AppImage directly from the website or get a DEB from [Releases](https://github.com/biugle/gitgt/releases/latest). Check the SHA-256 and make the AppImage executable. Install upgrades manually. See [Linux packages](docs/releases.md#linux-packages).
+Download from the [website](https://gitgt.biugle.cn/#download) or [Releases](https://github.com/biugle/gitgt/releases/latest). All packages use system Git; Git LFS is optional.
+
+| System      | Package       | Choose this for                                                                                         |
+| ----------- | ------------- | ------------------------------------------------------------------------------------------------------- |
+| macOS 12+   | Universal DMG | Apple Silicon and Intel Macs                                                                            |
+| Windows x64 | EXE           | Standard installation; requires WebView2                                                                |
+| Linux x64   | AppImage      | Portable use across distributions; make executable first. Included runtime dependencies make it larger. |
+| Linux x64   | DEB (amd64)   | Ubuntu, Debian and compatible systems; the package manager installs dependencies.                       |
+
+Each Linux release includes **both formats**. Compare the package’s SHA-256 before installing. Linux updates remain manual. See [installation and verification](docs/releases.md#linux-packages).
 
 1. **Install Git and GitGT.** GitGT uses your system Git. Download the universal macOS DMG, Windows x64 EXE or Linux x64 AppImage or DEB from [Releases](https://github.com/biugle/gitgt/releases/latest). Install and enable Git LFS if your project uses it.
 2. **Open a project.** Open, clone or create a repository from Welcome. Already using Sourcetree, GitKraken or the command line? Open the same folder.
@@ -35,15 +45,17 @@ Prefer voice input? In an open office, **Blame** saves you from asking “Who wr
 
 > This guide covers the main branch. See the [changelog](https://github.com/biugle/gitgt/releases/latest/download/CHANGELOG.en.md) for released features. Screenshots use fictional repositories and authors. A local mock Agent provided the sample replies.
 
-| What are you working on?                              | Where to start                                  |
-| ----------------------------------------------------- | ----------------------------------------------- |
-| Read a teammate’s changes without cloning the repo    | [Hosted repositories](#hosted-repositories)     |
-| Fix a production bug without stashing unfinished work | [Parallel worktrees](#parallel-worktrees)       |
-| Commit just the lines that fix a bug                  | [Stage selected lines](#stage-commit-and-merge) |
-| Review a feature while the main branch keeps moving   | [Branch review](#branch-review)                 |
-| Find a commit after a reset or rebase                 | [Recover a commit](#recover-a-commit)           |
-| Check what’s coming in and going out                  | [Push and pull](#push-and-pull)                 |
-| Get a second look at a commit                         | [Local AI Agents](#local-ai-agents)             |
+| What are you working on?                              | Where to start                                                              |
+| ----------------------------------------------------- | --------------------------------------------------------------------------- |
+| Read a teammate’s changes without cloning the repo    | [Hosted repositories](#hosted-repositories)                                 |
+| Fix a production bug without stashing unfinished work | [Parallel worktrees](#parallel-worktrees)                                   |
+| Commit just the lines that fix a bug                  | [Stage selected lines](#stage-commit-and-merge)                             |
+| Review a feature while the main branch keeps moving   | [Branch review](#branch-review)                                             |
+| Find a commit after a reset or rebase                 | [Recover a commit](#recover-a-commit)                                       |
+| Check what’s coming in and going out                  | [Push and pull](#push-and-pull)                                             |
+| Edit one file or compare pasted text                  | [File editing and comparison](#file-editing-and-text-comparison)            |
+| Clean merged branches and protect long-lived work     | [Branch and worktree organization](#organize-merged-branches-and-worktrees) |
+| Get a second look at a commit                         | [Local AI Agents](#local-ai-agents)                                         |
 
 ## Hosted repositories
 
@@ -307,12 +319,12 @@ Enable **Settings → AI features** and choose a command-line tool you’ve conf
 
 </details>
 
-## Performance, appearance and settings
+## File editing and text comparison
 
-Choose from 21 local palettes, light and dark themes, separate UI and diff fonts and independent languages for the shell and Git views. Project switches, search, chat and window highlights respect reduced motion. macOS also offers menu bar shortcuts and Quick Look.
+Enable **Settings → General → Built-in text editor** when you need a quick UTF-8 edit or a two/three-text comparison. It starts off and loads on demand. The local footer puts Compare and Edit directly after Stashes, with tooltip names.
 
 <details>
-<summary>Progress, MeiMei and separate windows</summary>
+<summary>File selection, search, formatting and history</summary>
 
 **Quickly edit one file.** Turn on **Settings → General → Built-in text editor**. It defaults off and loads the first time you open a file. Double-click a text file in File status or use its context menu. Choose **Edit project file** beside the filter to open an unchanged or ignored file, even when the working tree is clean. Project files and supported Git and SSH configuration files must be UTF-8 text up to 16 MiB and 500,000 lines. App preferences have a 128 KiB limit and the error log has a 2 MiB limit.
 
@@ -328,6 +340,15 @@ Choose from 21 local palettes, light and dark themes, separate UI and diff fonts
 Open a file or compare texts from the application menu, macOS menu bar icon or Dock, even without a project. Both commands lead to the switch if disabled. Right-click in the editor to reveal the file or copy its absolute or available repository-relative path. The editor, File status and commit graph share file and line history for repository files.
 
 Click a Git configuration name, ignore file or active SSH configuration path marked with an eye to edit it. **Update** opens the file picker. In **Settings → About**, click the preferences path or `error.log` marked with an eye. With the editor off, Git files open in the system editor. Double-click the preferences path or click **View error log** to reveal the file in its folder.
+
+</details>
+
+## Performance, appearance and settings
+
+Choose from 21 local palettes, light and dark themes, separate UI and diff fonts and independent languages for the shell and Git views. Project switches, search, chat and window highlights respect reduced motion. macOS also offers menu bar shortcuts and Quick Look.
+
+<details>
+<summary>Progress, MeiMei and separate windows</summary>
 
 Check the top left of the app for progress, cancellation and results. The Actions editor, Git settings and commit recovery each show feedback in their own top-left corner. Ordinary notices last four seconds.
 
@@ -345,13 +366,43 @@ Opening a project or settings from the menu affects only the targeted window. Mi
 - **On-demand loading** — Welcome loads no repository views. Image comparisons skip the text diff. Reads can be cancelled. Writes retain Git’s checks and locks.
 - **Safeguards** — When a file and directory replace each other, Stage and Unstage identify additional paths you must select. Switching to a missing branch leaves same-name files alone. Undo stops at a missing parent in a shallow clone and keeps the branch intact.
 - **Preferences** — Transfer preferences, saved text, local groups and scripts for the same OS. Clear the Git settings checkbox to exclude your Git name and email. Project paths, remote groups, SSH settings, credentials and signing keys stay local.
-- **Updates (macOS and Windows)** — By default, GitGT checks for updates at launch, downloads them and verifies signatures. You confirm installation and can turn off automatic downloads.
+- **Updates (macOS and Windows)** — By default, GitGT checks for updates at launch, downloads them and verifies signatures. You confirm installation and can turn off automatic downloads. Linux users download a new AppImage or DEB manually.
+
+</details>
+
+## Frequently asked questions
+
+<details>
+<summary>Is it free, and do I need AI?</summary>
+
+Personal and business work is free; [the license](LICENSE) defines code reuse. Git operations work without AI. AI starts off and needs a local Agent CLI and its own authorization. Models, data processing and fees depend on the selected tool and provider.
+
+</details>
+
+<details>
+<summary>Why are there two Linux packages, and why is AppImage larger?</summary>
+
+Choose AppImage for portable use across distributions, or DEB for Ubuntu/Debian-style installation. AppImage includes more runtime dependencies; DEB obtains them through the system package manager. Both are x64, use system Git and update manually. A smaller download does not imply lower runtime memory use. Both formats and their SHA-256 values appear on the website.
+
+</details>
+
+<details>
+<summary>Why does hosted browsing need a token when Git push already works?</summary>
+
+Git uses SSH or HTTPS credentials, while the hosted workspace calls the platform API. Its token needs access to the intended repositories and organizations. [Account and permission guidance](#hosted-repositories) explains public read-only mode, private repositories and self-hosted services.
+
+</details>
+
+<details>
+<summary>Where do settings, credentials and AI context go?</summary>
+
+Settings stay local and Dev is separate from production. Remote groups save selected-project configuration, not a repository clone or on-disk history/diffs. Saved platform credentials use the system credential store. AI context goes through the selected CLI/provider; retained chat is scoped to the worktree and defaults to three days. Exports exclude credentials and signing keys.
 
 </details>
 
 ## How the Rust architecture limits memory use
 
-GitGT uses the system WebView, so the installer needs no bundled browser. Even with ten project tabs open in a window, only the active tab loads a Git workspace. Switching projects cancels obsolete reads and releases large history and diff data while keeping your filters and reading position. Writes already in progress can finish.
+GitGT uses Rust and Tauri 2 with the platform WebView. Linux DEB uses system dependencies; AppImage bundles more runtime libraries for portability, so its download is larger. Even with ten project tabs open in a window, only the active tab loads a Git workspace. Switching projects cancels obsolete reads and releases large history and diff data while keeping your filters and reading position. Writes already in progress can finish.
 
 <details>
 <summary>See the architecture diagram and how GitGT handles Git data</summary>

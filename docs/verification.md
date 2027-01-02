@@ -4,6 +4,16 @@ GitGT checks its own implementation. Prior results from source projects do not e
 acceptance. This record separates source gates, actual Git behavior, OS UI and package integrity
 from unrun installation and upgrade checks.
 
+## Linux download choices and product guidance
+
+The complete sequential `pnpm verify:local` source gate passed formatting, i18n, TypeScript, 1,597 frontend tests, 66 script tests, Rust check and 588 Rust tests, with six opt-in Rust cases ignored. Following the final website copy and responsive anchor adjustments, all six website suites passed 50 tests and locale parity passed for eight languages. Final website JS/CSS gzip measured 48,839 / 49,152 bytes; images remained 1,045,353 / 1,048,576. Desktop code, update policy and budgets did not change.
+
+Regression properties cover all published manual installer formats in either asset order, separate checksums, an unchanged recommended hero download and DEB focus preservation across locale changes. Release-description properties preserve the exact two authored update-note languages when the separate Linux package guide is appended. Both README files passed local file/heading link checks, and the four bilingual storyboards retained continuous shots, timing and narration references.
+
+Rendered Edge acceptance on macOS used the real v0.1.28 metadata: both Linux links, sizes, hints and checksum controls appeared alongside macOS and Windows. All eight locales retained two Linux choices, eleven feature rows and eight FAQ entries without horizontal page overflow at 320 pixels. The anchor regression property is that the settled destination starts below the sticky header: long Japanese and Spanish navigation passed at 320 pixels (208 versus 189 pixels); Spanish also passed at 390 (208 versus 105) and 900 pixels (128 versus 106). Desktop Chinese passed at the normal viewport (96 versus 76). Linux FAQ expansion also worked with Enter; light/system and dark layouts were inspected. No new listener, timer, process, request or retained collection was introduced.
+
+The existing public v0.1.28 release description was amended with the same bilingual AppImage/DEB guide. Its published tag, installer assets and signed updater files were retained. This website/documentation follow-up did not exercise Linux/Windows installer UI or a signed two-version upgrade.
+
 ## v0.1.28 footer tools, video and UI review
 
 The complete sequential local source gate passed formatting, i18n, TypeScript, 1,591 frontend tests, 65 script tests, Rust check and 588 Rust tests, with six opt-in Rust cases ignored. After adding the three selected tooltip fixes, the affected workspace, file status, preview title and website suites passed 258 tests; TypeScript was rechecked. The final `pnpm check` then passed all 1,596 frontend tests, 65 script tests, formatting, i18n and runtime contracts. Final production desktop JS/CSS gzip measured 1,279,801 / 1,280,000 bytes (initial 54,954 / 61,440). Website JS/CSS measured 49,127 / 49,152 and images 1,045,353 / 1,048,576, without raising budgets. Skill consistency passed for six skills and Knip reported no findings after making three same-file helpers private; no API or JSON shape changed.

@@ -172,6 +172,7 @@ function featureOverview(): string {
     ['多远端同步', '多远端同步说明'],
     ['冲突处理', '冲突处理说明'],
     ['本地 AI Agent', '本地AI说明'],
+    ['文件编辑与对比', '文件编辑与对比说明'],
     ['个性外观', '个性外观说明'],
   ]
   const credit = ` (${aoraLink('Powered by AoraBot')})`
@@ -246,10 +247,15 @@ function downloads(): string {
   const platforms = Object.keys(platformLabels) as Platform[]
   return `<section id="download" class="downloads" aria-labelledby="download-title"><div class="section-heading"><h2 id="download-title">${h(t('选择平台'))}</h2><p>${h(t('下载介绍'))}</p></div><div class="release-state" role="status">${h(releaseStatus())}${downloadState === 'error' ? `<button class="text-link" data-retry>${h(t('重试'))}</button>` : ''}</div><div class="platforms">${platforms
     .map((value) => {
-      const asset = preferredAsset(manifest, value)
+      const assets = manifest.assets.filter((asset) => asset.platform === value)
       return `<div class="platform" data-os="${value}" ${platform === value ? 'data-current-platform' : ''}><h3>${platformLabels[value]}</h3>${
-        asset
-          ? `<div class="download-file"><a class="download-link" data-installer="${value}" href="${h(asset.url)}" ${manifest.local ? 'download' : ''}><span><strong>${h(asset.format)}</strong><small>${h(asset.architecture || t('未标注架构'))} · ${(asset.size / 1024 / 1024).toFixed(1)} MiB</small></span>${icon('arrow', 18)}</a>${asset.sha256 ? `<button class="checksum" data-checksum="${asset.sha256}" title="${asset.sha256}">${h(t('复制校验值'))}<code>${asset.sha256.slice(0, 10)}…</code></button>` : ''}</div>`
+        assets.length
+          ? assets
+              .map(
+                (asset) =>
+                  `<div class="download-file"><a class="download-link" data-installer="${h(asset.name)}" href="${h(asset.url)}" ${manifest.local ? 'download' : ''}><span><strong>${h(asset.format)}</strong><small>${h(asset.architecture || t('未标注架构'))} · ${(asset.size / 1024 / 1024).toFixed(1)} MiB</small>${asset.format === 'AppImage' || asset.format === 'DEB' ? `<small>${h(t(asset.format === 'AppImage' ? 'AppImage用途' : 'DEB用途'))}</small>` : ''}</span>${icon('arrow', 18)}</a>${asset.sha256 ? `<button class="checksum" data-checksum="${asset.sha256}" title="${asset.sha256}">${h(t('复制校验值'))}<code>${asset.sha256.slice(0, 10)}…</code></button>` : ''}</div>`,
+              )
+              .join('')
           : `<p class="unavailable">${h(t('未提供平台包'))}</p>`
       }</div>`
     })

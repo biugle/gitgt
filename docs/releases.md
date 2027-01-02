@@ -75,7 +75,7 @@ or worktree as build cleanup.
 ## Linux packages
 
 Each tag builds Linux x64 in a read-only job pinned to the same resolved commit as the signed builds.
-Download the AppImage from the website or the amd64 DEB or AppImage directly from GitHub Releases.
+The website and GitHub release Assets show both AppImage and amd64 DEB. AppImage is portable across distributions and includes more runtime dependencies; make it executable before opening. DEB installs through Ubuntu/Debian-family package managers, which obtain its system dependencies. Package download size is not a runtime-memory measurement.
 Compare the SHA-256 digest with `SHA256SUMS.txt`. Install the DEB with `sudo apt install ./GitGT_*_amd64.deb`
 or make the AppImage executable with `chmod +x ./GitGT_*_amd64.AppImage`. Both require system Git.
 Linux packages are unsigned and upgrades are manual. The signed automatic updater covers macOS and Windows.
@@ -224,7 +224,7 @@ check reserves 512 characters for its release commit and ignores automatic archi
 measuring the final notes.
 
 Publication emits `release-notes.en.md`, `release-notes.zh.md`, `CHANGELOG.en.md` and
-`CHANGELOG.zh.md`. The GitHub release body contains both languages in marked sections. The updater,
+`CHANGELOG.zh.md`. The GitHub release body contains both languages in marked sections. A separate bilingual Linux package table follows those sections, explaining AppImage versus DEB, system Git, checksums and the existing manual-update requirement. It stays outside the marked change notes, so updater feeds and archived change summaries retain their authored text. An explicitly requested clarification may append this guide to an already published release description without changing its tag, assets or signed update metadata. The updater,
 download metadata and release records retain English `notes` for compatibility and add
 `notesByLanguage: { en, zh }`. Simplified and Traditional Chinese display the same Chinese notes;
 all other locales display English. Changing the interface language selects the retained metadata

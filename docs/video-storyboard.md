@@ -23,7 +23,7 @@
 | ------------ | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
 | macOS        | macOS 12+ Universal，包含 Apple Silicon 与 Intel；DMG，签名更新后由用户确认安装                                | Mac 通用版，同时包含 Apple Silicon 和 Intel。         | The Universal Mac app includes Apple Silicon and Intel.             |
 | Windows      | Windows x64 EXE，依赖 WebView2；系统权限镜头只在 Windows 拍摄                                                  | Windows 下载 EXE，运行时需要 WebView2。               | Download the Windows EXE. It needs WebView2.                        |
-| Linux        | Linux x64 AppImage，正式发布页另有 amd64 DEB；系统 Git、桌面依赖和 Secret Service 分开说明，手动升级           | Linux 直接下载 AppImage，也可选 DEB，更新时手动换包。 | Download the Linux AppImage or DEB. Update it manually.             |
+| Linux        | 官网 Linux x64 AppImage 与 amd64 DEB 并列；系统 Git、桌面依赖和 Secret Service 分开说明，手动升级              | Linux 直接下载 AppImage，也可选 DEB，更新时手动换包。 | Download the Linux AppImage or DEB. Update it manually.             |
 | 托管服务     | 通用添加账号选择 GitHub、Gitee、GitLab、Gitea；GitLab 支持自建主机，Gitea 支持端口和部署子路径，API 使用 HTTPS | 四种托管服务，都从添加账号进入。                      | One Add account entry for all four services.                        |
 | 平台能力差异 | Gitea Blame 使用本地副本；Gitee 删除引用、审批、合并到网页；Issue 与评论只读，其他操作按权限                   | 平台权限不同，部分操作要到网页完成。                  | Actions depend on platform permissions. Some open the website.      |
 | 本机工具     | AI 默认关闭，依赖用户安装的 CLI 和账号；Mac 菜单栏、Dock、Quick Look 不拍成三平台共同功能                      | AI 使用本机助手，模型跟随 CLI 和账号。                | AI uses your installed agent. Models depend on its CLI and account. |
@@ -44,7 +44,7 @@
 - **随身素材。** 准备两个未登记的 Brew 副本，演示从菜单打开和拖入各用一份，后者落在默认组后再移到门店组。练习分支先保持干净；拍完编辑时保留文案，切至带上限、判断和清理姓名空格的练习副本，再演示按行暂存。作者揭晓前裁掉提交人列。
 - **三份菜单。** 先比较「免费续杯」与「会员免费续杯」，再把「免费续一杯」粘进第三栏。三份保持同屏，第三份最后试写「会员免费续一杯」。英文录屏依次用 “Free refills”, “Free refills for members”, “One free refill”，再补 “for members”。素材只放草稿；合并冲突那一镜另用真实的共同版本和两个分支。
 - **店外文件。** 在临时目录放 UTF-8 的 `kiosk.json`，内容是 `{"member":{"limit":2},"guest":{"limit":0},"price":18}`。替换演示属于废稿，撤销后恢复原值。全局配置与日志用独立账号和虚构路径，开拍前清除令牌和剪贴板。
-- **Linux 取景。** 主路线拍官网 AppImage 和同版本正式发布页的 amd64 DEB、SHA256SUMS.txt，不要求观众登录或自行编译。在 Ubuntu 22.04 x86-64 的拍摄环境核对系统 Git、WebKitGTK 4.1 等桌面依赖，凭据保存需要 Secret Service。下载后执行 `sha256sum --check --ignore-missing SHA256SUMS.txt`，确认下载的文件逐一显示 OK；再演示 `sudo apt install ./GitGT_*_amd64.deb` 或 `chmod +x ./GitGT_*_amd64.AppImage`。需要自建时才进入源码和工具链说明。独立手动 Linux 工作流产物只用于测试，不能拍成正式发布；版本更新回到官网或正式发布页手动换包。
+- **Linux 取景。** 主路线拍官网 Linux 卡片中并列的 AppImage、DEB，以及同版本发布页的 SHA256SUMS.txt，不要求观众登录或自行编译。在 Ubuntu 22.04 x86-64 的拍摄环境核对系统 Git、WebKitGTK 4.1 等桌面依赖，凭据保存需要 Secret Service。下载后执行 `sha256sum --check --ignore-missing SHA256SUMS.txt`，确认下载的文件逐一显示 OK；再演示 `sudo apt install ./GitGT_*_amd64.deb` 或 `chmod +x ./GitGT_*_amd64.AppImage`。需要自建时才进入源码和工具链说明。独立手动 Linux 工作流产物只用于测试，不能拍成正式发布；版本更新回到官网或正式发布页手动换包。
 - **取证条件。** 从可信源码和对应的构建记录取材。没有 Linux 实机或运行记录时，可实拍官网下载和正式发布资料；安装、启动镜头保留「安装示意」字卡，不宣称实际运行通过。产物镜换成清单示意，启动镜换成架构图，不使用模拟成功画面。只有在 Linux 实际完成安装、启动和打开仓库后，才加入对应的实拍。其他系统也按[已验证范围](verification.md)标明实拍和示意。
 - **录音与字幕。** 每次新增画面同时核对中英两列；先试听「续杯」「打印机」、Gitea、AppImage 和 Git 术语。命令、正则、文件路径及校验值按原样上屏，不逐字符念。动作字幕让开文件名后的控件、三栏表头和行号。
 
@@ -104,21 +104,21 @@ Windows 安装完成后、Linux 观众看完下载和安装说明后，均可跳
 | 时段                | 镜头 | 画面与动作                                                                                     | 中文                                                                | English                                                                                            |
 | ------------------- | ---- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | 00:21.166–00:27.966 | 7    | 官网下载 · 展示平台自动识别，依次选择 macOS、Windows、Linux                                    | 官网会识别系统，也可以手动选平台。                                  | The website detects your system. You can also pick a platform.                                     |
-| 00:27.966–00:35.166 | 8    | 三张下载卡片 · DMG、EXE、AppImage，指向 SHA-256                                                | Mac 选 DMG，Windows 选 EXE，Linux 选 AppImage。                     | Choose DMG for Mac, EXE for Windows or AppImage for Linux.                                         |
+| 00:27.966–00:35.166 | 8    | 三张下载卡片 · DMG、EXE、AppImage/DEB，指向各自 SHA-256                                        | Mac 选 DMG，Windows 选 EXE，Linux 有两种包。                        | DMG for Mac, EXE for Windows, two formats for Linux.                                               |
 | 00:35.166–00:43.166 | 9    | 检查系统 Git · 终端中逐字输入 git --version，给出版本回显示例，标注已安装可跳过                | 先看看电脑上有没有 Git。打开终端，输入这条命令。看到版本号就行。    | Let’s check for Git first. Run this in your terminal. Look for a version number.                   |
 | 00:43.166–00:50.633 | 10   | 安装系统 Git · 分别显示 Mac 的安装命令和 Windows 官方下载地址，提醒重开终端再检查              | 没装 Git 的话，在 Mac 上装命令行工具，Windows 用户从 Git 官网下载。 | If Git is missing, install Command Line Tools on Mac, or get Git for Windows from the Git website. |
 | 00:50.633–00:56.900 | 11   | 在 Windows 安装 GitGT · 在 Windows x64 上运行已核对的安装程序，完成后标注可跳至 03:07 软件架构 | 在 Windows 上，双击刚下载的安装程序，跟着向导完成安装。             | On Windows, double-click the GitGT installer and follow the setup wizard.                          |
 
 ### 00:56　Linux 下载与安装 / Linux packages
 
-| 时段                | 镜头  | 画面与动作                                                                                                              | 中文                                                           | English                                                                                |
-| ------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| 00:56.900–01:04.900 | 12–13 | 官网 Linux 卡片下载 AppImage，在同版本 Releases 展示 DEB                                                                | Linux 可以直接下载 AppImage。用 Debian 的朋友也可选 DEB。      | Download the Linux AppImage directly or pick the Debian package from the same release. |
-| 01:04.900–01:13.400 | 14–15 | 先看环境 · 核对 Linux x64、系统 Git、WebKitGTK 4.1 和桌面依赖；Ubuntu 22.04 是构建环境示例，凭据保存需要 Secret Service | Linux 包是 x64 版。先准备系统 Git 和桌面依赖。                 | Linux packages target x64. Install Git and the desktop dependencies.                   |
-| 01:13.400–01:22.400 | 16–17 | 按需自行打包 · 从对应源码提交展示工具链、锁定依赖和 pnpm app:build --bundles deb,appimage；注明直接下载安装无需编译     | 只有需要自己打包时，才准备源码和工具链。直接下载不需要这一步。 | Build from source only if you need to. Downloads need no build tools.                  |
-| 01:22.400–01:31.900 | 18–20 | 正式下载 · 从同一版本发布页取 DEB、AppImage 和 SHA256SUMS.txt                                                           | 正式发布会同时打包。下载后，按文件名对照校验值。               | Each release builds both files. Check the hash for the package you downloaded.         |
-| 01:31.900–01:41.900 | 21–23 | 选一种安装 · 对照官网校验值，展示 DEB 安装与 AppImage 执行权限                                                          | 可以安装 DEB，也可以给 AppImage 加上执行权限，直接运行。       | Install the DEB or make the AppImage executable and launch it.                         |
-| 01:41.900–01:49.900 | 24–25 | 更新渠道 · 并排卡片标明 Linux 手动换包、Mac 和 Windows 签名更新；画面角标提示非 Mac 观众可跳至 03:07                    | Linux 更新时重新取包。接下来的首次打开提示，只讲 Mac。         | Get a fresh package to update Linux. The next first-launch steps are for Mac only.     |
+| 时段                | 镜头  | 画面与动作                                                                                                              | 中文                                                           | English                                                                            |
+| ------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 00:56.900–01:04.900 | 12–13 | 官网 Linux 卡片并列 AppImage/DEB，停在用途与大小说明                                                                    | Linux 两种包：便携用 AppImage，Debian 系用 DEB。               | On Linux, use AppImage for portability or DEB for Debian-based systems.            |
+| 01:04.900–01:13.400 | 14–15 | 先看环境 · 核对 Linux x64、系统 Git、WebKitGTK 4.1 和桌面依赖；Ubuntu 22.04 是构建环境示例，凭据保存需要 Secret Service | Linux 包是 x64 版。先准备系统 Git 和桌面依赖。                 | Linux packages target x64. Install Git and the desktop dependencies.               |
+| 01:13.400–01:22.400 | 16–17 | 按需自行打包 · 从对应源码提交展示工具链、锁定依赖和 pnpm app:build --bundles deb,appimage；注明直接下载安装无需编译     | 只有需要自己打包时，才准备源码和工具链。直接下载不需要这一步。 | Build from source only if you need to. Downloads need no build tools.              |
+| 01:22.400–01:31.900 | 18–20 | 正式下载 · 从同一版本发布页取 DEB、AppImage 和 SHA256SUMS.txt                                                           | 正式发布会同时打包。下载后，按文件名对照校验值。               | Each release builds both files. Check the hash for the package you downloaded.     |
+| 01:31.900–01:41.900 | 21–23 | 选一种安装 · 对照官网校验值，展示 DEB 安装与 AppImage 执行权限                                                          | 可以安装 DEB，也可以给 AppImage 加上执行权限，直接运行。       | Install the DEB or make the AppImage executable and launch it.                     |
+| 01:41.900–01:49.900 | 24–25 | 更新渠道 · 并排卡片标明 Linux 手动换包、Mac 和 Windows 签名更新；画面角标提示非 Mac 观众可跳至 03:07                    | Linux 更新时重新取包。接下来的首次打开提示，只讲 Mac。         | Get a fresh package to update Linux. The next first-launch steps are for Mac only. |
 
 ### 01:49　Mac 首次打开 / First launch on Mac
 
@@ -494,9 +494,9 @@ Windows 安装完成后、Linux 观众看完下载和安装说明后，均可跳
 
 ### 33:58　官网与源码仓库 / Website and source
 
-| 时段                | 镜头 | 画面与动作                                                                       | 中文                                        | English                                                                     |
-| ------------------- | ---- | -------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------- |
-| 33:58.600–34:05.800 | 856  | 官网与源码仓库 · 官网三平台下载卡片与发布页的 DEB 并排，五秒海报沿用两个文字链接 | 官网下载三平台安装包，DEB 和源码在 GitHub。 | Download for Mac, Windows or Linux. Find DEB packages and source on GitHub. |
+| 时段                | 镜头 | 画面与动作                                                                            | 中文                                           | English                                                         |
+| ------------------- | ---- | ------------------------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------- |
+| 33:58.600–34:05.800 | 856  | 官网与源码仓库 · 官网三平台下载卡片，Linux 两包与独立校验值，五秒海报沿用两个文字链接 | 官网下载三平台安装包，Linux 两种格式都在这里。 | Download for all three platforms, with both Linux formats here. |
 
 片尾 34:05.800 至 34:10.800　静态海报展示官网和源码仓库地址，共 150 帧。
 
@@ -516,7 +516,7 @@ Windows 安装完成后、Linux 观众看完下载和安装说明后，均可跳
 | 10   | 00:43.166 | 安装系统 Git             | 图解                               |
 | 11   | 00:50.633 | 在 Windows 安装 GitGT    | 图解                               |
 | 12   | 00:56.900 | 两条获取路线             | 官网标出正式安装包                 |
-| 13   | 01:00.900 | 同版本 DEB               | 切到正式发布页 DEB                 |
+| 13   | 01:00.900 | 同版本 DEB               | 指向官网 DEB 与用途说明            |
 | 14   | 01:04.900 | 先看环境                 | 核对架构、Git 和桌面依赖           |
 | 15   | 01:09.133 | 先看环境                 | 停在系统依赖清单                   |
 | 16   | 01:13.400 | 本机打包                 | 放大本机命令，不读参数             |
@@ -1336,7 +1336,7 @@ Windows 安装完成后、Linux 观众看完下载和安装说明后，均可跳
 | 830  | 32:45.966 | 手动检查更新             | 停留                               |
 | 831  | 32:48.933 | 手动检查更新             | 点击                               |
 | 832  | 32:50.933 | Linux 手动更新           | 指向 Mac/Windows 验签后安装        |
-| 833  | 32:54.433 | Linux 手动更新           | 官网取新 AppImage 或发布页 DEB     |
+| 833  | 32:54.433 | Linux 手动更新           | 官网取新 AppImage 或 DEB           |
 | 834  | 32:57.933 | 跨来源找分支             | 悬停                               |
 | 835  | 32:59.233 | 跨来源找分支             | 停留                               |
 | 836  | 33:01.600 | 跨来源找分支             | 输入                               |
@@ -1390,7 +1390,7 @@ Windows 安装完成后、Linux 观众看完下载和安装说明后，均可跳
 | 01:31.100–01:36.466 | 53–55 | 五次并发点击 · 同一个 04-Counter 在 main 分支复测，实际通过                               | 再跑最后一次。五个请求，一起上。                               | One last run before we close. Five taps at once.                                                          |
 | 01:36.466–01:40.233 | 56    | 一张小票 · 单张小票，五次尝试一次成功                                                     | 一张小票。好，今天就续到这儿！                                 | One ticket. That’s enough refills for today.                                                              |
 | 01:40.233–01:47.800 | 57    | 两次点击，一个好问题 · 把开头的分支和最后的并发结果并置，落在五个请求一张小票             | 切分支，我点两下。五个请求撞在一起会怎样？这句，值得问 AI。    | I can switch branches in two clicks. What happens when five requests hit at once? That’s worth asking AI. |
-| 01:47.800–01:55.000 | 58    | 官网与源码仓库 · 分两行介绍官网和 GitHub 仓库，最后定格五秒完整下载海报                   | 官网下载三平台安装包，DEB 和源码在 GitHub。                    | Download for Mac, Windows or Linux. Find DEB packages and source on GitHub.                               |
+| 01:47.800–01:55.000 | 58    | 官网与源码仓库 · 分两行介绍官网和 GitHub 仓库，最后定格五秒完整下载海报                   | 官网下载三平台安装包，Linux 两种格式都在这里。                 | Download for all three platforms, with both Linux formats here.                                           |
 
 片尾 01:55.000 至 02:00.000　静态海报展示官网和源码仓库地址，共 150 帧。
 

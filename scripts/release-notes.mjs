@@ -8,6 +8,19 @@ import { writeReleaseHistory } from './release-history.mjs'
 export const RELEASE_NOTES_LIMIT = 16000
 export const RELEASE_NOTES_PREPARATION_RESERVE = 512
 
+export function releaseDescription(notes) {
+  return (
+    bilingualReleaseBody(notes) +
+    '\n\n## Linux 安装包 / Linux packages\n\n' +
+    '| 格式 / Format | 适用场景 / Choose this for |\n' +
+    '| --- | --- |\n' +
+    '| AppImage · x64 | 跨发行版便携运行；添加执行权限后打开。包含较多运行依赖，因此体积较大。 / Portable use across distributions; make executable before opening. Bundled runtime dependencies make it larger. |\n' +
+    '| DEB · amd64 | Ubuntu、Debian 等系统安装；依赖由系统包管理器安装。 / Installation on Ubuntu, Debian and compatible systems; dependencies are installed by the system package manager. |\n\n' +
+    '两个包均在本页 Assets 中，使用系统 Git，Linux 继续手动更新。SHA-256 见 `SHA256SUMS.txt`。\n\n' +
+    'Both packages are in Assets below, use system Git and continue to require manual updates on Linux. Check `SHA256SUMS.txt` before installing.'
+  )
+}
+
 export function readReleaseHistory(root = '.') {
   const path = resolve(root, 'changes/releases.json')
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : []
@@ -95,7 +108,7 @@ export function releaseNotes(version, output = 'release-notes.md') {
     },
     ...releases.filter((record) => record.version !== version),
   ]
-  writeFileSync(output, bilingualReleaseBody({ en: notes, zh: chineseNotes }) + '\n')
+  writeFileSync(output, releaseDescription({ en: notes, zh: chineseNotes }) + '\n')
   writeFileSync('release-notes.en.md', notes + '\n')
   writeFileSync('release-notes.zh.md', chineseNotes + '\n')
   writeFileSync('release-fragment.md', summary)

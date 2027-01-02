@@ -2,40 +2,40 @@ import type { Key } from '../i18n'
 export const catalog: Record<Key, string> = {
   远程仓库: 'Dépôts distants',
   仓库分组说明:
-    'Ajout de compte commun à GitHub, Gitee, GitLab et Gitea auto-hébergé. Groupez, cherchez, épinglez sans cloner. Modifications et Blame Gitea dans une copie locale.',
+    'Un même ajout de compte pour GitHub, Gitee, GitLab et Gitea auto-hébergé. Regroupez, cherchez et épinglez vos dépôts. Chargement à l’ouverture, sans clone ; passez au local pour modifier.',
   远程协作: 'Collaboration',
   远程协作说明:
-    'Retrouvez par compte vos dépôts GitHub personnels, partagés ou d’organisation. Gérez branches, tags et PR/MR selon vos droits. Lisez les tickets et commentaires du fork ou du dépôt amont. Ouvrez ou copiez le lien en bas à droite.',
+    'Branches, tags et PR/MR selon les droits ; issues/commentaires en lecture. GitHub : dépôts personnels/partagés/org et issues amont. Certaines actions Gitee ouvrent le Web ; Blame Gitea reste local.',
   提交历史: 'Historique',
   提交历史说明:
-    'Un graphe pour toutes les branches, tags en option. Trois densités sans perdre le fil. Figez les filtres, copiez les commits et faites défiler la suite. Suivez les renommages. Cherchez par SHA ou dans le code (casse, regex, 10 résultats par page, arrêt à volonté).',
+    'Graphe toutes branches, tags à la demande, trois densités, filtres fixes, recherche SHA et copie multiple. Renommages entre pages ; recherche de code littérale/regex annulable.',
   分支审查: 'Revue de branche',
   分支审查说明:
-    'Comparez branches, révisions et modifications en vue unifiée, par mot, côte à côte, en flux ou Blame si disponible. Les flèches indiquent et changent la disposition. Les tirets marquent les vides et rejoignent les rubans. Activez le bouton de coloration dans Git → Aperçu, puis par fichier. Récupérez sur une nouvelle branche. Clic droit pour ZIP, annulez en haut à gauche.',
+    'Commits communs/propres entre branches, versions ou arbre de travail. Vues unifiée, mots, parallèle, flux ou Blame ; volets empilés, coloration/espaces optionnels, ZIP et récupération d’anciens commits.',
   暂存与提交: 'Indexation et commits',
   暂存历史说明:
-    'Indexez lignes ou blocs. Glissez toute ligne sélectionnée avec compteur. Liste, arbre ou groupes par type et nom. Sélection, ajout, retrait ou abandon confirmé du groupe filtré. … exclut ajouts et copies. Survol ou focus pour prévisualiser. Désindexer une copie garde la source. Commit de tout l’index.',
+    'Indexez lignes, blocs ou fichiers glissés pour séparer correctifs et débogage. Filtrez listes/arbres/types et agissez en lot. Désindexer une copie garde l’original. Confirmez l’abandon ; le commit inclut tout l’index.',
   多远端同步: 'Dépôts multiples',
   多远端同步说明:
-    'Survolez ↑↓ pour comparer les commits avant push ou pull. Vérifiez les URL et ajustez ou retirez le suivi. Un tiret garde le commit en local. Actualiser ou un double-clic sur MeiMei lance fetch --all par défaut (réglages Git).',
+    'Survolez ↑↓ pour commits entrants/sortants et adresses. Push multi-URL, suivis distincts ou commits locaux seuls. Actualisation : tous les distants par défaut, modifiable dans Git.',
   冲突处理: 'Conflits',
   冲突处理说明:
-    'Anticipez les conflits avant la fusion. Passez entre fichiers et gardez un côté ou les deux. Activez les colonnes Base/Ours/Theirs dans la barre d’outils. Par défaut, un nouveau commit vérifie les sous-modules et lance les hooks. La réécriture les ignore une fois.',
+    'Prévisualisez les conflits avant fusion, puis résolvez les blocs entre fichiers. Comparez Base/Ours/Theirs ; gardez un côté ou les deux.',
   并行工作区: 'Worktrees parallèles',
   并行工作区说明:
-    'Organisez via volet, Toutes les branches, pied ou fenêtre Branche. Base au choix, sélection filtrée hors protégées. Supprimez les fusionnées ou forcez la sélection. Suppression distante désactivée, deux confirmations. Clic droit pour verrouiller. Vérifiez les arbres propres fusionnés; gardez les branches.',
+    'Un worktree pour l’urgence, sans interrompre le travail. Quatre accès : base, sélection filtrée, suppression normale/forcée. Suppression distante désactivée, deux confirmations. Verrouillage et aperçu du nettoyage des dossiers propres fusionnés.',
   '本地 AI Agent': 'AI Agent local',
   本地AI说明:
-    'IA désactivée par défaut. Choisissez par tâche Claude Code, Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode ou Pi. Modèles Codex selon le CLI et le compte. Tab accepte le message tiré de l’index. Vérifiez les risques, résolvez les conflits ou rédigez des scripts Actions. Confirmez chaque écriture. Sous Windows, relancez la détection après installation du CLI.',
+    'IA désactivée par défaut. Modèles/raisonnement par tâche : Codex, Claude Code, Gemini CLI, Antigravity CLI, DeepSeek Harness, ZCode ou Pi. Commits/Actions, revue et conflits. Tab accepte ; confirmez chaque écriture. Redétectez les CLI installés sous Windows.',
   轻量设计: 'Une empreinte mémoire réduite',
   轻量设计说明:
-    'Rust + WebView système. Déposez dépôts ou texte. Éditeur optionnel 16 Mio : édition/comparaison en bas, multicurseur, regex, format/compression JSON, historique ligne/fichier et 2–3 textes. Masquez l’encodage pour économiser. Vérification externe avant sauvegarde/abandon.',
+    'Rust + WebView système. Dépôts, différences et éditeur se chargent à la demande. Masquez l’encodage pour économiser.',
   个性外观: 'Apparence',
   个性外观说明:
     '21 palettes, thèmes clair et sombre, 8 langues, polices distinctes pour l’interface et les différences, animations réduites.',
   需要令牌: 'Faut-il un jeton ?',
   平台授权说明:
-    'Push et pull gardent SSH ou HTTPS. Dans les réglages Git, ouvrez la page des jetons API puis collez le jeton créé, même avec GitLab auto-hébergé. L’œil le révèle brièvement. Le mode public GitHub exclut l’écriture et le Blame authentifié. Un dépôt privé exige un jeton autorisé. Son expiration arrête l’export ZIP distant.',
+    'Git local : SSH/HTTPS ; distant : jetons, dont GitLab/Gitea auto-hébergés. Privé : droits requis. Le mode public GitHub interdit écritures/Blame authentifié. Un jeton expiré arrête les ZIP.',
   需要安装Git: 'Git est-il requis ?',
   需要安装Git说明: 'Git système requis, Git LFS facultatif.',
   导航: 'Navigation',
@@ -54,7 +54,7 @@ export const catalog: Record<Key, string> = {
     'Mac et Windows vérifient au démarrage. Confirmez après vérification de la signature. Sur Linux, téléchargez le nouveau paquet ici.',
   配置数据保存在哪里: 'Où sont mes réglages ?',
   本地配置说明:
-    'Stockage local distinct pour les versions de développement et stable. Chats conservés 3 jours par worktree par défaut. Les groupes ne gardent que la sélection.',
+    'Réglages locaux, Dev/production séparés. Groupes distants : configuration, pas d’historique/différences. Jetons de plateforme au coffre système. Contexte IA au CLI/fournisseur choisi ; chats par worktree : 3 jours par défaut.',
   下载: 'Télécharger',
   语言: 'Langue',
   使用许可: 'Gratuit au travail · Licence',
@@ -91,7 +91,8 @@ export const catalog: Record<Key, string> = {
   深色: 'Sombre',
   选择平台: 'Choisissez votre OS',
   选择下载平台: 'Choisir une plateforme',
-  下载介绍: 'Les captures peuvent anticiper la version. Consultez les notes.',
+  下载介绍:
+    'Choisissez le paquet et vérifiez SHA-256. Les captures peuvent montrer des fonctions non publiées.',
   未提供平台包: 'Aucun paquet pour cette plateforme',
   未标注架构: 'Architecture non précisée',
   下载加载中: 'Chargement des versions…',
@@ -100,6 +101,17 @@ export const catalog: Record<Key, string> = {
   复制校验值: 'Copier le SHA-256',
   已复制: 'Copié',
   复制失败: 'Copie impossible. Copiez manuellement.',
-  系统要求: 'macOS 12+ · Windows avec WebView2 · Linux x64 (mise à jour manuelle).',
+  系统要求: 'macOS 12+ Universal ; Windows x64 avec WebView2 ; Linux x64 en AppImage / DEB.',
   未配置仓库: 'Configurez un dépôt pour charger sa dernière version.',
+  文件编辑与对比: 'Édition et comparaison de textes',
+  文件编辑与对比说明:
+    'Éditeur UTF-8 optionnel : édition/comparaison de 2–3 textes en bas, multicurseur, regex, format/compression JSON, historique ligne/fichier. Vérification externe avant sauvegarde ; 16 Mio/fichier.',
+  免费与AI费用: 'Gratuit ? L’IA est-elle obligatoire ?',
+  免费与AI费用说明:
+    'Usage personnel/professionnel gratuit ; code soumis à la licence. Git sans IA. IA désactivée, Agent installé et autorisé requis ; modèles/coûts selon CLI/compte fournisseur.',
+  Linux如何选包: 'AppImage ou DEB sous Linux ?',
+  Linux选包说明:
+    'AppImage portable : autorisez l’exécution puis ouvrez. Dépendances incluses, donc plus gros. DEB : Ubuntu/Debian, dépendances par le gestionnaire. Tous deux x64 avec Git système. Téléchargement et mémoire diffèrent.',
+  AppImage用途: 'Portable entre distributions · autoriser l’exécution',
+  DEB用途: 'Ubuntu / Debian · installation système',
 }

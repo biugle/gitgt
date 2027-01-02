@@ -84,6 +84,10 @@
   },
   "faq": [
     {
+      "question": "免费与AI费用",
+      "answer": "免费与AI费用说明"
+    },
+    {
       "question": "需要令牌",
       "answer": "平台授权说明"
     },
@@ -94,6 +98,10 @@
     {
       "question": "支持哪些系统",
       "answer": "系统要求"
+    },
+    {
+      "question": "Linux如何选包",
+      "answer": "Linux选包说明"
     },
     {
       "question": "如何迁移设置",

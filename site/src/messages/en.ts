@@ -1,40 +1,40 @@
 export const catalog = {
   远程仓库: 'Remote repositories',
   仓库分组说明:
-    'One Add account entry for GitHub, Gitee, GitLab and self-hosted Gitea. Group, search and pin; load without cloning. Edit or use Gitea Blame in a local copy.',
+    'One account flow for GitHub, Gitee, GitLab and self-hosted Gitea. Group, search and pin repositories. Load on opening, without cloning; switch to a local copy to edit.',
   远程协作: 'Remote collaboration',
   远程协作说明:
-    'Select personal, shared or organization repos on GitHub. Recent results are per account. Manage branches, tags and PRs/MRs with permission. Read issues and comments on forks or upstream. Open or copy the URL at bottom right.',
+    'Manage branches, tags and PR/MR; read issues and comments. GitHub supports owned/shared/org repos and upstream issues. Some Gitee actions open the Web; Gitea Blame stays local.',
   提交历史: 'Commit history',
   提交历史说明:
-    'All branches, optional tags and three densities that keep your place. Lock filters, copy commits and scroll for more. Find a SHA or follow renames. Case-sensitive code search supports regex, cancellation and batches of 10.',
+    'All-branch graphs, on-demand tags, three densities, filter locking, SHA search and multi-copy. Track renames across pages; cancel literal/regex code searches.',
   分支审查: 'Branch review',
   分支审查说明:
-    'Compare branches, revisions or local edits: Unified, Word, Side by side, Flow or Blame when available. Click layout arrows to switch. Dashes mark gaps and meet Flow ribbons. Enable highlighting in Git → Preview, then per file. Recover to a new branch. Right-click for ZIP, cancel at top left.',
+    'Review shared and unique commits across branches, versions or the worktree. Unified, word, parallel, flow and Blame views; stacked panes, optional highlighting/whitespace filtering, ZIP export and old-commit recovery.',
   暂存与提交: 'Staging and commits',
   暂存历史说明:
-    'Stage lines or hunks. Drag any selected row; see count. List, Tree or Group by type and name. Select, stage, unstage or confirm discarding filtered groups. Skip adds or copies via … and preview on hover or focus. Unstaging a copy keeps its source. Commit the full index.',
+    'Stage lines, hunks or dragged files to separate fixes from debug code. Filter lists/trees/type groups and act in bulk. Unstaging copies keeps originals. Confirm discard; commits include the whole index.',
   多远端同步: 'Multiple remotes',
   多远端同步说明:
-    'Hover over ↑↓ to see commits unique to each side. Check push and pull direction and URLs. Set or remove upstreams. A dash in the push checkbox keeps commits local. Refresh or double-click MeiMei to fetch all by default. Disable in Git settings.',
+    'Hover ↑↓ for incoming/outgoing commits and addresses. Multiple push URLs, explicit upstreams or local-only commits. Refresh fetches all remotes by default; change it in Git settings.',
   冲突处理: 'Merge conflicts',
   冲突处理说明:
-    'Predict conflicts before merging. Track counts, jump between files and keep one side or both. Toggle Base/Ours/Theirs on the toolbar. New commits check submodules and run hooks by default. Rewrites skip hooks once.',
+    'Preview merge conflicts, then resolve blocks across files. Compare Base/Ours/Theirs and keep either or both sides.',
   并行工作区: 'Parallel worktrees',
   并行工作区说明:
-    'Organize from sidebar, All branches, footer or Branch dialog. Choose a base; select filtered, unprotected branches. Delete merged or force all picks. Remote delete is off; confirm twice. Right-click locks worktrees. Preview clean merged trees, keeping branches.',
+    'Use a separate worktree for hotfixes. Four organizer entries share base selection, filtered Select all and normal/force deletion. Remote deletion starts off and confirms twice. Lock worktrees; preview cleanup of clean merged directories.',
   '本地 AI Agent': 'Local AI Agent',
   本地AI说明:
-    'AI is off by default. Pick Claude Code, Gemini CLI, Antigravity CLI (agy acp), DeepSeek Harness, ZCode or Pi per task. Codex models depend on CLI and account. Tab accepts drafts based on staged changes. Review risks, resolve conflicts or draft Actions scripts. Approve each write. Rescan on Windows after installing a CLI.',
+    'AI starts off. Choose per-task models/reasoning for Codex, Claude Code, Gemini CLI, Antigravity CLI, DeepSeek Harness, ZCode or Pi. Draft commits/Actions, review changes or resolve conflicts. Tab accepts; confirm each write. Rescan installed CLIs on Windows.',
   轻量设计: 'A smaller memory footprint',
   轻量设计说明:
-    'Rust + System WebView. Drop repos/text. Optional 16 MiB editor: footer edit/compare, multi-cursor, regex, JSON format/minify, line/file history and 2–3 text panes. Hide encoding to save resources. Check external edits before save/discard.',
+    'Rust + system WebView. Repositories, diffs and the editor load on demand. Hide encoding to save resources.',
   个性外观: 'Appearance',
   个性外观说明:
     'Choose from 21 palettes, light and dark themes and 8 languages. Set separate UI and diff fonts or reduce motion.',
   需要令牌: 'Do I need a token?',
   平台授权说明:
-    'Push and pull use SSH or HTTPS. For API access, open the token page from Git settings, create a token and paste it back. Self-managed GitLab works too. The eye briefly reveals it. Public GitHub access excludes writes and authenticated Blame. Private repos need token access. Expiry stops remote ZIP exports.',
+    'Local Git uses SSH/HTTPS; hosted browsing uses tokens, including self-hosted GitLab/Gitea. Private repos need access. GitHub public read-only disables writes/authenticated Blame. Expired tokens stop ZIP exports.',
   需要安装Git: 'Do I need Git?',
   需要安装Git说明: 'System Git is required. Git LFS is optional.',
   导航: 'Navigation',
@@ -53,7 +53,7 @@ export const catalog = {
     'Mac and Windows check on launch. Confirm installation after signature verification. On Linux, download the new package here.',
   配置数据保存在哪里: 'Where is data stored?',
   本地配置说明:
-    'Development and stable builds keep data separate on your device. Chats are kept for 3 days per worktree by default. Remote groups save your selections without storing repository contents.',
+    'Local settings, separate Dev/release storage. Remote groups save configuration, not history/diffs. Platform tokens use the system store. AI context goes to your CLI/provider; worktree chats default to 3 days.',
   下载: 'Download',
   语言: 'Language',
   使用许可: 'Free at work · Code reuse terms',
@@ -90,7 +90,7 @@ export const catalog = {
   深色: 'Dark',
   选择平台: 'Choose your platform',
   选择下载平台: 'Choose a platform',
-  下载介绍: 'Screenshots may preview changes. See release notes.',
+  下载介绍: 'Choose a package and check its SHA-256. Screenshots may include unreleased features.',
   未提供平台包: 'No package for this platform yet',
   未标注架构: 'Unknown architecture',
   下载加载中: 'Loading release information…',
@@ -99,6 +99,17 @@ export const catalog = {
   复制校验值: 'Copy SHA-256',
   已复制: 'Copied',
   复制失败: 'Could not copy. Copy it manually.',
-  系统要求: 'macOS 12+ · Windows with WebView2 · Linux x64 (manual updates).',
+  系统要求: 'macOS 12+ Universal; Windows x64 needs WebView2; Linux x64 offers AppImage / DEB.',
   未配置仓库: 'Configure a repository to load its latest release.',
+  文件编辑与对比: 'File editing and text comparison',
+  文件编辑与对比说明:
+    'Optional UTF-8 editor: footer edit/compare, 2–3 texts, multi-cursor, regex, JSON format/minify and line/file history. Saves check external changes; 16 MiB per file.',
+  免费与AI费用: 'Is it free? Is AI required?',
+  免费与AI费用说明:
+    'Free for personal/business work; code reuse follows the license. Git needs no AI. AI starts off and needs your installed, authorized Agent; models/costs depend on CLI/provider account.',
+  Linux如何选包: 'AppImage or DEB on Linux?',
+  Linux选包说明:
+    'AppImage is portable: make executable, then open. Bundled dependencies make it larger. DEB installs on Ubuntu/Debian through the package manager. Both x64, requiring system Git. Download size is not memory use.',
+  AppImage用途: 'Portable across distributions · make executable',
+  DEB用途: 'Ubuntu / Debian · system installation',
 }

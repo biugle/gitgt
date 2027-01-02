@@ -160,7 +160,7 @@ interface captures carry the visual character. The desktop system remains in [DE
 Keep the architecture diagram and launch poster in their own section after the FAQ.
 Use the existing palette and local fonts. Avoid extra frameworks or decorative animation.
 
-The page has one offer, one tabbed showcase, ten compact capability descriptions, downloads,
+The page has one offer, one tabbed showcase, eleven compact capability descriptions, downloads,
 release notes, FAQ and a closing section on memory use. Its two static images retain their 2:1
 proportions, stack on narrow screens and link to full-size originals. Development and deployment
 instructions live in the source documentation.
@@ -193,7 +193,7 @@ an underlined tab row with a pause button for the wall or a Bilibili link for th
 Switch tabs with a click or move focus with arrows, Home or End and activate with Enter or Space.
 The embedded player stays at 16:9, with no autoplay. Keep the external link visible on narrow
 screens. There are no subtitles or captions beneath individual screenshots.
-Platform downloads use divided columns and stack on small screens. Footer content stays quiet.
+Platform downloads use divided columns and stack on small screens. Show all available installer formats within each column; Linux AppImage and DEB each have an adjacent use-case hint, size and checksum. The hero retains one recommended format. Allow long translated hints to wrap without shrinking the download or checksum targets. Footer content stays quiet.
 
 Screenshot cards use `clamp(340px, 42vw, 560px)` width and a 28px gap. At 640px and below they use
 `clamp(280px, 82vw, 480px)` and a 20px gap. Each image preserves its configured capture aspect ratio.

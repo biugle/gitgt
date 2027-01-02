@@ -7,6 +7,7 @@ import {
 } from '../src/shared/release-notes.mjs'
 import { githubRelease, readManifest } from '../site/src/downloads.mjs'
 import { mergeRecords } from './archive-release.mjs'
+import { releaseDescription } from './release-notes.mjs'
 
 test('both Chinese locales share Chinese notes and every other locale uses English', () => {
   const value = { notes: 'Legacy', notesByLanguage: { zh: '中文日志', en: 'English notes' } }
@@ -47,4 +48,18 @@ test('archiving a legacy record retains authored Chinese notes and future fields
     notesByLanguage: { en: 'English', zh: '中文' },
   }
   assert.deepEqual(mergeRecords([record], [{ version: '0.1.0', notes: 'English' }]), [record])
+})
+
+test('release pages explain both Linux installers without changing either language of update notes', () => {
+  for (const notes of [
+    { en: '- English notes', zh: '- 中文日志' },
+    { en: '# Changes\n\n- Fix a file', zh: '# 改动\n\n- 修复文件' },
+  ]) {
+    const body = releaseDescription(notes)
+    assert.match(body, /AppImage · x64/)
+    assert.match(body, /DEB · amd64/)
+    assert.match(body, /SHA256SUMS\.txt/)
+    assert.match(body, /manual updates on Linux/)
+    assert.deepEqual(releaseNotesLanguages({ notes: body }), notes)
+  }
 })

@@ -625,6 +625,10 @@ body.dialog-fallback-active::before {
   top: 8px;
 }
 @media (max-width: 900px) {
+  section[id],
+  .screenshot-wall {
+    scroll-margin-top: 128px;
+  }
   .hero-top {
     gap: 32px;
     padding-inline: 0;
@@ -647,6 +651,10 @@ body.dialog-fallback-active::before {
   }
 }
 @media (max-width: 640px) {
+  section[id],
+  .screenshot-wall {
+    scroll-margin-top: 208px;
+  }
   main {
     padding-inline: 20px;
   }

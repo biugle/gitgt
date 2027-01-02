@@ -1,9 +1,8 @@
 # Product website
 
-Desktop Linux users get a direct x64 AppImage download in the hero and the third platform card. The other cards prefer macOS Universal DMG and Windows x64 EXE. Releases also carry DEB with its own checksum. Skip automatic platform selection for mobile and unsupported Linux architectures. If a version has no Linux installer, keep the unavailable state. The website reads the public release feed, independent of the signed updater.
-Historical releases with multiple formats keep their original assets, while the
-website selects only the preferred format. Update archives, signatures and metadata are not manual
-installer choices.
+The hero chooses one recommended installer for the selected platform: macOS Universal DMG, Windows x64 EXE or Linux x64 AppImage. The download section lists every verified manual installer in each platform column, including both Linux AppImage and amd64 DEB, with separate sizes and SHA-256 controls. Each installer has a stable filename-based focus identity, so locale or metadata updates cannot move focus from DEB to AppImage. AppImage is portable and includes more runtime dependencies; DEB targets Ubuntu/Debian-family package installation with system-managed dependencies. State those choices beside the links and in the FAQ. Updates on Linux remain manual.
+
+Skip automatic platform selection for mobile and unsupported Linux architectures. If a platform has no installer, retain its unavailable state. Update archives, signatures and metadata are not manual installer choices. The website reads the public release feed independently of the signed updater.
 
 Release notes share the desktop selection rule: Simplified and Traditional Chinese display Chinese,
 and all other languages display English. GitHub release bodies carry two marked language sections;
@@ -21,9 +20,10 @@ resolution. It covers parallel worktrees and optional local Agents before downlo
 both READMEs and the owning documents. Compare their defaults and limitations with the implementation
 during release preflight. Language and theme follow the system until the visitor chooses otherwise.
 The shared selector supports keyboard selection, Escape and focus restoration.
-Across languages, describe literal code search, the source kept when unstaging a copy,
-access loss during remote exports and rescanning installed Agents on Windows. Keep setup
-instructions and the limits of these operations in the linked desktop guides.
+Anchor destinations reserve space for the wrapped sticky navigation at tablet and phone widths. Check that destination headings remain below the header at 320, 390, 900 and desktop widths, including long Japanese and Spanish navigation, without horizontal page overflow.
+Feature rows lead with common tasks: remote review without cloning, parallel hotfix worktrees, staging selected changes, branch review and recovery, sync previews, conflict resolution, optional local Agents and optional UTF-8 editing/text comparison. Keep defaults and important boundaries visible: protected cleanup, confirmed deletion, the full index in commits, read-only issues, platform-specific actions and explicit AI writes. Detailed steps and all supported Agent commands belong in the bilingual README guides.
+
+The FAQ covers free use and AI costs, Git versus API authorization, system Git, supported systems, Linux package selection and size, migration, existing update behavior and local data/AI provider boundaries. Both READMEs use the same package table, task navigation, separate editor section and related questions. Neither install size nor a source build is a memory or target-GUI acceptance claim.
 
 The footer places a localized related-project link immediately after the license text, followed by AoraBot. The AI introduction and footer open the repository from `app.config.json.aoraRepository` in a new tab with `noopener noreferrer`.
 `site/site.config.json.relatedProject` owns its label and URL; it opens in a separate tab with no
@@ -174,23 +174,14 @@ remains available for manual macOS, Windows or Linux choice. Without a verified 
 control is a disabled button with an explanatory tooltip and no fallback URL; choosing a platform
 with an available asset restores its real download link. Selecting platforms does not refetch metadata.
 
-Branch organization descriptions name its four entries consistently: the sidebar branch-heading, All branches and footer branch context menus, plus the Branch dialog header. Preserve the merge-target, selection, confirmation and worktree protection descriptions in all eight languages.
+Branch organization descriptions retain the four-entry model; the READMEs name the sidebar branch-heading, All branches and footer branch context menus, plus the Branch dialog header. Preserve the merge-target, selection, confirmation and worktree protection descriptions in all eight languages.
 
 ## Hosted workspaces
 
 The eight group descriptions use one Add account entry for GitHub, Gitee, GitLab and Gitea. Keep self-hosted instance support, on-demand loading and the local-only Gitea Blame limitation consistent with the shared authentication form.
 
-All eight catalogs describe the searchable group home, saved Git and SSH identities and on-demand project loading without cloning. Explain that Git configuration opens the platform’s token page and the user pastes the token back into GitGT. The eye icon can temporarily show a saved platform token. Local push and pull need no extra platform token. Show that users can select GitHub personal, collaborator and organization repositories from the list without entering individual paths. Public GitHub browsing is read-only. Private repositories require token access. Mention opening and copying the web address in the footer, retaining the graph position when changing density and exporting ZIPs from the commit menu.
+All eight catalogs describe one account flow, on-demand loading without cloning, GitHub owned/shared/organization repositories, read-only issues and the local-copy path for edits. The authorization FAQ distinguishes SSH/HTTPS Git access from platform API tokens, self-hosted GitLab/Gitea and public versus private access. Full authentication, paging, token controls and export recovery instructions remain in both READMEs.
 
 Production builds pack the lazy translations in English catalog key order. The website reconstitutes their keyed form on demand. The round-trip test compares each reconstructed catalog with its source.
 
-The group description covers reuse of recent results for the same account, loading history at the bottom, the all-branches graph, fork issue sources and read-only discussions. Distinguish token page selection from signing in.
-
-Describe Gitea alongside GitHub, Gitee and GitLab, including the local-only Blame limitation.
-All eight guides cover word marks, stacked panes, Flow Diff, optional conflict comparison and the optional, initially hidden highlighting button.
-Each preview requires manual activation.
-
-The localized footer links to the repository LICENSE and distinguishes free workplace
-use of the official client from commercial reuse requiring written permission.
-
-The worktree feature explains branch organization, worktree locking and confirmed merged worktree cleanup. The staging section describes external changes during save and discard. Keep all eight catalogs aligned.
+Both README guides retain account-list reuse, token-page selection, paging, platform restrictions, optional highlighting and all supported local Agent commands. The website summarizes the same capabilities without repeating every control label.
