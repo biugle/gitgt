@@ -88,6 +88,8 @@ beforeEach(() => {
     baseIssue: null,
   })
   vi.spyOn(comparisonApi, 'diff').mockResolvedValue({
+    encoding: 'UTF-8',
+    eol: 'CRLF',
     patch: '@@ -1 +1 @@\n-old\n+new',
     binary: false,
     truncated: false,
@@ -114,7 +116,7 @@ it('uses pinned endpoints, cancels abandoned patches, and skips text reads for i
       }),
   )
   await mount()
-  expect(diff).toHaveBeenCalledWith(root, expect.any(String), resolved, 'code.ts', false)
+  expect(diff).toHaveBeenCalledWith(root, expect.any(String), resolved, 'code.ts', false, false)
   expect(host.querySelector('.git-motion-pending')?.textContent).toBe(t('diff.loading'))
   await click(button('logo.png'))
   expect(button(t('忽略空白差异'))).toBeUndefined()
@@ -190,6 +192,7 @@ it('separates untracked files and offers no staging or checkout actions', async 
     initial,
     'local.txt',
     false,
+    false,
   )
   await act(async () =>
     button('local.txt').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })),
@@ -264,10 +267,17 @@ it('filters only the pinned review patch, cancels obsolete reads and restores th
   const id = diff.mock.calls.at(-1)![1]
   await click(button(t('忽略空白差异')))
   expect(api.gitCancelRead).toHaveBeenCalledWith(id)
-  expect(diff).toHaveBeenLastCalledWith(root, expect.any(String), effective, 'code.ts', true)
+  expect(diff).toHaveBeenLastCalledWith(root, expect.any(String), effective, 'code.ts', true, false)
   expect(host.textContent).toContain(t('忽略空白后没有文本差异'))
   await click(button(t('显示全部差异')))
-  expect(diff).toHaveBeenLastCalledWith(root, expect.any(String), effective, 'code.ts', false)
+  expect(diff).toHaveBeenLastCalledWith(
+    root,
+    expect.any(String),
+    effective,
+    'code.ts',
+    false,
+    false,
+  )
   expect(host.querySelector('[data-diff-side="new"]')?.textContent).toBe('new')
   expect(read).toHaveBeenCalledTimes(2)
 })
@@ -315,6 +325,7 @@ it('reviews files and images from the merge base and keeps exclusive commits pin
     effective,
     'code.ts',
     false,
+    false,
   )
   await click(button(t('git.tracking.exclusive', { source: 'origin/main', target: 'topic' })))
   expect(commits).toHaveBeenLastCalledWith(root, expect.any(String), resolved, 'from', 0)
@@ -327,6 +338,7 @@ it('reviews files and images from the merge base and keeps exclusive commits pin
     expect.any(String),
     { ...effective, to: resolved.from },
     'code.ts',
+    false,
     false,
   )
 })
@@ -786,10 +798,17 @@ it.each(['branches', 'commits', 'review', 'worktree'])(
       await mount(target)
       if (kind === 'review') await click(button(t('git.compare.reviewTitle')))
       expect(button(t('语法高亮'))).toBeUndefined()
+      expect(host.querySelector('[data-preview-encoding]')).toBeNull()
+      expect(vi.mocked(comparisonApi.diff).mock.calls.at(-1)?.at(-1)).toBe(false)
+      await act(async () => useSettings.setState({ builtinTextEditor: true }))
+      expect(vi.mocked(comparisonApi.diff).mock.calls.at(-1)?.at(-1)).toBe(true)
       const reads = vi.mocked(comparisonApi.diff).mock.calls.length
       await act(async () => useSettings.setState({ gitSyntaxHighlight: true }))
       const syntax = () => button(t('语法高亮'))
-      expect(syntax().nextElementSibling).toBe(button(t('忽略空白差异')))
+      const format = host.querySelector('[data-preview-encoding]')!
+      expect(format.textContent).toContain('UTF-8 · CRLF')
+      expect(format.lastElementChild).toBe(syntax())
+      expect(format.parentElement!.nextElementSibling).toBe(button(t('忽略空白差异')))
       await chooseDiff(t('词级差异'))
       expect(host.querySelector('[data-diff-pane="word"] .diff-edited-new')?.textContent).toBe(
         'new',
@@ -824,8 +843,19 @@ it.each(['branches', 'commits', 'review', 'worktree'])(
       expect(comparisonApi.diff).toHaveBeenCalledTimes(reads)
       await click(button('logo.png'))
       expect(syntax()).toBeUndefined()
+      await act(async () => useSettings.setState({ showFileEncoding: false }))
+      await click(button('code.ts'))
+      expect(vi.mocked(comparisonApi.diff).mock.calls.at(-1)?.at(-1)).toBe(false)
+      expect(host.querySelector('[data-preview-encoding] span.text-3xs')).toBeNull()
+      expect(syntax()).toBeTruthy()
     } finally {
-      await act(async () => useSettings.setState({ gitSyntaxHighlight: previous }))
+      await act(async () =>
+        useSettings.setState({
+          gitSyntaxHighlight: previous,
+          builtinTextEditor: false,
+          showFileEncoding: true,
+        }),
+      )
     }
   },
 )

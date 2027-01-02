@@ -125,6 +125,8 @@ const repositoryShell = new WorkspaceShell({
   presentation: () => ({
     fontSize: preferences.fontSize,
     gitSyntaxHighlight: preferences.gitSyntaxHighlight,
+    builtinTextEditor: preferences.builtinTextEditor,
+    showFileEncoding: preferences.showFileEncoding,
     graphDensity: (preferences as Record<string, unknown>).graphDensity,
   }),
   locale: () => preferences.locale,
@@ -201,6 +203,7 @@ async function receiveSharedPreferences(value: Record<string, unknown>) {
       workspaceChanged ||
       updatePreferencesChanged ||
       previous.builtinTextEditor !== next.builtinTextEditor ||
+      previous.showFileEncoding !== next.showFileEncoding ||
       menuBarChanged ||
       previous.ai.aoraEnabled !== next.ai.aoraEnabled
     )
@@ -956,11 +959,12 @@ function openFile(ticket?: string) {
 
 let comparingText = false
 async function openManualDiff() {
-  if (comparingText || lifecycle.signal.aborted) return
+  if (!preferences.builtinTextEditor || comparingText || lifecycle.signal.aborted) return
   comparingText = true
   try {
     const { showManualDiff } = await import('./features/git/manual-diff-entry')
-    if (!lifecycle.signal.aborted) await showManualDiff(preferences.locale, lifecycle.signal)
+    if (preferences.builtinTextEditor && !lifecycle.signal.aborted)
+      await showManualDiff(preferences.locale, lifecycle.signal)
   } catch (error) {
     repositoryShell.error(error)
   } finally {
@@ -970,20 +974,16 @@ async function openManualDiff() {
 
 function handleMenuAction(action: string) {
   if (updateInstallPreparing) return
-  if (action === 'shell:manual-diff') {
-    void openManualDiff()
-    return
-  }
-  if (action === 'shell:edit-file') {
-    if (preferences.builtinTextEditor) openFile()
-    else {
+  if (action === 'shell:edit-file' || action === 'shell:manual-diff') {
+    if (!preferences.builtinTextEditor) {
       settingsPage = 'general'
       void navigate('settings').then(async () => {
         await settingsLoading
         if (!lifecycle.signal.aborted && page === 'settings' && settingsPage === 'general')
           root.querySelector<HTMLButtonElement>('[data-switch="builtinTextEditor"]')?.focus()
       })
-    }
+    } else if (action === 'shell:manual-diff') void openManualDiff()
+    else openFile()
     return
   }
   if (action === 'shell:quit-application') {
@@ -1189,7 +1189,9 @@ async function registerShellEvents() {
   root.addEventListener(
     'click',
     (event) => {
-      if (event.target instanceof Element && event.target.closest('[data-edit-file]')) openFile()
+      if (!(event.target instanceof Element)) return
+      if (event.target.closest('[data-edit-file]')) openFile()
+      if (event.target.closest('[data-manual-compare]')) void openManualDiff()
     },
     { signal },
   )

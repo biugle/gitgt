@@ -4,6 +4,10 @@ export const catalog = {
   请先关闭文本编辑器: 'Cierra el editor de texto antes de reiniciar.',
   编辑文件: 'Editar archivo',
   手动文本对比: 'Comparación manual de texto',
+  显示文件编码: 'Mostrar codificación del archivo',
+  文本对比: 'Comparar textos',
+  内置文本编辑器提示:
+    'Multicursor, regex, codificación y comparación. Bajo demanda, con algo más de memoria y CPU.',
   内置文本编辑器: 'Editor de texto integrado',
   任务模型配置: 'Modelos por tarea',
   继承全局: 'Ajustes globales',

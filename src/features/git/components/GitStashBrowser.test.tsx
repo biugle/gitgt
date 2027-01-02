@@ -92,7 +92,7 @@ it('uses one preview read per stash file and cancels a pending patch once on clo
     await act(async () =>
       host.querySelector<HTMLButtonElement>(`[aria-label="${t('忽略空白差异')}"]`)!.click(),
     )
-    expect(diff.mock.calls[1].slice(2)).toEqual([sha, null, 'notes.txt', true])
+    expect(diff.mock.calls[1].slice(2)).toEqual([sha, null, 'notes.txt', true, false])
     expect(api.gitGraphFiles).toHaveBeenCalledOnce()
     await act(async () => renderer.render(null))
     for (const [, requestId] of diff.mock.calls)
@@ -125,7 +125,7 @@ it.each(['git.readFailed', 'git.readCancelled'])(
       await act(async () => retry.click())
       expect(diff).toHaveBeenCalledTimes(2)
       expect(diff.mock.calls[1][1]).not.toBe(diff.mock.calls[0][1])
-      expect(diff.mock.calls[1].slice(2)).toEqual([sha, null, 'model.bin', false])
+      expect(diff.mock.calls[1].slice(2)).toEqual([sha, null, 'model.bin', false, false])
       expect(host.textContent).toContain(t('diff.binary'))
       expect(host.textContent).not.toContain(t('common.retry'))
     } finally {

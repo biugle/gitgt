@@ -41,10 +41,12 @@
   --font-weight-medium: min(900, calc(var(--ui-font-weight) + 100));
   --font-weight-semibold: min(900, calc(var(--ui-font-weight) + 200));
   --font-weight-bold: min(900, calc(var(--ui-font-weight) + 300));
+  --text-3xs: calc(var(--ui-fs) - 3px);
   --text-2xs: calc(var(--ui-fs) - 2px);
   --text-xs: calc(var(--ui-fs) - 1px);
   --text-sm: var(--ui-fs);
   --text-md: calc(var(--ui-fs) + 1px);
+  --text-3xs--line-height: 1.4;
   --text-2xs--line-height: 1.35;
   --text-xs--line-height: 1.4;
   --text-sm--line-height: 1.45;
@@ -507,8 +509,6 @@
     display: none;
   }
 }
-.git-file-row {
-  align-items: center;
 .git-file-sections [data-index-drop] {
   outline: 1px solid var(--color-accent);
   outline-offset: -1px;
@@ -535,6 +535,8 @@
 [data-drag-count] button {
   display: none;
 }
+.git-file-row {
+  align-items: center;
   gap: 4px;
 }
 .git-file-marker {

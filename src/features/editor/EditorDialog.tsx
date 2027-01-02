@@ -81,6 +81,7 @@ export default function EditorDialog(props: EditorProps) {
   const relativePath =
     historyFile?.path ??
     (props.root && path === absoluteGitPath(props.root, '.git/config') ? '.git/config' : undefined)
+  const showEncoding = useSettings((s) => s.showFileEncoding)
   const preference = useSettings((state) => state.editorSyntaxHighlight)
   const [temporarySyntax, setTemporarySyntax] = useState<boolean>()
   const syntax = temporarySyntax ?? preference
@@ -256,10 +257,12 @@ export default function EditorDialog(props: EditorProps) {
             <>
               {file && (
                 <span className="mr-auto flex min-w-0 items-center gap-1 text-xs text-muted">
-                  <span>
-                    {file.encoding === 'utf8-bom' ? 'UTF-8 BOM' : 'UTF-8'} ·{' '}
-                    {file.eol === 'raw' ? 'LF / CRLF' : file.eol.toUpperCase()}
-                  </span>
+                  {showEncoding && (
+                    <span className="text-3xs">
+                      {file.encoding === 'utf8-bom' ? 'UTF-8 BOM' : 'UTF-8'} ·{' '}
+                      {file.eol === 'raw' ? 'LF / CRLF' : file.eol.toUpperCase()}
+                    </span>
+                  )}
                   <button
                     className="flex h-7 w-7 shrink-0 items-center justify-center rounded enabled:hover:bg-hover aria-pressed:bg-row-selected aria-pressed:text-accent disabled:cursor-not-allowed disabled:opacity-40"
                     aria-label={t('语法高亮')}

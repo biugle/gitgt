@@ -471,13 +471,15 @@ describe('Git file status workflow', () => {
       const chooser = () =>
         [...host.querySelectorAll('button')].find((item) => item.textContent === t('编辑项目文件'))
       expect(chooser()).toBeUndefined()
+      const compare = () => host.querySelector('button[aria-label="' + t('手动文本对比') + '"]')
+      expect(compare()).toBeNull()
+      await act(async () => useSettings.setState({ builtinTextEditor: true }))
       const manual = host.querySelector('button[aria-label="' + t('手动文本对比') + '"]')
       expect(manual).not.toBeNull()
       if (!clean)
         expect(manual?.previousElementSibling?.getAttribute('aria-label')).toBe(
           t('git.filterFiles'),
         )
-      await act(async () => useSettings.setState({ builtinTextEditor: true }))
       expect(chooser()?.querySelector('svg')).toBeTruthy()
       expect(chooser()?.previousElementSibling).toBe(manual)
       await click(chooser()!)
@@ -722,8 +724,6 @@ describe('Git file status workflow', () => {
     )
   })
 
-  it('prevents dragging conflicted files and omits them from a mixed selection', async () => {
-    status = {
   it.each([true, false])('moves only the selected nonadjacent rows, staged=%s', async (staged) => {
     const files = ['a.txt', 'b.txt', 'c.txt'].map((path) => ({ path, status: 'M' }))
     status = { ...blank(), [staged ? 'staged' : 'changes']: files }
@@ -765,6 +765,8 @@ describe('Git file status workflow', () => {
     expect(stage).toHaveBeenCalledWith(repository, ['a.ts', 'c.ts'], [untracked[0], untracked[2]])
   })
 
+  it('prevents dragging conflicted files and omits them from a mixed selection', async () => {
+    status = {
       ...blank(),
       untracked: [{ path: 'plain.txt', status: '?' }],
       conflicts: [{ path: 'conflicted.txt', status: 'UU' }],
@@ -2526,6 +2528,7 @@ it.each([
       diffView,
     } as NonNullable<ReturnType<typeof gitFilesNavigation.get>>)
     status = { ...blank(), [staged ? 'staged' : 'changes']: [{ path: 'file.txt', status: 'M' }] }
+    useSettings.setState({ builtinTextEditor: true })
     const apply = vi.spyOn(api, 'gitApplyLines').mockResolvedValue(undefined)
     const read = vi.mocked(api.gitDiffFull)
     const toggle = () =>
@@ -2555,6 +2558,7 @@ it.each([
       true,
       expect.any(String),
       true,
+      true,
     )
     expect(toggle().getAttribute('aria-pressed')).toBe('true')
     expect(host.querySelector('[data-diff-side="new"]')?.textContent).toBe('after')
@@ -2578,6 +2582,7 @@ it.each([
       true,
       expect.any(String),
       false,
+      true,
     )
     expect(host.querySelector('[data-diff-side="new"]')?.textContent).toBe('new')
     expect(hunk()).not.toBeNull()

@@ -1118,7 +1118,7 @@ it('shows commit metadata immediately and reads files before the detail body res
           commits[1].parents[0],
           'later.ts',
           false,
-          true,
+          false,
         ),
       ),
     )
@@ -4437,7 +4437,7 @@ it('refreshes selected commit references across checkout, fetch and manual reloa
       commit.parents[1],
       'merge.txt',
       false,
-      true,
+      false,
     )
     await act(async () => button(t('忽略空白差异')).click())
     expect(api.gitGraphDiff).toHaveBeenLastCalledWith(
@@ -4447,7 +4447,7 @@ it('refreshes selected commit references across checkout, fetch and manual reloa
       commit.parents[1],
       'merge.txt',
       true,
-      true,
+      false,
     )
     expect(files).toHaveBeenCalledTimes(fileReads)
   } finally {
@@ -4627,7 +4627,8 @@ it('shows encoding beside the preview filename and opens the clicked side at its
   const { host, mount, dispose, commit, root } = setupCopyGraph()
   const parent = 'b'.repeat(40)
   const previous = useSettings.getState().gitSyntaxHighlight
-  useSettings.setState({ gitSyntaxHighlight: true })
+  const previousEditor = useSettings.getState().builtinTextEditor
+  useSettings.setState({ gitSyntaxHighlight: true, builtinTextEditor: true })
   vi.mocked(api.gitGraphDetail).mockResolvedValue({
     ...commit,
     parents: [parent],
@@ -4712,6 +4713,6 @@ it('shows encoding beside the preview filename and opens the clicked side at its
     }
   } finally {
     await dispose()
-    useSettings.setState({ gitSyntaxHighlight: previous })
+    useSettings.setState({ gitSyntaxHighlight: previous, builtinTextEditor: previousEditor })
   }
 })

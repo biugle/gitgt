@@ -2259,7 +2259,7 @@ pub fn git_graph_blame(
     )
 }
 
-const BLAME_FILE_BYTES: usize = 1024 * 1024;
+pub(super) const BLAME_FILE_BYTES: usize = 1024 * 1024;
 
 #[derive(Serialize, Debug, Eq, PartialEq)]
 pub struct PreviewFormat {
@@ -2270,7 +2270,7 @@ pub struct PreviewFormat {
 }
 
 impl PreviewFormat {
-    fn inspect(bytes: &[u8]) -> Self {
+    pub(super) fn inspect(bytes: &[u8]) -> Self {
         let encoding = line_history::encoding(bytes);
         // Scan complete code units, never Git's LF-normalized patch or the bytes of a
         // different version. A file with no line break has no observable EOL style.
@@ -2447,7 +2447,7 @@ mod preview_format_tests {
     }
 }
 
-fn blame_worktree_bytes(path: &Path) -> AppResult<Vec<u8>> {
+pub(super) fn blame_worktree_bytes(path: &Path) -> AppResult<Vec<u8>> {
     if !std::fs::symlink_metadata(path)?.is_file() {
         return Err(AppError::c("git.linesUnsupported"));
     }

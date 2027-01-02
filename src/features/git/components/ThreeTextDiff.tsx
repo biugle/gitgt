@@ -4,12 +4,30 @@ import { alignThree } from '../lib/threeTextDiff'
 import { VirtualList } from './VirtualList'
 import { useSettings } from '../store/settings'
 
-export function ThreeTextDiff({ patches }: { patches: string[] }) {
+import type { Language } from '../lib/syntax'
+import { useColumnHighlight } from './usePatchHighlight'
+
+type Row = NonNullable<ReturnType<typeof alignThree>>[number]
+const columns = [0, 1, 2].map(
+  (index) => (row: Row) => (row.gap ? undefined : (row.cells[index]?.text ?? null)),
+)
+
+export function ThreeTextDiff({
+  patches,
+  languages,
+}: {
+  patches: string[]
+  languages: (Language | undefined)[]
+}) {
   const t = useT()
   const rows = useMemo(() => alignThree(patches), [patches])
   const size = useSettings((s) => s.fontSize)
+  const highlights = [
+    useColumnHighlight(rows, languages[0], columns[0]),
+    useColumnHighlight(rows, languages[1], columns[1]),
+    useColumnHighlight(rows, languages[2], columns[2]),
+  ]
   if (!rows) return <p className="m-auto text-muted">{t('diff.previewTooLarge')}</p>
-  if (!rows.length) return <p className="m-auto text-muted">{t('git.compare.same')}</p>
   return (
     <div
       data-three-diff
@@ -51,7 +69,7 @@ export function ThreeTextDiff({ patches }: { patches: string[] }) {
                     className="min-w-0 overflow-x-auto whitespace-pre"
                     style={{ fontSize: size }}
                   >
-                    {cell?.text}
+                    {cell && highlights[i](index, i === 0 ? 'old' : 'new', cell.text)}
                   </span>
                 </div>
               ))}

@@ -67,7 +67,7 @@ import { GitStatusFiles } from './GitStatusFiles'
 import { GitPatchPreview } from './GitPatchPreview'
 import { useGitWhitespace } from './useGitWhitespace'
 import type { PreviewFormat } from '../lib/ipc'
-import { GitPreviewHeading } from './GitFilePreviewTitle'
+import { GitPreviewHeading, usePreviewFormatEnabled } from './GitFilePreviewTitle'
 import { GitBlameView } from './GitBlameView'
 import { GitCommitHistory } from './GitCommitHistory'
 import { GitDialogs, type GitDialog } from './GitDialogs'
@@ -94,6 +94,7 @@ type Selection = { staged: boolean; paths: string[]; anchor: string }
 export function GitFilesPage({ root }: { root: string }) {
   const aiSettings = useSettings((state) => state.ai)
   const editorEnabled = useSettings((state) => state.builtinTextEditor)
+  const showEncoding = usePreviewFormatEnabled()
   const aiEnabled = useAiAvailable()
   const conflictAiRunning = useAiRunning(root, 'conflict')
   const stagedAiRunning = useAiRunning(root, 'staged')
@@ -610,6 +611,7 @@ export function GitFilesPage({ root }: { root: string }) {
         true,
         id,
         whitespace.enabled,
+        showEncoding,
       )
       .then((result) => {
         if (alive) {
@@ -648,6 +650,7 @@ export function GitFilesPage({ root }: { root: string }) {
     epoch,
     status?.head,
     conflictPaths,
+    showEncoding,
     whitespace.enabled,
   ])
   useEffect(() => setLines([]), [activeView])
@@ -1171,7 +1174,7 @@ export function GitFilesPage({ root }: { root: string }) {
     !status.untracked.length &&
     !status.conflicts.length,
   )
-  const compareText = (
+  const compareText = editorEnabled && (
     <button
       type="button"
       className="flex shrink-0 items-center justify-center rounded p-1 text-accent hover:bg-hover"
@@ -1467,7 +1470,11 @@ export function GitFilesPage({ root }: { root: string }) {
                       : chosen?.file
                   }
                   fallback={t('diff.view')}
-                  format={chosen && !image && loadedPreview === previewKey ? format : undefined}
+                  format={
+                    showEncoding && chosen && !image && loadedPreview === previewKey
+                      ? format
+                      : undefined
+                  }
                   syntax={syntax.control}
                 />
                 {whitespace.control}

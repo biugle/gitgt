@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { PatchRow } from '../lib/gitLineSelection'
 import {
   syntaxLanguage,
+  type Language,
   type SyntaxInput,
   type SyntaxResult,
   type Tokens,
@@ -64,23 +65,24 @@ function renderLine(text: string, side: Side, tokens?: Tokens, edit?: Edits) {
 
 function useHighlight(path: string | undefined, rows?: readonly PatchRow[], lines?: string[]) {
   const enabled = useSettings((s) => s.gitSyntaxHighlight)
+  return useSyntaxWorker(enabled && path ? syntaxLanguage(path) : undefined, rows, lines)
+}
+
+function useSyntaxWorker(
+  language?: Language,
+  rows?: readonly PatchRow[],
+  lines?: (string | null | undefined)[],
+) {
   const light = useSettings((s) => s.lightweightMode)
   const input = useMemo<SyntaxInput | undefined>(() => {
-    if (!enabled || !path || !(rows?.length || lines?.length)) return
-    const language = syntaxLanguage(path)
-    if (!language) return
+    if (!language || !(rows?.length || lines?.length)) return
     let remaining = (light ? 100 : 200) * 1024
     const within = (text?: string | null) =>
       !text || (text.length <= 4096 && (remaining -= text.length) >= 0)
     if (lines) return lines.every(within) ? { new: lines, language, light } : undefined
     if (!rows?.every((r) => within(r.newText) && within(r.oldText))) return
-    return {
-      language,
-      light,
-      new: rows.map((r) => (r.header ? undefined : r.newText)),
-      old: rows.map((r) => (r.header ? undefined : r.oldText)),
-    }
-  }, [enabled, path, rows, lines, light])
+    return { language, light, new: rows.map(after), old: rows.map(before) }
+  }, [language, rows, lines, light])
   const [result, setResult] = useState<{ input: SyntaxInput; tokens: SyntaxResult }>()
   useEffect(() => {
     setResult(undefined)
@@ -118,14 +120,44 @@ function useHighlight(path: string | undefined, rows?: readonly PatchRow[], line
   }, [input])
   const tokens = result && result.input === input ? result.tokens : undefined
   return useCallback(
-    (index: number, side: Side, text: string, edit?: Edits) =>
-      renderLine(text, side, tokens?.[side]?.[index], edit),
+    (index: number, side: Side, text: string, edit?: Edits, tone = side) =>
+      renderLine(text, tone, tokens?.[side]?.[index], edit),
     [tokens],
   )
 }
 
-export function usePatchHighlight(rows: readonly PatchRow[], path?: string) {
-  return useHighlight(path, rows)
+// Each draft may have a different grammar. Skip disabled columns before allocating lines.
+export function useColumnHighlight<T>(
+  rows: readonly T[] | undefined,
+  language: Language | undefined,
+  line: (row: T) => string | null | undefined,
+) {
+  const lines = useMemo(() => (language ? rows?.map(line) : undefined), [rows, line, language])
+  const highlight = useSyntaxWorker(language, undefined, lines)
+  return useCallback(
+    (index: number, side: Side, text: string, edits?: Edits) =>
+      highlight(index, 'new', text, edits, side),
+    [highlight],
+  )
+}
+
+const before = (row: PatchRow) => (row.header ? undefined : row.oldText)
+const after = (row: PatchRow) => (row.header ? undefined : row.newText)
+
+export function usePatchHighlight(
+  rows: readonly PatchRow[],
+  path?: string,
+  manual?: (Language | undefined)[],
+) {
+  const normal = useHighlight(path, rows)
+  const left = useColumnHighlight(rows, manual?.[0], before)
+  const right = useColumnHighlight(rows, manual?.[1], after)
+  const compared = useCallback(
+    (index: number, side: Side, text: string, edits?: Edits) =>
+      (side === 'old' ? left : right)(index, side, text, edits),
+    [left, right],
+  )
+  return manual ? compared : normal
 }
 export function useBlameHighlight(lines: string[], path?: string) {
   return useHighlight(path, undefined, lines)

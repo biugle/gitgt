@@ -273,7 +273,14 @@ it('filters only the selected rescue patch and never changes the recovery target
   expect(host.querySelector('.git-flow-ribbons path')).not.toBeNull()
   expect(diff).toHaveBeenCalledOnce()
   await click(button(t('忽略空白差异')))
-  expect(diff).toHaveBeenLastCalledWith(root, expect.any(String), resolved, 'notes.txt', true)
+  expect(diff).toHaveBeenLastCalledWith(
+    root,
+    expect.any(String),
+    resolved,
+    'notes.txt',
+    true,
+    false,
+  )
   expect(comparisonApi.files).toHaveBeenCalledOnce()
   const blame = vi
     .spyOn(api, 'gitGraphBlame')

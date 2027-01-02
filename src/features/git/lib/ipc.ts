@@ -1010,6 +1010,7 @@ export const api = {
     preview = false,
     requestId?: string,
     ignoreWhitespace = false,
+    includeEncoding = false,
   ) =>
     invoke<PreviewFormat & { patch: string; binary: boolean; truncated: boolean }>(
       'git_diff_full',
@@ -1021,6 +1022,7 @@ export const api = {
         preview,
         requestId,
         ignoreWhitespace,
+        includeEncoding,
       },
     ),
   gitStage: (root: string, paths: string[], expectedChanges?: GitFile[]) =>

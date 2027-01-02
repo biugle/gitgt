@@ -5,6 +5,10 @@ export const catalog = {
   请先关闭文本编辑器: 'Fermez l’éditeur de texte avant de redémarrer.',
   编辑文件: 'Modifier un fichier',
   手动文本对比: 'Comparaison manuelle de textes',
+  显示文件编码: 'Afficher l’encodage du fichier',
+  文本对比: 'Comparer des textes',
+  内置文本编辑器提示:
+    'Multicurseur, regex, encodage et comparaison. À la demande, léger surcoût mémoire et CPU.',
   内置文本编辑器: 'Éditeur de texte intégré',
   任务模型配置: 'Modèles par tâche',
   继承全局: 'Réglages globaux',

@@ -207,6 +207,7 @@ it('previews an old file revision at its historical name and cancels reads on cl
       entry.parents[0],
       'old.txt',
       false,
+      false,
     )
     expect(detail).toHaveBeenCalledWith(
       '/fixture',
@@ -235,9 +236,21 @@ it('previews an old file revision at its historical name and cancels reads on cl
     )!
     await act(async () => retry.click())
     expect(diff).toHaveBeenCalledTimes(3)
-    expect(diff.mock.calls[2].slice(2)).toEqual([entry.sha, entry.parents[0], entry.path, false])
+    expect(diff.mock.calls[2].slice(2)).toEqual([
+      entry.sha,
+      entry.parents[0],
+      entry.path,
+      false,
+      false,
+    ])
     await act(async () => toggle()!.click())
-    expect(diff.mock.calls[3].slice(2)).toEqual([entry.sha, entry.parents[0], entry.path, true])
+    expect(diff.mock.calls[3].slice(2)).toEqual([
+      entry.sha,
+      entry.parents[0],
+      entry.path,
+      true,
+      false,
+    ])
     expect(view.host.textContent).not.toContain(t('common.retry'))
     expect(history).toHaveBeenCalledOnce()
     expect(cancel).toHaveBeenCalledWith(compare.mock.calls[0][1])

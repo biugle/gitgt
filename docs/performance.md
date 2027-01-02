@@ -4,7 +4,7 @@ All production budgets live in `app.config.json`; the limits are 60 KiB for init
 
 ## Editor limits
 
-The editor switch and file menus do not load CodeMirror. Only an explicit editing request imports the editor surface. Menu eligibility checks read only the active target. Closing the dialog releases its document, search jobs, syntax worker, timers, selections and view.
+The editor switch and file menus do not load CodeMirror. Only opening a file or starting manual comparison loads the editor. Format detection requires the editor and Show file encoding. Inspect only selected local snapshots, capped at 1 MiB and cancelled with the preview. Never download hosted file contents to determine encoding. Menu eligibility checks read only the active target. Closing the dialog releases its document, search jobs, syntax worker, timers, selections and view.
 
 - The regular expression and JSON operations start a disposable worker on demand. Cancellation, a changed search or document, timeout and dialog disposal discard obsolete work.
 - Manual comparison loads on open and retains two or three texts, each bounded at 512 KiB. An explicit comparison reads each other pane against the first in sequence. The Git processes are cancellable and output-limited. Three-way rows use a single virtual list. Closing or editing cancels an outstanding comparison. Optional shell, repository and Git language chunks share the key order of their English fallback.

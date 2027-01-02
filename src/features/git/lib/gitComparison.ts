@@ -66,6 +66,7 @@ export const comparisonApi = {
     comparison: GitComparison,
     rel: string,
     ignoreWhitespace = false,
+    includeEncoding = false,
   ) =>
     invoke<Awaited<ReturnType<typeof api.gitGraphDiff>>>('git_comparison_diff', {
       root,
@@ -73,6 +74,7 @@ export const comparisonApi = {
       comparison,
       rel,
       ignoreWhitespace,
+      includeEncoding,
     }),
   image: (root: string, requestId: string, comparison: GitComparison, rel: string, limit: number) =>
     invoke<Awaited<ReturnType<typeof api.gitImageComparison>>>('git_comparison_image', {

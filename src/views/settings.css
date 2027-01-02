@@ -93,6 +93,21 @@
     border-radius: var(--r-popup);
     background: var(--c-panel);
   }
+  .editor-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .editor-tools .button {
+    flex: none;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .editor-tools [data-tip] {
+    color: var(--c-muted);
+    cursor: help;
+  }
   .setting-row {
     display: flex;
     align-items: center;
@@ -537,7 +552,7 @@
   flex: none;
 }
 
-.setting-label > span {
+.setting-label > span:not(:has(.editor-tools)) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

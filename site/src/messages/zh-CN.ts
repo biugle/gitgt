@@ -29,7 +29,7 @@ export const catalog: Record<Key, string> = {
     'AI 默认关闭。按任务选用 Claude Code、Gemini CLI、Antigravity CLI（agy acp）、DeepSeek Harness、ZCode、Pi 等。Codex 模型取决于 CLI 和账号。按 Tab 采纳暂存内容生成的提交说明。检查风险、处理冲突、起草 Actions 脚本，助手写入前逐次确认。Windows 安装 CLI 后可重新检测。',
   轻量设计: '轻量架构，按需加载',
   轻量设计说明:
-    '系统 WebView，Rust 限制输出。可拖入仓库和文本。可选多光标编辑器（16 MiB）支持正则、JSON 格式化与压缩、行和文件历史。两份或三份文本同屏对比。',
+    '系统 WebView，Rust 限制输出。拖入仓库或文本。可选编辑器（16 MiB）支持多光标、正则、JSON 格式化与压缩、行和文件历史、两三份文本对比。可隐藏编码。',
   个性外观: '个性外观',
   个性外观说明: '21 套配色、浅深主题、8 种语言，界面与差异字体独立。可减少动效。',
   需要令牌: '已有 Git 账号，还要令牌吗？',

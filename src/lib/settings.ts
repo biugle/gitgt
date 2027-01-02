@@ -36,6 +36,7 @@ export type Preferences = {
   gitRecentSearches: string[]
   gitRepositoryViews: Record<string, RepositoryView>
   builtinTextEditor: boolean
+  showFileEncoding: boolean
   editorSyntaxHighlight: boolean
   gitSyntaxHighlight: boolean
   gitAutoRefresh: boolean
@@ -77,6 +78,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   density: 'comfortable',
   gitRepositoryViews: {},
   builtinTextEditor: false,
+  showFileEncoding: true,
   editorSyntaxHighlight: true,
   gitSyntaxHighlight: false,
   gitAutoRefresh: true,
@@ -131,6 +133,7 @@ export function normalizePreferences(value: unknown): Preferences {
         : 0,
     gitRepositoryViews: normalizeRepositoryViews(raw.gitRepositoryViews),
     builtinTextEditor: raw.builtinTextEditor === true,
+    showFileEncoding: raw.showFileEncoding !== false,
     editorSyntaxHighlight:
       typeof raw.editorSyntaxHighlight === 'boolean'
         ? raw.editorSyntaxHighlight

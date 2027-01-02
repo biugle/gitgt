@@ -4,6 +4,14 @@ GitGT checks its own implementation. Prior results from source projects do not e
 acceptance. This record separates source gates, actual Git behavior, OS UI and package integrity
 from unrun installation and upgrade checks.
 
+## File status drag gestures and General settings
+
+An isolated macOS WKWebView mounted File status with three draft files. Scripted pointer events with simulated pointer capture selected the first and third rows and dropped them on the opposite lists. A test bridge applied those two paths to a disposable Git index, checked the exact staged names and reversed the change. A separate layout fixture checked both General buttons at 440, 315 and 254 CSS pixels.
+
+## Text editing and preview controls
+
+An isolated native WKWebView on Apple Silicon received one paste event from the same first-responder action used for the editor context menu. The probe cancelled insertion and counted events without reading clipboard contents. Dialog tests cover two selections, a rejected action, a read-only editor and all three comparison inputs. A temporary Git repository exercised encoding and line endings in both directions, including a removed file.
+
 ## Current platform acceptance
 
 On 2026-12-21 the user confirmed hardware acceptance passed on Mac M-series (Apple Silicon),

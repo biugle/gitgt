@@ -99,6 +99,16 @@ it('defaults to a complete ISO-style timestamp while preserving manual and futur
   for (const dateFormat of ['system', 'dmy', 'future'])
     expect(normalizePreferences({ dateFormat }).dateFormat).toBe(dateFormat)
 })
+it.each([false, true, undefined, null, 0, 'false'])(
+  'retains the separate encoding preference %s across editor toggles',
+  (showFileEncoding) => {
+    const saved = normalizePreferences({ builtinTextEditor: false, showFileEncoding })
+    expect(normalizePreferences({ ...saved, builtinTextEditor: true }).showFileEncoding).toBe(
+      showFileEncoding !== false,
+    )
+  },
+)
+
 it('keeps editor availability, editor coloring and Git preview coloring independent', () => {
   for (const builtinTextEditor of [undefined, true, false, 'true']) {
     for (const editorSyntaxHighlight of [undefined, true, false, 0]) {

@@ -18,6 +18,7 @@ import { settingsButton } from './SettingsControls'
 import { copyText } from '../lib/clipboard'
 import { editedRange, flowChange, flowFrame, flowGeometry, lowerBound } from '../lib/flowDiff'
 import { wordDiff } from '../lib/wordDiff'
+import type { Language } from '../lib/syntax'
 import { usePatchHighlight } from './usePatchHighlight'
 
 function changedSelection(rows: readonly PatchRow[], selected: ReadonlySet<number>) {
@@ -58,6 +59,7 @@ export function GitPatchPreview({
   split = flow,
   stacked = false,
   highlightPath,
+  manualLanguages,
   onSelection: reportSelection,
   skipped = false,
   small = true,
@@ -82,6 +84,7 @@ export function GitPatchPreview({
   flow?: boolean
   word?: boolean
   highlightPath?: string
+  manualLanguages?: (Language | undefined)[]
   onSelection?: (lines: GitLineSelection[]) => void
   /** Filter already-fetched patches when the source cannot request git -w. */
   ignoreWhitespace?: boolean
@@ -116,7 +119,7 @@ export function GitPatchPreview({
     () => (limited ? [] : patchRows(patch, budget.diffRows(), ignoreWhitespace)),
     [patch, limited, ignoreWhitespace, limitKey],
   )
-  const highlight = usePatchHighlight(rows, highlightPath)
+  const highlight = usePatchHighlight(rows, highlightPath, manualLanguages)
   const stackedSplit = split && !flow && stacked
   const [viewport, setViewport] = useState({
     top: 0,

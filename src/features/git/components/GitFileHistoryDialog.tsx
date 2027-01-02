@@ -1,6 +1,12 @@
 import { usePreviewSyntax } from './usePreviewSyntax'
 import { useEffect, useRef, useState } from 'react'
-import { api, errorCode, type GitFileHistoryEntry, type GitGraphDetail } from '../lib/ipc'
+import {
+  api,
+  errorCode,
+  type GitFileHistoryEntry,
+  type GitGraphDetail,
+  type PreviewFormat,
+} from '../lib/ipc'
 import { reportGitError } from '../lib/gitErrors'
 import { useT } from '../i18n'
 import { GitToolDialog } from './GitToolDialog'
@@ -9,7 +15,7 @@ import { GitRevisionPreview } from './GitRevisionPreview'
 import { isImagePath } from '../lib/gitImages'
 import { GitDiffPicker, useDiffLayout, type DiffView } from './GitDiffPicker'
 import { useGitWhitespace } from './useGitWhitespace'
-import { GitFilePreviewTitle } from './GitFilePreviewTitle'
+import { GitPreviewHeading, HistoryTitle } from './GitFilePreviewTitle'
 import { GitCommitAttribution } from './GitCommitAttribution'
 import { settingsButton } from './SettingsControls'
 import { ContextMenu } from './ContextMenu'
@@ -43,6 +49,7 @@ export default function GitFileHistoryDialog({
   )
   const exists = useGitFilePresence(root, menu?.entry.path ?? null)
   const editor = useEditorMenu(root, menu?.entry.path, 'history')
+  const [format, setFormat] = useState<PreviewFormat>()
   const [mode, setMode] = useState<DiffView>('unified')
   const diffLayout = useDiffLayout(mode)
   const syntax = usePreviewSyntax(
@@ -109,6 +116,7 @@ export default function GitFileHistoryDialog({
   return (
     <GitToolDialog
       title={t('文件历史')}
+      titleContent={<HistoryTitle path={rel} />}
       wide
       fill
       scroll={false}
@@ -123,9 +131,6 @@ export default function GitFileHistoryDialog({
         ) : null
       }
     >
-      <div className="flex h-7 min-h-7 shrink-0 items-center select-text" title={rel}>
-        <span className="min-w-0 truncate">{rel}</span>
-      </div>
       <div className="shrink-0 min-w-0 overflow-hidden" style={{ height: 'min(216px, 25vh)' }}>
         <VirtualList
           fill
@@ -166,13 +171,17 @@ export default function GitFileHistoryDialog({
       </div>
       {selected ? (
         <div
-          className="flex h-7 min-h-7 shrink-0 items-center select-text text-muted"
+          className="flex h-7 min-h-7 shrink-0 items-center gap-2 select-text text-muted"
           title={
             selected.previousPath ? `${selected.previousPath} → ${selected.path}` : selected.path
           }
         >
-          <GitFilePreviewTitle file={selected} previousPath={selected.previousPath} />
-          {syntax.control}
+          <GitPreviewHeading
+            file={selected}
+            previousPath={selected.previousPath}
+            format={format}
+            syntax={syntax.control}
+          />
           {whitespace.control}
           {!isImagePath(selected.path) && (
             <GitDiffPicker direction={diffLayout.direction} value={mode} onPick={setMode} />
@@ -187,6 +196,7 @@ export default function GitFileHistoryDialog({
       <div className="flex min-h-0 flex-1 overflow-hidden rounded border border-line">
         {selected ? (
           <GitRevisionPreview
+            onFormat={setFormat}
             layout={diffLayout.patch}
             highlightPath={syntax.path}
             mode={mode}

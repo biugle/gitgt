@@ -1,3 +1,4 @@
+import { HistoryTitle } from './GitFilePreviewTitle'
 import { useEffect, useState } from 'react'
 import { useT } from '../i18n'
 import { absoluteTime } from '../lib/format'
@@ -48,6 +49,7 @@ export default function LineHistoryDialog({
       fill
       scroll={false}
       title={title}
+      titleContent={<HistoryTitle path={query.rel} line={query.line} />}
       onClose={onClose}
       headerNotice={
         error ? (

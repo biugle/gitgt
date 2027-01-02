@@ -11,6 +11,7 @@ import type { EditorDocument } from '../git/lib/editorApi'
 import { languageOptions, syntaxLanguage, type Language } from '../git/lib/syntax'
 import { useSettings } from '../git/store/settings'
 import { editorClipboard, textMenu } from './clipboard'
+import { FilePathTitle } from '../git/components/GitFilePreviewTitle'
 import { EditorFindButton, EditorToolbar, iconButton } from './EditorToolbar'
 import { editorHighlight, highlightSupport } from './highlight'
 import { highlighting, mountEditor } from './surface'
@@ -25,12 +26,18 @@ export default function CompareEditor({
   bind,
   onEdit,
   paused,
+  syntax,
+  onToggle,
+  onLanguage,
 }: {
   label: string
   limit: number
   bind: (editor?: Scratch) => void
   onEdit: () => void
   paused: boolean
+  syntax: boolean
+  onToggle: () => void
+  onLanguage: (language?: Language) => void
 }) {
   const t = useT()
   const [file] = useState<EditorDocument>({
@@ -47,7 +54,7 @@ export default function CompareEditor({
   const [selected, setSelected] = useState<Language>()
   const [inferred, setInferred] = useState<Language>()
   const language = selected ?? inferred
-  const [syntax, setSyntax] = useState(() => useSettings.getState().editorSyntaxHighlight)
+  useEffect(() => onLanguage(language), [language, onLanguage])
   const light = useSettings((s) => s.lightweightMode)
   const [limited, setLimited] = useState(false)
   const { showNotice, dismissNotice, notice } = useDialogNotice(null)
@@ -110,7 +117,7 @@ export default function CompareEditor({
           changes: { from: 0, to: editor.state.doc.length, insert: text },
           userEvent: 'input.paste',
         })
-        setPath(name)
+        setPath(name.split(/[\\/]/).pop()!)
         setSelected(syntaxLanguage(name))
         editor.focus()
       },
@@ -169,11 +176,11 @@ export default function CompareEditor({
         <EditorToolbar undo={undoAction} redo={redoAction} />
         <button
           className={iconButton + ' aria-pressed:text-accent aria-pressed:bg-row-selected'}
-          aria-pressed={syntax && !limited && !!language}
+          aria-pressed={syntax && !limited}
           disabled={limited}
           aria-label={t('语法高亮')}
           data-tip={limited ? t('大文件或超长行已暂停语法高亮') : t('语法高亮')}
-          onClick={() => setSyntax(!syntax)}
+          onClick={onToggle}
         >
           <Icon name="code" size={15} />
         </button>
@@ -209,9 +216,15 @@ export default function CompareEditor({
         </div>
       )}
       <div className="flex h-5 min-w-0 text-xs text-muted">
-        <span title={path} className="max-w-[60%] truncate">
-          {path.split(/[\\/]/).pop()}
-        </span>
+        {path && (
+          <span
+            className="flex min-w-0 items-center font-semibold text-fg"
+            title={path}
+            data-tip={path}
+          >
+            <FilePathTitle path={path} />
+          </span>
+        )}
         {notice}
       </div>
       <div

@@ -121,7 +121,7 @@ import { ContextMenu, type MenuItem } from './ContextMenu'
 import { GitPatchPreview } from './GitPatchPreview'
 import { useGitWhitespace } from './useGitWhitespace'
 import type { PreviewFormat } from '../lib/ipc'
-import { GitPreviewHeading } from './GitFilePreviewTitle'
+import { GitPreviewHeading, usePreviewFormatEnabled } from './GitFilePreviewTitle'
 import { GitBlameView } from './GitBlameView'
 import { GitHistoryDialogs, type GitHistoryDialog } from './GitHistoryDialogs'
 import { RefVisibilityCheckbox } from './RefVisibilityCheckbox'
@@ -400,6 +400,7 @@ export function GitGraphView({
     void api.gitCancelRead(copyId.current).catch(() => {})
     copyId.current = ''
   }, [])
+  const showEncoding = usePreviewFormatEnabled()
   const sidebarVisible = useSettings((s) => s.sidebarVisible),
     activityView = useUi((s) => s.activityView),
     activeRoot = useWorkspace((s) => s.activeRootId)
@@ -1953,7 +1954,16 @@ export function GitGraphView({
     const id = `diff:${crypto.randomUUID()}`
     const read =
       selected === '*'
-        ? api.gitDiffFull(root, visibleFile, false, true, true, id, whitespace.enabled)
+        ? api.gitDiffFull(
+            root,
+            visibleFile,
+            false,
+            true,
+            true,
+            id,
+            whitespace.enabled,
+            showEncoding,
+          )
         : api.gitGraphDiff(
             root,
             id,
@@ -1961,7 +1971,7 @@ export function GitGraphView({
             selectedParent,
             visibleFile,
             whitespace.enabled,
-            true,
+            showEncoding,
           )
     void read
       .then((diff) => {
@@ -1993,6 +2003,7 @@ export function GitGraphView({
     selectedParent,
     visibleFile,
     selectedDiffKey,
+    showEncoding,
     epoch,
     suspended,
     whitespace.enabled,
@@ -3276,7 +3287,7 @@ export function GitGraphView({
             <GitPreviewHeading
               file={visibleFileEntry}
               format={
-                !suspended && visibleFile && !image && diffKey === selectedDiffKey
+                showEncoding && !suspended && visibleFile && !image && diffKey === selectedDiffKey
                   ? format
                   : undefined
               }

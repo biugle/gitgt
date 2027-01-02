@@ -79,6 +79,7 @@ export function renderSettings(context: Context): string {
   const toggle = (
     key:
       | 'builtinTextEditor'
+      | 'showFileEncoding'
       | 'reduceMotion'
       | 'checkUpdatesOnLaunch'
       | 'downloadUpdatesAutomatically'
@@ -194,13 +195,20 @@ export function renderSettings(context: Context): string {
     content = renderAiSettings(p)
   } else if (section === 'general') {
     content = `<div class="settings-group">${row(h(t('语言')), `<select data-language aria-label="${h(t('语言'))}">${LOCALES.map((locale) => `<option value="${locale.id}" ${p.locale === locale.id ? 'selected' : ''}>${locale.label}</option>`).join('')}</select>`)}${row(h(t('日期格式')), `<select data-date-format aria-label="${h(t('日期格式'))}">${DATE_FORMATS.map((format) => `<option value="${format.id}" ${p.dateFormat === format.id ? 'selected' : ''}>${h(format.id === 'system' ? t('跟随系统') : format.label)}</option>`).join('')}</select>`)}${row(h(t('启动时检查更新')), toggle('checkUpdatesOnLaunch', '启动时检查更新', !info.updatesReady || loadFailed))}</div>`
-    const editFile =
+    const editorTip = h(t('内置文本编辑器提示'))
+    const editorTools =
       p.builtinTextEditor && native && !loadFailed
-        ? ` <button class="button secondary" data-edit-file>${h(t('编辑文件'))}</button>`
+        ? ` <button class="button secondary" data-edit-file>${h(t('编辑文件'))}</button> <button class="button secondary" data-manual-compare>${h(t('文本对比'))}</button>`
         : ''
     content += card(
       '',
-      row(h(t('内置文本编辑器')) + editFile, toggle('builtinTextEditor', '内置文本编辑器')),
+      row(
+        `<span class="editor-tools">${h(t('内置文本编辑器'))}<span role="img" tabindex="0" aria-label="${editorTip}" data-tip="${editorTip}">${icon('help', 14)}</span>${editorTools}</span>`,
+        toggle('builtinTextEditor', '内置文本编辑器'),
+      ) +
+        (p.builtinTextEditor
+          ? row(h(t('显示文件编码')), toggle('showFileEncoding', '显示文件编码'))
+          : ''),
     )
     if (native && info.platform === 'macos') {
       const selected = menuBarIcons.find(({ id }) => id === p.menuBarIcon)?.id ?? 'logo'

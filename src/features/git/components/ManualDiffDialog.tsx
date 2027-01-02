@@ -1,3 +1,4 @@
+import { FilePathTitle } from './GitFilePreviewTitle'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { Scratch } from '../../editor/CompareEditor'
 import { useT } from '../i18n'
@@ -9,6 +10,8 @@ import { editorReasonLabel } from '../lib/editorReasonLabel'
 import { GitToolDialog } from './GitToolDialog'
 import { GitDiffPicker, useDiffLayout, type DiffView } from './GitDiffPicker'
 import { GitPatchPreview } from './GitPatchPreview'
+import { SyntaxButton } from './usePreviewSyntax'
+import type { Language } from '../lib/syntax'
 import { ThreeTextDiff } from './ThreeTextDiff'
 import { Icon } from './Icon'
 import { settingsButton } from './SettingsControls'
@@ -18,6 +21,11 @@ const maxBytes = limits.bytes.max
 export default function ManualDiffDialog({ onClose }: { onClose: () => void }) {
   const t = useT()
   const [order, setOrder] = useState([0, 1])
+  const [paths, setPaths] = useState<Record<number, string>>({})
+  const [languages, setLanguages] = useState<Record<number, Language | undefined>>({})
+  const [disabled, setDisabled] = useState<Record<number, boolean>>({})
+  const toggle = (id: number) => setDisabled((old) => ({ ...old, [id]: !old[id] }))
+  const activeLanguages = order.map((id) => (disabled[id] ? undefined : languages[id]))
   const [mode, setMode] = useState<DiffView>('split')
   const layout = useDiffLayout(mode)
   const [result, setResult] = useState<string[]>()
@@ -70,6 +78,7 @@ export default function ManualDiffDialog({ onClose }: { onClose: () => void }) {
           return
         }
         editors.current.get(index)?.load(file.text, selection.path)
+        setPaths((old) => ({ ...old, [index]: selection.path.split(/[\\/]/).pop()! }))
       } finally {
         await editorApi.finishSelection(selection.id, false)
       }
@@ -151,7 +160,14 @@ export default function ManualDiffDialog({ onClose }: { onClose: () => void }) {
                 className={settingsButton}
                 disabled={busy}
                 onClick={() => {
-                  if (triple) discard(() => setOrder(order.slice(0, 2)), [order[2]])
+                  if (triple)
+                    discard(() => {
+                      const id = order[2]
+                      setOrder(order.slice(0, 2))
+                      setPaths((old) => ({ ...old, [id]: '' }))
+                      setLanguages((old) => ({ ...old, [id]: undefined }))
+                      setDisabled((old) => ({ ...old, [id]: false }))
+                    }, [order[2]])
                   else setOrder([...order, [0, 1, 2].find((id) => !order.includes(id))!])
                 }}
               >
@@ -179,10 +195,18 @@ export default function ManualDiffDialog({ onClose }: { onClose: () => void }) {
           <div className={'grid shrink-0 gap-2 ' + columns}>
             {order.map((id, i) => (
               <div key={id} className="flex min-w-0 items-center gap-1.5 text-muted">
-                <span className="min-w-0 flex-1 truncate font-semibold text-fg">
-                  {label(id)}
-                  {i === 0 && triple ? ' · ' + t('对比基准') : ''}
+                <span className="flex min-w-0 flex-1 items-center gap-1 font-semibold text-fg">
+                  {result && paths[id] ? <FilePathTitle path={paths[id]} /> : label(id)}
+                  {i === 0 && triple && <span className="shrink-0"> · {t('对比基准')}</span>}
                 </span>
+                {result && (
+                  <SyntaxButton
+                    name={label(id)}
+                    supported={!!languages[id]}
+                    enabled={!disabled[id] && !!languages[id]}
+                    toggle={() => toggle(id)}
+                  />
+                )}
                 {!result && (
                   <>
                     <button
@@ -222,6 +246,11 @@ export default function ManualDiffDialog({ onClose }: { onClose: () => void }) {
                 <CompareEditor
                   key={id}
                   paused={!!result}
+                  syntax={!disabled[id]}
+                  onToggle={() => toggle(id)}
+                  onLanguage={(language) =>
+                    setLanguages((old) => (old[id] === language ? old : { ...old, [id]: language }))
+                  }
                   label={label(id)}
                   limit={maxBytes}
                   onEdit={edit}
@@ -235,12 +264,18 @@ export default function ManualDiffDialog({ onClose }: { onClose: () => void }) {
             </Suspense>
           </div>
           {result &&
-            (triple ? (
-              <ThreeTextDiff patches={result} />
-            ) : result[0] ? (
-              <GitPatchPreview patch={result[0]} {...layout.patch} />
+            (result.every((patch) => !patch) ? (
+              <p role="status" className="m-auto text-lg font-semibold text-accent">
+                {t('git.compare.same')}
+              </p>
+            ) : triple ? (
+              <ThreeTextDiff patches={result} languages={activeLanguages} />
             ) : (
-              <p className="m-auto text-muted">{t('git.compare.same')}</p>
+              <GitPatchPreview
+                patch={result[0]}
+                manualLanguages={activeLanguages}
+                {...layout.patch}
+              />
             ))}
         </GitToolDialog>
       </div>

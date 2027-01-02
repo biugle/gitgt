@@ -4,15 +4,16 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { useT } from '../i18n'
 import { reportGitError } from '../lib/gitErrors'
 import { isImagePath } from '../lib/gitImages'
-import { api, errorCode, type GitFile } from '../lib/ipc'
+import { api, errorCode, type GitFile, type PreviewFormat } from '../lib/ipc'
 import { GitPatchPreview } from './GitPatchPreview'
-import { GitFilePreviewTitle } from './GitFilePreviewTitle'
+import { GitPreviewHeading, usePreviewFormatEnabled } from './GitFilePreviewTitle'
 import { GitDiffPicker, useDiffLayout, type DiffView } from './GitDiffPicker'
 import { useGitWhitespace, type GitWhitespace } from './useGitWhitespace'
 import { settingsButton } from './SettingsControls'
 
 const GitImagePreview = lazy(() => import('./GitImagePreview'))
 type Revision = {
+  onFormat?: (format?: PreviewFormat) => void
   deleted?: boolean
   onNavigate?: () => void
   root: string
@@ -26,6 +27,7 @@ export function GitRevisionFilePreview({
   file,
   ...revision
 }: Omit<Revision, 'rel'> & { file: GitFile }) {
+  const [format, setFormat] = useState<PreviewFormat>()
   const [mode, setMode] = useState<DiffView>('unified')
   const diffLayout = useDiffLayout(mode)
   const syntax = usePreviewSyntax(
@@ -39,8 +41,7 @@ export function GitRevisionFilePreview({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex h-7 shrink-0 items-center gap-2 border-b border-line-soft px-2">
-        <GitFilePreviewTitle file={file} />
-        {syntax.control}
+        <GitPreviewHeading file={file} format={format} syntax={syntax.control} />
         {whitespace.control}
         {!isImagePath(file.path) && (
           <GitDiffPicker direction={diffLayout.direction} value={mode} onPick={setMode} />
@@ -51,6 +52,7 @@ export function GitRevisionFilePreview({
         highlightPath={syntax.path}
         mode={mode}
         {...revision}
+        onFormat={setFormat}
         deleted={file.status === 'D'}
         rel={file.path}
         whitespace={whitespace}
@@ -95,6 +97,7 @@ function TextPreview({
   highlightPath,
   layout,
   deleted,
+  onFormat,
   onNavigate,
   mode,
   whitespace,
@@ -105,6 +108,7 @@ function TextPreview({
   highlightPath?: string
 }) {
   const t = useT()
+  const showEncoding = usePreviewFormatEnabled()
   const [attempt, setAttempt] = useState(0)
   const [diff, setDiff] = useState<
     Awaited<ReturnType<typeof api.gitGraphDiff>> | 'cancelled' | 'failed'
@@ -113,9 +117,12 @@ function TextPreview({
     let alive = true
     const id = `file-diff:${crypto.randomUUID()}`
     void api
-      .gitGraphDiff(root, id, sha, parent, rel, whitespace.enabled)
+      .gitGraphDiff(root, id, sha, parent, rel, whitespace.enabled, showEncoding)
       .then((result) => {
-        if (alive) setDiff(result)
+        if (!alive) return
+        setDiff(result)
+        if (showEncoding && !result.binary && !result.truncated)
+          onFormat?.({ encoding: result.encoding, eol: result.eol })
       })
       .catch((error) => {
         if (!alive) return
@@ -127,9 +134,10 @@ function TextPreview({
       })
     return () => {
       alive = false
+      onFormat?.(undefined)
       void api.gitCancelRead(id).catch(() => {})
     }
-  }, [root, sha, parent, rel, attempt, whitespace.enabled])
+  }, [root, sha, parent, rel, attempt, whitespace.enabled, showEncoding, onFormat])
   if (typeof diff === 'string')
     return (
       <div className="m-auto flex items-center gap-2 text-xs" role="status">

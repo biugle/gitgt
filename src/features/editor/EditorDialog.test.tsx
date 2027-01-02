@@ -803,6 +803,9 @@ it('respects the controlled log limit and preserves embedded CRLF without loggin
     const view = activeView()
     expect(view.state.doc.toString()).toBe(text)
     expect(document.querySelector('footer')?.textContent).toContain('LF / CRLF')
+    await act(async () => useSettings.setState({ showFileEncoding: false }))
+    expect(document.querySelector('footer')?.textContent).not.toContain('LF / CRLF')
+    await act(async () => useSettings.setState({ showFileEncoding: true }))
     expect(
       document.querySelector<HTMLButtonElement>(`footer button[aria-label="${t('语法高亮')}"]`)
         ?.disabled,
@@ -1005,6 +1008,9 @@ it('opens the clicked editor line at its current draft position and cancels the 
     ),
   )
   const nested = host.querySelector<HTMLElement>('[role=dialog][aria-label*="file.ts:3"]')!
+  expect(nested.querySelector('h2 .git-file-name .text-accent')?.textContent).toBe('.ts')
+  expect(nested.querySelector('h2')?.textContent).toContain('file.ts:3')
+  expect(nested.querySelector('h2 svg')).not.toBeNull()
   await click(t('common.close'), nested)
   expect(cancel).toHaveBeenCalledWith(read.mock.calls[0][1])
   expect(view.state.doc.toString()).toContain('inserted')
@@ -1041,7 +1047,9 @@ it.each([false, true])(
     const nested = host.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="' + t('文件历史') + '"]',
     )!
-    expect(nested.textContent).toContain('lib/file.ts')
+    expect(nested.querySelector('h2 .git-file-name')?.textContent).toBe('lib/file.ts')
+    expect(nested.querySelector('h2 .git-file-name .text-accent')?.textContent).toBe('.ts')
+    expect(nested.querySelector('h2 svg')).not.toBeNull()
     await click(t('common.close'), nested)
     expect(cancel).toHaveBeenCalledWith(read.mock.calls[0][4])
     expect(host.querySelectorAll('[role=dialog]')).toHaveLength(1)

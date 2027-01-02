@@ -24,7 +24,7 @@ import { GitPatchPreview } from './GitPatchPreview'
 import { useGitWhitespace } from './useGitWhitespace'
 import { GitBlameView } from './GitBlameView'
 import GitImagePreview from './GitImagePreview'
-import { GitFilePreviewTitle } from './GitFilePreviewTitle'
+import { GitPreviewHeading, usePreviewFormatEnabled } from './GitFilePreviewTitle'
 import { Icon } from './Icon'
 import { Picker } from './Picker'
 import { SettingsChoices, settingsInput, settingsPicker } from './SettingsControls'
@@ -460,6 +460,7 @@ export function ComparisonResult({
   const [localPath, setLocalPath] = useState<string>()
   const file = page.files.find((item) => item.path === (selectedPath ?? localPath)) ?? page.files[0]
   const path = file?.path ?? ''
+  const showEncoding = usePreviewFormatEnabled()
   const image = !!path && isImagePath(path)
   const preview = useMemo<GitComparison>(
     () =>
@@ -469,8 +470,8 @@ export function ComparisonResult({
     [page],
   )
   const load = useCallback(
-    (id: string) => comparisonApi.diff(root, id, preview, path, whitespace.enabled),
-    [root, preview, path, whitespace.enabled],
+    (id: string) => comparisonApi.diff(root, id, preview, path, whitespace.enabled, showEncoding),
+    [root, preview, path, whitespace.enabled, showEncoding],
   )
   const result = useGitRead(path && !image ? load : null)
   const diff = result?.data
@@ -516,9 +517,12 @@ export function ComparisonResult({
             )}
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex min-h-10 shrink-0 items-center gap-1 border-b border-line px-2 py-1">
-              <GitFilePreviewTitle file={file} />
-              {syntax.control}
+            <div className="flex h-7 shrink-0 items-center gap-2 border-b border-line-soft px-2">
+              <GitPreviewHeading
+                file={file}
+                format={showEncoding && diff && !diff.binary && !diff.truncated ? diff : undefined}
+                syntax={syntax.control}
+              />
               {!image && !diff?.binary && whitespace.control}
               {!image && !diff?.binary && (
                 <GitDiffPicker direction={diffLayout.direction} value={view} onPick={setView} />

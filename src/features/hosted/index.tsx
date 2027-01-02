@@ -35,10 +35,13 @@ import './hosted.css'
 export function mountHosted(host: HTMLElement, options: HostedOptions) {
   const root = createRoot(host)
   if (options.presentation) {
-    const { fontSize, graphDensity, gitSyntaxHighlight } = options.presentation
+    const { fontSize, graphDensity, gitSyntaxHighlight, builtinTextEditor, showFileEncoding } =
+      options.presentation
     useSettings.setState({
       fontSize,
       gitSyntaxHighlight: gitSyntaxHighlight === true,
+      builtinTextEditor: builtinTextEditor === true,
+      showFileEncoding: showFileEncoding !== false,
       graphDensity: normalizeGraphDensity(graphDensity),
     })
   }
@@ -48,8 +51,10 @@ export function mountHosted(host: HTMLElement, options: HostedOptions) {
   }
   palette()
   const preferences = (event: Event) => {
-    const enabled = (event as CustomEvent).detail?.gitSyntaxHighlight
-    if (typeof enabled === 'boolean') useSettings.setState({ gitSyntaxHighlight: enabled })
+    const state = (event as CustomEvent).detail
+    for (const key of ['gitSyntaxHighlight', 'builtinTextEditor', 'showFileEncoding'] as const) {
+      if (typeof state?.[key] === 'boolean') useSettings.setState({ [key]: state[key] })
+    }
   }
   window.addEventListener('gitgt:preferences', preferences)
   window.addEventListener('gitgt:palette', palette)

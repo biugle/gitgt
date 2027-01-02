@@ -228,6 +228,7 @@ it('opens the same path at each selected rebase revision instead of the working 
       entry.parents[0],
       rel,
       false,
+      false,
     )
     const file = host.querySelector(`[role="listitem"][title="${rel}"]`)!
     await act(async () => file.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })))

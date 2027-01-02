@@ -2,7 +2,10 @@
 //! the resulting pair for previews. A working tree is always the live checkout.
 use super::{
     git::{self, GitDiffFull, GitFile},
-    git_graph::{limits, local_bounded, profile, read_job, valid_sha},
+    git_graph::{
+        blame_worktree_bytes, limits, local_bounded, profile, read_job, valid_sha, PreviewFormat,
+        BLAME_FILE_BYTES,
+    },
     git_images::{self, ImageComparison},
     git_tracking::{unique_commits, CommitPage},
 };
@@ -420,6 +423,27 @@ impl Preview<'_> {
             local_bounded(self.root, args, cap, self.cancel)
         })
     }
+    fn format(&self) -> Option<PreviewFormat> {
+        let (from, to) = self.pair.endpoints().ok()?;
+        // Prefer the destination. Only a missing file falls back to the deleted side.
+        for side in [to, from] {
+            let bytes = match side {
+                Some(sha) => self.revision(sha, BLAME_FILE_BYTES).ok()?,
+                None => {
+                    let path = self.absolute().ok()?;
+                    match path.symlink_metadata() {
+                        Ok(_) => Some(blame_worktree_bytes(&path).ok()?),
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                        Err(_) => return None,
+                    }
+                }
+            };
+            if let Some(data) = bytes {
+                return (data.len() <= BLAME_FILE_BYTES).then(|| PreviewFormat::inspect(&data));
+            }
+        }
+        None
+    }
     fn image(&self, limit: usize) -> AppResult<ImageComparison> {
         let kind = git_images::image_kind(self.rel, limit)?;
         let path = self.absolute()?;
@@ -572,18 +596,23 @@ pub fn git_comparison_diff(
     comparison: Comparison,
     rel: String,
     ignore_whitespace: Option<bool>,
+    include_encoding: Option<bool>,
 ) -> AppResult<GitDiffFull> {
     with_read(&state, &window, &root, &request_id, |root, cancel| {
-        Preview {
+        let preview = Preview {
             root,
             rel: &rel,
             pair: &comparison,
             cancel,
-        }
-        .patch(
+        };
+        let mut diff = preview.patch(
             &git::preview_limits(window.app_handle()),
             ignore_whitespace.unwrap_or(false),
-        )
+        )?;
+        if include_encoding == Some(true) && !diff.binary && !diff.truncated {
+            diff.format = preview.format();
+        }
+        Ok(diff)
     })
 }
 
@@ -768,6 +797,30 @@ mod tests {
                 .code,
             "git.readCancelled"
         );
+    }
+
+    #[test]
+    fn format_tracks_the_destination_or_the_removed_file_in_either_direction() {
+        let repo = TestRepo::new();
+        repo.write(".gitattributes", "*.txt -text\n");
+        repo.write("a.txt", "before\n");
+        let base = repo.commit("base");
+        repo.write("a.txt", "\u{feff}after\r\n");
+        let tip = repo.commit("tip");
+        repo.write("a.txt", "mixed\r\nsecond\n");
+        let cancel = AtomicBool::new(false);
+        let inspect = |from, to| {
+            let page = load(&repo, pair(from, to));
+            serde_json::to_value(preview(&repo, &page, "a.txt", &cancel).format()).unwrap()
+        };
+        assert_eq!(
+            inspect(Commit(base.clone()), Commit(tip.clone()))["eol"],
+            "CRLF"
+        );
+        assert_eq!(inspect(Worktree, Commit(base.clone()))["eol"], "LF");
+        assert_eq!(inspect(Commit(tip.clone()), Worktree)["eol"], "mixed");
+        repo.git(&["rm", "-f", "a.txt"]);
+        assert_eq!(inspect(Commit(tip), Worktree)["encoding"], "UTF-8 BOM");
     }
 
     #[test]

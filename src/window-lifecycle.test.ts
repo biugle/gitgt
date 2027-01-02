@@ -162,16 +162,33 @@ it('routes file tools on the welcome page, directing disabled editor users to it
   await vi.waitFor(() => expect(document.querySelector('[data-open-local]')).not.toBeNull())
   const send = eventHandlers.get('shell-menu')!
   send({ payload: 'shell:manual-diff' })
-  await vi.waitFor(() => expect(showManualDiff).toHaveBeenCalledOnce())
-  expect(showManualDiff).toHaveBeenCalledWith('zh-CN', expect.any(AbortSignal))
-  expect(openSelectedFile).not.toHaveBeenCalled()
-  send({ payload: 'shell:edit-file' })
+  expect(document.querySelector('[data-manual-compare]')).toBeNull()
   const selector = '[data-switch="builtinTextEditor"]'
   await vi.waitFor(() => expect(document.activeElement?.matches(selector)).toBe(true))
   expect(location.hash).toBe('#/settings/general')
+  expect(showManualDiff).not.toHaveBeenCalled()
+  expect(document.querySelector('[data-manual-compare]')).toBeNull()
+  expect(document.querySelector('.editor-tools [data-tip]')?.getAttribute('data-tip')).toContain(
+    '按需加载',
+  )
+  send({ payload: 'shell:edit-file' })
   expect(openSelectedFile).not.toHaveBeenCalled()
   document.querySelector<HTMLButtonElement>(selector)!.click()
   await vi.waitFor(() => expect(document.querySelector('[data-edit-file]')).not.toBeNull())
+  const encoding = '[data-switch="showFileEncoding"]'
+  expect(document.querySelector(encoding)?.getAttribute('aria-checked')).toBe('true')
+  document.querySelector<HTMLButtonElement>(encoding)!.click()
+  await vi.waitFor(() =>
+    expect(document.querySelector(encoding)?.getAttribute('aria-checked')).toBe('false'),
+  )
+  expect(document.querySelector(selector)?.getAttribute('aria-checked')).toBe('true')
+  const compare = document.querySelector<HTMLButtonElement>('[data-manual-compare]')!
+  expect(compare.textContent).toBe('文本对比')
+  compare.click()
+  await vi.waitFor(() => expect(showManualDiff).toHaveBeenCalledOnce())
+  expect(showManualDiff).toHaveBeenCalledWith('zh-CN', expect.any(AbortSignal))
+  send({ payload: 'shell:manual-diff' })
+  await vi.waitFor(() => expect(showManualDiff).toHaveBeenCalledTimes(2))
   send({ payload: 'shell:edit-file' })
   await vi.waitFor(() => expect(openSelectedFile).toHaveBeenCalledOnce())
   const [enabled, signal, ticket] = openSelectedFile.mock.calls[0]

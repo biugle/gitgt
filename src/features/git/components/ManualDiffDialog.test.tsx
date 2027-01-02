@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as shell from '../../../lib/api'
 import { applyLocale, t } from '../i18n'
+import { editorApi } from '../lib/editorApi'
 import { api } from '../lib/ipc'
 import ManualDiffDialog from './ManualDiffDialog'
 
@@ -12,6 +13,14 @@ let host: HTMLDivElement, root: Root
 beforeEach(async () => {
   close.mockClear()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    },
+  )
   vi.stubGlobal('requestAnimationFrame', () => 1)
   vi.stubGlobal('cancelAnimationFrame', () => {})
   applyLocale('en')
@@ -84,7 +93,9 @@ it('ignores the backdrop, swaps whole documents and preserves undo across previe
   expect(close).not.toHaveBeenCalled()
   await act(async () => button('Swap comparison sides · Text 2').click())
   await act(async () => button('Compare').click())
-  expect(host.textContent).toContain('No file differences')
+  expect(host.querySelector('[role=status].text-accent.text-lg')?.textContent).toBe(
+    t('git.compare.same'),
+  )
   await act(async () => button('Edit').click())
   expect(fields()[1].state.doc.toString()).toBe('abc')
   await act(async () =>
@@ -114,17 +125,6 @@ it('rejects oversize pastes intact, cancels an abandoned read and ignores its la
   expect(fields()).toHaveLength(2)
 })
 
-it('keeps Select All, Cut, Copy and Paste together on the clicked editor', async () => {
-  await type(1, 'second')
-  const target = fields()[1]
-  await act(async () =>
-    target.contentDOM.dispatchEvent(
-      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
-    ),
-  )
-  const entries = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')]
-  const start = entries.findIndex((el) => el.title === t('全选'))
-  expect(start).toBeGreaterThanOrEqual(0)
 it('routes macOS Paste once to each clicked pane, including the third draft', async () => {
   await act(async () => button('Add comparison text').click())
   vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
@@ -146,6 +146,17 @@ it('routes macOS Paste once to each clicked pane, including the third draft', as
   expect(paste).toHaveBeenCalledTimes(3)
 })
 
+it('keeps Select All, Cut, Copy and Paste together on the clicked editor', async () => {
+  await type(1, 'second')
+  const target = fields()[1]
+  await act(async () =>
+    target.contentDOM.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    ),
+  )
+  const entries = [...document.querySelectorAll<HTMLButtonElement>('[data-menu-index]')]
+  const start = entries.findIndex((el) => el.title === t('全选'))
+  expect(start).toBeGreaterThanOrEqual(0)
   expect(entries.slice(start, start + 4).map((el) => el.title)).toEqual([
     t('全选'),
     t('剪切'),
@@ -156,3 +167,46 @@ it('routes macOS Paste once to each clicked pane, including the third draft', as
   expect(target.state.selection.main.from).toBe(0)
   expect(target.state.selection.main.to).toBe(target.state.doc.length)
 })
+
+it.each([2, 3])(
+  'highlights filenames and switches syntax independently for %i comparison panes',
+  async (count) => {
+    const path = '/tmp/very-long-example-name.json'
+    vi.spyOn(editorApi, 'select').mockResolvedValue({ id: 'test', path, scope: null })
+    vi.spyOn(editorApi, 'openSelected').mockResolvedValue({
+      text: '{"id":0}',
+      encoding: 'utf8',
+      eol: 'lf',
+      version: '',
+    })
+    vi.spyOn(editorApi, 'finishSelection').mockResolvedValue(undefined)
+    await act(async () => button(t('git.settings.chooseFile')).click())
+    expect(host.querySelector('.git-file-name .text-accent')?.textContent).toBe('.json')
+    expect(host.querySelector('.git-file-name')?.textContent).toBe('very-long-example-name.json')
+    if (count === 3) await act(async () => button('Add comparison text').click())
+    for (let i = 1; i < count; i++) await type(i, '{"id":' + i + '}')
+    const switches = () =>
+      [...host.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].filter(
+        (b) => b.ariaLabel?.startsWith(t('语法高亮')) && !b.closest('[style*="display: none"]'),
+      )
+    const pressed = () => switches().map((b) => b.getAttribute('aria-pressed') === 'true')
+    expect(pressed()).toEqual(Array(count).fill(true))
+    vi.spyOn(api, 'compareText').mockResolvedValue('@@ -1 +1 @@\n-{"id":0}\n+{"id":1}\n')
+    await act(async () => button('Compare').click())
+    expect(pressed()).toEqual(Array(count).fill(true))
+    expect(host.querySelector('[data-manual-diff] .git-file-name .text-accent')?.textContent).toBe(
+      '.json',
+    )
+    await act(async () => switches()[1].click())
+    expect(pressed()).toEqual(count === 3 ? [true, false, true] : [true, false])
+    await act(async () => button('Edit').click())
+    await act(async () => button('Swap comparison sides · Text 2').click())
+    expect(pressed()).toEqual(count === 3 ? [false, true, true] : [false, true])
+    vi.mocked(api.compareText).mockResolvedValue('')
+    for (let i = 0; i < count; i++) await type(i, 'identical')
+    await act(async () => button('Compare').click())
+    expect(host.querySelector('[role=status].text-accent.text-lg')?.textContent).toBe(
+      t('git.compare.same'),
+    )
+  },
+)

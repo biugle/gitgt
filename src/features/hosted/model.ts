@@ -147,7 +147,13 @@ export type Results = {
   mergeBranch: null
 }
 export type HostedOptions = {
-  presentation?: { fontSize: number; graphDensity: unknown; gitSyntaxHighlight?: boolean }
+  presentation?: {
+    fontSize: number
+    graphDensity: unknown
+    gitSyntaxHighlight?: boolean
+    builtinTextEditor?: boolean
+    showFileEncoding?: boolean
+  }
   account: Account
   repo: Repo
   locale: Locale

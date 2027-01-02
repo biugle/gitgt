@@ -1555,6 +1555,7 @@ pub fn git_diff_full(
     preview: Option<bool>,
     request_id: Option<String>,
     ignore_whitespace: Option<bool>,
+    include_encoding: Option<bool>,
 ) -> AppResult<GitDiffFull> {
     let root_path = state.authorize_window(window.label(), &root)?;
     let job = request_id
@@ -1570,7 +1571,7 @@ pub fn git_diff_full(
         job.as_ref().map(|guard| &guard.job.cancel),
         ignore_whitespace.unwrap_or(false),
     )?;
-    if preview == Some(true) && !diff.truncated {
+    if include_encoding == Some(true) && preview == Some(true) && !diff.truncated && !diff.binary {
         if let Some(guard) = job.as_ref() {
             diff.format = super::git_graph::working_preview_format(
                 &root_path,

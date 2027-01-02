@@ -14,7 +14,7 @@ import { ContextMenu, type MenuItem } from '../git/components/ContextMenu'
 import { Icon } from '../git/components/Icon'
 import { Checkbox } from '../git/components/Checkbox'
 import { GraphCommitDetails } from '../git/components/GraphCommitDetails'
-import { GitFilePreviewTitle } from '../git/components/GitFilePreviewTitle'
+import { GitPreviewHeading, usePreviewFormatEnabled } from '../git/components/GitFilePreviewTitle'
 import { GitGraphFiles } from '../git/components/GitGraphFiles'
 import { HostedBlame } from './Blame'
 import { useGitWhitespace } from '../git/components/useGitWhitespace'
@@ -842,6 +842,7 @@ export function Diff({
       })) ?? [],
     [changes],
   )
+  const showEncoding = usePreviewFormatEnabled()
   const file = changes?.files.find((item) => item.path === selected) ?? changes?.files[0]
   const sha = file?.status === 'D' ? parent : head
   const scope = useContext(Scope)
@@ -936,10 +937,15 @@ export function Diff({
         />
         <div className="flex flex-col min-w-0 flex-1">
           <div className={bar}>
-            <GitFilePreviewTitle file={file} previousPath={file?.oldPath} />
+            <GitPreviewHeading
+              file={file}
+              previousPath={file?.oldPath}
+              // Hosted patches are normalized text. Their bytes cannot identify the source encoding or EOL.
+              format={showEncoding && file?.patch ? {} : undefined}
+              syntax={syntax.control}
+            />
             {file?.additions != null && <span className="text-success">+{file.additions}</span>}
             {file?.deletions != null && <span className="text-danger">−{file.deletions}</span>}
-            {syntax.control}
             {whitespace.control}
             <GitDiffPicker
               direction={diffLayout.direction}

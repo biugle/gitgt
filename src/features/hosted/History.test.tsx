@@ -195,7 +195,9 @@ it.each(['history', 'compare'])(
         ],
         truncated: true,
       })
-      const header = () => host.querySelector('[data-file-preview-title]')!.parentElement!
+      const header = () =>
+        host.querySelector('[data-file-preview-title]')!.closest('[data-preview-heading]')!
+          .parentElement!
       expect(header().textContent).toContain(t('diff.unified'))
       expect(host.textContent).toContain(t('diff.truncated'))
       await choose(t('git.graph.fileView'), t('git.graph.fileTree'))
@@ -210,7 +212,9 @@ it.each(['history', 'compare'])(
       expect(host.querySelectorAll('[data-diff-pane]')).toHaveLength(2)
       const previous = useSettings.getState().gitSyntaxHighlight
       try {
-        await act(async () => useSettings.setState({ gitSyntaxHighlight: true }))
+        await act(async () =>
+          useSettings.setState({ gitSyntaxHighlight: true, builtinTextEditor: true }),
+        )
         const stack = () =>
           header().querySelector<HTMLButtonElement>(`[aria-label="${t('切换为上下排列')}"]`)
         await act(async () => stack()!.click())
@@ -224,14 +228,21 @@ it.each(['history', 'compare'])(
         expect(host.querySelector('.git-flow-ribbons path')).not.toBeNull()
         const syntax = () =>
           header().querySelector<HTMLButtonElement>(`[aria-label="${t('语法高亮')}"]`)!
-        expect(syntax().nextElementSibling?.getAttribute('aria-label')).toBe(t('忽略空白差异'))
+        const format = host.querySelector('[data-preview-encoding]')!
+        expect(format.textContent).toContain(t('编码未知'))
+        expect(format.lastElementChild).toBe(syntax())
+        expect(format.parentElement!.nextElementSibling?.getAttribute('aria-label')).toBe(
+          t('忽略空白差异'),
+        )
         await act(async () => syntax().click())
         expect(syntax().getAttribute('aria-pressed')).toBe('true')
         await choose(t('diff.view'), t('diff.split'))
         expect(stack()).not.toBeNull()
         expect(syntax().getAttribute('aria-pressed')).toBe('false')
       } finally {
-        await act(async () => useSettings.setState({ gitSyntaxHighlight: previous }))
+        await act(async () =>
+          useSettings.setState({ gitSyntaxHighlight: previous, builtinTextEditor: false }),
+        )
       }
       await render('second')
       expect(host.textContent).toContain('pending')
