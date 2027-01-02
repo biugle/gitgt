@@ -395,3 +395,5 @@ GitGT 使用系统自带的 WebView，安装包无需附带整套浏览器。一
 详见 [GitGT 使用许可](LICENSE)。此前按 MIT 授予的权利继续有效。第三方来源及必要版权记录见 [NOTICE.md](NOTICE.md)。
 
 ![GitGT 宣传海报，Rust × Tauri 2，支持 macOS 和 Windows](site/public/brand/gitgt.webp)
+
+**友情链接** · [LINUX DO](https://linux.do/)

@@ -395,3 +395,5 @@ Commercial use such as selling GitGT or a fork, integrating it into commercial p
 See the [GitGT License](LICENSE). Earlier MIT grants remain valid. Third-party sources and required notices are in [NOTICE.md](NOTICE.md).
 
 ![GitGT poster, Rust × Tauri 2](site/public/brand/gitgt.webp)
+
+**Friends** · [LINUX DO](https://linux.do/)
